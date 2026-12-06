@@ -24,41 +24,23 @@ It has three views:
 
 <sub>Screenshots use `--demo` traffic.</sub>
 
-## Install
-
-```bash
-uv tool install pewpew-map    # with uv
-pipx install pewpew-map       # or with pipx
-pip install pewpew-map        # or into the current environment
-```
-
-Or run it from a clone:
-
-```bash
-git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
-uv run pewpew-map --demo                                             # with uv, nothing to install
-python3 -m venv .venv && . .venv/bin/activate && pip install . && pewpew-map --demo   # with pip
-```
-
-Python 3.10 or later. [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
-
 ## Quick start
 
-Start with made-up traffic to look around:
-
 ```bash
+uv tool install pewpew-map    # or: pipx install pewpew-map, pip install pewpew-map
 pewpew-map --demo
 ```
 
-Then open <http://127.0.0.1:8765>. Stop it with **Ctrl-C**.
+Open <http://127.0.0.1:8765> to look around with made-up traffic. Stop it with **Ctrl-C**. Python 3.10 or later; [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
 
-To watch your own traffic, install `tshark` (part of Wireshark) and run:
+From a clone, `uv run` does the setup:
 
 ```bash
-pewpew
+git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
+uv run pewpew-map --demo
 ```
 
-This captures on the interface that holds your default route, and needs capture rights. Pick another interface with `-i`, for example `pewpew-map -i en0`.
+To watch your own traffic, install `tshark` (part of Wireshark) and run `pewpew-map`. It captures on the interface that holds your default route, and needs capture rights. Pick another with `-i`, for example `pewpew-map -i en0`.
 
 To place remote hosts on the map, download the free MaxMind GeoLite2 City and ASN databases and pass them in:
 
@@ -66,7 +48,7 @@ To place remote hosts on the map, download the free MaxMind GeoLite2 City and AS
 pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
 ```
 
-pewpew can also replay a pcap file or receive NetFlow/IPFIX from a router. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).
+pewpew-map can also replay a pcap file or receive NetFlow/IPFIX from a router. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).
 
 ## Docs
 

@@ -22,7 +22,7 @@ From a checkout, with uv (it sets up the environment, pewpath included, on first
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
-uv run pewpew-map --demo
+uv run pewpew-map --demo     # runs the command without installing it
 ```
 
 Or with pip:
@@ -31,21 +31,18 @@ Or with pip:
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
 python3 -m venv .venv && . .venv/bin/activate
 pip install .
-pewpew-map --demo
 ```
 
 In a checkout, `python3 server.py` and `python3 -m pewpew` are the same thing as the `pewpew-map` command once the package is installed. To edit the code, use `pip install -e .` or `uv sync`.
 
 ## Start it
 
-Start with made-up traffic to look around:
-
 ```bash
 pewpew-map --demo
 open http://127.0.0.1:8765
 ```
 
-Stop it with **Ctrl-C**. `pewpew-map --help` lists every flag.
+`--demo` uses made-up traffic. Stop it with **Ctrl-C**. `pewpew-map --help` lists every flag.
 
 ## Traffic sources
 
