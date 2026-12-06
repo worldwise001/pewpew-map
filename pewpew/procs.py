@@ -92,7 +92,7 @@ def lsof_name(name):
 def read_table(run=subprocess.run, which=shutil.which):
     """One snapshot of the socket table, or {} when the tool is missing, not permitted or slow."""
     if which("lsof"):
-        cmd, parse = ["lsof", "-nP", "-iTCP", "-iUDP", "-F", "pcPn"], parse_lsof
+        cmd, parse = ["lsof", "-nP", "+c", "0", "-iTCP", "-iUDP", "-F", "pcPn"], parse_lsof   # +c 0: whole names, not nine letters
     elif which("ss"):
         cmd, parse = ["ss", "-H", "-tunp"], parse_ss
     else:
