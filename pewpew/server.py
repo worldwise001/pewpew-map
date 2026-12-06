@@ -1260,6 +1260,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/snapshot":
             return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
                                "autotrace": self.tracer.status() if self.tracer else None})
+        if u.path == "/api/info":   # light status poll (the UI's trace-queue button): no host list
+            return self._json({"autotrace": self.tracer.status() if self.tracer else None})
         if u.path == "/api/host":
             d = st.host_detail(q.get("ip", ""))
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)

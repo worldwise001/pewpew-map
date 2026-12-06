@@ -61,6 +61,12 @@ class OpenServerTest(HTTPTest):
         self.assertEqual(self.get("/api/host?ip=9.9.9.9")[0], 404)
         self.assertEqual(self.get("/api/flow?a=192.168.1.10&b=93.184.216.34")[0], 200)
 
+    def test_info_reports_autotrace_status(self):
+        # app.js polls /api/info for the trace-queue button; without the route the button never appeared
+        code, _, body = self.get("/api/info")
+        self.assertEqual(code, 200)
+        self.assertEqual(json.loads(body), {"autotrace": None})
+
     def test_action_endpoints_need_header(self):
         for path in ("/api/ipinfo?ip=1.1.1.1", "/api/asn?asn=13335", "/api/trace?ip=1.1.1.1&start=1"):
             with self.subTest(path=path):
