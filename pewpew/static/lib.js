@@ -210,5 +210,73 @@ function panelHtml(m, esc) {
   return out.join('\n');
 }
 
+// ---- observed backbone routes: edges inferred from saved traceroutes (not physical fibre paths)
+const llKey = (ll) => (+ll[0]).toFixed(1) + ',' + (+ll[1]).toFixed(1);
+// Great-circle midpoint of two [lon, lat] points (pure; the map's own interpolation gives the same spot).
+function greatCircleMid(a, b) {
+  const r = Math.PI / 180, vec = ([lo, la]) => [Math.cos(la * r) * Math.cos(lo * r), Math.cos(la * r) * Math.sin(lo * r), Math.sin(la * r)];
+  const p = vec(a), q = vec(b), m = [p[0] + q[0], p[1] + q[1], p[2] + q[2]], n = Math.hypot(m[0], m[1], m[2]);
+  if (n < 1e-9) return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];   // antipodal: any point on the circle will do
+  return [Math.atan2(m[1], m[0]) / r, Math.asin(Math.max(-1, Math.min(1, m[2] / n))) / r];
+}
+// The network of a hop group: its first hop with an AS number (private hops never count), or null.
+const groupNet = (g) => (g || []).find((h) => h && h.asn && !h.private) || null;
+const groupLocated = (g) => (g || []).some((h) => h && !h.private);
+// Aggregate edges from saved traceroutes. `routes` is S.routes (Map or entries): {path: [[lon, lat]...], hops: [[hop...]...]}
+// with hops[i] the hop group at path[i]. An edge joins two consecutive located points in different places (further
+// apart than `minKm`), keyed by the network (ASN) of the hop at the far end (else the near end). Hops without a network,
+// private hops and unplaced points are skipped. Each route counts once per edge. `km(a, b)` is great-circle km.
+// Result: Map key -> {key, asn, as_name, a, b, n, dests: Set, km, mid, ha, hb, sideA, sideB}. `ha`/`hb` are the routers at each
+// end; `sideA`/`sideB` are the routers seen just beyond each end (Map ip -> {hop, n}), the observed routing peers.
+function backboneEdges(routes, km, minKm = 30) {
+  const edges = new Map(), entries = routes instanceof Map ? routes.entries() : routes;
+  for (const [dest, v] of entries) {
+    const path = (v && v.path) || [], hops = (v && v.hops) || [], seen = new Set();
+    let prev = -1;
+    for (let i = 0; i < path.length; i++) {
+      const ll = path[i];
+      if (!ll || ll[0] == null || ll[1] == null || !groupLocated(hops[i])) continue;
+      if (prev >= 0) {
+        const pl = path[prev];
+        const net = groupNet(hops[i]) || groupNet(hops[prev]);
+        if (net && llKey(pl) !== llKey(ll) && km(pl, ll) > minKm) {
+          const flip = llKey(pl) > llKey(ll), a = flip ? ll : pl, b = flip ? pl : ll, ia = flip ? i : prev, ib = flip ? prev : i;
+          const key = net.asn + '|' + llKey(a) + '|' + llKey(b);
+          let e = edges.get(key);
+          if (!e) edges.set(key, e = { key, asn: net.asn, as_name: net.as_name || '', a, b, n: 0, dests: new Set(), km: km(a, b),
+            mid: greatCircleMid(a, b), ha: new Map(), hb: new Map(), sideA: new Map(), sideB: new Map() });
+          if (!seen.has(key)) {
+            seen.add(key); e.n++; e.dests.add(dest);
+            const note = (m, g) => { for (const h of g || []) if (h && h.ip && !h.private) { const x = m.get(h.ip) || { hop: h, n: 0 }; x.n++; m.set(h.ip, x); } };
+            // beyond an end = the previous/next group in the route's own order, whichever end that is
+            const lo = Math.min(ia, ib), hi = Math.max(ia, ib), first = flip ? 'B' : 'A';
+            note(e.ha, hops[ia]); note(e.hb, hops[ib]);
+            note(first === 'A' ? e.sideA : e.sideB, hops[lo - 1]);
+            note(first === 'A' ? e.sideB : e.sideA, hops[hi + 1]);
+          }
+        }
+      }
+      prev = i;
+    }
+  }
+  return edges;
+}
+// Look of an edge by how many routes use it, `max` being the busiest edge: {w: line width px, alpha}.
+function backboneStyle(n, max) {
+  const t = max > 1 ? Math.log(n) / Math.log(max) : 0;
+  return { w: 0.7 + 1.8 * t, alpha: 0.35 + 0.5 * t };
+}
+// Peers of an edge as rows grouped by network: [{asn, as_name, n, routers}] busiest first, from a sideA/sideB map.
+function peerNetworks(side) {
+  const by = new Map();
+  for (const { hop, n } of side.values()) {
+    const k = hop.asn || 0, e = by.get(k) || { asn: hop.asn || null, as_name: hop.as_name || '', n: 0, routers: [] };
+    e.n += n; e.routers.push({ hop, n }); by.set(k, e);
+  }
+  for (const e of by.values()) e.routers.sort((x, y) => y.n - x.n);
+  return [...by.values()].sort((x, y) => y.n - x.n);
+}
+
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery };
+  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
+  greatCircleMid, backboneEdges, backboneStyle, peerNetworks };

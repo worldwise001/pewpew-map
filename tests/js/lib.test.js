@@ -3,7 +3,8 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery } = require('../../pewpew/static/lib.js');
+  GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
+  greatCircleMid, backboneEdges, backboneStyle, peerNetworks } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -251,4 +252,74 @@ test('coordsHtml prints latitude, longitude; panelHtml shows `at`', () => {
   assert.equal(coordsHtml(null), '');
   assert.equal(coordsHtml([undefined, 3]), '');
   assert.match(panelHtml({ title: 't', at: [10, 20] }, String), /class="sub coords"[^>]*>20\.00, 10\.00</);
+});
+
+// ---- backbone edges
+const kmApprox = (a, b) => Math.hypot((a[0] - b[0]) * Math.cos(((a[1] + b[1]) / 2) * Math.PI / 180), a[1] - b[1]) * 111.2;
+const H = (ip, asn, extra = {}) => ({ ip, asn, as_name: 'Net' + asn, ...extra });
+const NYC = [-74, 40.7], CHI = [-87.6, 41.9], DAL = [-96.8, 32.8];
+
+test('greatCircleMid: on the equator it is the average; symmetric; antipodal does not blow up', () => {
+  const m = greatCircleMid([0, 0], [90, 0]);
+  assert.ok(Math.abs(m[0] - 45) < 1e-9 && Math.abs(m[1]) < 1e-9);
+  const a = greatCircleMid(NYC, CHI), b = greatCircleMid(CHI, NYC);
+  assert.ok(Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9);
+  assert.ok(a[1] > 41.5);   // the great circle bows north of the straight lat average (41.3)
+  assert.ok(greatCircleMid([0, 0], [180, 0]).every(Number.isFinite));
+});
+
+test('backboneEdges: joins consecutive located hops of different places, counts routes once, keyed by network', () => {
+  const r1 = { path: [NYC, CHI, DAL], hops: [[H('192.0.2.1', 64500)], [H('192.0.2.2', 64500)], [H('192.0.2.3', 64500)]] };
+  const r2 = { path: [DAL, CHI], hops: [[H('192.0.2.3', 64500)], [H('192.0.2.2', 64500)]] };   // same edge, other direction
+  const r3 = { path: [NYC, CHI], hops: [[H('198.51.100.1', 64501)], [H('198.51.100.2', 64501)]] };  // other network
+  const e = backboneEdges(new Map([['203.0.113.1', r1], ['203.0.113.2', r2], ['203.0.113.3', r3]]), kmApprox);
+  assert.equal(e.size, 3);
+  const chiDal = [...e.values()].find((x) => x.asn === 64500 && x.dests.has('203.0.113.2'));
+  assert.equal(chiDal.n, 2);
+  assert.deepEqual([...chiDal.dests].sort(), ['203.0.113.1', '203.0.113.2']);
+  assert.equal(chiDal.as_name, 'Net64500');
+  assert.ok(chiDal.km > 1000 && chiDal.mid.every(Number.isFinite));
+  assert.equal([...e.values()].filter((x) => x.asn === 64501).length, 1);
+});
+
+test('backboneEdges: skips same place, private, unplaced and network-less hops', () => {
+  const near = [-74.02, 40.72];
+  const rs = [
+    ['a', { path: [NYC, near], hops: [[H('192.0.2.1', 1)], [H('192.0.2.2', 1)]] }],                       // same place
+    ['b', { path: [NYC, CHI], hops: [[H('10.0.0.1', 1, { private: true })], [H('192.0.2.2', 1)]] }],     // private start
+    ['c', { path: [NYC, null, CHI], hops: [[H('192.0.2.1', 1)], [H('192.0.2.5', 1)], [H('192.0.2.2', 1)]] }],  // unplaced bridged
+    ['d', { path: [NYC, CHI], hops: [[{ ip: '192.0.2.1' }], [{ ip: '192.0.2.2' }]] }],                  // no ASN
+    ['e', { path: [NYC, CHI], hops: [] }],
+  ];
+  const e = backboneEdges(rs, kmApprox);
+  assert.equal(e.size, 1);   // only route c, bridging the gap
+  assert.equal([...e.values()][0].n, 1);
+});
+
+test('backboneEdges: routers at the ends and routing peers beyond each end', () => {
+  const r = { path: [NYC, CHI, DAL, [-118.2, 34]], hops: [[H('192.0.2.1', 2)], [H('192.0.2.2', 1)], [H('192.0.2.3', 1)], [H('192.0.2.4', 3)]] };
+  const e = backboneEdges([['x', r]], kmApprox);
+  const mid = [...e.values()].find((x) => x.asn === 1 && x.ha.size + x.hb.size === 2 && [...x.ha.keys(), ...x.hb.keys()].includes('192.0.2.3'));
+  assert.ok(mid, 'edge keyed by AS1');
+  const [lo, hi] = [mid.sideA, mid.sideB];
+  // A and B are ordered by place key; whichever it is, one side saw AS2's router and the other AS3's
+  const names = [...lo.keys(), ...hi.keys()].sort();
+  assert.deepEqual(names, ['192.0.2.1', '192.0.2.4']);   // NYC's AS2 router before CHI, LA's AS3 router after DAL
+  const side = (m) => peerNetworks(m).map((p) => p.asn);
+  assert.deepEqual([side(lo), side(hi)].flat().sort(), [2, 3]);
+  assert.deepEqual([...mid.ha.keys(), ...mid.hb.keys()].sort(), ['192.0.2.2', '192.0.2.3']);
+});
+
+test('backboneStyle: busier is thicker and brighter; one route is the base look', () => {
+  const lo = backboneStyle(1, 50), hi = backboneStyle(50, 50);
+  assert.ok(hi.w > lo.w && hi.alpha > lo.alpha);
+  assert.deepEqual(backboneStyle(1, 1), backboneStyle(1, 1));
+  assert.ok(Number.isFinite(backboneStyle(1, 1).w));
+});
+
+test('peerNetworks: groups routers by network, busiest first', () => {
+  const m = new Map([['1', { hop: H('1', 7), n: 1 }], ['2', { hop: H('2', 7), n: 3 }], ['3', { hop: H('3', 8), n: 2 }]]);
+  const p = peerNetworks(m);
+  assert.deepEqual(p.map((x) => [x.asn, x.n]), [[7, 4], [8, 2]]);
+  assert.equal(p[0].routers[0].hop.ip, '2');
 });
