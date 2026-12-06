@@ -170,5 +170,22 @@ function landingNote(rows, matchKm = 5) {
     : 'Landing list from TeleGeography\u2019s per-cable data.';
 }
 
-if (typeof module !== 'undefined') module.exports = { orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+// A polygon wound the wrong way means "everything except this shape" to d3, and fills the whole map with land colour.
+// Some 10m world-atlas countries (the Maldives: a MultiPolygon of atolls) mix right and wrong windings, so test each
+// polygon on its own. `area` is d3.geoArea (steradians) on a Polygon geometry: more than a hemisphere (2*pi) means
+// the rings are inside out, so reverse them. Returns the feature unchanged when nothing needs it.
+function unflipFeature(f, area) {
+  const g = f.geometry;
+  if (!g || (g.type !== 'Polygon' && g.type !== 'MultiPolygon')) return f;
+  let changed = false;
+  const fix = (rings) => {
+    if (area({ type: 'Polygon', coordinates: rings }) <= 2 * Math.PI) return rings;
+    changed = true;
+    return rings.map((r) => r.slice().reverse());
+  };
+  const coords = g.type === 'Polygon' ? fix(g.coordinates) : g.coordinates.map(fix);
+  return changed ? { ...f, geometry: { type: g.type, coordinates: coords } } : f;
+}
+
+if (typeof module !== 'undefined') module.exports = { unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery };

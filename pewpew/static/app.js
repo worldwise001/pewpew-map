@@ -120,7 +120,7 @@ function resize() {
     flatPaths.borders = new Path2D(gp(topojson.mesh(w, w.objects.countries, (a, b) => a !== b)));
   }
   if (world10) {   // cached like the others: projected once per resize, never per frame
-    flatPaths.land10 = new Path2D(gp(topojson.feature(world10, world10.objects.countries)));
+    flatPaths.land10 = new Path2D(gp({ type: 'FeatureCollection', features: feats10.map((x) => x.f) }));
     flatPaths.borders10 = new Path2D(gp(topojson.mesh(world10, world10.objects.countries, (a, b) => a !== b)));
   }
   if (cablesGeo) flatPaths.cables = new Path2D(gp(cablesGeo));
@@ -156,7 +156,8 @@ function load10() {
   if (world10Started) return;
   world10Started = true;
   fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-10m.json').then((r) => r.json()).then((w) => {
-    feats10 = topojson.feature(w, w.objects.countries).features.map((f) => {
+    feats10 = topojson.feature(w, w.objects.countries).features.map((f0) => {
+      const f = unflipFeature(f0, d3.geoArea);   // the 10m Maldives is wound inside out and would flood the map
       const c = d3.geoCentroid(f), [[x0, y0], [x1, y1]] = d3.geoBounds(f), xe = x1 < x0 ? x1 + 360 : x1;
       const pts = [[x0, y0], [x0, y1], [xe, y0], [xe, y1], [(x0 + xe) / 2, y0], [(x0 + xe) / 2, y1], [x0, (y0 + y1) / 2], [xe, (y0 + y1) / 2]];
       return { f, c, r: Math.max(...pts.map((p) => d3.geoDistance(c, p))) + 0.05 };

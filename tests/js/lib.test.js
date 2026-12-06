@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -223,4 +223,19 @@ test('landing markers: hidden when zoomed out, small, urls escaped', () => {
   assert.ok(landingRadius(2.5) < landingRadius(8) && landingRadius(8) < 5);
   assert.equal(cableUrl('a b/c'), 'https://www.submarinecablemap.com/submarine-cable/a%20b%2Fc');
   assert.equal(landingUrl('x-y'), 'https://www.submarinecablemap.com/landing-point/x-y');
+});
+
+test('unflipFeature: reverses only the inside-out polygons of a feature, leaves the rest alone', () => {
+  const ring = [[0, 0], [1, 0], [1, 1], [0, 0]], big = [[5, 5], [6, 5], [6, 6], [5, 5]];
+  const area = (g) => (g.coordinates[0] === big ? 7 : 1);            // 7 sr: more than a hemisphere, so inside out
+  const f = { type: 'Feature', geometry: { type: 'Polygon', coordinates: [ring] } };
+  assert.equal(unflipFeature(f, area), f);                            // a normal country is returned as is
+  const g = unflipFeature({ type: 'Feature', geometry: { type: 'Polygon', coordinates: [big] } }, area);
+  assert.deepEqual(g.geometry.coordinates[0], big.slice().reverse());
+  const m = { type: 'Feature', geometry: { type: 'MultiPolygon', coordinates: [[ring], [big]] } };
+  const r = unflipFeature(m, area);
+  assert.deepEqual(r.geometry.coordinates[0][0], ring);               // the good atoll untouched
+  assert.deepEqual(r.geometry.coordinates[1][0], big.slice().reverse());
+  assert.deepEqual(m.geometry.coordinates[1][0], big);                // input not modified
+  assert.equal(unflipFeature({ type: 'Feature', geometry: null }, area).geometry, null);
 });
