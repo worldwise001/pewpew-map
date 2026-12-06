@@ -442,9 +442,10 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
     if (S.view === 'global') {
       const rs = isRemote(hs), rd = isRemote(hd);
       if (rs === rd || !shown(rs ? hs : hd)) return;
-      if (S.follow && !savedRoute(rs ? hs : hd)) return;   // no packets travel until the route is known: they would cut straight across
+      const known = routeFor(rs ? hs : hd);   // null while untraced, and for a trace that placed nothing
+      if (S.follow && !known) return;   // no packets travel until the route is known: they would cut straight across
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
-      const route = viaCables(routeFor(rs ? hs : hd) || [S.home, (rs ? hs : hd).ll]);
+      const route = viaCables(known || [S.home, (rs ? hs : hd).ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
         const P = makePath(rs ? route.slice().reverse() : route);
         S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0 });
