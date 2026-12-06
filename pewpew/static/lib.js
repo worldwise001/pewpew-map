@@ -440,6 +440,7 @@ function trunkStyle(n, max) {
   return { w: 2.6 + 2 * t, alpha: 0.86 + 0.14 * t };
 }
 // Peers of an edge as rows grouped by network: [{asn, as_name, n, routers}] busiest first, from a sideA/sideB map.
+const ttlText = (r) => !r ? '' : r[0] === r[1] ? String(r[0]) : `${r[0]}\u2013${r[1]}`;
 function peerNetworks(side) {
   const by = new Map();
   for (const { hop, n } of side.values()) {
@@ -595,22 +596,32 @@ function treeFind(root, id) {
   return n;
 }
 // Facts about a shared stretch ([a, b] pairs in route order, from sharedStretch): its two ends, length in km (km(a, b) between
-// [lon, lat] points) and the routers that lie on it, seen on the routes of `group` at the stretch's own places. Null when empty.
+// [lon, lat] points), the routers that lie on it and the ttl range it covers (overall `ttl` [lo, hi], and `ttls` per route), seen
+// on the routes of `group` at the stretch's own places. Null when empty.
 function stretchFacts(stretch, group, routes, km) {
   if (!stretch || !stretch.length) return null;
   const points = [stretch[0][0], ...stretch.map((s) => s[1])], keys = new Set(points.map(llKey)), routers = new Set();
   let len = 0;
   for (const [a, b] of stretch) len += km(a, b);
+  const ttls = new Map();   // ip -> [lowest, highest] ttl of that route's hops inside the stretch
+  let lo = Infinity, hi = -Infinity;
   for (const ip of group) {
     const v = routes.get(ip);
     ((v && v.path) || []).forEach((ll, i) => {
       if (!keys.has(llKey(ll))) return;
-      for (const h of (v.hops || [])[i] || []) if (h && h.ip && h.ip !== ip && !h.private) routers.add(h.ip);
+      for (const h of (v.hops || [])[i] || []) {
+        if (!h || !h.ip || h.ip === ip || h.private) continue;
+        routers.add(h.ip);
+        if (h.ttl == null) continue;
+        const r = ttls.get(ip) || [Infinity, -Infinity];
+        r[0] = Math.min(r[0], h.ttl); r[1] = Math.max(r[1], h.ttl); ttls.set(ip, r);
+        lo = Math.min(lo, h.ttl); hi = Math.max(hi, h.ttl);
+      }
     });
   }
-  return { from: points[0], to: points[points.length - 1], points, km: len, routers };
+  return { from: points[0], to: points[points.length - 1], points, km: len, routers, ttls, ttl: ttls.size ? [lo, hi] : null };
 }
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };
