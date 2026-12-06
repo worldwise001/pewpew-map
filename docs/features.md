@@ -58,7 +58,13 @@ To move between panels:
 
 ## Likely app
 
-For this machine's own connections, a remote host's panel (under "Likely app"), the stacked spot list and the "traffic through here" table of a router show a guess such as "probably Google Chrome (also Slack)". Hover it for the caveats.
+For this machine's own connections, pewpew shows a guess such as "probably Google Chrome (also Slack)":
+
+- on a host's page, as a row of chips directly under the protocol badges
+- in the stacked spot list and the "traffic through here" table of a router
+- as a "likely app" column in the route chooser and in a hop panel's route list, once any listed destination has a guess
+
+Hover a chip to see each app with its packet count and when it was last seen, plus the caveats below.
 
 pewpew polls the operating system's socket table every 3 seconds (`lsof` on macOS, `ss -tunp` on Linux) and matches each packet on protocol, local port, remote address and remote port. Turn it off with `--no-apps`.
 
