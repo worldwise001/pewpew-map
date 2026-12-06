@@ -654,8 +654,12 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
         node = c; n++;
       }
     } else direct.add(dest);   // none of the ISP's routers were saved (hidden or unnumbered hops): the first network seen is where it left
-    const next = gs[n];
-    if (!next) { inside.add(dest); continue; }
+    let next = gs[n];
+    if (!next) {   // no hop past the ISP answered: where it left is the destination's own network, when that is known
+      const dn = destNetOf(hosts.get(dest), isp);
+      if (!dn) { inside.add(dest); continue; }
+      next = { key: 'AS' + dn.asn, h: { asn: dn.asn, as_name: dn.name } };
+    }
     leaves.push({ dest, w, from: node.id, next });
     const evs = asnEv.get(String(next.h.asn)) || [];
     evs.push(handoffEvidence(next.h)); asnEv.set(String(next.h.asn), evs);
@@ -680,6 +684,14 @@ const hopSeq = (v) => (v && v.chain && v.chain.length ? v.chain : ((v && v.hops)
 const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0] : String(h.owner || h.as_name || ''));
 // Amazon's networks, by what a hop says about itself (its ASN, AS name, owner or hostname): its unannounced routers and its
 // edge addresses are still Amazon's, and they all stand for one node.
+// The network a destination itself belongs to, from what the map knows of the host: Amazon's (see destAmazon), else its own ASN
+// when that is not the ISP's. Used when no hop past the ISP answered, so the leaf is still named for where the traffic ends up.
+const destNetOf = (h, isp) => {
+  if (!h) return null;
+  if (destAmazon(h)) return { asn: 16509, name: 'AMAZON-02 - Amazon.com, Inc., US', amz: true };
+  const a = h.asn;
+  return a && a.asn && String(a.asn) !== String(isp) ? { asn: a.asn, name: a.name || '' } : null;
+};
 const AMAZON_ASN = new Set(['16509', '14618', '8987', '38895']);
 // A destination that is Amazon's by what the map knows of the host: its ASN, a published AWS range, or an amazonaws.com name.
 const destAmazon = (h) => !!h && (AMAZON_ASN.has(String(h.asn?.asn ?? h.asn)) || h.geo?.cloud?.provider === 'aws' || AMAZON_NAME.test(h.asn?.name || '') || /amazonaws\.com\b/i.test(`${h.hostname || ''} ${(h.names || []).join(' ')}`));
@@ -783,8 +795,10 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       prev = n.id; i++;
     }
     const next = hs[i];
-    if (!next && destAmazon(hosts.get(dest))) {   // the trace died inside the ISP, but the destination itself is Amazon's: it left towards Amazon
-      const xa = node('x:AS16509', { kind: 'exit', asn: 16509, net: 'Amazon (AS16509)', entries: new Map() });
+    const dn = !next && destNetOf(hosts.get(dest), isp);
+    if (dn) {   // no hop past the ISP answered, but the destination's own network is known: it left towards that, off the last ISP router
+      const nm = dn.amz ? 'Amazon (AS16509)' : `${String(dn.name).split(' - ').pop().replace(/,.*$/, '').trim() || 'AS' + dn.asn} (AS${dn.asn})`.replace(/^(AS\d+) \(AS\d+\)$/, '$1');
+      const xa = node('x:AS' + dn.asn, { kind: 'exit', asn: dn.asn, net: nm, entries: new Map() });
       touch(xa, dest, w, []);
       link(prev, xa.id, dest);
       continue;
@@ -792,7 +806,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     if (!next) {   // never left the ISP's own routers, or no usable hop at all: the catch-all, hung off the gateway (WAN)
       const xo = node('x:other', { kind: 'exit', asn: null, net: 'Other', other: true, entries: new Map() });
       touch(xo, dest, w, []);
-      link('gw', xo.id, dest);
+      link(prev, xo.id, dest);   // off the last ISP router it traversed (the gateway when none was seen)
       continue;
     }
     const nk = netOf(next);
@@ -1036,7 +1050,6 @@ function ispPaths(g) {
   const m = new Map();
   for (const [d, ns] of out) {
     ns.sort((a, b) => (a.kind === 'exit') - (b.kind === 'exit') || a.depth - b.depth);
-    if (ns[ns.length - 1].id === 'x:other') ns.splice(0, ns.length, ...ns.filter((n) => n.kind === 'wan' || n.kind === 'exit'));   // Other hangs off WAN: skip the hops
     m.set(d, ns.map((n) => n.id));
   }
   return m;

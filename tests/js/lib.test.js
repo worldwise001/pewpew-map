@@ -753,7 +753,7 @@ test('ispPaths: each destination\'s nodes in path order, the exit last; routes t
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
   const m = ispPaths(ispRouterGraph(routes, hosts, 64500));
   assert.deepEqual(m.get('198.51.100.1'), ['r:192.0.2.1', 'r:192.0.2.2', 'x:AS64501']);
-  assert.deepEqual(m.get('198.51.100.2'), ['x:other']);   // never left the ISP's routers: the catch-all (hung off the gateway, hops skipped)
+  assert.deepEqual(m.get('198.51.100.2'), ['r:192.0.2.1', 'x:other']);   // never left the ISP's routers: the catch-all, off the last router it passed
   assert.deepEqual(m.get('198.51.100.3'), ['x:AS64501']);   // straight from the gateway
   assert.deepEqual(m.get('198.51.100.4'), ['x:other']);   // no usable hop: the catch-all too
 });
@@ -779,9 +779,9 @@ test('addWan: the gateway links only to a WAN node, which links to everything th
   const gi = addWan(ispRouterGraph(inside, hs, 64500)), pi = ispPaths(gi);
   const other = gi.nodes.find((n) => n.id === 'x:other');
   assert.deepEqual([other.kind, other.label, other.other, [...other.dests].sort()], ['exit', 'Other', true, ['198.51.100.3', '198.51.100.4']]);   // never left the ISP's routers, or no usable hop
-  assert.deepEqual(pi.get('198.51.100.3'), ['wan', 'x:other']);   // hangs off WAN: the ISP hop it passed is skipped
+  assert.deepEqual(pi.get('198.51.100.3'), ['wan', 'r:192.0.2.1', 'x:other']);   // off the last ISP router it passed
   assert.deepEqual(pi.get('198.51.100.4'), ['wan', 'x:other']);
-  assert.deepEqual(gi.links.filter((l) => l.b === 'x:other').map((l) => l.a), ['wan']);
+  assert.deepEqual(gi.links.filter((l) => l.b === 'x:other').map((l) => l.a).sort(), ['r:192.0.2.1', 'wan']);   // and off WAN when no ISP router was seen
   const empty = { nodes: [], links: [], maxDepth: 0 };
   assert.equal(addWan(empty), empty);
 });
@@ -819,7 +819,7 @@ test('ispTree: WAN at the root, hops in order outward, clouds as leaves, no over
   assert.deepEqual([t.get('wan').level, t.get('wan').off, t.get('wan').parent], [0, 0, null]);
   assert.deepEqual(['r:192.0.2.1', 'r:192.0.2.2', 'r:192.0.2.3'].map((k) => t.get(k).level), [1, 2, 3]);   // TTL order outward
   assert.equal(t.get('x:AS64501').parent, 'r:192.0.2.2'); assert.equal(t.get('x:AS64501').level, 3);   // a cloud is a leaf under its last hop
-  assert.equal(t.get('x:other').parent, 'wan');
+  assert.equal(t.get('x:other').parent, 'r:192.0.2.3');   // off the last ISP router its routes passed
   for (const n of g.nodes) assert.ok(t.has(n.id), n.id);   // everything is reached
   const byLevel = new Map();
   for (const [id, v] of t) { if (!byLevel.has(v.level)) byLevel.set(v.level, []); byLevel.get(v.level).push(v.off); }
@@ -917,11 +917,12 @@ test('ispRouterGraph: registry netnames of Amazon (AMAZO-4, AMAZON-02, AMAZO-ZIA
   const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
   const exits = g.nodes.filter((n) => n.kind === 'exit');
   assert.deepEqual(exits.map((n) => [n.id, n.label, n.dests.size]), [['x:AS16509', 'Amazon (AS16509)', 4]]);
-  // a destination known by its network name alone is Amazon's too, and an unrelated name is not
+  // a destination known by its network name alone is Amazon's too, and an unrelated network is its own cloud
   const dead = { chain: [bell(2, '192.0.2.1')] };
   const g2 = ispRouterGraph(new Map([['203.0.113.95', dead], ['203.0.113.96', dead]]), new Map([['203.0.113.95', { ll: [1, 1], asn: { asn: 1, name: 'AMAZO-4 - Example' } }], ['203.0.113.96', { ll: [1, 1], asn: { asn: 2, name: 'AMAZINGNET' } }]]), 577, () => 0, new Set(), 99, [], true);
   assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS16509').dests], ['203.0.113.95']);
-  assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:other').dests], ['203.0.113.96']);
+  assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS2').dests], ['203.0.113.96']);   // any known network names the leaf; only the unknown go to Other
+  assert.ok(!g2.nodes.some((n) => n.id === 'x:other'));
 });
 
 test('ispRouterGraph: a tail of silent hops after the last ISP router makes no nodes and does not break the trunk or the leaf', () => {
@@ -996,4 +997,24 @@ test('knownPath: home then every placed hop; never the placeholder; null when no
   assert.equal(knownPath(H, { path: [], full: [] }), null);
   assert.equal(knownPath(H, { path: [UNLOCATED] }), null);
   assert.equal(knownPath(H, null), null);
+});
+
+test('ispRouterGraph / ispRoutes: a trace whose answering hops all end inside the ISP is routed through those hops and classed by the destination\'s own network', () => {
+  const bell = (ttl, ip, owner) => ({ ttl, ip, owner });
+  // the real shape: a private hop, Bell hops with silent gaps, then nothing answers for the rest of the route
+  const chain = [{ ttl: 1, ip: '10.0.0.1', private: true }, bell(2, '192.0.2.1', 'EXAMPLE-ICN21'), bell(5, '192.0.2.2', 'EXAMPLENET-5'), bell(6, '192.0.2.3', 'EXAMPLE-ICN21'), bell(7, '192.0.2.4', 'EXAMPLENET-5'), bell(8, '192.0.2.5', 'EXAMPLENET-5')];
+  const routes = new Map([['203.0.113.10', { chain }], ['203.0.113.11', { chain }]]);
+  const hosts = new Map([['203.0.113.10', { ll: [1, 1], asn: { asn: 54113, name: 'FASTLY - Fastly, Inc., US' }, hostname: 'cdn.example.test' }], ['203.0.113.11', { ll: [1, 1] }]]);   // the second host's network is unknown
+  const g = addWan(ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true));
+  const fastly = g.nodes.find((n) => n.id === 'x:AS54113'), other = g.nodes.find((n) => n.id === 'x:other');
+  assert.deepEqual([fastly.label, [...fastly.dests]], ['Fastly (AS54113)', ['203.0.113.10']]);   // a named cloud, not Other
+  assert.deepEqual([...other.dests], ['203.0.113.11']);   // only the unknown stays in Other
+  assert.deepEqual(g.links.filter((l) => l.b === 'x:AS54113' || l.b === 'x:other').map((l) => l.a), ['r:L5', 'r:L5']);   // both leave from the last Bell router
+  assert.deepEqual(ispPaths(g).get('203.0.113.10'), ['wan', 'r:L1', 'r:L2', 'r:L3', 'r:L4', 'r:L5', 'x:AS54113']);   // through the routers it traversed, in TTL order
+  // the "where traffic leaves your ISP" classification agrees: the destination counts as handed off to its own network
+  const hops = (ip, asn, as_name) => ({ ip, asn, as_name, city: 'Metro', cc: 'XX', ttl: 2, ll: [1, 1] });
+  const rr = new Map([['203.0.113.10', { hops: [[hops('192.0.2.1', 577, 'BACOM - Bell Canada, CA')]] }], ['203.0.113.11', { hops: [[hops('192.0.2.1', 577, 'BACOM - Bell Canada, CA')]] }]]);
+  const r = ispRoutes(rr, hosts, 577);
+  assert.deepEqual([[...r.inside], r.handoffs.size], [['203.0.113.11'], 1]);   // only the unknown is "never leaves"
+  assert.deepEqual([...r.handoffs.values()][0].nets.map((n) => [n.asn, [...n.dests]]), [[54113, ['203.0.113.10']]]);
 });
