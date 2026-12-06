@@ -87,6 +87,15 @@ Off by default. Turn it on with `≋ Infra` or `n`.
 - Click an exchange or facility for details and its PeeringDB page.
 - Long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.
 
+## Observed backbone routes
+
+Off by default. Turn it on with `⌁ Backbone` or `b` (the choice is remembered; `?backbone=1` forces it on).
+
+- Thin dashed lines between places that consecutive routers of one network occupied on your saved traceroutes, coloured by network. Busier edges (more routes) are thicker and brighter. Edges inside one place, private hops and hops with no known network or place are skipped.
+- These are **inferred**, not fibre paths: a traceroute shows where routers are, not the cable between them, and router places from GeoIP can be wrong. The line is a great circle between the two places.
+- Click an edge to centre the map on it and open its panel: network and AS number, the midpoint's coordinates, the two ends (click one to open that location), and the routes using it. "More detail" lists the routers at the ends and the observed routing peers: networks and routers seen just before and after the edge. Click a router for the traffic through it.
+- It needs traceroutes: they come from background traces (`--auto-trace`) and are not made with `--demo`, so the demo map shows no edges.
+
 ## Grafana
 
 pewpew has a Prometheus `/metrics` endpoint and an embeddable view (`?embed=1`). A dashboard and scrape config are in [contrib/grafana](../contrib/grafana); setup is in [Grafana](grafana.md).

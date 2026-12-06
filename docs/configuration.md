@@ -73,6 +73,7 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 | `d` | fade idle dots |
 | `u` | show unplaced (country-only) hosts |
 | `n` | cables, IXPs and facilities overlay |
+| `b` | observed backbone routes overlay |
 | `r` | follow traceroute paths |
 | `a` | auto-rotate the globe |
 | `l` | locate me (browser geolocation) |

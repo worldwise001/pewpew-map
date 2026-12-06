@@ -128,3 +128,6 @@ tr.e2 td { color: #fca5a5 !important; } tr.e1 td { color: #fde68a !important; }
 #hint .credit { opacity: .7; font-size: 10px; }
 .tag.geo-guess { border-style: dashed; color: #94a3b8; }
 .guess { color: #94a3b8; font-style: italic; }
+
+/* backbone panel: the collapsible detail block */
+details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color: #38bdf8; font-size: 12px; } details.more > summary:hover { filter: brightness(1.25); }

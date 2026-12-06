@@ -71,6 +71,8 @@ const S = {
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
   approx: params.has('approx') ? params.get('approx') !== '0' : store('approx', false),
   showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
+  showBackbone: params.has('backbone') ? params.get('backbone') !== '0' : store('backbone', false),
+  bbEdges: new Map(), bbList: [], bbMax: 1,
   hidden: store('hidden2', {}),
   hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
   proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
@@ -551,6 +553,7 @@ async function loadRoutes() {
       if (!isV6(ip)) S.routes24.set(ip.split('.').slice(0, 3).join('.'), v);
     }
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
+    rebuildBackbone();
   } catch { /* server restarting */ }
 }
 
@@ -1011,6 +1014,7 @@ function drawGlobe(now) {
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawHubs(1);
   drawInfraHighlight(1, d3.geoPath(ortho, ctx));
+  drawBackbone(1);
   drawLinksAndDots(now, 1);
   drawPing(1);
 }
@@ -1028,6 +1032,7 @@ function drawFlat(now, k) {
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawHubs(k);
   drawInfraHighlight(k, null);
+  drawBackbone(k);
   drawLinksAndDots(now, k);
   drawPing(k);
 }
@@ -1348,7 +1353,7 @@ function hitTest(mx, my) {
         prev = p;
       }
     }
-    return bl ? { type: 'flow', a: bl.a, b: bl.b } : null;
+    return bl ? { type: 'flow', a: bl.a, b: bl.b } : backboneHit(wx, wy, 5 / k);
   }
   const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
   let best = null, bd = 20 / Math.max(1, z.k) + 6;
@@ -1394,6 +1399,7 @@ cv.addEventListener('click', (e) => {
   if (hit.near && hit.near.length > 1) return showInfraGroup(hit.near);
   if (hit.type === 'ix' || hit.type === 'fac') return showInfraItem(hit);
   if (hit.type === 'landing') return showLanding(hit);
+  if (hit.type === 'backbone') return showBackbone(hit.key);
   select(hit);
 });
 cv.addEventListener('mousemove', (e) => {
@@ -1439,6 +1445,10 @@ cv.addEventListener('mousemove', (e) => {
   else if (hit.type === 'landing') {
     const l = S.infra.landings[hit.i];
     html = `<b>${esc(l.name)}</b><br><span class="ip">cable landing area · ${l.cables.length} cable${l.cables.length === 1 ? '' : 's'} (approximate) · click for the list</span>`;
+  }
+  else if (hit.type === 'backbone') {
+    const e = S.bbEdges.get(hit.key);
+    if (e) html = `<b>${esc(e.as_name || 'AS' + e.asn)}</b> · observed backbone route<br><span class="ip">AS${esc(e.asn)} · ${e.n} route${e.n === 1 ? '' : 's'} · inferred from traceroutes · click for details</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
@@ -1491,6 +1501,7 @@ $('#color').addEventListener('change', (e) => setMode(e.target.value));
 $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
+$('#backbone').addEventListener('click', () => setBackbone(!S.showBackbone));
 $('#approx').addEventListener('click', () => { setApprox(!S.approx); updateUnplaced(); });
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
@@ -1507,6 +1518,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'a') S.spin = !S.spin;
   else if (e.key === 'd') setFade(!S.fade);
   else if (e.key === 'n') setInfra(!S.showInfra);
+  else if (e.key === 'b') setBackbone(!S.showBackbone);
   else if (e.key === 'u') { setApprox(!S.approx); updateUnplaced(); }
   else if (e.key === 'l') locateHome(true);
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
@@ -2059,6 +2071,90 @@ $('#panel-body').addEventListener('click', (e) => {
   if (sh) selectIp(sh.dataset.switchHost || sh.dataset.ip);
 });
 
+// ------------------------------------------------------------------ observed backbone routes
+// Edges between located traceroute hops, per network (pure aggregation in lib.js). Inferred from saved traceroutes:
+// a traceroute shows which places a network's routers sit in, not the fibre between them, so edges are drawn dashed.
+function rebuildBackbone() {
+  if (!S.showBackbone) return;
+  S.bbEdges = backboneEdges(S.routes, kmBetween);
+  S.bbList = [...S.bbEdges.values()].sort((a, b) => a.n - b.n);   // busiest drawn last, on top
+  S.bbMax = S.bbList.length ? S.bbList[S.bbList.length - 1].n : 1;
+}
+function setBackbone(v) {
+  S.showBackbone = v; save('backbone', v); $('#backbone').classList.toggle('on', v);
+  if (v) rebuildBackbone(); else if (S.sel && S.sel.type === 'backbone') select(null);
+  S.proj.length = 0;
+}
+function drawBackbone(k) {
+  if (!S.showBackbone || !S.bbList.length) return;
+  const selKey = S.sel && S.sel.type === 'backbone' ? S.sel.key : null;
+  ctx.lineCap = 'round';
+  for (const e of S.bbList) {
+    const st = backboneStyle(e.n, S.bbMax), on = e.key === selKey;
+    ctx.strokeStyle = hashHue(e.asn);
+    ctx.globalAlpha = on ? 1 : st.alpha;
+    ctx.lineWidth = (st.w + (on ? 1.2 : 0)) / k;
+    ctx.setLineDash(on ? [] : [5 / k, 4 / k]);   // dashed: inferred from traceroutes, not a surveyed path
+    strokeArc(e.a, e.b, 14);
+  }
+  ctx.setLineDash([]); ctx.globalAlpha = 1;
+}
+// The nearest edge within `tol` px of a world point (wx, wy), or null.
+function backboneHit(wx, wy, tol) {
+  if (!S.showBackbone) return null;
+  let best = null, bd = tol;
+  for (const e of S.bbList) {
+    let prev = null;
+    for (let i = 0; i <= 14; i++) {
+      const p = arcPoint(e.a, e.b, i / 14);
+      if (prev && p[2] && prev[2]) { const d = segDist(wx, wy, prev[0], prev[1], p[0], p[1]); if (d <= bd) { bd = d; best = e; } }
+      prev = p;
+    }
+  }
+  return best ? { type: 'backbone', key: best.key } : null;
+}
+const netLink = (asn, name) => `${asn ? `<span class="asn-link" data-asn="${esc(asn)}" style="color:${hashHue(asn)}">AS${esc(asn)}</span> ` : ''}${esc(name || '')}`;
+function showBackbone(key) {
+  const e = S.bbEdges.get(key);
+  unselect();
+  if (!e) return select(null);
+  panelView(() => showBackbone(key));
+  S.sel = { type: 'backbone', key };
+  const spot = (ll) => S.hopDots.get(ll[0].toFixed(1) + ',' + ll[1].toFixed(1));
+  const placeName = (ll) => { const d = spot(ll); return d ? hopDotLabel(d) : `${ll[1].toFixed(1)}, ${ll[0].toFixed(1)}`; };
+  const routerRows = (m) => [...m.values()].sort((a, b) => b.n - a.n).map(({ hop, n }) => ({
+    cls: 'go', attrs: ` data-router="${esc(hop.ip)}" title="click for the traffic through this router"`,
+    cells: [`${esc(hop.name || hop.ip)}${hop.name ? `<div class="ip">${esc(hop.ip)}</div>` : ''}`, netLink(hop.asn, hop.as_name), String(n)] }));
+  const peerSection = (title, side) => {
+    const nets = peerNetworks(side);
+    return nets.length ? { h: title, table: { head: ['network', 'router', 'routes'], rows: nets.flatMap((p) => p.routers.slice(0, 4).map((r, i) => ({
+      cls: 'go', attrs: ` data-router="${esc(r.hop.ip)}"`,
+      cells: [i ? '' : netLink(p.asn, p.as_name) + (p.asn === e.asn ? ' <span class="note">same network</span>' : ''), `${esc(r.hop.name || r.hop.ip)}${r.hop.name ? `<div class="ip">${esc(r.hop.ip)}</div>` : ''}`, String(r.n)] }))).slice(0, 24) } }
+      : { h: title, note: 'none seen: the edge is at the start or end of every route that uses it' };
+  };
+  const dests = [...e.dests];
+  const peers = [peerSection(`Beyond ${placeName(e.a)}`, e.sideA), peerSection(`Beyond ${placeName(e.b)}`, e.sideB)];
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = panelHtml({
+    title: e.as_name || 'AS' + e.asn, tag: 'backbone', sub: `AS${e.asn} · ${placeName(e.a)} ↔ ${placeName(e.b)} · ${Math.round(e.km).toLocaleString('en-US')} km apart`,
+    at: e.mid,
+    sections: [
+      { h: 'The two ends', table: { rows: [e.a, e.b].map((ll, i) => ({
+        cls: 'go', attrs: ` data-ll="${ll[0]},${ll[1]}" title="click to fly there and open this location"`,
+        cells: [`<b>${esc(placeName(ll))}</b><div class="ip">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</div>`,
+          [...(i ? e.hb : e.ha).values()].slice(0, 3).map((x) => esc(x.hop.name || x.hop.ip)).join('<br>')] })) } },
+      { h: `Routes using it (${e.n})`, chips: dests.slice(0, 40).map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-goto="${esc(ip)}"` })) },
+      { html: `<details class="more"><summary>More detail: observed routers and routing peers</summary>
+        <h3>Routers at the ends</h3>
+        <table class="hops"><tr><th>router</th><th>network</th><th>routes</th></tr>${[...routerRows(e.ha), ...routerRows(e.hb)].map((r) => `<tr class="${r.cls}"${r.attrs}>${r.cells.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
+        ${peers.map((p) => panelHtml({ title: '', sections: [p] }, esc).replace('<h2></h2>', '')).join('')}
+        </details>` },
+      { note: 'Inferred from traceroutes: this joins two places where routers of this network appeared one after another on saved routes. It is not a physical fibre path, and the real path between the ends may differ.' },
+      { note: 'Peers are the networks and routers seen just before and after this edge on those routes. Click a router for the traffic through it.' }] }, esc);
+  $('#panel-body').querySelectorAll('[data-goto]').forEach((el) => el.addEventListener('click', () => select({ type: 'host', ip: el.dataset.goto })));
+  flyTo(e.mid);
+}
+
 // ------------------------------------------------------------------ boot
 async function loadSnapshot() {
   const snap = await (await fetch('/api/snapshot')).json();
@@ -2084,7 +2180,7 @@ addEventListener('resize', resize);
 $('#color').value = S.mode;
 $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
 $('#inbound').classList.toggle('on', S.inboundOnly);
-setFade(S.fade); setApprox(S.approx); setInfra(S.showInfra); loadInfra();
+setFade(S.fade); setApprox(S.approx); setInfra(S.showInfra); setBackbone(S.showBackbone); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
 // Active ping (opt-in on the server, --ping-hosts): ask about one busy host with a precise plain-GeoIP place at a time.
