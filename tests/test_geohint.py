@@ -30,6 +30,15 @@ class HostnameTest(unittest.TestCase):
         self.assertEqual(self.city("port-channel1.core2.tor1.he.net"), "Toronto")
         self.assertIsNone(self.city("tor.example.net"))
 
+    def test_hurricane_electric_site_codes(self):
+        # HE names its sites with its own codes (ash = Ashburn, fmt = Fremont) next to airport codes
+        from pewpew import hints
+        hints.load()
+        self.assertEqual(self.city("100ge0-36.core1.ash1.he.net"), "Ashburn")
+        self.assertEqual(self.city("core2.fmt2.he.net"), "Fremont")
+        self.assertEqual(self.city("core1.fra1.he.net"), "Frankfurt")
+        self.assertIsNone(self.city("ash1.example.net"))
+
     def test_registrable_domain_ignored_and_misc(self):
         self.assertIsNone(self.city("www.paris.com"))   # the domain itself says nothing about location
         self.assertEqual(from_hostname(""), (None, None))
