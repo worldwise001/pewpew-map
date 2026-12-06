@@ -23,7 +23,7 @@ import urllib.request
 
 from . import geohint
 
-UA = "pewpew (+https://github.com/worldwise001/pewpew)"
+UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 DAY = 86400
 
 # region -> (city, cc, lat, lon): the metro the region's data centres are in

@@ -1,6 +1,6 @@
 # pewpew
 
-[![ci](https://github.com/worldwise001/pewpew/actions/workflows/ci.yml/badge.svg)](https://github.com/worldwise001/pewpew/actions/workflows/ci.yml)
+[![ci](https://github.com/worldwise001/pewpew-map/actions/workflows/ci.yml/badge.svg)](https://github.com/worldwise001/pewpew-map/actions/workflows/ci.yml)
 [![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](LICENSE)
 
 A live "pew pew" map of your network: every packet or flow is drawn as a shot flying between your home and where it went, on a 3D globe, a flat world map, or a graph of your LAN.
@@ -23,12 +23,12 @@ A live "pew pew" map of your network: every packet or flow is drawn as a shot fl
 Needs Python 3.10+ and nothing else (stdlib only). Live capture also needs `tshark` (Wireshark).
 
 ```bash
-git clone https://github.com/worldwise001/pewpew && cd pewpew
+git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
 python3 server.py --demo                      # made-up traffic, to look around
 open http://127.0.0.1:8765
 ```
 
-Or install it as a `pewpew` command (`pip install .`, or `pipx install .`) and run `pewpew --demo`. From a checkout, `python3 server.py` and `python3 -m pewpew` are the same thing.
+Or install it as a `pewpew` command (`pipx install pewpew-map`, or `pip install .` from a checkout) and run `pewpew --demo`. From a checkout, `python3 server.py` and `python3 -m pewpew` are the same thing.
 
 Real traffic:
 
