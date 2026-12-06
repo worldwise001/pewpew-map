@@ -147,6 +147,16 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(hop["geo"]["city"], "Toronto")
         self.assertEqual(hop["geo_src"], "hostname")
 
+    def test_saved_hops_are_placed_again_with_current_rules(self):
+        # saved by older rules: a strong name (tor2) left on a precise GeoIP fix for HE's registered address
+        hop = {"ttl": 8, "ip": "216.66.24.130", "name": "hundredgige0-0-0-7.core3.tor2.he.net", "rtt": 7.1, "private": False,
+               "geo_src": "geoip", "geo": {"lat": 26.139, "lon": -80.1214, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}}
+        self.store.save_trace({"ip": "198.51.100.77", "started": time.time(), "finished": time.time(), "status": "done", "hops": [hop]})
+        h = self.lk.trace("198.51.100.77")["hops"][0]
+        self.assertEqual((h["geo"]["city"], h["geo_src"]), ("Toronto", "hostname"))
+        path = self.lk.routes()["198.51.100.77"]["path"]
+        self.assertAlmostEqual(path[0][1], 43.65, places=1)
+
     def test_routes_merge_and_skip_coarse(self):
         hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 1.0}
         self.store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done",

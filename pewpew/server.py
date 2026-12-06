@@ -1630,6 +1630,8 @@ def main():
         print(f"listen:  udp {info['listen']}  exporters: {', '.join(args.allow_exporter) or 'any'}")
     if args.exclude_udp:
         print(f"exclude: udp ports {sorted(args.exclude_udp)} + tcp/{args.port} to/from this host")
+        print("         (router feeds: NetFlow 2055/9995/9996, IPFIX 4739, sFlow 6343, TZSP 37008, and this page's own traffic;")
+        print("          drawing them would show the map's input as traffic. --exclude-port adds more, --no-exclude turns it off)")
 
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
