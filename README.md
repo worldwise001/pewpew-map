@@ -1,7 +1,10 @@
 # pewpew
 
-[![ci](https://github.com/worldwise001/pewpew-map/actions/workflows/ci.yml/badge.svg)](https://github.com/worldwise001/pewpew-map/actions/workflows/ci.yml)
-[![license: MIT](https://img.shields.io/badge/license-MIT-blue.svg)](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE)
+[![CI](https://github.com/worldwise001/pewpew-map/actions/workflows/ci.yml/badge.svg)](https://github.com/worldwise001/pewpew-map/actions/workflows/ci.yml)
+[![Semgrep](https://github.com/worldwise001/pewpew-map/actions/workflows/semgrep.yml/badge.svg)](https://github.com/worldwise001/pewpew-map/actions/workflows/semgrep.yml)
+[![PyPI](https://img.shields.io/pypi/v/pewpew-map)](https://pypi.org/project/pewpew-map/)
+[![Python](https://img.shields.io/pypi/pyversions/pewpew-map)](https://pypi.org/project/pewpew-map/)
+[![License: MIT](https://img.shields.io/github/license/worldwise001/pewpew-map)](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE)
 
 A live "pew pew" map of your network. Every packet or flow is drawn as a shot flying between your home and where it went.
 
