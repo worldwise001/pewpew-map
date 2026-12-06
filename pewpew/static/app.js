@@ -83,7 +83,7 @@ const S = {
   zt: { home: d3.zoomIdentity, flat: d3.zoomIdentity, globe: d3.zoomIdentity },
   rot: [0, -20], gz: 1, lastInteract: 0,
   home: store('home', null) || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
-  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', devDirty: true,
+  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
@@ -607,6 +607,88 @@ function viaCables(pts) {
   }
   return out;
 }
+// ---- exchanges and cables, from the infra data
+let ixIndexAt = null, ixIndex = new Map();
+function ixIdx(name) {   // exchange name -> index into S.infra.ixps
+  if (!S.infra) return undefined;
+  if (ixIndexAt !== S.infra) { ixIndexAt = S.infra; ixIndex = new Map(S.infra.ixps.map((x, i) => [x.name, i])); }
+  return ixIndex.get(name);
+}
+const kmBetween = (a, b) => d3.geoDistance(a, b) * 6371;
+// The exchanges a trace hop tells us about: `lan` = the address is on the exchange's peering LAN (solid),
+// `likely` = the two networks meeting here are both members of an exchange near this hop (a hint only).
+function hopIxs(h) {
+  const out = [];
+  if (h.ix) out.push({ name: h.ix.name, i: ixIdx(h.ix.name), via: 'lan' });
+  else if (h.ix_guess && S.infra && h.geo && h.geo.lat != null) {
+    const near = h.ix_guess.map((n) => ixIdx(n)).filter((i) => i !== undefined)
+      .map((i) => ({ i, km: kmBetween([h.geo.lon, h.geo.lat], [S.infra.ixps[i].lon, S.infra.ixps[i].lat]) }))
+      .filter((c) => c.km < 400).sort((a, b) => a.km - b.km).slice(0, 2);
+    for (const c of near) out.push({ name: S.infra.ixps[c.i].name, i: c.i, via: 'likely', km: Math.round(c.km) });
+  }
+  return out;
+}
+// Cables with an end near a place (cable-geo lines end at landing stations): [[name, km], ...] nearest first.
+function cablesNear(lon, lat, maxKm = 400, n = 12) {
+  const best = new Map();
+  for (const s of cableSegs) for (const e of [s.a, s.b]) {
+    const km = kmBetween([lon, lat], e);
+    if (km <= maxKm && km < (best.get(s.name) ?? Infinity)) best.set(s.name, km);
+  }
+  return [...best].sort((a, b) => a[1] - b[1]).slice(0, n);
+}
+// Highlights: the exchanges a selected host's path crosses, and an opened exchange's nearby cables.
+function drawInfraHighlight(k, gp) {
+  if (!S.infra) return;
+  const ixs = new Set(S.hi && S.hi.ix !== undefined ? [S.hi.ix] : []);
+  const t = S.sel && S.sel.type === 'host' ? S.traces.get(S.sel.ip) : null;
+  if (t && t.hops) for (const h of t.hops) for (const x of hopIxs(h)) if (x.i !== undefined) ixs.add(x.i);
+  if (S.hi && S.hi.cables && S.hi.cables.size) {
+    ctx.strokeStyle = '#38bdf8cc'; ctx.lineWidth = 1.8 / k; ctx.beginPath();
+    for (const s of cableSegs) {
+      if (!S.hi.cables.has(s.name)) continue;
+      if (gp) gp({ type: 'LineString', coordinates: s.coords });
+      else s.coords.forEach((c, i) => { const p = flat(c); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); });
+    }
+    ctx.stroke();
+  }
+  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.6 / k;
+  for (const i of ixs) {
+    const x = S.infra.ixps[i], p = x && pt([x.lon, x.lat]); if (!p) continue;
+    ctx.beginPath(); ctx.arc(p[0], p[1], (5 + Math.sqrt(x.nets) * 0.12) / zs(k), 0, 7); ctx.stroke();
+  }
+}
+// Spin or pan the map to a place and pulse a ring there (clicking a traceroute hop in the panel).
+function flyTo(ll) {
+  if (S.view === 'home') switchView('global');
+  S.lastInteract = performance.now();
+  S.ping = { ll, t0: performance.now() };
+  if (S.globe) {
+    const from = S.rot.slice(), to = [-ll[0], Math.max(-85, Math.min(85, -ll[1]))];
+    const dl = ((to[0] - from[0] + 540) % 360) - 180, t0 = performance.now();   // the short way round
+    S.gz = Math.max(S.gz, 3); S.zt.globe = d3.zoomIdentity.scale(S.gz); cv.__zoom = S.zt.globe;
+    const step = (now) => {
+      const t = Math.min(1, (now - t0) / 700), e = t * (2 - t);
+      S.rot[0] = from[0] + dl * e; S.rot[1] = from[1] + (to[1] - from[1]) * e; S.lastInteract = now;
+      if (t < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  } else {
+    const p = flat(ll), k = Math.max(S.zt.flat.k, 6);
+    d3.select(cv).transition().duration(700).call(zoom.transform, d3.zoomIdentity.translate(W / 2, H / 2).scale(k).translate(-p[0], -p[1]));
+  }
+}
+function drawPing(k) {
+  const g = S.ping; if (!g) return;
+  const t = (performance.now() - g.t0) / 2400;
+  if (t >= 1) { S.ping = null; return; }
+  const p = pt(g.ll); if (!p) return;
+  ctx.lineWidth = 2 / k;
+  for (const o of [0, 0.4]) {
+    const u = (t + o) % 1;
+    ctx.strokeStyle = `rgba(250,204,21,${(1 - u) * 0.9})`; ctx.beginPath(); ctx.arc(p[0], p[1], (5 + 40 * u) / zs(k), 0, 7); ctx.stroke();
+  }
+}
 // Major interconnection and cloud hubs: where most CDN PoPs and datacenters cluster. Public, well-known
 // places, drawn as faint diamonds so you can tell "Ashburn" from "somewhere in Virginia" at a glance.
 const HUBS = [
@@ -812,6 +894,7 @@ function drawGlobe(now) {
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawHubs(1);
   drawLinksAndDots(now, 1);
+  drawPing(1);
 }
 function drawFlat(now, k) {
   ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.sphere);
@@ -824,6 +907,7 @@ function drawFlat(now, k) {
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawHubs(k);
   drawLinksAndDots(now, k);
+  drawPing(k);
 }
 // Hosts placed at the same spot (one city, one PoP) share a single dot with a count. Clicking it opens
 // the panel with every destination there (see renderPlace).
@@ -1454,6 +1538,15 @@ function shodanSection(ip) {
     ${s.cpes?.length ? `<dt>CPE</dt><dd class="note">${s.cpes.slice(0, 8).map(esc).join('<br>')}</dd>` : ''}
     ${s.last_update ? `<dt>scanned</dt><dd>${esc(s.last_update)}</dd>` : ''}</dl>`;
 }
+// "Exchanges on this path": crossed (hop on the peering LAN) first, then the likely ones.
+function exchangesOnPath(t) {
+  const seen = new Map();
+  for (const h of t.hops) for (const x of hopIxs(h)) if (!seen.has(x.name) || x.via === 'lan') seen.set(x.name, x);
+  if (!seen.size) return '';
+  const chip = (x) => `<span class="tag ix${x.via === 'lan' ? '' : ' guess'}"${x.i !== undefined ? ` data-ix="${x.i}"` : ''}>${esc(x.name)}${x.via === 'lan' ? '' : ' (likely)'}</span>`;
+  return `<h3>Exchanges on this path</h3><div>${[...seen.values()].sort((a, b) => (a.via === 'lan' ? 0 : 1) - (b.via === 'lan' ? 0 : 1)).map(chip).join(' ')}</div>
+    <div class="note">Crossed = a hop's address is on the exchange's peering network. Likely = the two networks meeting there are both members; they may peer elsewhere.</div>`;
+}
 function traceSection(ip) {
   if (!S.caps.trace) return '';
   const t = S.traces.get(ip);
@@ -1467,10 +1560,17 @@ function traceSection(ip) {
       const where = [g.city, g.cc].filter(Boolean).join(', ');
       const as = h.asn ? `<span class="asn-link" data-asn="${h.asn}" style="color:${hashHue(h.asn)}">AS${h.asn}</span> ${esc((h.as_name || '').slice(0, 28))}` : h.private ? '<span class="note">private</span>' : h.owner ? `<span class="note">${esc(h.owner)} (unannounced)</span>` : '';
       const rel = h.rel ? `<br><span class="tag rel-${esc(h.rel.replace(' ', '-'))}" title="BGP relationship from the previous network (RIPEstat)">→ ${esc(h.rel)}</span>` : '';
-      const ix = h.ix ? `<br><span class="tag ix" title="hop is on an IXP peering LAN (PeeringDB)">IX: ${esc(h.ix.name)}${h.ix.city ? ' · ' + esc(h.ix.city) : ''}</span>` : '';
-      return `<tr class="${h.as_change ? 'asb' : ''}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
+      const ix = hopIxs(h).map((x) => {
+        const at = x.i !== undefined ? ` data-ix="${x.i}"` : '';
+        return x.via === 'lan'
+          ? `<br><span class="tag ix"${at} title="hop is on an IXP peering LAN (PeeringDB)">IX: ${esc(x.name)}${h.ix.city ? ' · ' + esc(h.ix.city) : ''}</span>`
+          : `<br><span class="tag ix guess"${at} title="both networks are members of this exchange, ${x.km} km from this hop; the path may not use it">likely via ${esc(x.name)}</span>`;
+      }).join('');
+      const go = g.lat != null ? ` go" data-ll="${g.lon},${g.lat}" title="show on the map` : '';
+      return `<tr class="${h.as_change ? 'asb' : ''}${go}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
         `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
-    }).join('') + '</table><div class="note">Router locations come from GeoIP and are often only approximate (registered HQ).</div>';
+    }).join('') + '</table>' + exchangesOnPath(t) +
+      '<div class="note">Click a hop to see it on the map. Router locations come from GeoIP and are often only approximate (registered HQ).</div>';
   } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
   return html + '</div>';
 }
@@ -1479,7 +1579,9 @@ function renderHost(d, sel) {
   const title = dev ? dev.label : label(d);
   const g = d.geo || {};
   const cl = g.cloud || {};
-  const how = { traceroute: 'placed at the last traceroute hop', edge: 'CDN edge — placed near you',
+  const rt = S.routes.get(d.ip), lastHop = rt && rt.hops[rt.hops.length - 1].slice(-1)[0];
+  const how = { traceroute: lastHop && lastHop.ix ? `placed at the ${lastHop.ix} exchange its path crosses${rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`
+      : `placed at the last located traceroute hop${rt && rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`, edge: 'CDN edge — placed near you',
     hostname: g.loc_how?.startsWith('hint') ? 'from its name (' + g.loc_how.slice(6) + ')' : 'from its reverse-DNS name',
     registry: "registrant's address (rough)", country: 'country only, approximate', geoip: (+g.radius >= 500 ? 'country only, approximate' : ''),
     cloud: `${cl.provider} ${cl.region}${cl.service ? ' · ' + cl.service : ''} (provider's published ranges)`,
@@ -1677,6 +1779,10 @@ $('#panel-body').addEventListener('click', (e) => {
     }
     refreshPanel(); return;
   }
+  const ixEl = e.target.closest('[data-ix]');
+  if (ixEl) { showInfraItem({ type: 'ix', i: +ixEl.dataset.ix }); return; }
+  const hopRow = e.target.closest('tr[data-ll]');
+  if (hopRow) { flyTo(hopRow.dataset.ll.split(',').map(Number)); return; }
   const sw = e.target.closest('[data-switch]');
   if (sw) { S.sel.ip = sw.dataset.switch; refreshPanel(); return; }
   const sh = e.target.closest('[data-switch-host], .peer');
