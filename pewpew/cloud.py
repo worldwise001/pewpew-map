@@ -143,7 +143,10 @@ def parse_gcp(d):
     for p in d.get("prefixes") or []:
         scope = p.get("scope", "")
         out.append((p.get("ipv4Prefix") or p.get("ipv6Prefix"),
-                    {"provider": "gcp", "service": p.get("service", "Google Cloud"), "region": scope, "cdn": None,
+                    {"provider": "gcp", "service": p.get("service", "Google Cloud"), "region": scope,
+                     # scope "global" is Google's global load balancers: one address, answered from the front end
+                     # nearest the caller, so it has no single place (GeoIP files it under Kansas City)
+                     "cdn": "google" if scope == "global" else None,
                      "place": _place(GCP_REGIONS, scope)}))
     return out
 

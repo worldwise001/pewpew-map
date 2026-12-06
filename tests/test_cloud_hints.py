@@ -106,3 +106,11 @@ class HintsTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class GcpGlobalTest(unittest.TestCase):
+    def test_global_scope_is_an_edge_not_a_place(self):
+        by = {e[0]: e[1] for e in cloud.parse_gcp(GCP)}
+        self.assertEqual((by["34.1.0.0/20"]["cdn"], by["34.1.0.0/20"]["place"]), ("google", None))   # GeoIP says Kansas City
+        self.assertIsNone(by["34.0.0.0/20"]["cdn"])
+        self.assertEqual(by["34.0.0.0/20"]["place"]["city"], "Frankfurt")
