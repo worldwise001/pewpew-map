@@ -16,6 +16,16 @@ function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
 
 // Label and sub-line for a home-view device. `hs` are its hosts, `label` is the host-label function.
 // A router stays "Router" (its vendor goes in the sub line); a vendor-only guess reads "<vendor> device".
+// What to say about who made a device when the OUI lookup gave no vendor: the OUI (first three octets, "a4:83:e7") as an
+// unknown maker, or "private address" for a locally administered (randomised) MAC, whose OUI means nothing. '' when the vendor
+// is known (it is shown by name) or there is no MAC.
+function makerNote(mac, vendor) {
+  if (vendor || !mac) return '';
+  const o = String(mac).toLowerCase().split(/[:-]/);
+  if (o.length < 3 || !o.slice(0, 3).every((x) => /^[0-9a-f]{2}$/.test(x))) return '';
+  if ('26ae'.includes(o[0][1])) return 'private address';   // the locally-administered bit: a phone's per-network address, a VM
+  return `unknown maker \u00b7 ${o.slice(0, 3).join(':')}`;
+}
 function deviceNaming(d, hs, label, isV6) {
   const v4 = hs.find((h) => !isV6(h.ip)) || hs[0];
   const primary = v4.ip;
@@ -25,8 +35,9 @@ function deviceNaming(d, hs, label, isV6) {
   else if (d.kind === 'self') name = 'This machine';
   else if (d.kind === 'gateway') name = 'Router';
   else name = v4.vendor ? v4.vendor + ' device' : primary;
-  const sub = [name.includes(primary) ? '' : primary, (named || d.kind === 'gateway') && v4.vendor ? v4.vendor : '',
-    d.port && d.port !== 'self' ? '⇄ ' + d.port : ''].filter(Boolean).join(' · ');
+  const maker = !v4.vendor && d.kind !== 'self' ? makerNote((hs.find((h) => h.mac) || {}).mac, '') : '';   // no OUI answer: say what the MAC shows
+  const sub = [name.includes(primary) ? '' : primary, (named || d.kind === 'gateway') && v4.vendor ? v4.vendor : maker,
+    d.port && d.port !== 'self' ? '\u21c4 ' + d.port : ''].filter(Boolean).join(' \u00b7 ');
   return { primary, label: name, sub };
 }
 
@@ -622,6 +633,6 @@ function stretchFacts(stretch, group, routes, km) {
   return { from: points[0], to: points[points.length - 1], points, km: len, routers, ttls, ttl: ttls.size ? [lo, hi] : null };
 }
 
-if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };

@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
 
@@ -611,4 +611,21 @@ test('stretchFacts: ends, length, routers and hop numbers of a shared stretch', 
   assert.deepEqual(f.ttl, [4, 5]); assert.deepEqual(f.ttls.get('198.51.100.1'), [4, 5]); assert.deepEqual(f.ttls.get('198.51.100.2'), [4, 4]);
   assert.equal(ttlText([4, 5]), '4\u20135'); assert.equal(ttlText([4, 4]), '4'); assert.equal(ttlText(null), '');
   assert.equal(stretchFacts([], [], routes, () => 0), null);
+});
+
+test('makerNote: unknown maker shows the OUI, randomised MACs say private address, a known vendor says nothing', () => {
+  assert.equal(makerNote('A4:83:E7:12:34:56', ''), 'unknown maker \u00b7 a4:83:e7');
+  assert.equal(makerNote('a4-83-e7-12-34-56', ''), 'unknown maker \u00b7 a4:83:e7');
+  for (const first of ['02', '06', '0a', '0e', '1a', 'fe', 'd2']) assert.equal(makerNote(first + ':11:22:33:44:55', ''), 'private address', first);
+  for (const first of ['00', '04', '08', 'a4', 'f0']) assert.match(makerNote(first + ':11:22:33:44:55', ''), /^unknown maker/, first);
+  assert.equal(makerNote('a4:83:e7:12:34:56', 'Acme'), '');
+  assert.equal(makerNote('', ''), ''); assert.equal(makerNote('junk', ''), ''); assert.equal(makerNote(undefined, undefined), '');
+});
+
+test('deviceNaming: an unknown maker is named by its OUI, a private MAC says so, in the sub line', () => {
+  const a = deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.30', mac: 'a4:83:e7:00:00:01' }], label, isV6);
+  assert.equal(a.label, '192.0.2.30'); assert.equal(a.sub, 'unknown maker \u00b7 a4:83:e7');
+  const p = deviceNaming({ kind: 'local', port: 'ether2' }, [{ ip: '192.0.2.31', hostname: 'phone', mac: '3e:00:00:00:00:01', names: [] }], label, isV6);
+  assert.equal(p.sub, '192.0.2.31 \u00b7 private address \u00b7 \u21c4 ether2');
+  assert.equal(deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.32', mac: 'a4:83:e7:00:00:01', vendor: 'Acme' }], label, isV6).sub, '192.0.2.32');
 });
