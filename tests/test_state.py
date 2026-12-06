@@ -295,6 +295,25 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class BroadcastTickTest(unittest.TestCase):
+    def test_failing_housekeeping_does_not_escape(self):
+        import queue
+        import sys
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        st = server.State(Geo(None, None), Store(os.path.join(tmp.name, "b.sqlite")), {"192.168.1.10"}, None,
+                          {"udp": set(), "tcp_self": set()})
+        st.ingest(rec("192.168.1.10", "198.51.100.1", 50000, 443))
+        q = queue.Queue()
+        st.clients.append(q)
+        with (mock.patch.object(st, "persist", side_effect=OSError("disk full")),
+              mock.patch.object(st.store, "prune", side_effect=OSError("database is locked")),
+              mock.patch.object(sys, "stderr")):
+            server.broadcast_tick(st, 6000, 86400)   # n is a multiple of both 100 and 6000
+        self.assertIn("198.51.100.1", q.get_nowait())   # the batch went out before housekeeping ran
+
+
 class ExporterStatsTest(unittest.TestCase):
     def test_table_is_bounded_and_updates_in_place(self):
         ex = {}

@@ -1387,28 +1387,39 @@ class Handler(BaseHTTPRequestHandler):
             self.state.clients.remove(q)
 
 
+def broadcast_tick(state, n, retention):
+    ev, meta, stats = state.flush()
+    fn = state.flush_flow_names()
+    if ev or meta or fn or n % 10 == 0:
+        msg = "data: " + json.dumps({"ev": ev, "meta": meta, "stats": stats, "fn": fn}) + "\n\n"
+        for q in list(state.clients):
+            try:
+                q.put_nowait(msg)
+            except queue.Full:
+                pass
+    # housekeeping must never stop the live feed: a locked or full database only fails this round
+    if n % 100 == 0:          # every ~10 s: write the minute buckets + host meta
+        try:
+            state.persist()
+        except Exception as e:
+            print(f"persist failed: {e}", file=sys.stderr)
+    if n % 6000 == 0:         # every ~10 min
+        try:
+            state.prune()
+            state.store.prune(retention)
+        except Exception as e:
+            print(f"prune failed: {e}", file=sys.stderr)
+
+
 def broadcaster(state, interval, retention):
     n = 0
     while True:
         time.sleep(interval)
         n += 1
-        ev, meta, stats = state.flush()
-        fn = state.flush_flow_names()
-        if ev or meta or fn or n % 10 == 0:
-            msg = "data: " + json.dumps({"ev": ev, "meta": meta, "stats": stats, "fn": fn}) + "\n\n"
-            for q in list(state.clients):
-                try:
-                    q.put_nowait(msg)
-                except queue.Full:
-                    pass
-        if n % 100 == 0:          # every ~10 s: write the minute buckets + host meta
-            try:
-                state.persist()
-            except Exception as e:
-                print(f"persist failed: {e}", file=sys.stderr)
-        if n % 6000 == 0:         # every ~10 min
-            state.prune()
-            state.store.prune(retention)
+        try:
+            broadcast_tick(state, n, retention)
+        except Exception as e:
+            print(f"broadcast failed: {type(e).__name__}: {e}", file=sys.stderr)
 
 
 def parse_duration(s):
