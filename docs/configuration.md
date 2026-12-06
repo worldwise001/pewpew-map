@@ -43,6 +43,7 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 | `--auto-trace N` | background traceroutes, N at a time (default 2; 0 = off; off with `--demo`/`--offline`) |
 | `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable) |
 | `--retention 7d` | history kept for `/hits` |
+| `--cable-details` | also fetch each undersea cable's page from TeleGeography (about 700 requests, 1-2 s apart, spread over about a day, once a year) for exact landing links, RFS year, length and owners. Off by default; see [privacy.md](privacy.md) |
 | `--offline` | no outbound lookups at all (see [privacy.md](privacy.md)) |
 | `--shodan` | enable Shodan, on click (`SHODAN_API_KEY` from env, else keyless InternetDB) |
 | `--shodan-auto` | with `--shodan`: also look up remote hosts that have no useful name, in the background. Sends only the IP, to Shodan. Off by default; never with `--demo`/`--offline` (see [privacy](privacy.md#shodan)) |

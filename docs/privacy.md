@@ -27,7 +27,9 @@ On a timer:
 |---|---|---|
 | your nearest PoP | Cloudflare, Fastly and CloudFront | once an hour |
 | cloud IP ranges | AWS, Google Cloud, Oracle, DigitalOcean and Linode published lists | once a day, cached in the SQLite DB |
-| cables, IXPs and facilities | TeleGeography's Submarine Cable Map and PeeringDB | once a week, cached |
+| cable routes and landing points | TeleGeography's Submarine Cable Map (`cable-geo.json` and `landing-point-geo.json`: two requests) | once a year, cached |
+| cable details (only with `--cable-details`) | TeleGeography's Submarine Cable Map, `cable/all.json` plus one `cable/{id}.json` per cable (about 715 requests) | once a year; 40 cables per run, 1-2 s apart, runs 30-90 minutes apart (about a day in all), progress saved in the SQLite DB so a restart resumes; stops and backs off on any error, 429 and 5xx included |
+| IXPs and facilities | PeeringDB (`fac`, `ix`, `ixfac`) | once a week, cached |
 | provider datacenters | PeeringDB API only (`netfac`, `fac`; the request names provider ASNs, nothing about you or your traffic) | when the cached copy is 7 days old |
 | exchange peering LANs | PeeringDB API only (`ix`, `ixlan`, `ixpfx`, `netixlan`: whole tables, no query about you) | when the cached copy is 7 days old |
 | cloud IP ranges (for "what is this address") | the same AWS, Google Cloud, Oracle, DigitalOcean and Linode lists, fetched once more by the scheduler | when the cached copy is 7 days old |
@@ -41,12 +43,13 @@ On a timer:
 
 Because Tor and VPN addresses are recycled, each refresh replaces the old list, and a list that fails to refresh for several times its interval is dropped and shown as expired under `sources` in `/api/info`, rather than tagging an address that may belong to someone else by now.
 
-Cables, IXPs, facilities, provider datacenters, exchange LANs and cloud ranges run on one serial scheduler: one request at a time, a random delay after start-up, and exponential backoff after an error. The raw answers are stored in the SQLite DB with their fetch time, so a restart rebuilds them without asking again. `/api/info` lists each source's age and status (no payloads). None of it runs with `--offline`, and everything except cables, IXPs and facilities is skipped with `--demo`.
+Cables, cable details, IXPs, facilities, provider datacenters, exchange LANs and cloud ranges run on one serial scheduler: one request at a time, a random delay after start-up, and exponential backoff after an error. The raw answers are stored in the SQLite DB with their fetch time, so a restart rebuilds them without asking again. `/api/info` lists each source's age and status (no payloads). None of it runs with `--offline`, and everything except cables, IXPs and facilities is skipped with `--demo` (`--cable-details` never runs with `--demo`).
 
 Two details on the timed lookups:
 
 - Cloudflare's reply also tells pewpew your public IP. It stays on the server and is only used to place home.
-- The cable data is CC BY-NC-SA 3.0. It is fetched, never bundled, with attribution in the UI.
+- Cable data comes from TeleGeography's public Submarine Cable Map API, which has no documented terms for it. TeleGeography publishes its maps under CC BY-SA 4.0 (credit required) and sells the underlying data under a licence. pewpew therefore fetches it at runtime on your machine, once a year, never bundles or republishes it, shows attribution and links back to the source page, and sends no information about you or your traffic. The `--cable-details` crawl puts about 715 requests on a free service once a year; it is off by default for that reason, and it identifies itself with the generic `pewpew` User-Agent.
+- Cable landing points are towns, not stations. Which cables land at one is guessed from route ends unless `--cable-details` is on; the panel says which.
 
 ### Shodan
 

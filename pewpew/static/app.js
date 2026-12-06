@@ -631,6 +631,10 @@ function drawInfraHighlight(k, gp) {
     }
     ctx.stroke();
   }
+  if (S.hi && S.hi.landing !== undefined) {
+    const l = S.infra.landings[S.hi.landing], p = l && pt([l.lon, l.lat]);
+    if (p) { ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(p[0], p[1], 9 / zs(k), 0, 7); ctx.stroke(); }
+  }
   ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.6 / k;
   for (const i of ixs) {
     const x = S.infra.ixps[i], p = x && pt([x.lon, x.lat]); if (!p) continue;
@@ -708,6 +712,16 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
       const p = pt([x.lon, x.lat]); if (!p) continue;
       c.beginPath(); c.arc(p[0], p[1], (3 + Math.sqrt(x.nets) * 0.25) / sk, 0, 7); c.fill(); c.stroke();
     }
+    const zk = gp ? S.gz : k;                                     // the globe draws at k = 1; its zoom is S.gz
+    if (landingVisible(zk) && S.infra.landings) {   // cable landing areas: small cyan diamonds
+      const r = landingRadius(zk) / sk;
+      c.strokeStyle = '#22d3eee6'; c.fillStyle = '#22d3ee40'; c.lineWidth = 1 / k; c.beginPath();
+      for (const l of S.infra.landings) {
+        const p = pt([l.lon, l.lat]); if (!p) continue;
+        c.moveTo(p[0], p[1] - r); c.lineTo(p[0] + r, p[1]); c.lineTo(p[0], p[1] + r); c.lineTo(p[0] - r, p[1]); c.closePath();
+      }
+      c.fill(); c.stroke();
+    }
   }
   if (parts.includes('hot')) {
     const now = performance.now();
@@ -719,10 +733,12 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
     }
   }
 }
-function infraHit(wx, wy, tol) {
+function infraHit(wx, wy, tol, zk) {
   if (!S.showInfra || !S.infra) return null;
   let best = null, bd = tol;
-  for (const [kind, list] of [['ix', S.infra.ixps], ['fac', S.infra.facilities]]) list.forEach((x, i) => {
+  const lists = [['ix', S.infra.ixps], ['fac', S.infra.facilities]];
+  if (landingVisible(zk)) lists.push(['landing', S.infra.landings || []]);
+  for (const [kind, list] of lists) list.forEach((x, i) => {
     const p = pt([x.lon, x.lat]); if (!p) return;
     const d = Math.hypot(wx - p[0], wy - p[1]);
     if (d < bd) { bd = d; best = { type: kind, i }; }
@@ -746,6 +762,36 @@ function showInfraItem(hit) {
       <div class="note">Cables with an end within 400 km of this ${hit.type === 'ix' ? 'exchange' : 'facility'}'s city, highlighted on the map. A cable may land further out and reach the city overland, so this is a guide, not a route.</div>` : ''}
     <div class="sub">${hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).'
       : 'A carrier hotel / interconnection facility: where networks physically connect.'}</div>`;
+}
+// A cable landing area: the cables that land there (click one to highlight just that cable), exchanges and facilities
+// within 50 km, and where the data came from. Landing points are towns; the cable list is approximate unless exact.
+function showLanding(hit) {
+  const l = (S.infra.landings || [])[hit.i];
+  unselect();
+  if (!l) return select(null);
+  panelView(() => showLanding(hit));
+  const rows = landingCables(S.infra, l);
+  const near = (list) => nearbyOf(list, l.lon, l.lat, kmBetween, 50, 6);
+  const ixs = near(S.infra.ixps), facs = near(S.infra.facilities);
+  S.hi = { landing: hit.i, cables: new Set(rows.map((c) => c.name)), all: new Set(rows.map((c) => c.name)) };
+  const age = dataAge((S.infra.fetched_at || {}).cables, Date.now() / 1000, 400);
+  const exact = rows.some((c) => c.exact);
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = `<h2>${esc(l.name)}<span class="tag">cable landing area</span></h2>
+    <div class="sub">A town where undersea cables come ashore. The exact station building is not public data here.</div>
+    ${rows.length ? `<h3>Cables landing here (${rows.length})</h3><table class="hops">${rows.map((c) =>
+      `<tr class="go" data-cable="${esc(c.name)}"><td>${esc(c.name)}<div class="note">${esc(cableFacts(c))}</div></td>` +
+      `<td class="rtt"><a href="${esc(cableUrl(c.id))}" target="_blank" rel="noopener noreferrer">↗</a></td></tr>`).join('')}</table>
+      <div class="note">${esc(landingNote(rows))} Click a cable to highlight it.</div>`
+      : '<div class="note">No cable route ends within 5 km of this point in the data we have.</div>'}
+    ${ixs.length ? `<h3>Exchanges within 50 km</h3><table class="hops">${ixs.map(({ i, km }) =>
+      `<tr class="go" data-ix="${i}"><td>${esc(S.infra.ixps[i].name)}</td><td class="rtt">${Math.round(km)} km</td></tr>`).join('')}</table>` : ''}
+    ${facs.length ? `<h3>Facilities within 50 km</h3><table class="hops">${facs.map(({ i, km }) =>
+      `<tr class="go" data-fac="${i}"><td>${esc(S.infra.facilities[i].name)}<div class="note">${esc(S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div></td><td class="rtt">${Math.round(km)} km</td></tr>`).join('')}</table>` : ''}
+    ${ixs.length || facs.length ? '<div class="note">Distances are from the landing town to PeeringDB\u2019s declared locations: a guide, not a route.</div>' : ''}
+    <dl class="kv"><dt>source</dt><dd><a href="${esc(landingUrl(l.id))}" target="_blank" rel="noopener noreferrer">TeleGeography ↗</a></dd>
+    <dt>data</dt><dd class="${age.stale ? 'warn' : ''}">${esc(age.text)}${age.stale ? ' (stale)' : ''}${exact ? ' · per-cable details' : ''}</dd></dl>
+    <div class="note">${esc(S.infra.attribution || '')}</div>`;
 }
 function setInfra(v) {
   S.showInfra = v; save('infra', v); $('#infra').classList.toggle('on', v); cableCache.clear(); S.proj.length = 0; updateHint();
@@ -851,7 +897,7 @@ let globeBaseKey = '';
 function globeBaseLayer() {
   const [cx, cy] = ortho.translate(), R = ortho.scale();
   const key = [S.rot[0].toFixed(2), S.rot[1].toFixed(2), R.toFixed(1), cx, cy, W, H, DPR, !!landGeo,
-    S.showInfra && S.infra ? S.infra.cables.length + S.infra.ixps.length : 0].join();
+    S.showInfra && S.infra ? S.infra.cables.length + S.infra.ixps.length + (S.infra.landings || []).length : 0].join();
   if (key === globeBaseKey) return globeBase;
   globeBaseKey = key;
   if (globeBase.width !== W * DPR || globeBase.height !== H * DPR) { globeBase.width = W * DPR; globeBase.height = H * DPR; }
@@ -1184,7 +1230,7 @@ function hitTest(mx, my) {
       }
       if (bh) return { type: 'hop', key: bh.key };
     }
-    const ih = infraHit(wx, wy, tol * 0.8);
+    const ih = infraHit(wx, wy, tol * 0.8, z ? k : S.gz);
     if (ih) return ih;
     let bl = null; bd = 5 / k;
     for (const l of S.links.values()) {
@@ -1241,6 +1287,7 @@ cv.addEventListener('click', (e) => {
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
   if (hit.type === 'ix' || hit.type === 'fac') return showInfraItem(hit);
+  if (hit.type === 'landing') return showLanding(hit);
   select(hit);
 });
 cv.addEventListener('mousemove', (e) => {
@@ -1282,6 +1329,10 @@ cv.addEventListener('mousemove', (e) => {
     const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
     html = `<b>${esc(x.name)}</b><br><span class="ip">${hit.type === 'ix' ? 'internet exchange' : 'interconnection facility'} · ` +
       `${esc(x.city)} · ${x.nets.toLocaleString()} networks</span>`;
+  }
+  else if (hit.type === 'landing') {
+    const l = S.infra.landings[hit.i];
+    html = `<b>${esc(l.name)}</b><br><span class="ip">cable landing area · ${l.cables.length} cable${l.cables.length === 1 ? '' : 's'} (approximate) · click for the list</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
@@ -1540,7 +1591,9 @@ function shodanSection(ip, cached) {
   if (s.loading) return '<div class="note">asking Shodan…</div>';
   if (s.error) return `<div class="note">${esc(s.error)}</div>`;
   if (!s.found) return '<div class="note">Shodan: nothing known about this IP</div>';
+  const ago = s._fetched ? Math.max(0, Math.round((Date.now() / 1000 - s._fetched) / 3600)) : null;
   return `<h3>Shodan</h3><dl class="kv">
+    ${s.summary ? `<dt>looks like</dt><dd>${esc(s.summary)}${s.service ? ' · ' + esc(s.service) : ''}</dd>` : ''}
     <dt>open ports</dt><dd>${(s.ports || []).map((p) => `<span class="tag">${p}${PORTS[p] ? ' ' + PORTS[p] : ''}</span>`).join('') || '—'}</dd>
     ${s.hostnames?.length ? `<dt>hostnames</dt><dd>${s.hostnames.slice(0, 6).map(esc).join('<br>')}</dd>` : ''}
     ${s.tags?.length ? `<dt>tags</dt><dd>${s.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</dd>` : ''}
@@ -1592,9 +1645,7 @@ function renderHost(d, sel) {
   const title = dev ? dev.label : label(d);
   const g = d.geo || {};
   const cl = g.cloud || {};
-  const ago = s._fetched ? Math.max(0, Math.round((Date.now() / 1000 - s._fetched) / 3600)) : null;
   const rt = S.routes.get(d.ip), lastHop = rt && rt.hops[rt.hops.length - 1].slice(-1)[0];
-    ${s.summary ? `<dt>looks like</dt><dd>${esc(s.summary)}${s.service ? ' · ' + esc(s.service) : ''}</dd>` : ''}
   const how = { traceroute: lastHop && lastHop.ix ? `placed at the ${lastHop.ix} exchange its path crosses${rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`
       : `placed at the last located traceroute hop${rt && rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`, edge: 'CDN edge — placed near you',
     hostname: g.loc_how?.startsWith('hint') ? 'from its name (' + g.loc_how.slice(6) + ')' : 'from its reverse-DNS name',
@@ -1797,6 +1848,15 @@ $('#panel-body').addEventListener('click', (e) => {
     }
     refreshPanel(); return;
   }
+  const cabEl = e.target.closest('tr[data-cable]');
+  if (cabEl && !e.target.closest('a') && S.hi && S.hi.all) {   // one cable of a landing, or all of them again
+    const only = S.hi.cables.size === 1 && S.hi.cables.has(cabEl.dataset.cable);
+    S.hi.cables = only ? new Set(S.hi.all) : new Set([cabEl.dataset.cable]);
+    document.querySelectorAll('tr[data-cable]').forEach((r) => r.classList.toggle('sel', !only && r === cabEl));
+    return;
+  }
+  const facEl = e.target.closest('[data-fac]');
+  if (facEl) { showInfraItem({ type: 'fac', i: +facEl.dataset.fac }); return; }
   const ixEl = e.target.closest('[data-ix]');
   if (ixEl) { showInfraItem({ type: 'ix', i: +ixEl.dataset.ix }); return; }
   const hopRow = e.target.closest('tr[data-ll]');

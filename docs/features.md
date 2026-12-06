@@ -79,6 +79,7 @@ Hosts it can only place by country are hidden. Every dot says how it was placed:
 Off by default. Turn it on with `≋ Infra` or `n`.
 
 - Submarine cables, lit up while they carry your traffic.
+- Cable landing areas: small cyan diamonds, shown once you zoom in. Click one for the cables that come ashore there (click a cable to highlight just that one), exchanges and facilities within 50 km, and a link to TeleGeography's page. A landing is a town, not a station building, and which cables land there is approximate (cables whose route ends within 5 km) unless you start pewpew with `--cable-details`, which fetches each cable's own page for the exact list, RFS year, length and owners.
 - Internet exchanges, drawn as amber dots sized by member count.
 - The 2000 busiest interconnection facilities (datacenters), drawn as purple squares.
 - Click an exchange or facility for details and its PeeringDB page.

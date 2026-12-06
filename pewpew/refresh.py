@@ -37,6 +37,15 @@ MIN_GAP = 2.0  # seconds between two fetches
 IDLE_MAX = 3600  # re-check the schedule at least this often
 
 
+class Partial(Exception):
+    """Raised by a `fetch` that did part of a long, polite crawl and saved its own progress: not a failure. The scheduler
+    records `str(self)` as the status line and tries again after `delay` seconds, without backing off."""
+
+    def __init__(self, message, delay):
+        super().__init__(message)
+        self.delay = delay
+
+
 @dataclass(frozen=True)
 class Source:
     name: str
@@ -111,6 +120,11 @@ class Refresher:
             if self.store:
                 self.store.put(KIND, self._key(s), {"raw": raw})
             del raw
+        except Partial as p:  # progress, not failure: come back later, keep what is served
+            with self.lock:
+                st["error"] = str(p)
+                st["next"] = now + p.delay
+            return False
         except Exception as e:  # a background refresh must never take the server down
             with self.lock:
                 st["fails"] += 1

@@ -132,5 +132,43 @@ function orderBadges(badges, cap = 8) {
   return { shown: all.slice(0, cap), more: all.slice(cap), all };
 }
 
+// ---- cable landing areas (from /api/infra: landings [{id, name, lon, lat, cables: [ci]}], cable_info [{id, name, rfs, len, owners, ...}])
+// A landing is a TOWN (TeleGeography's landing point), not a station building. Which cables land there is an approximation
+// (a cable route's end near the point) unless the cable's info says `exact`.
+const LANDING_MIN_K = 2.5;   // below this zoom the landing markers would only clutter the map
+const landingVisible = (k) => k >= LANDING_MIN_K;
+// Half-diagonal in px of a landing diamond at zoom k, before dividing by zs(k): small, a little larger when zoomed in.
+const landingRadius = (k) => (k < 6 ? 2.6 : 3.4);
+const cableUrl = (id) => `https://www.submarinecablemap.com/submarine-cable/${encodeURIComponent(id)}`;
+const landingUrl = (id) => `https://www.submarinecablemap.com/landing-point/${encodeURIComponent(id)}`;
+// The cables that land at a landing, as rows for the panel (newest RFS first, planned ones last, then by name).
+function landingCables(infra, landing) {
+  const rows = (landing.cables || []).map((ci) => infra.cable_info[ci]).filter(Boolean);
+  return rows.slice().sort((a, b) => (a.planned ? 1 : 0) - (b.planned ? 1 : 0) || (b.rfs || 0) - (a.rfs || 0) || a.name.localeCompare(b.name));
+}
+// "RFS 2018 · 6,605 km · Meta, Microsoft" (what the source gave: nothing at all without cable details).
+function cableFacts(c) {
+  return [c.planned ? 'planned' : '', c.rfs ? 'RFS ' + c.rfs : '', c.len ? c.len.toLocaleString('en-US') + ' km' : '', c.owners || '']
+    .filter(Boolean).join(' · ');
+}
+// Items of `list` ({lon, lat}) within maxKm of a place, nearest first: [{i, km}, ...]. `km(a, b)` is great-circle km.
+function nearbyOf(list, lon, lat, km, maxKm = 50, n = 8) {
+  const out = [];
+  list.forEach((x, i) => { const d = km([lon, lat], [x.lon, x.lat]); if (d <= maxKm) out.push({ i, km: d }); });
+  return out.sort((a, b) => a.km - b.km).slice(0, n);
+}
+// How old fetched data is: {text, stale}. `ts` and `now` in seconds; stale beyond `limitDays` (null ts: not loaded yet).
+function dataAge(ts, now, limitDays) {
+  if (!ts) return { text: 'not fetched yet', stale: true };
+  const d = Math.max(0, Math.floor((now - ts) / 86400));
+  return { text: d === 0 ? 'fetched today' : `fetched ${d} day${d === 1 ? '' : 's'} ago`, stale: d > limitDays };
+}
+// The note under a landing's cable list: says plainly that the link is a guess unless every listed cable is exact.
+function landingNote(rows, matchKm = 5) {
+  const guess = rows.some((c) => !c.exact);
+  return guess ? `Approximate: cables whose route ends within ${matchKm} km of this landing area. Start pewpew with --cable-details for TeleGeography\u2019s exact list.`
+    : 'Landing list from TeleGeography\u2019s per-cable data.';
+}
+
 if (typeof module !== 'undefined') module.exports = { orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery };
+  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery };

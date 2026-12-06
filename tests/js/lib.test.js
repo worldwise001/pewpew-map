@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery } = require('../../pewpew/static/lib.js');
+  GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -171,4 +171,56 @@ test('orderBadges: cautions first, then provider/cloud/network, placement last; 
 
 test('orderBadges: nothing in, nothing out', () => {
   for (const x of [undefined, null, [], [null, {}]]) assert.deepEqual(orderBadges(x), { shown: [], more: [], all: [] });
+});
+
+// ---- cable landings
+const INFRA = { cable_info: [
+  { id: 'old', name: 'Old', rfs: 1999, len: 5000, owners: 'A', exact: true },
+  { id: 'new', name: 'New', rfs: 2022, len: 6605, owners: 'Meta, Microsoft', exact: true },
+  { id: 'plan', name: 'Plan', rfs: 2030, planned: true },
+  { id: 'bare', name: 'Bare' },
+] };
+const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 111;   // fake km, fine for the test
+
+test('landingCables: newest first, planned last, unknown indexes skipped', () => {
+  const rows = landingCables(INFRA, { cables: [0, 2, 1, 3, 99] });
+  assert.deepEqual(rows.map((c) => c.id), ['new', 'old', 'bare', 'plan']);
+  assert.deepEqual(landingCables(INFRA, { cables: [] }), []);
+  assert.deepEqual(landingCables(INFRA, {}), []);
+});
+
+test('cableFacts: only what the source gave', () => {
+  assert.equal(cableFacts(INFRA.cable_info[1]), 'RFS 2022 · 6,605 km · Meta, Microsoft');
+  assert.equal(cableFacts(INFRA.cable_info[2]), 'planned · RFS 2030');
+  assert.equal(cableFacts(INFRA.cable_info[3]), '');
+});
+
+test('nearbyOf: within range, nearest first, capped, none when far', () => {
+  const list = [{ lon: 0.2, lat: 0 }, { lon: 0.1, lat: 0 }, { lon: 10, lat: 10 }, { lon: 0.3, lat: 0 }];
+  assert.deepEqual(nearbyOf(list, 0, 0, flat, 50).map((x) => x.i), [1, 0, 3]);
+  assert.deepEqual(nearbyOf(list, 0, 0, flat, 50, 2).map((x) => x.i), [1, 0]);
+  assert.deepEqual(nearbyOf(list, 50, 50, flat, 50), []);
+  assert.ok(nearbyOf(list, 0, 0, flat, 50)[0].km < 12);
+});
+
+test('dataAge: days, stale limit, never fetched', () => {
+  const now = 1_000_000_000;
+  assert.deepEqual(dataAge(now - 100, now, 7), { text: 'fetched today', stale: false });
+  assert.deepEqual(dataAge(now - 86400, now, 7), { text: 'fetched 1 day ago', stale: false });
+  assert.deepEqual(dataAge(now - 8 * 86400, now, 7), { text: 'fetched 8 days ago', stale: true });
+  assert.deepEqual(dataAge(null, now, 7), { text: 'not fetched yet', stale: true });
+  assert.equal(dataAge(now + 500, now, 7).stale, false);   // clock skew never makes data "negative"
+});
+
+test('landingNote: says approximate unless every cable is exact', () => {
+  assert.match(landingNote([{ exact: true }, {}]), /^Approximate: .*within 5 km.*--cable-details/);
+  assert.match(landingNote([{ exact: true }]), /per-cable data/);
+});
+
+test('landing markers: hidden when zoomed out, small, urls escaped', () => {
+  assert.equal(landingVisible(1), false);
+  assert.equal(landingVisible(2.5), true);
+  assert.ok(landingRadius(2.5) < landingRadius(8) && landingRadius(8) < 5);
+  assert.equal(cableUrl('a b/c'), 'https://www.submarinecablemap.com/submarine-cable/a%20b%2Fc');
+  assert.equal(landingUrl('x-y'), 'https://www.submarinecablemap.com/landing-point/x-y');
 });

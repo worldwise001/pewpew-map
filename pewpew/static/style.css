@@ -91,6 +91,8 @@ table.hops { width: 100%; border-collapse: collapse; font-size: 11px; }
 table.hops td { padding: 3px 4px; border-top: 1px solid #111d33; vertical-align: top; }
 table.hops tr.go { cursor: pointer; }
 table.hops tr.go:hover td { background: #16294a; }
+table.hops tr.sel td { background: #12304a; }
+.kv dd.warn { color: #fbbf24; }
 .tag.ix.guess { border-style: dashed; color: #d6c27a; }
 .tag[data-ix] { cursor: pointer; }
 table.hops tr.asb td { border-top: 1px solid #3b5998; }

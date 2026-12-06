@@ -1587,6 +1587,9 @@ def main():
     data.add_argument("--retention", type=parse_duration, default=parse_duration("7d"),
                       help="how long to keep hit history (e.g. 24h, 7d; default 7d)")
     data.add_argument("--offline", action="store_true", help="no rDNS, whois, RDAP, PeeringDB, RIPEstat, Shodan or traceroute")
+    data.add_argument("--cable-details", action="store_true",
+                      help="also fetch each undersea cable's page from TeleGeography (about 700 requests, 1-2 s apart, spread over "
+                           "a day, once a year) for exact landing links, RFS year, length and owners")
     data.add_argument("--no-anonymizer-lists", action="store_true",
                       help="don't download the Tor, Mullvad and VPN address lists (see docs/privacy.md)")
     data.add_argument("--no-reputation-lists", action="store_true",
@@ -1655,7 +1658,8 @@ def main():
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
         # Reference data on one serial scheduler (refresh.py). Provider facilities are not for --demo.
         extra = [] if args.source == "demo" else [providers.SOURCE, *probable.sources(not args.no_anonymizer_lists, not args.no_reputation_lists)]
-        Handler.refresher = refresh.Refresher(store, [infra.SOURCE, *extra])
+        details = [infra.details_source(store)] if args.cable_details and args.source != "demo" else []
+        Handler.refresher = refresh.Refresher(store, [*infra.SOURCES, *details, *extra])
         threading.Thread(target=Handler.refresher.run, daemon=True, name="refresh").start()
         geo.cloud = cloud.CloudRanges(store)
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
