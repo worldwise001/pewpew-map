@@ -155,6 +155,13 @@ class StateTest(unittest.TestCase):
         # a host on another subnet arrives with the router's MAC: it doesn't become that MAC's owner
         self.ingest(rec(routed, me, 50000, 443, smac=rmac))
         self.assertNotIn(rmac, self.st.mac_owner)
+        self.assertEqual((self.st.hosts[routed].mac, self.st.hosts[routed].vendor), ("", ""))
+        # one that took the router's MAC before it was known to be the router's gives it back
+        self.st = server.State(Geo(None, None), self.store, {me}, gw, {"udp": set(), "tcp_self": set()}, [])
+        self.ingest(rec(routed, me, 50000, 443, smac=rmac, vendor="Qotom"))
+        self.assertEqual(self.st.hosts[routed].vendor, "Qotom")
+        self.ingest(rec(gw, me, 50001, 443, smac=rmac, vendor="Qotom"))
+        self.assertEqual((self.st.hosts[routed].mac, self.st.hosts[gw].vendor), ("", "Qotom"))
 
     def test_unspecified_source_is_the_device_that_owns_the_mac(self):
         mac = "02:00:00:00:00:01"
