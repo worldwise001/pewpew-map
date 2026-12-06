@@ -28,7 +28,7 @@ PROBES = {
 }
 
 # ASN -> provider, for hosts whose ASN we know but whose address isn't in geo.ANYCAST_NETS
-ASN_PROVIDER = {13335: "cloudflare", 209242: "cloudflare", 54113: "fastly", 16509: "cloudfront"}
+ASN_PROVIDER = {13335: "cloudflare", 209242: "cloudflare", 54113: "fastly"}  # CloudFront: by range (cloud.py)
 
 
 def _m(pat, text):

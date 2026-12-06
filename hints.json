@@ -1,0 +1,45 @@
+{
+  "_about": "Location hints shipped with pewpew: general, public facts about networks only. Pass your own extra files with --hints PATH. Schema: see hints.py.",
+  "asn": {
+    "20940": {"kind": "edge", "name": "Akamai International"},
+    "16625": {"kind": "edge", "name": "Akamai Technologies"},
+    "36183": {"kind": "edge", "name": "Akamai Technologies (Apple Private Relay egress, edge)"},
+    "19679": {"kind": "edge", "name": "Dropbox (edge PoPs)"},
+    "2906":  {"kind": "edge", "name": "Netflix Open Connect"},
+    "15133": {"kind": "edge", "name": "Edgecast"},
+    "22822": {"kind": "edge", "name": "Limelight / Edgio"},
+    "13414": {"kind": "edge", "name": "Twitter / X"},
+    "393220": {"city": "San Jose", "cc": "US", "name": "ARIN (SJC site)"},
+    "393225": {"city": "Ashburn", "cc": "US", "name": "ARIN (IAD site)"},
+    "394018": {"city": "Seattle", "cc": "US", "name": "ARIN (SEA site)"}
+  },
+  "hostname": [
+    {
+      "note": "Tailscale DERP relays: derpN = region N (login.tailscale.com/derpmap/default)",
+      "pattern": "^derp(\\d+)[a-z]?\\.tailscale\\.com$",
+      "map": {"1": "New York", "2": "San Francisco", "3": "Singapore", "4": "Frankfurt", "5": "Sydney",
+              "6": "Mumbai", "7": "Tokyo", "8": "London", "9": "Dallas", "10": "Seattle", "11": "Sao Paulo",
+              "12": "Chicago", "13": "Denver", "14": "Amsterdam", "15": "Johannesburg", "16": "Miami",
+              "17": "Los Angeles", "18": "Paris", "19": "Madrid", "20": "Hong Kong", "21": "Toronto",
+              "22": "Warsaw", "23": "Dubai", "25": "Nairobi", "26": "Nuremberg", "27": "Ashburn", "28": "Helsinki"}
+    },
+    {
+      "note": "Apple edge: <country><airport><n>-vip-... (e.g. uschi6-vip-...)",
+      "pattern": "^[a-z]{2}([a-z]{3})\\d+-vip-",
+      "iata": 1
+    },
+    {
+      "note": "AWS EC2 public DNS names carry the region",
+      "pattern": "\\.(us-east-2|us-west-1|us-west-2|ca-central-1|eu-west-1|eu-west-2|eu-central-1|ap-northeast-1|ap-southeast-1|ap-southeast-2)\\.compute\\.amazonaws\\.com$",
+      "map": {"us-east-2": "Columbus", "us-west-1": "San Jose", "us-west-2": "Portland", "ca-central-1": "Montreal",
+              "eu-west-1": "Dublin", "eu-west-2": "London", "eu-central-1": "Frankfurt", "ap-northeast-1": "Tokyo",
+              "ap-southeast-1": "Singapore", "ap-southeast-2": "Sydney"}
+    },
+    {
+      "note": "AWS us-east-1 EC2 names: ec2-...compute-1.amazonaws.com",
+      "pattern": "\\.compute-1\\.amazonaws\\.com$",
+      "city": "Ashburn", "cc": "US"
+    }
+  ],
+  "prefix": {}
+}

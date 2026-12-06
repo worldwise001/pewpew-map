@@ -78,6 +78,7 @@ PLACES = [
     ("Berlin", "DE", 52.52, 13.40, ["ber", "txl"], [], ["berlin"]),
     ("Munich", "DE", 48.14, 11.58, ["muc"], [], ["munich", "muenchen"]),
     ("Hamburg", "DE", 53.55, 9.99, ["ham"], [], ["hamburg"]),
+    ("Nuremberg", "DE", 49.45, 11.08, ["nue"], [], ["nuremberg", "nuernberg"]),
     ("Dusseldorf", "DE", 51.23, 6.77, ["dus"], [], ["dusseldorf", "duesseldorf"]),
     ("Zurich", "CH", 47.37, 8.54, ["zrh"], [], ["zurich"]),
     ("Geneva", "CH", 46.20, 6.14, ["gva"], [], ["geneva"]),
@@ -143,6 +144,7 @@ for _name, _cc, _lat, _lon, _iata, _clli, _words in PLACES:
         WORDS[_w] = _p
 
 TOKEN = re.compile(r"[a-z]+")
+RULES = None  # hints.Hints, set by hints.load()
 
 
 def from_hostname(name, expect_cc=None):
@@ -154,6 +156,10 @@ def from_hostname(name, expect_cc=None):
     """
     if not name:
         return None, None
+    if RULES is not None:  # site-specific naming schemes from hints.json win
+        place, how = RULES.place_for_name(name)
+        if place:
+            return place, how
     labels = name.lower().rstrip(".").split(".")
     if len(labels) > 2:
         labels = labels[:-2]  # drop the registrable domain: "ntt.net" says nothing about where
