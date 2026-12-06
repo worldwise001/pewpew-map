@@ -328,6 +328,8 @@ class State:
         # (client ip, answer ip) -> (name it looked up, when): ties a connection to the lookup that preceded it
         self.client_dns = collections.OrderedDict()
         self.dirty_flow_names, self.persist_pair_names = set(), {}
+        # MAC -> the LAN address that uses it; packets from 0.0.0.0 / :: (DHCP, IPv6 DAD) belong to that host
+        self.mac_owner, self.mac_dhcp_name = {}, {}
         self.rdns = None
         self.topo_names = {"ip": {}, "mac": {}, "ip_mac": {}}
         self.lookups = None                       # set by main(); enables registry (RDAP) location hints
@@ -534,6 +536,20 @@ class State:
         ts, ln, src, dst, n = r["ts"], r["len"], r["src"], r["dst"], r.get("n", 1)
         sp, dp = r["sport"], r["dport"]
         with self.lock:
+            if src in UNSPECIFIED:
+                # A device without an address yet (DHCP request, IPv6 duplicate-address check). Credit the
+                # device that owns the MAC rather than inventing a "0.0.0.0" device; if none is known yet,
+                # keep its DHCP name for when it gets an address.
+                owner = self.mac_owner.get(r["smac"]) if r["smac"] else None
+                if owner is None:
+                    if r["smac"] and r["dhcp_name"]:
+                        if len(self.mac_dhcp_name) > 5000:   # randomised private MACs: keep it bounded
+                            self.mac_dhcp_name.clear()
+                        self.mac_dhcp_name[r["smac"]] = r["dhcp_name"]
+                    self.total_pkts += n
+                    self.total_bytes += ln
+                    return
+                src = r["src"] = owner
             self.total_pkts += n
             self.total_bytes += ln
             for ip in r["answers"]:
@@ -557,6 +573,10 @@ class State:
             hs, hd = self._host(src, ts), self._host(dst, ts)
             if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") and not hs.mac:
                 hs.mac, hs.vendor = r["smac"], r["vendor"]
+                if hs.kind != "gateway":   # the router's MAC fronts every routed packet: not one owner
+                    self.mac_owner.setdefault(r["smac"], src)
+                if r["smac"] in self.mac_dhcp_name:
+                    self._set_hostname(hs, self.mac_dhcp_name.pop(r["smac"]), 2)
                 self.dirty_meta.add(src)
                 self.persist_meta.add(src)
                 self._apply_topo_names(hs)
@@ -926,6 +946,7 @@ def parse_line(line):
     return r
 
 
+UNSPECIFIED = {"0.0.0.0", "::"}
 CLIENT_DNS_MAX = 50_000         # (client, answer) pairs remembered for naming connections
 CLIENT_DNS_AGE = 6 * 3600       # a lookup older than this no longer names a new connection
 TSHARK_RESET = 100_000  # packets between tshark session resets
