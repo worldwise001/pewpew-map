@@ -922,6 +922,7 @@ function selHas(ip) {
   const s = S.sel; if (!s) return false;
   if (s.type === 'host') return s.ips ? s.ips.includes(ip) : s.ip === ip;
   if (s.type === 'place') return s.ips.includes(ip);
+  if (s.type === 'router') return s.dests.has(ip);   // hosts whose path crosses the selected router
   if (s.type === 'hop') return !!S.hopDots.get(s.key)?.dests.has(ip);  // highlight hosts whose route passes here
   return s.a === ip || s.b === ip;
 }
@@ -1816,16 +1817,61 @@ function showHop(key) {
   const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
   const src = { geoip: 'GeoIP', hostname: 'router name', 'IATA code': 'airport code in name', 'CLLI code': 'CLLI code in name', ix: 'IX facility', rdap: 'registry address' };
   $('#panel').hidden = false;
-  $('#panel-body').innerHTML = `<h2>${esc(hopDotLabel(d))}<span class="tag">hop</span></h2>
-    <div class="sub">traceroute location · ${d.ll[1].toFixed(2)}, ${d.ll[0].toFixed(2)}</div>
-    ${badgesSection(rs.flatMap((r) => r.badges || []), 'hop:' + key)}
-    <h3>Routers here</h3><table class="hops"><tr><th>ttl</th><th>router</th><th>network</th><th>rtt</th></tr>
-    ${rs.map((r) => `<tr><td>${esc(r.ttl ?? '')}</td><td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}</td>
-      <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>
-    <div class="sub">located by ${esc([...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', '))}</div>
-    ${hopDotNote(rs) ? `<div class="note guess">${esc(hopDotNote(rs))}.</div>` : ''}
-    <h3>On the path to</h3><div class="chips">${[...d.dests].map((ip) => `<span class="chip" data-goto="${esc(ip)}">${esc(S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip)}</span>`).join('')}</div>`;
+  $('#panel-body').innerHTML = panelHtml({
+    title: hopDotLabel(d), tag: 'hop', sub: `traceroute location · ${d.ll[1].toFixed(2)}, ${d.ll[0].toFixed(2)}`,
+    badges: badgesSection(rs.flatMap((r) => r.badges || []), 'hop:' + key),
+    sections: [
+      { h: 'Routers here', table: { head: ['ttl', 'router', 'network', 'rtt'], rows: rs.map((r) => ({
+        cls: 'go', attrs: ` data-router="${esc(r.ip)}" title="click for the traffic through this router"`,
+        cells: [esc(r.ttl ?? ''),
+          `${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}`,
+          `${r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}" style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
+          r.rtt != null ? esc(r.rtt.toFixed(2)) + ' ms' : ''] })) } },
+      { note: 'Click a router for the traffic through it, or a network for its details.' },
+      { note: 'located by ' + [...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', ') },
+      hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
+      { h: 'On the path to', chips: [...d.dests].map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-goto="${esc(ip)}"` })) }] }, esc);
   $('#panel-body').querySelectorAll('[data-goto]').forEach((el) => el.addEventListener('click', () => select({ type: 'host', ip: el.dataset.goto })));
+}
+// The hosts whose saved traceroutes pass through one router.
+function destsThrough(ip) {
+  const out = new Set();
+  for (const [dest, v] of S.routes) if ((v.hops || []).some((g) => (g || []).some((h) => h.ip === ip))) out.add(dest);
+  return out;
+}
+// One router: what it is, and the traffic of every host whose path crosses it, both ways.
+async function showRouter(ip) {
+  let r = null;
+  for (const d of S.hopDots.values()) if (d.routers.has(ip)) { r = d.routers.get(ip); break; }
+  unselect();
+  if (!r) return select(null);
+  panelView(() => showRouter(ip));
+  const dests = destsThrough(ip);
+  S.sel = { type: 'router', ip, dests };
+  const sel = S.sel;
+  const g = r.geo || {};
+  const render = (traffic) => {
+    if (S.sel !== sel) return;
+    const rows = [...dests].map((x) => ({ ip: x, h: S.hosts.get(x), t: (traffic || {})[x] }))
+      .sort((a, b) => ((b.t?.in || 0) + (b.t?.out || 0)) - ((a.t?.in || 0) + (a.t?.out || 0)));
+    const tot = rows.reduce((a, x) => [a[0] + (x.t?.in || 0), a[1] + (x.t?.out || 0)], [0, 0]);
+    $('#panel-body').innerHTML = panelHtml({
+      title: r.name || r.ip, tag: 'router', sub: r.name ? r.ip : '',
+      badges: badgesSection(r.badges || [], 'router:' + ip),
+      sections: [
+        { kv: [
+          ['network', r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}" style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.as_name || '')}` : '<span class="note">unknown</span>'],
+          r.provider ? ['provider', esc(r.provider.value)] : null,
+          ['location', esc([g.city, g.cc].filter(Boolean).join(', ') || 'not located')],
+          r.rtt != null ? ['rtt', esc(r.rtt.toFixed(2)) + ' ms'] : null].filter(Boolean) },
+        { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it'], rows: rows.map((x) => ({
+          cls: 'go', attrs: ` data-goto="${esc(x.ip)}"`,
+          cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…'] })) } },
+        { note: `Totals since start: ${fmtB(tot[0])} from these hosts, ${fmtB(tot[1])} to them. Hosts are those with a saved traceroute through this router; the map highlights them.` }] }, esc);
+  };
+  render(null);
+  $('#panel').hidden = false;
+  try { render(await (await fetch('/api/through?ips=' + [...dests].slice(0, 200).map(encodeURIComponent).join(','))).json()); } catch { /* the list stays without totals */ }
 }
 // Everything drawn at one spot: the panel lists each destination there, busiest first when opened.
 // The order then stays put (newcomers go last) so rows don't jump under the pointer.
@@ -1955,6 +2001,10 @@ $('#panel-body').addEventListener('click', (e) => {
   if (facEl) { showInfraItem({ type: 'fac', i: +facEl.dataset.fac }); return; }
   const ixEl = e.target.closest('[data-ix]');
   if (ixEl) { showInfraItem({ type: 'ix', i: +ixEl.dataset.ix }); return; }
+  const goEl = e.target.closest('tr[data-goto]');
+  if (goEl) { select({ type: 'host', ip: goEl.dataset.goto }); return; }
+  const routerEl = e.target.closest('tr[data-router]');
+  if (routerEl && !e.target.closest('.asn-link')) { showRouter(routerEl.dataset.router); return; }
   const hopRow = e.target.closest('tr[data-ll]');
   if (hopRow) { flyTo(hopRow.dataset.ll.split(',').map(Number)); return; }
   const sw = e.target.closest('[data-switch]');

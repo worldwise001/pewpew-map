@@ -837,6 +837,13 @@ class State:
             h = self.hosts.get(ip)
             return h.detail() if h else None
 
+    def host_traffic(self, ips, limit=200):
+        """{ip: {in, out, pkts, last}} bytes received from / sent to each host (in = from it to us), for a panel that
+        lists the hosts whose paths cross one router."""
+        with self.lock:
+            return {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last}
+                    for ip in list(ips)[:limit] if (h := self.hosts.get(ip))}
+
     def host_meta(self, ips):
         with self.lock:
             return {ip: self.hosts[ip].meta() for ip in ips if ip in self.hosts}
@@ -1388,6 +1395,9 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"autotrace": self.tracer.status() if self.tracer else None,
                                "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
                                "sources": self.refresher.status() if self.refresher else []})
+        if u.path == "/api/through":   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
+            ips = [x for x in q.get("ips", "").split(",") if x][:200]
+            return self._json(st.host_traffic(ips))
         if u.path == "/api/host":
             d = st.host_detail(q.get("ip", ""))
             if d:

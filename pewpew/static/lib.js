@@ -181,5 +181,28 @@ function unflipFeature(f, area) {
   return changed ? { ...f, geometry: { type: g.type, coordinates: coords } } : f;
 }
 
-if (typeof module !== 'undefined') module.exports = { unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+// One layout for every panel, so the panels look and behave alike. `m`: {title, tag, sub, badges, sections, foot}.
+// sections: {h, kv: [[key, valueHtml]]} | {h, table: {head: [text], rows: [{cls, attrs, cells: [html]}]}} | {h, chips: [{text, attrs}]}
+// | {note, cls} | {html}. Text goes through `esc`; `badges`, kv values, table cells and `html` are HTML the caller escaped.
+function panelHtml(m, esc) {
+  const out = [`<h2>${esc(m.title)}${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ''}</h2>`];
+  if (m.sub) out.push(`<div class="sub">${esc(m.sub)}</div>`);
+  if (m.badges) out.push(m.badges);
+  for (const s of m.sections || []) {
+    if (!s) continue;
+    if (s.h) out.push(`<h3>${esc(s.h)}</h3>`);
+    if (s.kv) out.push(`<dl class="kv">${s.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`);
+    if (s.table) {
+      const head = s.table.head ? `<tr>${s.table.head.map((t) => `<th>${esc(t)}</th>`).join('')}</tr>` : '';
+      out.push(`<table class="hops">${head}${s.table.rows.map((r) => `<tr${r.cls ? ` class="${esc(r.cls)}"` : ''}${r.attrs || ''}>${r.cells.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>`);
+    }
+    if (s.chips) out.push(`<div class="chips">${s.chips.map((c) => `<span class="chip"${c.attrs || ''}>${esc(c.text)}</span>`).join('')}</div>`);
+    if (s.note) out.push(`<div class="note${s.cls ? ' ' + esc(s.cls) : ''}">${esc(s.note)}</div>`);
+    if (s.html) out.push(s.html);
+  }
+  if (m.foot) out.push(`<div class="note">${esc(m.foot)}</div>`);
+  return out.join('\n');
+}
+
+if (typeof module !== 'undefined') module.exports = { panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery };

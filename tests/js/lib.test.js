@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -229,4 +229,19 @@ test('unflipFeature: reverses only the inside-out polygons of a feature, leaves 
   assert.deepEqual(r.geometry.coordinates[1][0], big.slice().reverse());
   assert.deepEqual(m.geometry.coordinates[1][0], big);                // input not modified
   assert.equal(unflipFeature({ type: 'Feature', geometry: null }, area).geometry, null);
+});
+
+
+test('panelHtml lays every section out the same way and escapes text', () => {
+  const esc = (x) => String(x).replace(/</g, '&lt;');
+  const h = panelHtml({ title: 'A<b', tag: 'hop', sub: 's', sections: [
+    { h: 'Info', kv: [['k', '<i>v</i>']] },
+    { h: 'Rows', table: { head: ['a'], rows: [{ cls: 'go', attrs: ' data-x="1"', cells: ['c1'] }] } },
+    { h: 'Chips', chips: [{ text: 'x<', attrs: ' data-goto="1"' }] }, { note: 'n<' }, null], foot: 'f' }, esc);
+  assert.match(h, /<h2>A&lt;b<span class="tag">hop<\/span><\/h2>/);
+  assert.match(h, /<dt>k<\/dt><dd><i>v<\/i><\/dd>/);
+  assert.match(h, /<tr class="go" data-x="1"><td>c1<\/td><\/tr>/);
+  assert.match(h, /<span class="chip" data-goto="1">x&lt;<\/span>/);
+  assert.match(h, /<div class="note">n&lt;<\/div>/);
+  assert.match(h, /<div class="note">f<\/div>/);
 });
