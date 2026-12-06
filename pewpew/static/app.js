@@ -1259,6 +1259,7 @@ $('#approx').addEventListener('click', () => { setApprox(!S.approx); updateUnpla
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
 $('#back').addEventListener('click', panelBack);
+$('#traceq').addEventListener('click', showTraceQueue);
 document.addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
   const keys = Object.keys(MODES);
@@ -1581,6 +1582,47 @@ function renderPlace(sel) {
     <div class="note">click one for its details</div>`;
   $('#panel').scrollTop = scroll;
 }
+// Background traceroute queue (the server's AutoTracer): a header button with the counts, and a panel
+// listing what is running, what is next and what just finished.
+let traceQ = null;
+async function pollTraceQueue() {
+  try {
+    traceQ = (await (await fetch('/api/info', { signal: AbortSignal.timeout(5000) })).json()).autotrace || null;
+  } catch { return; }
+  const b = $('#traceq');
+  b.hidden = !traceQ;
+  if (traceQ) {
+    const a = traceQ.active.length;
+    b.textContent = `↯ ${a} · ${traceQ.queued} queued`;
+    b.classList.toggle('on', a > 0);
+    if (S.sel === null && panelNav.cur?.isTraceQueue && !$('#panel').hidden) renderTraceQueue();
+  }
+}
+function renderTraceQueue() {
+  const q = traceQ; if (!q) return;
+  const nm = (ip) => { const h = S.hosts.get(ip); return `<span class="peer" data-ip="${esc(ip)}"><span class="lbl">${esc(h ? label(h) : ip)}</span></span>`; };
+  const rows = (list, f) => list.length ? `<table class="hops">${list.map((r) => `<tr><td>${nm(r[0])}<br><span class="note">${esc(r[0])}${f(r)}</span></td></tr>`).join('')}</table>` : '<div class="empty">none</div>';
+  const scroll = $('#panel').scrollTop;
+  $('#panel-body').innerHTML = `<h2>Traceroute queue<span class="tag">auto</span></h2>
+    <div class="sub">${q.workers} at a time · busiest hosts first · one trace per /24 (IPv4) or /48 (IPv6) per day</div>
+    <dl class="kv"><dt>queued</dt><dd>${q.queued.toLocaleString()}</dd><dt>traced</dt><dd>${q.done.toLocaleString()}</dd>
+      <dt>skipped</dt><dd>${q.skipped.toLocaleString()} <span class="note">(a neighbour in the same prefix was traced)</span></dd>
+      <dt>prefixes covered</dt><dd>${q.prefixes.toLocaleString()}</dd></dl>
+    <h3>Tracing now</h3>${rows(q.active, (r) => ` · ${r[1]}s`)}
+    <h3>Next up</h3>${rows(q.next, (r) => ` · ${fmtB(r[1])} seen`)}
+    ${q.queued > q.next.length ? `<div class="note">…and ${(q.queued - q.next.length).toLocaleString()} more</div>` : ''}
+    <h3>Just finished</h3>${rows(q.recent, (r) => ` · ${r[1]}s ago`)}
+    <div class="note">Results place hosts and hop dots on the map (<b>r</b> toggles routes).</div>`;
+  $('#panel').scrollTop = scroll;
+}
+function showTraceQueue() {
+  unselect();
+  const view = () => showTraceQueue();
+  view.isTraceQueue = true;
+  panelView(view);
+  $('#panel').hidden = false;
+  renderTraceQueue();
+}
 function showSwitch(sw) {
   unselect();
   if (!sw) return select(null);
@@ -1664,6 +1706,7 @@ $('#inbound').classList.toggle('on', S.inboundOnly);
 setFade(S.fade); setApprox(S.approx); setInfra(S.showInfra); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
+pollTraceQueue(); setInterval(pollTraceQueue, 5000);
 loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);
 locateHome(false);
 loadTopology(); setInterval(loadTopology, 30000);

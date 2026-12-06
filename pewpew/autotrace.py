@@ -5,6 +5,7 @@ Workers pop the queue and run one traceroute each, a few at a time with a pause 
 Addresses in the same /24 (IPv4) or /48 (IPv6) almost always share their path, so one trace per
 prefix per day stands for all of them. Results land in SQLite and feed /api/routes and the hop dots.
 """
+import collections
 import heapq
 import ipaddress
 import itertools
@@ -29,6 +30,8 @@ class AutoTracer:
         self.wake = threading.Condition(self.lock)
         self.last_start = 0.0
         self.done = self.skipped = 0
+        self.active = {}                    # ip -> when its trace started
+        self.recent = collections.deque(maxlen=8)   # (ip, finished at) of the last traces
 
     # ---- feeding the queue
     def candidates(self, state):
@@ -94,13 +97,20 @@ class AutoTracer:
         r = self.lookups.start_trace(ip)
         if r.get("error"):
             return
-        deadline = time.time() + self.wait
-        while time.time() < deadline:
-            with self.lookups.lock:
-                if ip not in self.lookups.running:
-                    break
-            time.sleep(0.5)
-        self.done += 1
+        with self.lock:
+            self.active[ip] = time.time()
+        try:
+            deadline = time.time() + self.wait
+            while time.time() < deadline:
+                with self.lookups.lock:
+                    if ip not in self.lookups.running:
+                        break
+                time.sleep(0.5)
+        finally:
+            with self.lock:
+                self.active.pop(ip, None)
+                self.recent.append((ip, time.time()))
+                self.done += 1
 
     def worker(self):
         while True:
@@ -114,7 +124,10 @@ class AutoTracer:
     def status(self):
         with self.lock:
             return {"workers": self.workers, "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
-                    "prefixes": len(self.prefix_done)}
+                    "prefixes": len(self.prefix_done),
+                    "active": [[ip, round(time.time() - t0)] for ip, t0 in self.active.items()],
+                    "next": [[ip, -w] for w, _s, ip in heapq.nsmallest(8, self.heap)],   # [ip, bytes] busiest first
+                    "recent": [[ip, round(time.time() - t)] for ip, t in reversed(self.recent)]}
 
     def start(self, state, sweep_every=10):
         for i in range(self.workers):

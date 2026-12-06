@@ -13,7 +13,7 @@
 - Cloudflare, Fastly and CloudFront (once an hour, to learn your nearest PoP; Cloudflare's reply also tells pewpew your public IP, which stays on the server and is only used to place home)
 - AWS, Google Cloud, Oracle, DigitalOcean and Linode published IP-range lists (once a day, cached in the SQLite DB)
 - TeleGeography's Submarine Cable Map and PeeringDB (once a week, cached; the cable data is CC BY-NC-SA 3.0 and is fetched, never bundled, with attribution in the UI)
-- traceroute: when you click a host, and in the background (`--auto-trace`, 2 at a time by default) to the busiest hosts you already talk to, one per /24 (IPv6 /48) per day, with a pause between starts. `--auto-trace 0` turns the background part off.
+- traceroute: when you click a host, and in the background (`--auto-trace`, 2 at a time by default) to the busiest hosts you already talk to, one per /24 (IPv6 /48) per day, with a pause between starts. `--auto-trace 0` turns the background part off. The `↯` button in the header shows the queue; pewpew's own probes and the replies from hop routers are left out of the map and totals.
 - Shodan InternetDB or API (only with `--shodan`)
 
 The browser also loads d3 and the world map from jsDelivr.

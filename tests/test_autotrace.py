@@ -64,6 +64,20 @@ class AutoTraceTest(unittest.TestCase):
         t.run_one("1.1.1.1")                        # traced recently now: skipped
         self.assertEqual(t.status()["skipped"], 1)
 
+    def test_status_shows_active_next_and_recent(self):
+        lk = FakeLookups()
+        t = autotrace.AutoTracer(lk, gap=0, wait=2)
+        t.enqueue("9.9.9.9", 10)
+        t.enqueue("8.8.4.4", 99)
+        lk.running["1.1.1.1"] = {}
+        seen = []
+        threading.Timer(0.3, lambda: (seen.append(t.status()), lk.running.pop("1.1.1.1"))).start()
+        t.run_one("1.1.1.1")
+        self.assertEqual([a[0] for a in seen[0]["active"]], ["1.1.1.1"])
+        self.assertEqual(seen[0]["next"], [["8.8.4.4", 99], ["9.9.9.9", 10]])   # busiest first, with bytes
+        after = t.status()
+        self.assertEqual((after["active"], [r[0] for r in after["recent"]]), ([], ["1.1.1.1"]))
+
     def test_spacing_between_starts(self):
         t = autotrace.AutoTracer(FakeLookups(), gap=0.3)
         t.enqueue("1.1.1.1")
