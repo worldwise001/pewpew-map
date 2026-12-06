@@ -110,7 +110,7 @@ Details and what leaves your machine: [docs/privacy.md](docs/privacy.md).
 
 - **Grafana**: a Prometheus `/metrics` endpoint plus an embeddable view (`?embed=1`); see [contrib/grafana](contrib/grafana).
 - **Fade idle dots**: dots that haven't been hit recently fade out. Toggle `◐ Fade idle` / `● Keep bright`, or press `d`.
-- **Internet infrastructure** (`≋ Infra`, or press `n`):
+- **Internet infrastructure** (off by default; turn on with `≋ Infra` or `n`):
   - submarine cables, lit up while they carry your traffic
   - internet exchanges (amber rings, sized by member count) and the busiest interconnection facilities (purple squares); click one for details and its PeeringDB page
   - long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.

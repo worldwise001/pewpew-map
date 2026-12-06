@@ -76,7 +76,7 @@ const S = {
   spin: params.has('spin') ? params.get('spin') !== '0' : EMBED,
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
   approx: params.has('approx') ? params.get('approx') !== '0' : store('approx', false),
-  showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', true),
+  showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
   hidden: store('hidden2', {}),
   hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
   proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
