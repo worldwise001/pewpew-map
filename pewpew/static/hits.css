@@ -1,3 +1,4 @@
+html:has(body.page) { overflow: auto; height: auto; }   /* style.css hides the root overflow for the map; these pages scroll */
 body.page { overflow: auto; height: auto; min-height: 100%; }
 .hbar { position: sticky; top: 0; z-index: 2; display: flex; flex-wrap: wrap; align-items: center; gap: 14px;
   padding: 10px 16px; background: #04060cf0; border-bottom: 1px solid var(--line); }
