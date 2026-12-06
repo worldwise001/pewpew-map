@@ -199,7 +199,7 @@ function label(h) {
   if (h.vendor) return h.vendor + ' device';
   return h.ip;
 }
-// Where a remote host sits is decided by the server (pewpath.place_host, via /api/placement): this page sends what
+// Where a remote host sits is decided by the server (pewpath.place, via /api/placement): this page sends what
 // only it knows (the ping time, its route's last placed hop, home) and draws what comes back. Until the verdict
 // arrives the host is held back (unplaced), so nothing flashes on a country centroid.
 function placeGlobal(h) {
@@ -228,7 +228,7 @@ async function flushPlacements() {
     const r = await (await fetch('/api/placement?q=' + q + homeQuery(S.homeSet, S.home))).json();
     for (const [ip, sig] of batch.map((e) => [e[0], e[3]])) {
       const h = S.hosts.get(ip);
-      if (h && r[ip] && h.plSig === sig) { h.pl = r[ip].value; applyPlacement(h); }
+      if (h && r[ip] && h.plSig === sig) { h.pl = r[ip].value; h.plHow = r[ip].how || []; applyPlacement(h); }
     }
   } catch { for (const e of batch) { const h = S.hosts.get(e[0]); if (h && h.plSig === e[3]) h.plSig = null; } }   // retried on the next update
 }
@@ -237,7 +237,7 @@ function applyPlacement(h) {
   const v = h.pl, g = h.geo || {};
   h.anycast = !!(v && v.anycast); h.edge = !!(v && v.edge);
   h.pop = v ? v.pop : null; h.pingBad = !!(v && v.ping_bad);
-  h.locBy = v ? v.via : 'geoip';
+  h.locBy = v ? ({ name: 'hostname', unplaced: 'geoip' }[v.via] || v.via) : 'geoip';   // pewpath.place's names for the two
   h.unplaced = v ? v.unplaced : true;
   h.coarse = v ? v.coarse : true;  // hollow dot = a guess
   const base = h.pop ? [h.pop.lon, h.pop.lat]
@@ -878,23 +878,15 @@ function setInfra(v) {
 }
 
 // What told us where a dot is: a short tag for map labels, a sentence for tooltips.
+// [short tag, sentence] for how a host was placed. The sentence is pewpath's own (`how` of its placement fact):
+// this page has no wording of its own for it, so the tooltip, the panel and the library never disagree.
+const LOC_TAG = { pop: 'PoP', anycast: 'anycast', edge: 'edge', traceroute: 'trace', cloud: 'cloud', registry: 'RDAP', hint: 'hint',
+  asn: 'ASN', ix: 'IX', country: '≈country' };
 function locTag(h) {
-  const g = h.geo || {}, cl = g.cloud || {};
-  switch (h.locBy) {
-    case 'pop': return ['PoP', `${h.pop.provider} PoP ${h.pop.code} (the one serving you)`];
-    case 'anycast': return ['anycast', 'anycast: served from the PoP nearest you'];
-    case 'edge': return ['edge', 'CDN / edge network: placed near you'];
-    case 'traceroute': return ['trace', 'last located hop of our traceroute'];
-    case 'cloud': return ['cloud', `${cl.provider} ${cl.region} (provider's published IP ranges)`];
-    case 'hostname': return g.loc_how?.startsWith('hint') ? ['hint', 'name matches ' + g.loc_how.slice(6)] : ['rDNS', `${g.loc_how || 'code'} in its reverse-DNS name`];
-    case 'registry': return ['RDAP', "registrant's postal address (rough)"];
-    case 'hint': return ['hint', 'pinned by a hints file'];
-    case 'asn': return ['ASN', "network's only site (hints file)"];
-    case 'country': return ['≈country', 'country only (GeoIP)'];
-    default: if (h.pingBad) return ['≈ping', `GeoIP says ${g.city || g.country || 'elsewhere'}, but a ${h.pingMs} ms ping from here rules that out`];
-      return +g.radius >= 500 || g.lat == null ? ['≈country', 'country only (GeoIP)']
-      : ['GeoIP', `GeoIP${g.radius ? ' ±' + g.radius + ' km' : ''}${geoVotesNote(g.geo_votes, (a, b) => d3.geoDistance(a, b) * 6371) ? ' · ' + geoVotesNote(g.geo_votes, (a, b) => d3.geoDistance(a, b) * 6371) : ''}`];
-  }
+  const g = h.geo || {};
+  const tag = h.locBy === 'hostname' ? (g.loc_how?.startsWith('hint') ? 'hint' : 'rDNS')
+    : LOC_TAG[h.locBy] || (h.pingBad ? '≈ping' : +g.radius >= 500 || g.lat == null ? '≈country' : 'GeoIP');
+  return [tag, h.plHow && h.plHow.length ? h.plHow.join(' · ') : 'not placed yet'];
 }
 
 // ------------------------------------------------------------------ render loop
@@ -1426,7 +1418,7 @@ cv.addEventListener('mousemove', (e) => {
       const rs = [...d.routers.values()];
       html = `<b>${esc(hopDotLabel(d))}</b> · traceroute hop<br>` + rs.slice(0, 3).map((r) =>
         `<span class="ip">${esc(r.name || r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}</span>`).join('<br>') +
-        `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => r.geo_src || 'geoip'))].join(', '))}</span>` +
+        `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · '))}</span>` +
         (hopDotNote(rs) ? `<br><span class="ip guess">${esc(hopDotNote(rs))}</span>` : '') +
         `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
     }

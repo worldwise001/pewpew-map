@@ -115,6 +115,7 @@ class OpenServerTest(HTTPTest):
         v = out["93.184.216.34"]["value"]
         self.assertIn("via", v)
         self.assertTrue(v["unplaced"])                             # no GeoIP database here: nothing to draw
+        self.assertEqual((v["via"], v["at"]), ("unplaced", None))   # pewpath.place's fact, not place_host's
         self.assertEqual(json.loads(self.get("/api/placement?q=nope")[2]), {})
 
     def test_metrics(self):

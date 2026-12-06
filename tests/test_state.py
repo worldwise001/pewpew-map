@@ -1,3 +1,4 @@
+import collections
 import ipaddress
 import os
 import tempfile
@@ -455,6 +456,84 @@ class GeoHintStateTest(unittest.TestCase):
         with mock.patch("socket.gethostbyaddr", return_value=("core3.yto2.example.net", [], [])):
             st._ptr("52.84.150.12")
         self.assertEqual(st.host_meta(["52.84.150.12"])["52.84.150.12"]["geo"]["city"], "Toronto")
+
+
+class PlaceEvidenceTest(unittest.TestCase):
+    """The stored host record goes to pewpath.place as evidence: the server keeps no placement rule of its own."""
+    LAUDERDALE = {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}
+
+    def state(self, lookup):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        geo = mock.Mock()
+        geo.lookup.return_value = lookup
+        return server.State(geo, Store(os.path.join(tmp.name, "p.sqlite")), {"192.168.1.10"}, None, {"udp": set(), "tcp_self": set()})
+
+    def named(self, name, lookup):
+        from unittest import mock
+        st = self.state(lookup)
+        st.ingest(rec("192.168.1.10", "216.66.24.130", 50000, 443))
+        with mock.patch("socket.gethostbyaddr", return_value=(name, [], [])):
+            st._ptr("216.66.24.130")
+        return st.host_meta(["216.66.24.130"])["216.66.24.130"]["geo"]
+
+    def test_a_name_placed_record_keeps_the_name_and_the_answer_it_replaced(self):
+        g = self.named("hundredgige0-0-0-7.core3.tor2.he.net", self.LAUDERDALE)
+        self.assertEqual((g["city"], g["loc_src"], g["loc_name"]), ("Toronto", "hostname", "hundredgige0-0-0-7.core3.tor2.he.net"))
+        self.assertEqual(g["loc_raw"]["city"], "Fort Lauderdale")
+        self.assertTrue(g["loc_how"].startswith("hint"))
+        ev = server.place_evidence(g, 6939)
+        self.assertEqual((ev["name"], ev["geo"]["city"], ev["asn"]), (g["loc_name"], "Fort Lauderdale", 6939))
+        self.assertNotIn("loc_src", ev["geo"])
+
+    def test_a_ping_can_rule_out_what_the_name_said(self):
+        import pewpath
+        g = self.named("ae1.syd1.example.net", {"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US"})
+        self.assertEqual(g["city"], "Sydney")
+        ev = server.place_evidence(g, 64500)
+        self.assertEqual(pewpath.place(ev)["value"]["city"], "Sydney")
+        v = pewpath.place(dict(ev, rtt=5, home=[-79.38, 43.65]))["value"]
+        self.assertEqual((v["at"], v["ping_bad"]), (None, True))
+
+    def test_a_reverse_dns_name_from_a_panel_lookup_places_the_host_too(self):
+        st = self.state(self.LAUDERDALE)
+        st.ingest(rec("192.168.1.10", "216.66.24.130", 50000, 443))
+        st.set_names("216.66.24.130", (), {"asn": 6939, "name": "HURRICANE"}, ptr="hundredgige0-0-0-7.core3.tor2.he.net")
+        h = st.hosts["216.66.24.130"]
+        self.assertEqual((h.geo["city"], h.geo["loc_src"]), ("Toronto", "hostname"))
+        self.assertIn("hundredgige0-0-0-7.core3.tor2.he.net", h.names)
+
+    def test_a_name_in_the_next_city_beats_geoip_as_it_does_for_a_router(self):
+        # Montreal by GeoIP, Toronto by name: about 500 km apart, which the old host rule let stand
+        g = self.named("core3.yto2.example.net", {"lat": 45.50, "lon": -73.57, "radius": 5, "cc": "CA", "city": "Montreal"})
+        self.assertEqual(g["city"], "Toronto")
+
+    def test_an_edge_mark_from_an_older_version_is_not_evidence(self):
+        ev = server.place_evidence({"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US", "edge": True, "loc_src": "edge"}, 20940)
+        self.assertEqual(ev["geo"], {"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US"})
+        self.assertEqual(server.place_evidence(None, None), {"geo": {}, "asn": None, "name": None})
+
+    def test_the_geo_worker_no_longer_marks_an_edge_network(self):
+        st = self.state({"lat": 37.751, "lon": -97.822, "radius": 1000, "cc": "US"})
+        st.ingest(rec("192.168.1.10", "23.32.10.7", 50000, 443))
+        asked = []
+
+        class Lk:
+            def asn_for(self, ips):
+                return {ip: {"asn": 20940, "name": "AKAMAI"} for ip in ips}
+
+            def registry_place(self, ip, cc):
+                asked.append(ip)
+
+        st.lookups = Lk()
+        st.geo_queue.put("23.32.10.7")
+        st._geo_round(set(), collections.deque())
+        g = st.hosts["23.32.10.7"].geo
+        self.assertEqual(g["cc"], "US")
+        self.assertNotIn("edge", g)
+        self.assertNotIn("loc_src", g)
+        self.assertEqual(asked, [])   # and its registrant's address is not asked for either
 
 
 class GeoWorkerTest(unittest.TestCase):

@@ -408,32 +408,28 @@ class State:
             else:
                 self._set_hostname(h, name, 1)
 
-    # GeoIP often only knows the country ("US" = a dot in Kansas). Better guesses, strongest first:
-    # the PTR name (lax17s55, sttlwa01, frankfurt), then the RDAP registrant's address. The UI adds
-    # two more it can see: our own traceroute's last hop, and "big CDN edge = near you".
+    # Where a host is, is pewpath.place's decision. This only records, on the host's geo record, a place its name
+    # gave it (so the panel, the hits page and the country colours show the same city), keeping the name and the
+    # GeoIP answer it replaced so place_evidence can hand both back to pewpath.
     def _refine_geo(self, h, ptr=None):
         g = h.geo or {}
         if g.get("anycast") or g.get("cdn") or g.get("loc_src") in ("hostname", "registry", "hint", "cloud"):
             return
-        if not geohint.is_coarse(g):
-            # a precise-looking GeoIP fix is often the owner's registered address: a strong reverse-DNS
-            # name (core3.tor2.he.net) that puts the host somewhere else wins
-            place, how = pewpath.from_hostname(ptr, hints=self.hints) if ptr else (None, None)
-            if place and geohint.contradicts(g, place):
-                h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
-                             cc=place["cc"], loc_src="hostname", loc_how=how)
-                self.dirty_meta.add(h.ip)
-            return
-        for name in ([ptr] if ptr else []) + list(h.names):
-            place, how = pewpath.from_hostname(name, hints=self.hints)  # strong hints stand alone: the cc may be the registrant's
-            if not place and g.get("cc"):
-                place, how = pewpath.from_hostname(name, g["cc"], hints=self.hints)
-            if place:
-                h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
-                             cc=place["cc"], loc_src="hostname", loc_how=how)
+        # the reverse-DNS name is about this box. Other names (DNS answers, SNI) are about the service, so they
+        # only speak when GeoIP has no city
+        names = ([ptr] if ptr else []) + (list(h.names) if geohint.is_coarse(g) else [])
+        asn = (h.asn or {}).get("asn")
+        for name in names:
+            v = pewpath.place({"geo": g, "asn": asn, "name": name}, self.hints)["value"]
+            if v["via"] == "name":
+                raw = {k: g[k] for k in ("lat", "lon", "radius", "city", "cc") if g.get(k) is not None}
+                h.geo = dict(g, lat=v["at"][1], lon=v["at"][0], radius=50, city=v["city"], cc=v["cc"],
+                             loc_src="hostname", loc_how=v["rule"], loc_name=name, loc_raw=raw)
                 h.geo.pop("edge", None)  # a named site beats "some PoP near you"
                 self.dirty_meta.add(h.ip)
                 return
+        if not geohint.is_coarse(g):
+            return
         if self.lookups and not self.lookups.offline:
             try:
                 self.geo_queue.put_nowait(h.ip)
@@ -479,16 +475,16 @@ class State:
                         h.asn = {"asn": a["asn"], "name": a.get("name", "")}
                         self.dirty_meta.add(ip)
                     g = h.geo or {}
-                    ap = self.hints.asn_places.get(a["asn"]) if a else None
-                    if ap and geohint.is_coarse(g) and g.get("loc_src") in (None, "country", "edge"):
-                        h.geo = dict(g, lat=ap["lat"], lon=ap["lon"], radius=100, city=ap["city"], cc=ap["cc"],
+                    v = pewpath.place({"geo": g, "asn": a["asn"]}, self.hints)["value"] if a else None
+                    if v and v["via"] == "asn":   # pewpath placed it at its network's one site: record that on the host
+                        h.geo = dict(g, lat=v["at"][1], lon=v["at"][0], radius=100, city=v["city"], cc=v["cc"],
                                      loc_src="asn")
                         h.geo.pop("edge", None)
                         self.dirty_meta.add(ip)
                     elif a and (a["asn"] in pewpath.placement.EDGE_ASNS or a["asn"] in self.hints.edge_asns) \
                             and geohint.is_coarse(g) and not g.get("loc_src"):
-                        h.geo = dict(g, edge=True, loc_src="edge")
-                        self.dirty_meta.add(ip)
+                        pass   # an edge network: pewpath.place calls it "near you" (and a slow ping can refute that);
+                        #        the registrant's address would only put it at the owner's head office
                     elif geohint.is_coarse(g) and not g.get("anycast") and not g.get("cdn"):
                         rdap.append(ip)
         # 2) registrant postal address (ARIN/RIPE/...): rough, but better than nothing. One per 1.5 s.
@@ -800,14 +796,18 @@ class State:
             self.dirty_flow_names.clear()
         return out
 
-    def set_names(self, ip, names=(), asn=None):
+    def set_names(self, ip, names=(), asn=None, ptr=None):
+        """Record names and the ASN a lookup found. ptr: the address's reverse-DNS name, which is also evidence for
+        where it is, whichever lookup found it."""
         with self.lock:
             h = self.hosts.get(ip)
             if not h:
                 return
-            changed = any(h.add_name(n) for n in names if n)
+            changed = any(h.add_name(n) for n in (*names, ptr) if n)
             if asn and h.asn != asn:
                 h.asn, changed = asn, True
+            if ptr and h.kind == "remote":
+                self._refine_geo(h, ptr)
             if changed:
                 self.dirty_meta.add(ip)
                 self.persist_meta.add(ip)
@@ -1224,6 +1224,25 @@ class QuietServer(ThreadingHTTPServer):
         super().handle_error(request, client_address)
 
 
+def place_evidence(geo, asn):
+    """A host's stored record as evidence for pewpath.place: {geo, asn, name}.
+
+    Where the host's name chose the stored place, the name and the GeoIP answer it replaced go back in, so pewpath
+    judges both again (a ping can then rule out what the name said). An "edge" mark from older versions was only
+    an assumption from the ASN: pewpath makes that call itself."""
+    g = dict(geo or {})
+    name = None
+    if g.get("loc_src") == "hostname" and g.get("loc_name"):
+        name = g["loc_name"]
+        for k in ("lat", "lon", "radius", "city", "cc", "loc_src", "loc_how", "loc_name"):
+            g.pop(k, None)
+        g.update(g.pop("loc_raw", None) or {})
+    elif g.get("loc_src") == "edge":
+        g.pop("loc_src")
+        g.pop("edge", None)
+    return {"geo": g, "asn": asn, "name": name}
+
+
 class Handler(BaseHTTPRequestHandler):
     state = lookups = topology = pops = refresher = tracer = shodan_auto = None
     info = {}
@@ -1285,7 +1304,7 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def _placement(self, q):
-        """pewpath.place_host for the hosts asked about: the server owns the host records, the page sends what only it
+        """pewpath.place for the hosts asked about: the server owns the host records, the page sends what only it
         knows (a ping time, the last placed hop of its route) and draws what comes back."""
         try:
             asked = json.loads(q.get("q") or "[]")[:PLACEMENT_BATCH]
@@ -1303,8 +1322,8 @@ class Handler(BaseHTTPRequestHandler):
                 h = self.state.hosts.get(item[0])
                 geo, asn = (h.geo or {}, (h.asn or {}).get("asn")) if h else (None, None)
             if geo is not None:
-                out[item[0]] = pewpath.place_host(geo, asn, pops=pops_now, pop_asn=pops.ASN_PROVIDER, route=route,
-                                                  rtt=rtt, home=home, hints=self.state.hints)
+                out[item[0]] = pewpath.place(dict(place_evidence(geo, asn), pops=pops_now, pop_asn=pops.ASN_PROVIDER,
+                                                  route=route, rtt=rtt, home=home), self.state.hints)
         return out
 
     def do_GET(self):
@@ -1330,6 +1349,9 @@ class Handler(BaseHTTPRequestHandler):
             if d:
                 d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
                 d["badges"] = badges.from_facts(d["probable"])
+                ex = ((d["probable"] or {}).get("exchange") or {}).get("value")
+                if isinstance(ex, dict) and ex.get("member_asn"):   # the network PeeringDB lists for this exchange port
+                    ex["member_name"] = lk.as_names.get(ex["member_asn"], "")
                 hit = lk.shodan_peek(d["ip"], shodan.TTL) if d.get("kind") == "remote" else None   # cache only, no request
                 if hit and hit.get("found"):
                     d["shodan"] = shodan.enrich(hit, d["ip"])
@@ -1376,7 +1398,7 @@ class Handler(BaseHTTPRequestHandler):
                 return
             d = lk.ip_info(q.get("ip", ""))
             if d.get("asn") or d.get("rdns"):
-                st.set_names(d["ip"], [d.get("rdns")], d.get("asn"))
+                st.set_names(d["ip"], (), d.get("asn"), ptr=d.get("rdns"))
             return self._json(d)
         if u.path == "/api/asn":
             if not self._action_ok():

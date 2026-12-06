@@ -41,10 +41,10 @@ class BadgesTest(unittest.TestCase):
             self.assertTrue(x["title"])
 
     def test_unverified_edge_gets_a_short_badge(self):
-        p = {"value": {}, "confidence": "low", "how": ["CDN/edge network: a PoP near you", "edge network assumed from its ASN; no ping to confirm"]}
+        p = {"value": {}, "confidence": "low", "how": ["edge network: no fixed place", "edge assumed from ASN, no ping yet"]}
         out = badges.from_facts({"place": p})
         self.assertEqual([(b["label"], b["tone"]) for b in out], [("edge?", "caution")])
-        p["how"][1] = "edge network assumed from its ASN; 12 ms ping fits a nearby PoP"
+        p["how"][1] = "edge assumed from ASN, 12 ms ping fits"
         self.assertEqual(badges.from_facts({"place": p}), [])
 
     def test_title_has_the_evidence_and_age(self):

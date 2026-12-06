@@ -27,7 +27,7 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 | `pewpew/store.py` | SQLite cache and the per-minute history rollup |
 | `pewpew/static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
 
-Hostname/hop location inference (gazetteer, `hints.json`, `refine_hop_geo`, `annotate_shared_ixs`, `placed_path`) lives in the separate [pewpath](https://github.com/worldwise001/pewpath) library, which is stateless: pewpew builds one `Hints` at startup (`pewpath.load(--hints files)`) and passes `hints=` explicitly. Fix gazetteer or generic-hint problems in pewpath, not here.
+Hostname/hop location inference (gazetteer, `hints.json`, `place`, `place_path`, `annotate_shared_ixs`) lives in the separate [pewpath](https://github.com/worldwise001/pewpath) library, which is stateless: pewpew builds one `Hints` at startup (`pewpath.load(--hints files)`) and passes `hints=` explicitly. Fix gazetteer or generic-hint problems in pewpath, not here.
 
 Inside the package, modules import each other relatively (`from . import cloud`); tests use `from pewpew import ...`.
 

@@ -241,8 +241,9 @@ class Lookups:
     def trace(self, ip, origin=None):
         with self.lock:
             t = self.running.get(ip)
-            if t:
-                return {**t, "hops": [dict(h) for h in t["hops"]]}
+            if t:   # still running: place what has answered so far, on copies (the tracer is still writing the hops)
+                home = [origin[1], origin[0]] if origin else None
+                return {**t, "hops": pewpath.place_path(t["hops"], home=home, hints=self.hints)["hops"]}
         t = self.store.last_trace(ip)
         if t:
             self._replace(t["hops"], origin)
@@ -378,25 +379,21 @@ class Lookups:
             t["bgp_error"] = str(e)
 
     def _replace(self, hops, origin=None):
-        """Place saved hops again with today's rules. A hop saved as 'geoip' may have been left there by older
-        rules (a backbone router named tor2 saved in Florida); a decision made from a name or exchange stays.
-        Every hop gets a `geo_conf` (plain GeoIP of a router is only a "low"-confidence hint), then hops the
-        round-trip times rule out are unplaced (a 22 ms hop is not in Jakarta), and with `origin` (where the
-        trace ran from) so is a hop too far from it for its reply time."""
-        for h in hops:
-            if h.get("geo_src") == "geoip" and h.get("name"):
-                del h["geo_src"]
-                pewpath.refine_hop_geo(h, hints=self.hints)
-            else:
-                pewpath.set_geo_conf(h, hints=self.hints)
-        pewpath.drop_impossible_geo(hops, origin=origin)
-        return pewpath.corroborate_geo(hops)
+        """Place saved hops again with today's rules: pewpath.place_path judges every hop from its record, name and
+        exchange (a backbone router named tor2 saved in Florida moves; a place an older run rejected is looked at
+        again), then drops what the round-trip times rule out, and with `origin` (where the trace ran from) a hop
+        too far from it for its reply time. Updates `hops` in place; returns {"hops", "path"}."""
+        out = pewpath.place_path(hops, home=[origin[1], origin[0]] if origin else None, hints=self.hints)
+        for h, c in zip(hops, out["hops"], strict=True):
+            h.clear()
+            h.update(c)
+        return out
 
     def routes(self, max_age=7 * DAY, origin=None):
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
         out = {}
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
-            r = pewpath.placed_path(self._replace(hops, origin), hints=self.hints, origin=origin)
+            r = self._replace(hops, origin)["path"]
             if r:
                 out[ip] = dict(r, at=started)
         return out
@@ -518,8 +515,7 @@ class Lookups:
     def _hop_name(self, hop):
         name = self.rdns_cached(hop["ip"])
         with self.lock:
-            hop["name"] = name
-            pewpath.refine_hop_geo(hop, hints=self.hints)
+            hop["name"] = name   # where the hop is, is judged when the trace is read (pewpath.place_path)
 
     def rdns_cached(self, ip):
         if self.offline:

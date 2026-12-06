@@ -173,14 +173,20 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual([h["name"] for h in self.store.last_trace("198.51.100.99")["hops"]],
                          ["r-192.0.2.1", "r-198.51.100.7"])
 
-    def test_hop_name_refines_geo_with_pewpath(self):
+    def test_a_running_trace_is_placed_when_it_is_read(self):
         # HE's core3.tor2 router: GeoIP says Florida (HE's registered address), the name says Toronto
         hop = {"ttl": 3, "ip": "216.66.24.130", "name": "",
                "geo": {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}}
         with mock.patch.object(self.lk, "rdns_cached", return_value="hundredgige0-0-0-7.core3.tor2.he.net"):
             self.lk._hop_name(hop)
-        self.assertEqual(hop["geo"]["city"], "Toronto")
-        self.assertTrue(hop["geo_src"].startswith("hint"))   # a named Hurricane Electric site code
+        self.assertEqual(hop["geo"]["city"], "Fort Lauderdale")   # the tracer only records the name
+        self.lk.running["216.66.24.130"] = {"ip": "216.66.24.130", "status": "running", "hops": [hop]}
+        self.addCleanup(self.lk.running.pop, "216.66.24.130", None)
+        got = self.lk.trace("216.66.24.130")["hops"][0]
+        self.assertEqual(got["geo"]["city"], "Toronto")
+        self.assertTrue(got["geo_src"].startswith("hint"))   # a named Hurricane Electric site code
+        self.assertEqual(got["place"]["how"][0][:13], "name: Toronto")
+        self.assertEqual(hop["geo"]["city"], "Fort Lauderdale")   # the live hop is not changed by reading it
 
     def test_saved_hops_are_placed_again_with_current_rules(self):
         # saved by older rules: a strong name (tor2) left on a precise GeoIP fix for HE's registered address

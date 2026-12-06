@@ -60,6 +60,6 @@ def from_facts(facts, placement=True):
     p = f.get("place")
     if placement and p and p["confidence"] == "low" and any("GeoIP" in h for h in p.get("how", [])):
         out.append(_b("placement", "GeoIP only", "caution", p))
-    if placement and p and any("edge network assumed" in h and "no ping" in h for h in p.get("how", [])):
+    if placement and p and any("edge" in h and "assumed" in h and "no ping" in h for h in p.get("how", [])):
         out.append(_b("placement", "edge?", "caution", p))   # listed as an edge network by ASN; no ping yet to confirm
     return out

@@ -15,8 +15,8 @@ GeoIP often knows only the country, which puts US addresses on one dot in Kansas
 
 [pewpath](https://github.com/worldwise001/pewpath) decides where a host goes. pewpew-map collects the evidence and draws the answer.
 
-- **pewpath** has one function for this, `place_host`. It takes a host's GeoIP or hint record, its ASN, the CDN PoPs that serve you, the last placed hop of a traceroute to it, a ping time and your home. It returns the place and how sure it is.
-- **The pewpew-map server** holds the host records and calls `place_host` through `/api/placement`.
+- **pewpath** has one function for this, `place`, used for hosts and for traceroute hops alike. It takes the GeoIP or hint record, the ASN, the name, the exchange, the CDN PoPs that serve you, the best-placed hop of a traceroute before it, a round-trip time and your home. It returns the place, how sure it is and why. `place_path` does the same for every hop of a trace and then applies the checks that need the whole path.
+- **The pewpew-map server** holds the host records and calls `place` through `/api/placement`, and `place_path` when it reads a saved trace.
 - **The page** sends the three facts only it knows (the ping time, the route's last placed hop and your home), draws what comes back and stacks dots that share a spot.
 
 Three cases follow from pewpath's rules:
