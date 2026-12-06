@@ -26,8 +26,10 @@ function onBatch(msg) {
     else if (dir === 'out') { const r = isRemote(hs) ? hs : isRemote(hd) ? hd : null; if (r) r.outb = (r.outb || 0) + n; }
     const bump = Math.min(3, 0.4 + Math.log10(1 + bytes) * 0.35);
     hs.act += bump; hd.act += bump; hs.seen = hd.seen = now;
+    hs.rwP = (hs.rwP || 0) + n; hd.rwP = (hd.rwP || 0) + n; hs.rwB = (hs.rwB || 0) + bytes; hd.rwB = (hd.rwB || 0) + bytes;   // current packet and byte rates (rateOf)
     hs.win = (hs.win || 0) + n; hd.win = (hd.win || 0) + n;   // packets in the last minute or so (decays: see WIN_TAU)
     const l = linkFor(s, d);
+    l.rwP = (l.rwP || 0) + n; l.rwB = (l.rwB || 0) + bytes;
     l.act += bump; l.last = now; l.e = e; if (err) l.errAct = Math.max(l.errAct, err); if (inbound) l.inb = true;
     const dl = devLinksFor(l, gw);
     if (l.isNew) { l.isNew = false; setSimLinks(); sim.alpha(Math.max(sim.alpha(), .1)); }

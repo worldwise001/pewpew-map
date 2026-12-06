@@ -153,6 +153,9 @@ function hitTest(mx, my) {
     if (d < bd) { bd = d; bl = l; }
   }
   if (bl) { const [a, b] = bl.pair[0] < bl.pair[1] ? bl.pair : [bl.pair[1], bl.pair[0]]; return { type: 'flow', a, b }; }
+  let il = -1; bd = 6 / z.k;
+  S.ispLinks.forEach((l, i) => { const d = segDist(wx, wy, l.source.x, l.source.y, l.target.x, l.target.y); if (d < bd) { bd = d; il = i; } });
+  if (il >= 0) return { type: 'isplink', i: il };
   return null;
 }
 
@@ -237,8 +240,13 @@ cv.addEventListener('mousemove', (e) => {
     html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${where}${maker}${inb}`;
   } else if (hit.type === 'flow') {
     const l = S.links.get(hit.a + '|' + hit.b);
+    const rate = l ? rateText((l.rwP || 0) / RATE_TAU, (l.rwB || 0) * 8 / RATE_TAU) : '';
     html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>` +
-      (l && l.name ? `<br><span class="ip">for ${esc(l.name)}</span>` : '');
+      (l && l.name ? `<br><span class="ip">for ${esc(l.name)}</span>` : '') + (rate ? `<br><span class="ip">${esc(rate)}</span>` : '');
+  }
+  else if (hit.type === 'isplink') {   // a link on the way out: the traffic of every destination behind it
+    const l = S.ispLinks[hit.i];
+    if (l) { const r = sumRates(l.dests, S.hosts), t = rateText(r.pps, r.bps); html = `<b>${esc(l.a.label || l.a.name || 'router')}</b> → <b>${esc(l.b.label || 'WAN')}</b><br><span class="ip">${l.dests.size} destination${l.dests.size === 1 ? '' : 's'}${t ? ' · ' + esc(t) : ' · idle'}</span>`; }
   }
   else if (hit.type === 'hop') {
     const d = S.hopDots.get(hit.key);
@@ -283,6 +291,7 @@ cv.addEventListener('mousemove', (e) => {
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Other</b> — traffic whose route never left your ISP’s routers or has no saved path; click to see where traffic leaves your ISP';
+  if (hit.type === 'ispnode' && html) { const n = S.ispNodes.find((x) => x.key === hit.id), r = n && sumRates(n.dests, S.hosts), t = r && rateText(r.pps, r.bps); html += `<br><span class="ip">now: ${t ? esc(t) : 'idle'}</span>`; }
   tip.innerHTML = html; tip.style.display = 'block';
   tip.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 });

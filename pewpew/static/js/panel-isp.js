@@ -31,7 +31,7 @@ function treeRowsHtml(root, limit = 12) {
       rows.push(`<div class="tnode" style="padding-left:${c.depth * 14}px"><span class="ttog" ${kids ? `data-tog="${esc(c.id)}"` : ''}>${kids ? (open ? '▾' : '▸') : '·'}</span>` +
         `<span class="tbr" data-branch="${esc(c.id)}" title="light these routes on the map and list the ${c.dests.size} destination${c.dests.size === 1 ? '' : 's'}">` +
         `<span style="color:${hashHue(c.asn)}">AS${esc(c.asn)}</span> ${esc(c.as_name.split(' - ').pop() || '')}${c.city ? ' · ' + esc(c.city) : ''}</span>` +
-        `<span class="note"> ${c.dests.size} dest · ${c.pk.toLocaleString()} pkts</span></div>`);
+        `<span class="note"> ${c.dests.size} dest · ${c.pk.toLocaleString()} pkts</span>${rateSpan(c.dests)}</div>`);
       if (open && kids) walk(c, 8);
     }
     if (n.children.length > left) rows.push(`<div class="note" style="padding-left:${(n.depth + 1) * 14}px">…and ${n.children.length - left} more</div>`);
@@ -41,16 +41,17 @@ function treeRowsHtml(root, limit = 12) {
 }
 // The handoff groups, each with every network under it (none cut off), busiest first. The count of destinations and packets comes
 // before the name, so a long network name that gets cut off never hides it.
+const rateSpan = (dests) => { const r = sumRates(dests, S.hosts), t = rateText(r.pps, r.bps); return t ? ` <span class="note">${esc(t)}</span>` : ''; };   // current rate of the destinations behind a row
 function handoffTreeHtml(r, kinds) {
   return kinds.map((k) => {
     const g = r.handoffs.get(k), open = S.treeOpen.has('h:' + k) || !S.treeOpen.has('-h:' + k);
     return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="note">${esc(destPkts(g.dests.size, g.pk))}</span>&nbsp;&nbsp;` +
-      `<span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span></div>` +
+      `<span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span>${rateSpan(g.dests)}</div>` +
       (open ? g.nets.map((n) => {
         const eo = S.treeOpen.has('e:' + n.id), ev = n.ev;
         return `<div class="tnode" style="padding-left:14px"><span class="ttog" data-tog="e:${esc(n.id)}" title="${eo ? 'hide' : 'show'} why it is counted as ${esc(k)}">${eo ? '▾' : '▸'}</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
           `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span> ` +
-          `<span class="note" title="${esc(ev.why)}">${esc(k)} \u00b7 ${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span></div>` +
+          `<span class="note" title="${esc(ev.why)}">${esc(k)} \u00b7 ${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span>${rateSpan(n.dests)}</div>` +
           (eo ? `<div class="note" style="padding-left:42px">${esc(ev.why)}</div>` : '');
       }).join('') : '');
   }).join('');

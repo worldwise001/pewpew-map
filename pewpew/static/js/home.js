@@ -211,14 +211,15 @@ function clickIspNode(id) {
     return;
   }
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
+  const rateNote = () => { const r = sumRates(n.dests, S.hosts), t = rateText(r.pps, r.bps); return `<div class="note">now: ${t ? esc(t) : 'idle'} · all ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'} behind it</div>`; };
   const via = n.kind === 'exit' ? () => {   // the ISP routing behind this cloud's destinations (Other's included): where each last passed the trunk
     const rows = viaIsp([...n.dests], S.ispNodes);
-    return '<h3>Through your ISP</h3>' + rows.map((r) => `<div class="note">${r.id ? `last through <b>${esc(r.label)}</b>${r.sub ? ' · ' + esc(r.sub) : ''} <span class="tag">step ${r.steps}</span>` : 'no ISP router seen'}`
+    return rateNote() + '<h3>Through your ISP</h3>' + rows.map((r) => `<div class="note">${r.id ? `last through <b>${esc(r.label)}</b>${r.sub ? ' · ' + esc(r.sub) : ''} <span class="tag">step ${r.steps}</span>` : 'no ISP router seen'}`
       + ` → ${esc(n.label)} · ${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
   } : null;
   const routers = n.ips && n.ips.length ? () => {   // a grouped step: every router in it, in TTL order, with what passes through it
     const rows = groupRouters(n.ips, S.routes);
-    return `<h3>${rows.length} router${rows.length === 1 ? '' : 's'} in this step</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
+    return rateNote() + `<h3>${rows.length} router${rows.length === 1 ? '' : 's'} in this step</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
       + `${r.city ? esc(r.city) + ' · ' : ''}${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
   } : null;
   openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`, routers || via);

@@ -8,8 +8,9 @@ function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
   const decay = Math.exp(-dt / 1.6);
   const wdecay = Math.exp(-dt / WIN_TAU);
-  for (const h of S.hosts.values()) { h.act *= decay; if (h.win) h.win *= wdecay; }
-  for (const l of S.links.values()) { l.act *= decay; l.errAct *= Math.exp(-dt / 6); }
+  const rdecay = Math.exp(-dt / RATE_TAU);
+  for (const h of S.hosts.values()) { h.act *= decay; if (h.win) h.win *= wdecay; if (h.rwP) { h.rwP *= rdecay; h.rwB *= rdecay; if (h.rwP < 0.01) h.rwP = h.rwB = 0; } }
+  for (const l of S.links.values()) { if (l.rwP) { l.rwP *= rdecay; l.rwB *= rdecay; if (l.rwP < 0.01) l.rwP = l.rwB = 0; } l.act *= decay; l.errAct *= Math.exp(-dt / 6); }
   for (const d of S.devices.values()) d.act *= decay;
   for (const l of S.devLinks.values()) l.act *= decay;
   internetNode.act *= decay;
