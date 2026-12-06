@@ -3,7 +3,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-import pops
+from pewpew import pops
 
 
 class FakeResp(io.BytesIO):

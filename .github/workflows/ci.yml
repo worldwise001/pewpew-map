@@ -23,7 +23,7 @@ jobs:
         with:
           node-version: "22"
       - name: syntax-check the frontend
-        run: for f in static/*.js; do node --check "$f"; done
+        run: for f in pewpew/static/*.js; do node --check "$f"; done
 
   test:
     runs-on: ${{ matrix.os }}

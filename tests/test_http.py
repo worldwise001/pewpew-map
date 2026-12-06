@@ -7,10 +7,10 @@ import unittest
 import urllib.error
 import urllib.request
 
-import server
-from geo import Geo
-from lookups import Lookups
-from store import Store
+from pewpew import server
+from pewpew.geo import Geo
+from pewpew.lookups import Lookups
+from pewpew.store import Store
 
 
 class HTTPTest(unittest.TestCase):

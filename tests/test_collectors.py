@@ -1,7 +1,7 @@
 import struct
 import unittest
 
-import collectors
+from pewpew import collectors
 from tests import helpers
 
 

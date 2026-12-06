@@ -24,10 +24,10 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["collectors", "geo", "geohint", "lookups", "mikrotik", "pops", "server", "store", "tests", "cloud", "hints", "infra"]
+known-first-party = ["pewpew", "tests"]
 
 [tool.coverage.run]
-source = ["."]
+source = ["pewpew"]
 omit = ["tests/*"]
 branch = true
 

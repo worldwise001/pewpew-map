@@ -1,8 +1,7 @@
 import unittest
 from unittest import mock
 
-import infra
-import lookups
+from pewpew import infra, lookups
 
 RAW = {
     "cables": {"features": [

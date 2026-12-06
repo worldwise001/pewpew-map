@@ -1,7 +1,7 @@
 import unittest
 
-import geohint
-from geohint import city_lookup, from_hostname, is_coarse
+from pewpew import geohint
+from pewpew.geohint import city_lookup, from_hostname, is_coarse
 
 
 class HostnameTest(unittest.TestCase):
