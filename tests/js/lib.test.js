@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, networkKind } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -755,4 +755,30 @@ test('suggestUrl: prefilled new-issue link, none when the text is too long', () 
   const big = suggestIssue(many, pk);
   assert.ok(big.body.length > SUGGEST_MAX_BODY);
   assert.equal(suggestUrl(big), null);
+});
+
+test('networkKind / ispRoutes: a network lands in exactly one handoff kind, its cities merged under it', () => {
+  assert.equal(networkKind(new Map([['peer', 2], ['other', 5]])), 'peer');   // typed evidence beats "nothing known"
+  assert.equal(networkKind(new Map([['peer', 1], ['transit', 3]])), 'transit');   // most common typed kind
+  assert.equal(networkKind(new Map([['peer', 2], ['transit', 2]])), 'transit');   // a tie goes to the stronger kind
+  assert.equal(networkKind(new Map([['peer', 9], ['exchange', 1]])), 'exchange');
+  assert.equal(networkKind(new Map([['other', 3]])), 'other');
+  assert.equal(networkKind(new Map()), 'other');
+  const R = (ip, asn, city, badge) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [] }];
+  const mk = (dest, path) => [dest, { hops: [...path, [{ ip: dest, asn: 64999 }]] }];
+  // AS64510 is typed as an access network in two cities and untyped in a third and fourth
+  const routes = new Map([
+    mk('198.51.100.1', [R('192.0.2.1', 64510, 'Nairobi', 'residential?')]), mk('198.51.100.2', [R('192.0.2.2', 64510, 'Hong Kong', 'residential?')]),
+    mk('198.51.100.3', [R('192.0.2.3', 64510, 'Johannesburg')]), mk('198.51.100.4', [R('192.0.2.4', 64510, 'Hong Kong')]),
+    mk('198.51.100.5', [R('192.0.2.5', 64520, 'Chicago', 'backbone?')])]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const r = ispRoutes(routes, hosts, 64500);
+  const kindsOf = new Map();
+  for (const [kind, g] of r.handoffs) for (const n of g.nets) kindsOf.set(n.asn, (kindsOf.get(n.asn) || new Set()).add(kind));
+  for (const [asn, kinds] of kindsOf) assert.equal(kinds.size, 1, `AS${asn} in ${[...kinds]}`);
+  const peer = r.handoffs.get('peer');
+  assert.equal(r.handoffs.has('other'), false);
+  assert.deepEqual(peer.nets.map((n) => n.city).sort(), ['Hong Kong', 'Johannesburg', 'Nairobi']);   // Hong Kong's two rows are one
+  assert.equal(peer.dests.size, 4);
+  assert.deepEqual(r.exits.filter((e) => e.dest !== '198.51.100.5').map((e) => e.kind), ['peer', 'peer', 'peer', 'peer']);
 });

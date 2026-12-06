@@ -591,12 +591,21 @@ function handoffKind(h) {
   if ((h.badges || []).some((b) => b && b.kind === 'anonymizer')) return 'cloud / CDN';   // a hosting provider's address
   return 'other';
 }
+// The one handoff kind of a network, from the kinds its routers showed (Map kind -> count): an exchange address is the strongest
+// evidence, then whichever typed kind was seen most often (ties go to the stronger kind in HANDOFF_KINDS order), and 'other'
+// (nothing known) only when nothing better was seen. A network is never split across kinds because of the city a router sat in.
+function networkKind(votes) {
+  if (votes.get('exchange')) return 'exchange';
+  let best = null;
+  for (const k of HANDOFF_KINDS) if (k !== 'other' && votes.get(k) && (!best || votes.get(k) > votes.get(best))) best = k;
+  return best || 'other';
+}
 // The pathways that stay inside our own ISP. isp: its ASN. A route counts when its first public router is the ISP's; the ISP's
 // routers then form the trunk (a tree in path order, by network and city), and the first router after them is the handoff,
 // grouped by kind. Routes that never show an ISP router (its hops were not saved) hand off at the first network seen and
 // are also in `direct`; routes with no usable hop at all go to `outside`, routes that never leave the ISP to `inside`. Returns {trunk, handoffs: Map kind -> {kind, dests, pk, nets: [{id, asn, as_name, city, cc, ix, dests, pk}]}, outside, inside}.
 function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
-  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set(), exits = [];
+  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set(), exits = [], leaves = [], asnVotes = new Map();
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const gs = routeGroups(dest, v), w = weightOf(dest) || 0;
@@ -615,8 +624,15 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     } else direct.add(dest);   // none of the ISP's routers were saved (hidden or unnumbered hops): the first network seen is where it left
     const next = gs[n];
     if (!next) { inside.add(dest); continue; }
-    const kind = handoffKind(next.h);
-    exits.push({ from: node.id, kind, dest });   // where it left the ISP's own routers ('' when none were saved)
+    leaves.push({ dest, w, from: node.id, next });
+    const votes = asnVotes.get(String(next.h.asn)) || new Map();
+    votes.set(handoffKind(next.h), (votes.get(handoffKind(next.h)) || 0) + 1);
+    asnVotes.set(String(next.h.asn), votes);
+  }
+  const kindOf = new Map([...asnVotes].map(([asn, votes]) => [asn, networkKind(votes)]));   // one kind per network, whatever its cities say
+  for (const { dest, w, from, next } of leaves) {
+    const kind = kindOf.get(String(next.h.asn));
+    exits.push({ from, kind, dest });   // where it left the ISP's own routers ('' when none were saved)
     let k = handoffs.get(kind);
     if (!k) { k = { kind, dests: new Set(), pk: 0, nets: new Map() }; handoffs.set(kind, k); }
     k.dests.add(dest); k.pk += w;
@@ -802,6 +818,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
   return `${base}?title=${encodeURIComponent(issue.title)}&body=${encodeURIComponent(issue.body)}`;
 }
 
-if (typeof module !== 'undefined') module.exports = { routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { networkKind, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
