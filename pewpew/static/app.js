@@ -802,8 +802,9 @@ function showInfraGroup(items) {
   for (const { type, i } of items) if (type === 'landing') for (const c of landingCables(I, I.landings[i])) cables.add(c.name);
   S.hi = cables.size ? { cables } : null;
   $('#panel').hidden = false;
+  const first = rows[0] && (rows[0].type === 'ix' ? I.ixps : rows[0].type === 'fac' ? I.facilities : I.landings)[rows[0].i];
   $('#panel-body').innerHTML = `<h2>${rows.length} place${rows.length === 1 ? "" : "s"} here</h2>
-    <div class="sub">exchanges, facilities and cable landing areas drawn at this spot</div>
+    <div class="sub">exchanges, facilities and cable landing areas drawn at this spot</div>${first ? coordsHtml([first.lon, first.lat]) : ''}
     <table class="hops">${rows.map((r) => `<tr class="go" data-infra="${r.type}:${r.i}"><td><span class="lbl">${esc(r.name)}</span><br><span class="note">${esc(r.note)}</span></td></tr>`).join('')}</table>
     <div class="note">click one for its details</div>`;
 }
@@ -816,7 +817,7 @@ function showInfraItem(hit) {
   S.hi = { ix: hit.type === 'ix' ? hit.i : undefined, cables: new Set(cabs.map((c) => c[0])) };
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = `<h2>${esc(x.name)}<span class="tag">${hit.type === 'ix' ? 'IXP' : 'facility'}</span></h2>
-    <div class="sub">${esc([x.city, x.cc].filter(Boolean).join(', '))}</div>
+    <div class="sub">${esc([x.city, x.cc].filter(Boolean).join(', '))}</div>${coordsHtml([x.lon, x.lat])}
     <dl class="kv"><dt>${hit.type === 'ix' ? 'members' : 'networks'}</dt><dd>${x.nets.toLocaleString()}</dd>
     ${x.ixs ? `<dt>exchanges here</dt><dd>${x.ixs}</dd>` : ''}
     <dt>source</dt><dd><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a></dd></dl>
@@ -840,7 +841,7 @@ function showLanding(hit) {
   const exact = rows.some((c) => c.exact);
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = `<h2>${esc(l.name)}<span class="tag">cable landing area</span></h2>
-    <div class="sub">A town where undersea cables come ashore. The exact station building is not public data here.</div>
+    <div class="sub">A town where undersea cables come ashore. The exact station building is not public data here.</div>${coordsHtml([l.lon, l.lat])}
     ${rows.length ? `<h3>Cables landing here (${rows.length})</h3><table class="hops">${rows.map((c) =>
       `<tr class="go" data-cable="${esc(c.name)}"><td>${esc(c.name)}<div class="note">${esc(cableFacts(c))}</div></td>` +
       `<td class="rtt"><a href="${esc(cableUrl(c.id))}" target="_blank" rel="noopener noreferrer">↗</a></td></tr>`).join('')}</table>
@@ -1754,7 +1755,7 @@ function renderHost(d, sel) {
   const placedBy = hh && isRemote(hh) ? locTag(hh)[1] : how;
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
   $('#panel-body').innerHTML = `
-    <h2>${esc(title)}${kindBadge(d.kind)}</h2><div class="sub">${esc(d.ip)}</div>
+    <h2>${esc(title)}${kindBadge(d.kind)}</h2><div class="sub">${esc(d.ip)}</div>${isRemote(d) && S.hosts.get(d.ip)?.ll && !S.hosts.get(d.ip).unplaced ? coordsHtml(S.hosts.get(d.ip).ll) : ''}
     ${badgesSection(d.badges, 'host:' + d.ip)}
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     <h3>Identity</h3><dl class="kv">
@@ -1818,7 +1819,7 @@ function showHop(key) {
   const src = { geoip: 'GeoIP', hostname: 'router name', 'IATA code': 'airport code in name', 'CLLI code': 'CLLI code in name', ix: 'IX facility', rdap: 'registry address' };
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: hopDotLabel(d), tag: 'hop', sub: `traceroute location · ${d.ll[1].toFixed(2)}, ${d.ll[0].toFixed(2)}`,
+    title: hopDotLabel(d), tag: 'hop', sub: 'traceroute location', at: d.ll,
     badges: badgesSection(rs.flatMap((r) => r.badges || []), 'hop:' + key),
     sections: [
       { h: 'Routers here', table: { head: ['ttl', 'router', 'network', 'rtt'], rows: rs.map((r) => ({
@@ -1856,7 +1857,7 @@ async function showRouter(ip) {
       .sort((a, b) => ((b.t?.in || 0) + (b.t?.out || 0)) - ((a.t?.in || 0) + (a.t?.out || 0)));
     const tot = rows.reduce((a, x) => [a[0] + (x.t?.in || 0), a[1] + (x.t?.out || 0)], [0, 0]);
     $('#panel-body').innerHTML = panelHtml({
-      title: r.name || r.ip, tag: 'router', sub: r.name ? r.ip : '',
+      title: r.name || r.ip, tag: 'router', sub: r.name ? r.ip : '', at: g.lat != null ? [g.lon, g.lat] : null,
       badges: badgesSection(r.badges || [], 'router:' + ip),
       sections: [
         { kv: [
@@ -1885,7 +1886,7 @@ function renderPlace(sel) {
   const srcs = [...new Set(hs.map((h) => locTag(h)[0]))].join(', ');
   const scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${hs.length} destination${hs.length === 1 ? '' : 's'}</h2>
-    <div class="sub">${esc(place)} · located by ${esc(srcs)}</div>
+    <div class="sub">${esc(place)} · located by ${esc(srcs)}</div>${isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
     <table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-ip="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +

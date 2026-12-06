@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -244,4 +244,11 @@ test('panelHtml lays every section out the same way and escapes text', () => {
   assert.match(h, /<span class="chip" data-goto="1">x&lt;<\/span>/);
   assert.match(h, /<div class="note">n&lt;<\/div>/);
   assert.match(h, /<div class="note">f<\/div>/);
+});
+
+test('coordsHtml prints latitude, longitude; panelHtml shows `at`', () => {
+  assert.match(coordsHtml([-74.171, 40.742]), />40\.74, -74\.17</);
+  assert.equal(coordsHtml(null), '');
+  assert.equal(coordsHtml([undefined, 3]), '');
+  assert.match(panelHtml({ title: 't', at: [10, 20] }, String), /class="sub coords"[^>]*>20\.00, 10\.00</);
 });

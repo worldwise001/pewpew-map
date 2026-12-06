@@ -181,12 +181,18 @@ function unflipFeature(f, area) {
   return changed ? { ...f, geometry: { type: g.type, coordinates: coords } } : f;
 }
 
+// "40.74, -74.17" (latitude, longitude) for a [lon, lat] point: the one coordinate format every panel uses.
+function coordsHtml(ll) {
+  if (!ll || ll[0] == null || ll[1] == null || Number.isNaN(+ll[0]) || Number.isNaN(+ll[1])) return '';
+  return `<div class="sub coords" title="latitude, longitude">${(+ll[1]).toFixed(2)}, ${(+ll[0]).toFixed(2)}</div>`;
+}
 // One layout for every panel, so the panels look and behave alike. `m`: {title, tag, sub, badges, sections, foot}.
 // sections: {h, kv: [[key, valueHtml]]} | {h, table: {head: [text], rows: [{cls, attrs, cells: [html]}]}} | {h, chips: [{text, attrs}]}
 // | {note, cls} | {html}. Text goes through `esc`; `badges`, kv values, table cells and `html` are HTML the caller escaped.
 function panelHtml(m, esc) {
   const out = [`<h2>${esc(m.title)}${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ''}</h2>`];
   if (m.sub) out.push(`<div class="sub">${esc(m.sub)}</div>`);
+  if (m.at) out.push(coordsHtml(m.at));   // [lon, lat] of the thing
   if (m.badges) out.push(m.badges);
   for (const s of m.sections || []) {
     if (!s) continue;
@@ -204,5 +210,5 @@ function panelHtml(m, esc) {
   return out.join('\n');
 }
 
-if (typeof module !== 'undefined') module.exports = { panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery };
