@@ -38,6 +38,15 @@ Map labels end with a short tag, and the tooltip spells it out:
 
 Traceroute hops (◆) say in their tooltip how each hop was located.
 
+### GeoIP of a router is a hint
+
+For a router, GeoIP is often the owner's registered address (a backbone router named `tor2` "in Florida") or out of date, so pewpew treats it as a weak hint. [pewpath](https://github.com/worldwise001/pewpath) gives every placed hop a confidence:
+
+- **high**: a router name (airport, CLLI or city code), an exchange, a cloud range or a hints rule chose the place, or the name agrees with GeoIP. Drawn as a filled dot or diamond.
+- **low**: plain GeoIP of a router address, with nothing to confirm it. Drawn as a hollow dot or diamond, with a dim, sparse path segment. The tooltip, hop panel and trace table say "GeoIP guess". A spot is hollow only when every router there is low.
+
+A name that clearly says where the router is beats a GeoIP fix more than 150 km away. Round-trip times can still unplace a hop of either kind: two hops cannot be further apart than light in fibre allows for their replies. Hosts you traced to are placed as before.
+
 ## Hints file
 
 [hints.json](https://github.com/worldwise001/pewpath/blob/main/pewpath/hints.json) holds general, public facts:
