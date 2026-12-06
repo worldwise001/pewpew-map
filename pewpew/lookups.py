@@ -30,6 +30,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
+from . import shodan as shodan_mod
+
 UA = "pewpew-packet-map"
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
 REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")
@@ -48,6 +50,35 @@ def valid_ip(ip):
 
 class LookupError_(Exception):
     pass
+
+
+class ShodanGate:
+    """Every Shodan request (click or automatic) goes through here: at least SPACING seconds apart, and a 429
+    pauses them all (Retry-After, else 15 minutes)."""
+    SPACING = 2.0
+    lock = threading.Lock()
+    last = 0.0
+    blocked_until = 0.0
+
+    @classmethod
+    def wait(cls):
+        with cls.lock:
+            now = time.time()
+            if now < cls.blocked_until:
+                raise LookupError_(f"rate-limited; retrying after {time.strftime('%H:%M', time.localtime(cls.blocked_until))}")
+            pause = cls.last + cls.SPACING - now
+            if pause > 0:
+                time.sleep(pause)
+            cls.last = time.time()
+
+    @classmethod
+    def on_error(cls, e):
+        if e.code == 429:
+            try:
+                delay = int(e.headers.get("Retry-After") or 900)
+            except ValueError:
+                delay = 900
+            cls.blocked_until = time.time() + min(max(delay, 60), 6 * 3600)
 
 
 class PeeringDB:
@@ -132,13 +163,14 @@ def rdns(ip):
 
 
 class Lookups:
-    def __init__(self, geo, store, offline=False, shodan=False, hints=None, ping=False):
+    def __init__(self, geo, store, offline=False, shodan=False, hints=None, ping=False, shodan_auto=False):
         self.geo, self.store = geo, store
         self.ping_enabled = ping and not offline   # opt-in (--ping-hosts), see docs/privacy.md
         self._ping_gate, self._ping_last = threading.Lock(), 0.0
         self.hints = hints or pewpath.hints.default()
         self.offline = offline
         self.shodan_enabled = shodan and not offline
+        self.shodan_auto = shodan_auto and self.shodan_enabled   # background lookups (--shodan-auto); see shodan.AutoShodan
         self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
         self.lock = threading.Lock()
         self.running = {}      # ip -> live trace dict
@@ -148,7 +180,7 @@ class Lookups:
         self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
 
     def capabilities(self):
-        return {"online": not self.offline, "shodan": self.shodan_enabled,
+        return {"online": not self.offline, "shodan": self.shodan_enabled, "shodan_auto": self.shodan_auto,
                 "shodan_mode": ("api" if self.shodan_key else "internetdb") if self.shodan_enabled else None,
                 "trace": not self.offline and (os.path.exists(self.tool4) or bool(shutil.which("traceroute"))),
                 "ping": self.ping_enabled and bool(shutil.which("ping"))}
@@ -583,30 +615,48 @@ class Lookups:
 
     # ------------------------------------------------------------ Shodan (optional)
     def shodan(self, ip):
+        """Click-to-look-up: cached for a day (an automatic lookup within the last day is reused)."""
         if not self.shodan_enabled:
             return {"error": "Shodan is disabled (start with --shodan)"}
-        a = valid_ip(ip)
-        if a is None or not a.is_global:
-            return {"error": "Shodan only covers public IPs"}
-        mode = "api" if self.shodan_key else "internetdb"
         try:
-            return self._cached(f"shodan-{mode}", ip, DAY, lambda: self._shodan_fetch(ip, mode))
+            return shodan_mod.enrich(self.shodan_lookup(ip, DAY, origin="click"), ip)
         except LookupError_ as e:
             return {"error": f"Shodan: {e}"}
 
-    def _shodan_fetch(self, ip, mode):
+    def _shodan_mode(self):
+        return "api" if self.shodan_key else "internetdb"
+
+    def shodan_peek(self, ip, max_age):
+        """The cached answer if it is younger than max_age, else None. Never touches the network."""
+        if not self.shodan_enabled:
+            return None
+        return self.store.get(f"shodan-{self._shodan_mode()}", ip, max_age)
+
+    def shodan_lookup(self, ip, max_age, origin="click"):
+        """Cached Shodan answer for a global address, fetched if older than max_age. Only the IP is sent."""
+        a = valid_ip(ip)
+        if a is None or not a.is_global:
+            return {"error": "Shodan only covers public IPs"}
+        mode = self._shodan_mode()
+        return self._cached(f"shodan-{mode}", ip, max_age, lambda: self._shodan_fetch(ip, mode, origin))
+
+    def _shodan_fetch(self, ip, mode, origin="click"):
+        ShodanGate.wait()
         if mode == "internetdb":
-            d = _http_json(f"https://internetdb.shodan.io/{urllib.parse.quote(ip)}")
+            d = _http_json(f"https://internetdb.shodan.io/{urllib.parse.quote(ip)}", on_http_error=ShodanGate.on_error)
             if not d:
-                return {"found": False, "mode": mode}
-            return {"found": True, "mode": mode, "ports": d.get("ports") or [], "hostnames": d.get("hostnames") or [],
-                    "tags": d.get("tags") or [], "cpes": d.get("cpes") or [], "vulns": d.get("vulns") or []}
+                return {"found": False, "mode": mode, "origin": origin}
+            return {"found": True, "mode": mode, "origin": origin, "ports": d.get("ports") or [],
+                    "hostnames": d.get("hostnames") or [], "tags": d.get("tags") or [], "cpes": d.get("cpes") or [],
+                    "vulns": d.get("vulns") or []}
         q = urllib.parse.urlencode({"key": self.shodan_key, "minify": "true"})
-        d = _http_json(f"https://api.shodan.io/shodan/host/{urllib.parse.quote(ip)}?{q}", redact=self.shodan_key)
+        d = _http_json(f"https://api.shodan.io/shodan/host/{urllib.parse.quote(ip)}?{q}", redact=self.shodan_key,
+                       on_http_error=ShodanGate.on_error)
         if not d:
-            return {"found": False, "mode": mode}
-        return {"found": True, "mode": mode, "ports": d.get("ports") or [], "hostnames": d.get("hostnames") or [],
-                "tags": d.get("tags") or [], "vulns": sorted(d.get("vulns") or [])[:50], "org": d.get("org"),
+            return {"found": False, "mode": mode, "origin": origin}
+        return {"found": True, "mode": mode, "origin": origin, "ports": d.get("ports") or [],
+                "hostnames": d.get("hostnames") or [], "tags": d.get("tags") or [],
+                "vulns": sorted(d.get("vulns") or [])[:50], "org": d.get("org"),
                 "isp": d.get("isp"), "os": d.get("os"), "asn": d.get("asn"),
                 "last_update": (d.get("last_update") or "")[:10], "country": d.get("country_name"),
                 "city": d.get("city")}
