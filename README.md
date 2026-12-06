@@ -27,17 +27,20 @@ It has three views:
 ## Install
 
 ```bash
-uv tool install pewpew-map
+uv tool install pewpew-map    # with uv
+pipx install pewpew-map       # or with pipx
+pip install pewpew-map        # or into the current environment
 ```
 
-Or run it from a clone, without installing anything:
+Or run it from a clone:
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
-uv run pewpew-map --demo
+uv run pewpew-map --demo                                             # with uv, nothing to install
+python3 -m venv .venv && . .venv/bin/activate && pip install . && pewpew-map --demo   # with pip
 ```
 
-Needs [uv](https://docs.astral.sh/uv/). Python 3.10 or later; uv fetches one if you don't have it.
+Python 3.10 or later. [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
 
 ## Quick start
 

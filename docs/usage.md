@@ -13,15 +13,28 @@ This page covers the ways to install and start pewpew, and what each traffic sou
 As a `pewpew-map` command:
 
 ```bash
-uv tool install pewpew-map
+uv tool install pewpew-map    # with uv
+pipx install pewpew-map       # or with pipx
+pip install pewpew-map        # or into the current environment
 ```
 
-From a checkout, `uv run` sets up the environment (pewpath included) on first use:
+From a checkout, with uv (it sets up the environment, pewpath included, on first use):
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
 uv run pewpew-map --demo
 ```
+
+Or with pip:
+
+```bash
+git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
+python3 -m venv .venv && . .venv/bin/activate
+pip install .
+pewpew-map --demo
+```
+
+In a checkout, `python3 server.py` and `python3 -m pewpew` are the same thing as the `pewpew-map` command once the package is installed. To edit the code, use `pip install -e .` or `uv sync`.
 
 ## Start it
 
