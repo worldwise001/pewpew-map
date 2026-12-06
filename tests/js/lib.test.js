@@ -1,0 +1,94 @@
+'use strict';
+// Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav } = require('../../pewpew/static/lib.js');
+
+const isV6 = (ip) => ip.includes(':');
+const label = (h) => h.label || h.hostname || h.names[0];
+
+test('zs: sqrt growth up to 40x, then linear (constant on-screen size)', () => {
+  assert.equal(zs(1), 1);
+  assert.equal(zs(4), 2);
+  assert.equal(zs(40), Math.sqrt(40));
+  assert.equal(zs(80), Math.sqrt(40) * 2);
+  assert.ok(Math.abs(zs(40.0001) - zs(40)) < 1e-4);   // continuous at the knee
+});
+
+test('deviceNaming: router stays "Router", vendor goes in sub', () => {
+  const gw = { kind: 'gateway', port: '' };
+  const r = deviceNaming(gw, [{ ip: '192.0.2.1', vendor: 'MikroTik' }], label, isV6);
+  assert.equal(r.label, 'Router');
+  assert.equal(r.sub, '192.0.2.1 · MikroTik');
+  assert.equal(r.primary, '192.0.2.1');
+});
+
+test('deviceNaming: self, vendor-only guess, bare ip', () => {
+  assert.equal(deviceNaming({ kind: 'self' }, [{ ip: '192.0.2.5' }], label, isV6).label, 'This machine');
+  const v = deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.9', vendor: 'Acme' }], label, isV6);
+  assert.equal(v.label, 'Acme device');
+  assert.equal(v.sub, '192.0.2.9');   // vendor not repeated: it is already the label
+  const b = deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.10' }], label, isV6);
+  assert.equal(b.label, '192.0.2.10');
+  assert.equal(b.sub, '');
+});
+
+test('deviceNaming: named host shows name, ip, vendor and switch port; prefers IPv4 as primary', () => {
+  const hs = [{ ip: '2001:db8::1', hostname: 'laptop' }, { ip: '192.0.2.20', vendor: 'Acme' }];
+  const r = deviceNaming({ kind: 'local', port: 'ether3' }, hs, label, isV6);
+  assert.equal(r.primary, '192.0.2.20');
+  assert.equal(r.label, 'laptop');
+  assert.equal(r.sub, '192.0.2.20 · Acme · ⇄ ether3');
+  assert.equal(deviceNaming({ kind: 'self', port: 'self' }, [{ ip: '192.0.2.5' }], label, isV6).sub, '192.0.2.5');
+});
+
+const km = ([a, b], [c, d]) => Math.hypot(a - c, b - d) * 111;   // flat stand-in for great-circle
+const infra = { ixps: [{ name: 'IX-A', lon: 0, lat: 0 }, { name: 'IX-B', lon: 1, lat: 0 }, { name: 'IX-Far', lon: 50, lat: 0 }] };
+const ixIdx = (n) => { const i = infra.ixps.findIndex((x) => x.name === n); return i < 0 ? undefined : i; };
+
+test('hopIxsOf: LAN match is solid; guesses are near, sorted, capped at 2', () => {
+  assert.deepEqual(hopIxsOf({ ix: { name: 'IX-B' } }, infra, ixIdx, km), [{ name: 'IX-B', i: 1, via: 'lan' }]);
+  const out = hopIxsOf({ ix_guess: ['IX-Far', 'IX-B', 'IX-A', 'nope'], geo: { lon: 0.1, lat: 0 } }, infra, ixIdx, km);
+  assert.deepEqual(out.map((x) => [x.name, x.via]), [['IX-A', 'likely'], ['IX-B', 'likely']]);
+  assert.equal(out[0].km, 11);
+  assert.deepEqual(hopIxsOf({ ix_guess: ['IX-A'] }, infra, ixIdx, km), []);   // no geo
+  assert.deepEqual(hopIxsOf({ ix_guess: ['IX-A'], geo: { lon: 0, lat: 0 } }, null, ixIdx, km), []);   // no infra
+});
+
+test('cablesNearOf: nearest end per cable, within range, sorted', () => {
+  const segs = [{ name: 'c1', a: [0, 0], b: [10, 0] }, { name: 'c1', a: [0.5, 0], b: [9, 0] }, { name: 'c2', a: [1, 0], b: [20, 0] },
+    { name: 'far', a: [30, 0], b: [40, 0] }];
+  const out = cablesNearOf(segs, 0, 0, km);
+  assert.deepEqual(out.map((x) => x[0]), ['c1', 'c2']);
+  assert.equal(out[0][1], 0);
+  assert.equal(cablesNearOf(segs, 0, 0, km, 400, 1).length, 1);
+});
+
+test('placeOrder: frozen order, newcomers last, no duplicates', () => {
+  const ips = ['198.51.100.3', '198.51.100.1'];
+  placeOrder(ips, [{ ip: '198.51.100.1' }, { ip: '198.51.100.2' }, { ip: '198.51.100.3' }]);   // activity order differs
+  assert.deepEqual(ips, ['198.51.100.3', '198.51.100.1', '198.51.100.2']);
+});
+
+test('panel back-stack: push on open, pop on back, reset on close, no push while going back', () => {
+  const nav = createPanelNav();
+  const log = [];
+  const open = (n) => { const f = () => { log.push(n); nav.view(f, true); }; f(); return f; };
+  nav.view(() => {}, false);                    // first view: panel was closed, nothing to push
+  assert.equal(nav.stack.length, 0);
+  const a = open('a'), b = open('b'); open('c');
+  assert.equal(nav.stack.length, 3);            // placeholder, a, b
+  assert.equal(nav.goBack(), true);             // reopens b
+  assert.equal(log.at(-1), 'b');
+  assert.equal(nav.stack.length, 2);            // re-showing b did not push c back
+  nav.reset();
+  assert.equal(nav.goBack(), false);
+  assert.equal(nav.cur, null);
+  void a; void b;
+});
+
+test('panel back-stack: capped', () => {
+  const nav = createPanelNav(3);
+  for (let i = 0; i < 10; i++) nav.view(() => i, true);
+  assert.equal(nav.stack.length, 3);
+});
