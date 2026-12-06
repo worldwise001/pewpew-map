@@ -92,6 +92,18 @@ class StateTest(unittest.TestCase):
             self.st.ingest(r)
         return self.st.flush()
 
+    def test_every_remote_host_is_queued_for_its_network(self):
+        from unittest import mock
+        self.st.lookups = mock.Mock(offline=False)
+        self.ingest(rec("192.168.1.10", "8.8.4.4", 50000, 443))
+        h = self.st.hosts["8.8.4.4"]
+        h.geo = {"anycast": True}          # anycast and CDN hosts used to be skipped
+        self.st._refine_geo(h)
+        self.assertEqual(self.st.geo_queue.get_nowait(), "8.8.4.4")
+        h.asn = {"asn": 15169, "name": "Google"}
+        self.st._refine_geo(h)
+        self.assertTrue(self.st.geo_queue.empty())
+
     def test_host_table_is_bounded_and_keeps_the_important_hosts(self):
         from unittest import mock
         with mock.patch.object(server, "HOSTS_MAX", 50):

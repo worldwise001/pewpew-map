@@ -421,6 +421,7 @@ class State:
     # GeoIP answer it replaced so place_evidence can hand both back to pewpath.
     def _refine_geo(self, h, ptr=None):
         g = h.geo or {}
+        self._want_asn(h)
         if g.get("anycast") or g.get("cdn") or g.get("loc_src") in ("hostname", "registry", "hint", "cloud"):
             return
         # the reverse-DNS name is about this box. Other names (DNS answers, SNI) are about the service, so they
@@ -443,6 +444,16 @@ class State:
                 self.geo_queue.put_nowait(h.ip)
             except queue.Full:
                 pass
+
+    def _want_asn(self, h):
+        """Every remote host gets its network looked up (one bulk query per round), whatever its GeoIP says:
+        the unknown-locations list and the node panel show it."""
+        if h.asn or h.kind != "remote" or not self.lookups or self.lookups.offline:
+            return
+        try:
+            self.geo_queue.put_nowait(h.ip)
+        except queue.Full:
+            pass
 
     def geo_worker(self):
         seen, rdap = set(), collections.deque(maxlen=GEO_BACKLOG_MAX)
