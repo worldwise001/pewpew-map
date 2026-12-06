@@ -461,7 +461,11 @@ function fanOut(e, ds, gw, now) {
 // ------------------------------------------------------------------ traceroute-following paths
 function routeFor(h) {
   if (!S.follow || !h) return null;
-  const r = S.routes.get(h.ip) || (!isV6(h.ip) && S.routes24.get(h.ip.split('.').slice(0, 3).join('.')));
+  let r = S.routes.get(h.ip);
+  if (!r && !isV6(h.ip) && !FINE_ASN.has(h.asn?.asn)) {   // a /24 neighbour's trace, unless this is a datacenter network
+    const n = S.routes24.get(h.ip.split('.').slice(0, 3).join('.'));
+    if (n && (n.dasn == null || n.dasn === h.asn?.asn)) r = n;   // and only when it belongs to the same network
+  }
   if (!r) return null;
   const pts = [S.home, ...r.path];
   const last = pts[pts.length - 1];
@@ -530,6 +534,7 @@ async function loadRoutes() {
         for (const hop of (v.hops || [])[i] || []) if (hop.ip) d.routers.set(hop.ip, hop);
         d.dests.add(ip);
       });
+      v.dasn = S.hosts.get(ip)?.asn?.asn;
       if (!isV6(ip)) S.routes24.set(ip.split('.').slice(0, 3).join('.'), v);
     }
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);

@@ -37,19 +37,24 @@ def need(geo):
     return 0
 
 
-def prefix_of(ip):
+def prefix_of(ip, fine=False):
+    """The block one trace stands for: a /24 (IPv6 /48), or just the address when `fine` (datacenter providers sell
+    /28, /29 and even /32s, so neighbours in a /24 can belong to different customers on different paths)."""
+    if fine:
+        return ip
     a = ipaddress.ip_address(ip)
     return str(ipaddress.ip_network(f"{ip}/{24 if a.version == 4 else 48}", strict=False))
 
 
 class AutoTracer:
     def __init__(self, lookups, workers=4, gap=1.5, refresh=DAY, max_queue=5000, wait=120,
-                 burst=600, burst_workers=4, burst_gap=0.5):
+                 burst=600, burst_workers=4, burst_gap=0.5, fine_asns=()):
         """burst: for this many seconds after start, `burst_workers` extra workers run and starts are `burst_gap`
         apart, because at launch every host is new and nothing is mapped yet. 0 turns the burst off."""
         self.lookups, self.workers, self.gap, self.refresh = lookups, workers, gap, refresh
         self.burst, self.burst_workers, self.burst_gap, self.started = burst, burst_workers if burst else 0, burst_gap, time.time()
         self.max_queue, self.wait = max_queue, wait
+        self.fine_asns, self.asn_of = frozenset(fine_asns), {}   # ASNs traced address by address; ip -> origin ASN seen
         self.heap, self.queued, self.seq = [], set(), itertools.count()
         self.prefix_done = {}               # prefix -> when we last traced into it
         self.lock = threading.Lock()
@@ -59,6 +64,9 @@ class AutoTracer:
         self.active = {}                    # ip -> when its trace started
         self.recent = collections.deque(maxlen=8)   # (ip, finished at) of the last traces
 
+    def key_of(self, ip):
+        return prefix_of(ip, self.asn_of.get(ip) in self.fine_asns)
+
     def bursting(self):
         return time.time() - self.started < self.burst
 
@@ -67,6 +75,9 @@ class AutoTracer:
         """(priority, ip) for remote, globally routed hosts, best first: unplaced, then ambiguous, then busiest."""
         with state.lock:
             hosts = [(h.bytes_in + h.bytes_out, ip, h.geo) for ip, h in state.hosts.items() if h.kind == "remote"]
+            for ip, h in state.hosts.items():
+                if h.kind == "remote" and (getattr(h, "asn", None) or {}).get("asn") is not None:
+                    self.asn_of[ip] = h.asn["asn"]
         out = []
         for b, ip, geo in hosts:
             try:
@@ -79,7 +90,7 @@ class AutoTracer:
     def enqueue(self, ip, weight=0):
         """Queue ip unless it (or its prefix) was traced recently. Returns True if queued."""
         now = time.time()
-        pfx = prefix_of(ip)
+        pfx = self.key_of(ip)
         with self.lock:
             if ip in self.queued or now - self.prefix_done.get(pfx, 0) < self.refresh:
                 return False
@@ -96,7 +107,7 @@ class AutoTracer:
         for b, ip in self.candidates(state)[:limit]:
             if self.lookups.traced_recently(ip, self.refresh):
                 with self.lock:
-                    self.prefix_done.setdefault(prefix_of(ip), time.time())
+                    self.prefix_done.setdefault(self.key_of(ip), time.time())
                 continue
             n += self.enqueue(ip, b)
         return n
@@ -109,7 +120,7 @@ class AutoTracer:
                     return None
             _w, _s, ip = heapq.heappop(self.heap)
             self.queued.discard(ip)
-            pfx = prefix_of(ip)
+            pfx = self.key_of(ip)
             if time.time() - self.prefix_done.get(pfx, 0) < self.refresh:
                 self.skipped += 1           # a neighbour in the same prefix got traced while this one waited
                 return ""

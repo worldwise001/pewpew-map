@@ -106,6 +106,18 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class FineTest(unittest.TestCase):
+    def test_datacenter_networks_trace_address_by_address(self):
+        t = autotrace.AutoTracer(FakeLookups(), gap=0, burst=0, fine_asns={64500})
+        t.asn_of.update({"203.0.113.5": 64500, "203.0.113.9": 64500, "198.51.100.5": 64501, "198.51.100.9": 64501})
+        self.assertTrue(t.enqueue("203.0.113.5"))
+        self.assertTrue(t.enqueue("203.0.113.9"))      # a /29 customer next door: its own trace
+        self.assertTrue(t.enqueue("198.51.100.5"))
+        self.assertTrue(t.enqueue("198.51.100.9"))     # still queued; the prefix is shared once one is traced
+        self.assertEqual([t.next_ip(0) for _ in range(3)], ["203.0.113.5", "203.0.113.9", "198.51.100.5"])
+        self.assertEqual(t.next_ip(0), "")             # the other /24 neighbour is skipped
+
+
 class BurstTest(unittest.TestCase):
     def test_burst_is_faster_then_ends(self):
         t = autotrace.AutoTracer(FakeLookups(), gap=1.5, burst=600, burst_gap=0.5)

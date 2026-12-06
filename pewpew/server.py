@@ -1568,6 +1568,13 @@ def load_hints(paths):
         sys.exit(f"pewpew: bad --hints file ({type(e).__name__}: {e}); it must use the same schema as hints.json")
 
 
+def fine_asns(hints):
+    """Networks whose addresses are sold in blocks as small as a /32: a path found for one address says little about
+    its /24 neighbours. Datacenter providers (own datacenters, or a hosting provider by ASN)."""
+    hosting = {a for a, prov in hints.provider_asns.items() if hints.provider_kinds.get(prov) == "hosting"}
+    return set(getattr(hints, "own_datacenter_asns", ())) | hosting
+
+
 def resolve_db(path, source):
     """The SQLite file to use: the one asked for, else the user data dir; demo traffic never lands in real history."""
     return path or (":memory:" if source == "demo" else default_path())
@@ -1733,7 +1740,7 @@ def main():
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
     if args.auto_trace > 0 and not args.offline and args.source != "demo":  # demo: real traces would reveal your path
-        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst)
+        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst, fine_asns=fine_asns(lookups.hints))
         Handler.tracer.start(state)
         print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per day"
               + (f"; faster for the first {args.trace_burst // 60} min" if args.trace_burst else ""))
