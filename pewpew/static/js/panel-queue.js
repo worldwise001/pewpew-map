@@ -25,7 +25,7 @@ function renderTraceQueue() {
   const rows = (list, f) => list.length ? `<table class="hops">${list.map((r) => `<tr><td>${nm(r[0])}<br><span class="note">${esc(r[0])}${f(r)}</span></td></tr>`).join('')}</table>` : '<div class="empty">none</div>';
   const scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>Traceroute queue<span class="tag">auto</span></h2>
-    <div class="sub">${q.workers} at a time · busiest hosts first · one trace per /24 (IPv4) or /48 (IPv6) per day</div>
+    <div class="sub">${q.workers} at a time · busiest hosts first · one trace per /24 (IPv4) or /48 (IPv6) per ${q.refresh_min % 1440 === 0 ? (q.refresh_min === 1440 ? 'day' : q.refresh_min / 1440 + ' days') : q.refresh_min % 60 === 0 ? (q.refresh_min === 60 ? 'hour' : q.refresh_min / 60 + ' hours') : q.refresh_min + ' min'}</div>
     <dl class="kv"><dt>queued</dt><dd>${q.queued.toLocaleString()}</dd><dt>traced</dt><dd>${q.done.toLocaleString()}</dd>
       <dt>skipped</dt><dd>${q.skipped.toLocaleString()} <span class="note">(a neighbour in the same prefix was traced)</span></dd>
       <dt>prefixes covered</dt><dd>${q.prefixes.toLocaleString()}</dd></dl>

@@ -1693,13 +1693,13 @@ def main():
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
     data.add_argument("--auto-trace", type=int, default=4, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
-                           "per day (default 4; 0 = off; always off with --demo or --offline)")
-    data.add_argument("--retrace-active", type=int, default=60, metavar="MINUTES",
+                           "per --trace-refresh (default 4; 0 = off; always off with --demo or --offline)")
+    data.add_argument("--retrace-active", type=int, default=10, metavar="MINUTES",
                       help="trace a host again this often while it has live traffic, so busy paths stay fresh; also set in the "
-                           "settings panel (default 60; 0 = only the daily refresh)")
-    data.add_argument("--trace-refresh", type=int, default=1440, metavar="MINUTES",
-                      help="trace any host again once its saved trace is this old, busy or not (default 1440 = a day; "
-                           "lower it while testing so every route stays fresh)")
+                           "settings panel (default 10; 0 = only the --trace-refresh interval)")
+    data.add_argument("--trace-refresh", type=int, default=60, metavar="MINUTES",
+                      help="trace any host again once its saved trace is this old, busy or not (default 60 = an hour; "
+                           "raise it, e.g. 1440 for a day, to trace less; hosts that never answer wait at least a day)")
     data.add_argument("--trace-burst", type=int, default=600, metavar="SECONDS",
                       help="after start, trace faster for this long (4 more at a time, a start every 0.5 s) while "
                            "every host is new; 0 = no burst (default 600)")
@@ -1812,7 +1812,7 @@ def main():
         Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst, fine_asns=fine_asns(lookups.hints),
                                              refresh=max(5, args.trace_refresh) * 60, active_refresh=max(0, args.retrace_active) * 60)
         Handler.tracer.start(state)
-        print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per day"
+        print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per {args.trace_refresh} min"
               + (f"; faster for the first {args.trace_burst // 60} min" if args.trace_burst else ""))
 
     if not args.no_sanity and args.source != "demo":   # a demo's database is throwaway

@@ -134,7 +134,7 @@ class BurstTest(unittest.TestCase):
 
 class ActiveRefreshTest(unittest.TestCase):
     def tracer(self, **kw):
-        return autotrace.AutoTracer(FakeLookups(), burst=0, **kw)
+        return autotrace.AutoTracer(FakeLookups(), burst=0, **{"refresh": autotrace.DAY, **kw})
 
     def state(self, last):
         h = SimpleNamespace(kind="remote", bytes_in=5, bytes_out=0, geo=None, last=last)
@@ -171,7 +171,7 @@ class ActiveRefreshTest(unittest.TestCase):
 class RefreshAllTest(unittest.TestCase):
     def test_any_host_is_traced_again_once_its_route_is_older_than_the_setting(self):
         lk = FakeLookups()
-        t = autotrace.AutoTracer(lk, burst=0)
+        t = autotrace.AutoTracer(lk, burst=0, refresh=autotrace.DAY)
         st = fake_state([("8.8.8.8", "remote", 5)])
         t.prefix_done[t.key_of("8.8.8.8")] = time.time() - 4000   # an hour and six minutes ago
         self.assertEqual(t.sweep(st), 0)                           # fresh for the daily default
@@ -183,6 +183,12 @@ class RefreshAllTest(unittest.TestCase):
         t = autotrace.AutoTracer(FakeLookups(), burst=0)
         self.assertEqual(t.set_refresh(1), 5)
         self.assertEqual(t.set_refresh(10 ** 7), 7 * 24 * 60)
+
+
+class DefaultsTest(unittest.TestCase):
+    def test_shipped_defaults(self):
+        t = autotrace.AutoTracer(FakeLookups(), burst=0)
+        self.assertEqual((t.refresh // 60, t.active_refresh // 60), (60, 10))
 
 
 class EmptyTraceTest(unittest.TestCase):

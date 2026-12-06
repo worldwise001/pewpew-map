@@ -4,8 +4,8 @@ Every few seconds remote hosts without a recent trace are queued: hosts we can't
 GeoIP) first, then hosts whose GeoIP databases disagree, then the busiest.
 Workers pop the queue and run one traceroute each, a few at a time with a pause between starts.
 Addresses in the same /24 (IPv4) or /48 (IPv6) almost always share their path, so one trace per
-prefix per day stands for all of them. Hosts with traffic in the last few minutes are traced again more often
-(`active_refresh`, an hour by default, settable at run time), because their paths are the ones worth keeping fresh.
+prefix per refresh interval (an hour by default) stands for all of them. Hosts with traffic in the last few minutes are traced again more often
+(`active_refresh`, ten minutes by default, settable at run time), because their paths are the ones worth keeping fresh.
 Results land in SQLite and feed /api/routes and the hop dots.
 """
 import collections
@@ -49,8 +49,8 @@ def prefix_of(ip, fine=False):
 
 
 class AutoTracer:
-    def __init__(self, lookups, workers=4, gap=1.5, refresh=DAY, max_queue=5000, wait=120,
-                 burst=600, burst_workers=4, burst_gap=0.5, fine_asns=(), active_refresh=3600, active_window=600):
+    def __init__(self, lookups, workers=4, gap=1.5, refresh=3600, max_queue=5000, wait=120,
+                 burst=600, burst_workers=4, burst_gap=0.5, fine_asns=(), active_refresh=600, active_window=600):
         """burst: for this many seconds after start, `burst_workers` extra workers run and starts are `burst_gap`
         apart, because at launch every host is new and nothing is mapped yet. 0 turns the burst off."""
         self.lookups, self.workers, self.gap, self.refresh = lookups, workers, gap, refresh
