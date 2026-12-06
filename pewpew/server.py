@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, cloud, collectors, infra, mikrotik, pops, probable, providers, refresh
+from . import autotrace, badges, cloud, collectors, infra, mikrotik, pops, probable, providers, refresh
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -1348,6 +1348,7 @@ class Handler(BaseHTTPRequestHandler):
             d = st.host_detail(q.get("ip", ""))
             if d:
                 d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
+                d["badges"] = badges.from_facts(d["probable"])
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)
         if u.path == "/api/flow":
             d = st.flow_detail(q.get("a", ""), q.get("b", ""))
@@ -1560,6 +1561,10 @@ def main():
     data.add_argument("--retention", type=parse_duration, default=parse_duration("7d"),
                       help="how long to keep hit history (e.g. 24h, 7d; default 7d)")
     data.add_argument("--offline", action="store_true", help="no rDNS, whois, RDAP, PeeringDB, RIPEstat, Shodan or traceroute")
+    data.add_argument("--no-anonymizer-lists", action="store_true",
+                      help="don't download the Tor, Mullvad and VPN address lists (see docs/privacy.md)")
+    data.add_argument("--no-reputation-lists", action="store_true",
+                      help="don't download the FireHOL blocklists (see docs/privacy.md)")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
     data.add_argument("--auto-trace", type=int, default=2, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
@@ -1615,7 +1620,8 @@ def main():
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
         # Reference data on one serial scheduler (refresh.py). Provider facilities are not for --demo.
-        Handler.refresher = refresh.Refresher(store, [infra.SOURCE] + ([] if args.source == "demo" else [providers.SOURCE, *probable.SOURCES]))
+        extra = [] if args.source == "demo" else [providers.SOURCE, *probable.sources(not args.no_anonymizer_lists, not args.no_reputation_lists)]
+        Handler.refresher = refresh.Refresher(store, [infra.SOURCE, *extra])
         threading.Thread(target=Handler.refresher.run, daemon=True, name="refresh").start()
         geo.cloud = cloud.CloudRanges(store)
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()

@@ -32,6 +32,15 @@ On a timer:
 | exchange peering LANs | PeeringDB API only (`ix`, `ixlan`, `ixpfx`, `netixlan`: whole tables, no query about you) | when the cached copy is 7 days old |
 | cloud IP ranges (for "what is this address") | the same AWS, Google Cloud, Oracle, DigitalOcean and Linode lists, fetched once more by the scheduler | when the cached copy is 7 days old |
 
+| Tor exit and relay lists | check.torproject.org (bulk exit list) and onionoo.torproject.org (relay addresses, CC0) | every 3 hours; dropped after 9 hours without a refresh |
+| VPN lists | Mullvad's public relay list (api.mullvad.net), and X4BNet/lists_vpn on GitHub (MIT; built from IPLocate data, CC BY-SA 4.0) | every 8 hours (Mullvad) or daily; dropped after 24 hours / 3 days |
+| blocklists | FireHOL `firehol_level1`, `level2` and `level3` netsets from github.com/firehol/blocklist-ipsets (each list's own upstream licence applies) | daily; dropped after 3 days |
+| ASN types | PeeringDB API only (`net`: asn, name, info_type) | when the cached copy is 7 days old |
+
+**Bulk lists only.** Each of those is one download of a whole published list, matched on your machine. No address pewpew sees is ever sent to a third party: no per-address reputation or VPN-detection API, and no DNS blocklist (DNSBL) query, because a query names the address you are looking at. `--no-anonymizer-lists` skips the Tor, Mullvad and VPN downloads, `--no-reputation-lists` skips FireHOL, and `--offline` skips all of it. Lists are fetched with the generic `pewpew` User-Agent, one request per list per refresh (two for the VPN ranges), and back off after errors. Spamhaus DROP is not used: its terms ask for credit and give no clear grant for this use.
+
+Because Tor and VPN addresses are recycled, each refresh replaces the old list, and a list that fails to refresh for several times its interval is dropped and shown as expired under `sources` in `/api/info`, rather than tagging an address that may belong to someone else by now.
+
 Cables, IXPs, facilities, provider datacenters, exchange LANs and cloud ranges run on one serial scheduler: one request at a time, a random delay after start-up, and exponential backoff after an error. The raw answers are stored in the SQLite DB with their fetch time, so a restart rebuilds them without asking again. `/api/info` lists each source's age and status (no payloads). None of it runs with `--offline`, and everything except cables, IXPs and facilities is skipped with `--demo`.
 
 Two details on the timed lookups:

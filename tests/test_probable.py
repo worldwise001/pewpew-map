@@ -7,6 +7,8 @@ import unittest
 import urllib.request
 from unittest import mock
 
+from pewpath import datasets
+
 from pewpew import lookups, probable, providers, refresh, server
 from pewpew.geo import Geo
 from pewpew.store import Store
@@ -106,13 +108,120 @@ class DescribeTest(unittest.TestCase):
         self.assertEqual(hops[0]["provider"], {"value": "Amazon Web Services", "confidence": "high"})
         self.assertNotIn("provider", hops[1])
         self.assertNotIn("provider", hops[2])
-        self.assertEqual(set(hops[0]), {"ip", "asn", "as_name", "name", "provider"})
+        self.assertEqual(set(hops[0]), {"ip", "asn", "as_name", "name", "provider", "badges"})   # nothing else added
         routes = {"192.0.2.1": {"path": [[0, 0]], "hops": [[{"ip": "198.51.100.5", "asn": 14618}]]}}
         probable.annotate_routes(routes, None)
         self.assertEqual(routes["192.0.2.1"]["hops"][0][0]["provider"]["value"], "Amazon Web Services")
         t = probable.annotate_trace({"hops": [{"ip": "198.51.100.5", "asn": 16509}]}, None)
         self.assertIn("provider", t["hops"][0])
         self.assertEqual(probable.annotate_trace({"status": "none"}, None), {"status": "none"})
+
+
+def fake_urlopen(bodies):
+    def urlopen(req, timeout=0):
+        url = req.full_url
+        body = next((b for k, b in bodies.items() if k in url), None)
+        if body is None:
+            raise OSError("unexpected " + url)
+        r = io.BytesIO(body if isinstance(body, bytes) else body.encode())
+        r.__enter__ = lambda s=r: s
+        r.__exit__ = lambda *a: None
+        return r
+    return urlopen
+
+
+class ListSourcesTest(unittest.TestCase):
+    BODIES = {"torbulkexitlist": "192.0.2.10\n192.0.2.11\n",
+              "onionoo": json.dumps({"relays": [{"nickname": "x", "or_addresses": ["192.0.2.20:9001"], "flags": ["Fast"]}]}),
+              "mullvad": json.dumps({"countries": [{"name": "X", "cities": [{"relays": [{"hostname": "a", "ipv4_addr_in": "203.0.113.5"}]}]}]}),
+              "ipv4.txt": "# c\n203.0.113.128/25\n", "ipv6.txt": "2001:db8:9::/48\n",
+              "firehol_level1": "198.51.100.5\n", "firehol_level2": "198.51.100.0/28\n", "firehol_level3": "198.51.100.0/24\n"}
+
+    def test_every_source_downloads_a_bulk_list_and_builds(self):
+        with mock.patch.object(urllib.request, "urlopen", fake_urlopen(self.BODIES)):
+            built = {s.name: s.build(s.fetch(), 1000.0) for s in (*probable.ANONYMIZER_SOURCES, *probable.REPUTATION_SOURCES)}
+        self.assertIn("192.0.2.10", built["tor-exit"])
+        self.assertIn("192.0.2.20", built["tor-relays"])
+        self.assertIn("203.0.113.5", built["mullvad"])
+        self.assertIn("2001:db8:9::1", built["vpn-ranges"])
+        self.assertEqual((built["firehol-level2"].level, built["firehol-level2"].kind, built["firehol-level2"].fetched_at), (2, "blocklist", 1000.0))
+
+    def test_only_bulk_urls_are_requested(self):
+        seen = []
+
+        def urlopen(req, timeout=0):
+            seen.append(req.full_url)
+            return fake_urlopen(self.BODIES)(req, timeout)
+        with mock.patch.object(urllib.request, "urlopen", urlopen):
+            for s in (*probable.ANONYMIZER_SOURCES, *probable.REPUTATION_SOURCES):
+                s.fetch()
+        self.assertTrue(seen)
+        for u in seen:
+            self.assertNotRegex(u, r"\d+\.\d+\.\d+\.\d+")   # no address pewpew has seen is ever in a request
+            self.assertTrue(u.startswith("https://"))
+        self.assertEqual(len([u for u in seen if "onionoo" in u]), 1)   # one request per refresh
+
+    def test_ttls_expiry_and_attribution(self):
+        by = {s.name: s for s in (*probable.ANONYMIZER_SOURCES, *probable.REPUTATION_SOURCES)}
+        self.assertEqual((by["tor-exit"].ttl, by["tor-exit"].max_age), (3 * 3600, 9 * 3600))
+        self.assertEqual((by["mullvad"].ttl, by["mullvad"].max_age), (8 * 3600, 24 * 3600))
+        self.assertEqual(by["vpn-ranges"].ttl, 86400)
+        self.assertEqual(by["firehol-level2"].ttl, 86400)
+        for s in by.values():
+            self.assertTrue(s.timed and s.jitter and s.max_age and s.attribution, s.name)
+            self.assertGreaterEqual(s.max_age, 3 * s.ttl)
+
+    def test_empty_or_failed_download_is_a_failure(self):
+        with mock.patch.object(urllib.request, "urlopen", fake_urlopen({"torbulkexitlist": ""})):
+            with self.assertRaisesRegex(ValueError, "empty"):
+                probable.ANONYMIZER_SOURCES[0].build(probable.fetch_tor_exit(), 1.0)
+        with mock.patch.object(urllib.request, "urlopen", side_effect=OSError("down")):
+            with self.assertRaisesRegex(ValueError, "torproject"):
+                probable.fetch_tor_exit()
+
+    def test_oversized_download_is_refused(self):
+        with mock.patch.object(urllib.request, "urlopen", fake_urlopen({"torbulkexitlist": "x" * 100})):
+            with mock.patch.object(probable, "MAX_DOWNLOAD", 10):
+                with self.assertRaisesRegex(ValueError, "too large"):
+                    probable.fetch_tor_exit()
+
+    def test_flags_select_sources(self):
+        names = lambda **kw: {s.name for s in probable.sources(**kw)}
+        self.assertIn("tor-exit", names())
+        self.assertNotIn("tor-exit", names(anonymizer=False))
+        self.assertIn("firehol-level1", names())
+        self.assertNotIn("firehol-level1", names(reputation=False))
+        self.assertTrue({"peeringdb-exchanges", "cloud-ranges", "peeringdb-networks"} <= names(anonymizer=False, reputation=False))
+
+    def test_bundle_drops_expired_lists_and_facts_age(self):
+        clock = [1_000_000.0]
+        r = refresh.Refresher(None, [probable.ANONYMIZER_SOURCES[0]], clock=lambda: clock[0], sleep=lambda s: None,
+                              rng=type("R", (), {"uniform": staticmethod(lambda a, b: a)})())
+        with mock.patch.object(urllib.request, "urlopen", fake_urlopen(self.BODIES)):
+            r.tick()
+        host = {"ip": "192.0.2.10", "kind": "remote"}
+        with mock.patch.object(probable.time, "time", lambda: clock[0]):
+            clock[0] += 7200
+            f = probable.describe_host(host, r)
+            self.assertEqual(f["anonymizer"]["value"], {"kind": "tor-exit"})
+            self.assertIn("Tor exit list lists this address, fetched 2h ago", f["anonymizer"]["how"])
+            clock[0] += 8 * 3600   # 10 h after the fetch: past its 9 h max_age
+            self.assertIsNone(probable.describe_host(host, r).get("anonymizer"))   # expired: no fact from it
+        self.assertTrue(r.status()[0]["expired"])
+
+    def test_replace_not_merge_in_lookups(self):
+        a = datasets_from(["192.0.2.10", "192.0.2.11"])
+        b = datasets_from(["192.0.2.11"])
+        self.assertEqual(len(probable_match(a, "192.0.2.10")), 1)
+        self.assertEqual(len(probable_match(b, "192.0.2.10")), 0)
+
+
+def datasets_from(lines):
+    return datasets.from_tor_exit_list(lines)
+
+
+def probable_match(lst, ip):
+    return datasets.Anonymizers([lst]).at(ip)
 
 
 class EndpointTest(unittest.TestCase):
@@ -137,6 +246,7 @@ class EndpointTest(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/host?ip=100.64.0.5", timeout=5) as r:
             body = json.loads(r.read())
         self.assertEqual(body["probable"]["cloud"]["value"]["region"], "eu-central-1")
+        self.assertTrue(any(b["kind"] == "cloud" and b["label"] == "AWS eu-central-1" for b in body["badges"]))
         with urllib.request.urlopen(base + "/api/host?ip=192.168.1.10", timeout=5) as r:
             self.assertIsNone(json.loads(r.read())["probable"])
         H.refresher = None   # --offline / --demo

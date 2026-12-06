@@ -198,6 +198,62 @@ class RefreshTest(unittest.TestCase):
         clock.t += 7 * 86400 - 61 + 1
         self.assertTrue(r.status()[0]["stale"])  # a week plus a second old
 
+    def test_expired_copy_is_dropped_but_a_slow_source_keeps_serving(self):
+        fast = S("fast", 100, Fetcher({"n": 1}, OSError("down")), lambda x: x["n"], max_age=300)
+        slow = S("slow", 100, Fetcher({"n": 1}, OSError("down")), lambda x: x["n"])
+        r, _, clock = make([fast, slow])
+        for _ in range(2):
+            clock.t += r.tick()
+        self.assertEqual((r.get("fast"), r.get("slow")), (1, 1))
+        for _ in range(8):   # refreshes keep failing
+            clock.t += min(r.tick(), 60)
+        clock.t += 301 - (clock.t - r.state["fast"]["fetched"]) if clock.t - r.state["fast"]["fetched"] <= 300 else 0
+        self.assertIsNone(r.get("fast"))      # past max_age: not served any more
+        self.assertEqual(r.get("slow"), 1)    # no max_age: stale data still beats none
+        st = {x["name"]: x for x in r.status()}
+        self.assertEqual((st["fast"]["expired"], st["fast"]["ok"], st["fast"]["stale"]), (True, False, True))
+        self.assertEqual((st["slow"]["expired"], st["slow"]["stale"]), (False, True))
+
+    def test_a_good_refresh_replaces_never_merges(self):
+        f = Fetcher({"ips": ["192.0.2.1", "192.0.2.2"]}, {"ips": ["192.0.2.2"]})
+        r, _, clock = make([S("a", 100, f, lambda raw: frozenset(raw["ips"]))])
+        r.tick()
+        self.assertEqual(r.get("a"), {"192.0.2.1", "192.0.2.2"})
+        clock.t += 101
+        r.tick()
+        self.assertEqual(r.get("a"), {"192.0.2.2"})   # 192.0.2.1 left the list: not remembered
+
+    def test_expiry_survives_a_restart(self):
+        store = FakeStore()
+        r1, _, clock = make([S("a", 100, Fetcher({"n": 1}), lambda x: x["n"], max_age=500)], store)
+        r1.tick()
+        clock.t += 501
+        r2, _, _ = make([S("a", 100, Fetcher(OSError("down")), lambda x: x["n"], max_age=500)], store, clock)
+        r2.tick()
+        self.assertIsNone(r2.get("a"))
+        self.assertTrue(r2.status()[0]["expired"])
+
+    def test_timed_build_gets_the_fetch_time_and_jitter_moves_the_schedule(self):
+        seen = []
+        clock = Clock()
+        store = FakeStore()
+        store.clock = clock
+
+        class Rng:
+            def uniform(self, a, b):
+                return b
+        r = refresh.Refresher(store, [S("a", 1000, Fetcher({"x": 1}), lambda raw, at: seen.append(at) or at, timed=True, jitter=0.1)],
+                              clock=clock, rng=Rng(), sleep=lambda s: None)
+        clock.t += 0
+        r.rng = FixedRng()
+        r.tick()
+        t0 = clock.t
+        self.assertEqual((seen, r.get("a")), ([t0], t0))
+        r.rng = Rng()
+        clock.t += 1001
+        r.tick()
+        self.assertEqual(r.status()[0]["next_due"], clock.t + 1100)   # ttl * (1 + 0.1)
+
     def test_status_has_no_payloads(self):
         r, _, _ = make([S("a", 100, Fetcher({"secret": 1}), lambda x: x, note="n")])
         r.tick()

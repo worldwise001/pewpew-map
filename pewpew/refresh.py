@@ -11,6 +11,9 @@ turns it into the object the rest of pewpew uses. The scheduler:
     start-up delay so restarts do not all hit the network together;
   - backs off exponentially after a failure (base 5 min, doubling to 6 h, with jitter), never a tight retry loop, and
     keeps serving the previous (stale) object while a refresh is pending or failing: a failure never drops data;
+  - lets a source set `max_age` (expired copies are dropped from `get()` and shown as expired), `jitter` on its refresh
+    time, and `timed` so `build(raw, fetched_at)` can record how old its evidence is. A successful refresh REPLACES the
+    object: nothing from the old copy lingers (matters for recycled addresses);
   - keeps no raw payload in memory after building, and refuses payloads over MAX_BYTES.
 
 Sources are never refreshed with --offline or --demo (the server just does not start the thread), and tests drive
@@ -42,6 +45,10 @@ class Source:
     ttl: float = DEFAULT_TTL
     version: int = 1
     note: str = ""  # what leaves the machine, for docs and /api/info
+    max_age: float | None = None   # hard limit: a copy older than this is expired and no longer served (None = serve while stale)
+    jitter: float = 0.0            # +- fraction of ttl added to each next refresh, so restarts and sources do not line up
+    timed: bool = False            # build(raw, fetched_at) instead of build(raw): for data that says how old its evidence is
+    attribution: str = ""          # who to credit for the data, shown with it
 
 
 class Refresher:
@@ -61,8 +68,11 @@ class Refresher:
         row = self.store.get(KIND, self._key(s), float("inf")) if self.store else None
         return (row["raw"], row["_fetched"]) if row and "raw" in row else (None, None)
 
+    def _build(self, s, raw, fetched):
+        return s.build(raw, fetched) if s.timed else s.build(raw)
+
     def _install(self, s, raw, fetched):
-        obj = s.build(raw)
+        obj = self._build(s, raw, fetched)
         with self.lock:
             self.built[s.name] = obj
             self.state[s.name].update(fetched=fetched, loaded=True)
@@ -97,7 +107,7 @@ class Refresher:
             raw = s.fetch()
             if len(json.dumps(raw)) > MAX_BYTES:
                 raise ValueError("payload too large")
-            obj = s.build(raw)  # build before storing: a payload we cannot read is not worth keeping
+            obj = self._build(s, raw, now)  # build before storing: a payload we cannot read is not worth keeping
             if self.store:
                 self.store.put(KIND, self._key(s), {"raw": raw})
             del raw
@@ -110,7 +120,7 @@ class Refresher:
             return False
         with self.lock:
             self.built[s.name] = obj
-            st.update(fetched=now, error=None, fails=0, loaded=True, next=now + s.ttl)
+            st.update(fetched=now, error=None, fails=0, loaded=True, next=now + s.ttl * (1 + self.rng.uniform(-s.jitter, s.jitter)))
         return True
 
     def tick(self):
@@ -139,10 +149,18 @@ class Refresher:
                 wait = IDLE_MAX
             self._sleep(wait)
 
+    def _expired(self, name, now):
+        s, f = self.sources[name], self.state[name]["fetched"]
+        return s.max_age is not None and f is not None and now - f > s.max_age
+
     def get(self, name):
-        """The built object for `name`, or None until its first successful load."""
+        """The built object for `name`, or None until its first successful load, and None once it has expired
+        (a source with `max_age` that has not refreshed in that long: an old copy would mislead)."""
+        if name not in self.sources:   # switched off (--offline, --demo, --no-...-lists)
+            return None
+        now = self.clock()
         with self.lock:
-            return self.built.get(name)
+            return None if self._expired(name, now) else self.built.get(name)
 
     def status(self):
         """Per-source status for /api/info: no payloads, no URLs."""
@@ -154,6 +172,8 @@ class Refresher:
                 out.append({"name": n, "ttl": self.sources[n].ttl, "fetched_at": f,
                             "age": None if f is None else max(0, round(now - f)),
                             "stale": f is not None and now - f > self.sources[n].ttl,
-                            "ok": st["error"] is None and st["loaded"], "error": st["error"],
-                            "fails": st["fails"], "next_due": st["next"], "note": self.sources[n].note})
+                            "expired": self._expired(n, now), "max_age": self.sources[n].max_age,
+                            "ok": st["error"] is None and st["loaded"] and not self._expired(n, now), "error": st["error"],
+                            "fails": st["fails"], "next_due": st["next"], "note": self.sources[n].note,
+                            "attribution": self.sources[n].attribution})
         return out
