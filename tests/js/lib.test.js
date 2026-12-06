@@ -419,3 +419,20 @@ test('bundleRoutes: routers of one network in one city are one bundle, and the h
   assert.deepEqual([bundles[0].ttlMin, bundles[0].ttlMax], [2, 3]);   // the private hop never counts
   assert.deepEqual(bundleRoutes(new Map()), { isp: null, bundles: [] });
 });
+
+test('dotPx: a point zoomed out, full size by k = 10, never below a pixel', () => {
+  const { dotPx } = require('../../pewpew/static/lib.js');
+  assert.ok(dotPx(1, 6) < 2.2 && dotPx(1, 6) >= 0.9);
+  assert.equal(dotPx(10, 6), 6);
+  assert.equal(dotPx(40, 6), 6);
+  assert.ok(dotPx(3, 6) > dotPx(1, 6) && dotPx(3, 6) < dotPx(10, 6));
+  assert.equal(dotPx(1, 0.5), 0.9);
+});
+
+test('hitPx: a wide click radius zoomed out, 9 px from k = 10', () => {
+  const { hitPx } = require('../../pewpew/static/lib.js');
+  assert.equal(hitPx(1), 20);
+  assert.equal(hitPx(10), 9);
+  assert.equal(hitPx(80), 9);
+  assert.ok(hitPx(3) < 20 && hitPx(3) > 9);
+});

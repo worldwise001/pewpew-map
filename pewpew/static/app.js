@@ -742,7 +742,7 @@ const HUBS = [
   ['Sydney', 151.21, -33.87],
 ];
 function drawHubs(k) {
-  const r = 2.6 / zs(k);
+  const r = dotPx(k, 3) / k;
   ctx.strokeStyle = '#94a3b866'; ctx.lineWidth = 0.9 / k; ctx.beginPath();
   for (const [, lon, lat] of HUBS) {
     const p = pt([lon, lat]); if (!p) continue;
@@ -772,7 +772,7 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
     }
     const zk = gp ? S.gz : k;                                     // the globe draws at k = 1; its zoom is S.gz
     if (landingVisible(zk) && S.infra.landings) {   // cable landing areas: small cyan dots
-      const r = landingRadius(zk) / sk;
+      const r = dotPx(zk, landingRadius(zk)) / k;
       c.strokeStyle = '#22d3eee6'; c.fillStyle = '#22d3ee40'; c.lineWidth = 1 / k; c.beginPath();
       for (const l of S.infra.landings) {
         const p = pt([l.lon, l.lat]); if (!p) continue;
@@ -1100,15 +1100,15 @@ function drawHopDots(k) {
     const p = pt(d.ll); if (!p) continue;
     let through = 0;
     for (const ip of d.dests) through += S.hosts.get(ip)?.win || 0;   // traffic of the hosts whose paths cross this dot, over the window
-    const s = (3.8 + Math.min(6, winSize(through) * 0.9)) / zs(k);   // routers and hops stay readable, and grow as traffic passes through
+    const px = dotPx(k, 3 + Math.min(4, winSize(through) * 0.6)), s = px / k, point = px < 2.2;   // routers and hops stay readable, and grow as traffic passes through
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
     const col = r?.asn ? hashHue(r.asn) : '#cbd5e1', guess = hopDotIsGuess([...d.routers.values()]);
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
-    ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;
+    ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;   // zoomed out a dot is a point; a hollow ring only shows once it is big enough
     ctx.beginPath(); ctx.arc(p[0], p[1], s, 0, 7);
     ctx.save(); ctx.strokeStyle = '#04060ccc'; ctx.lineWidth = 3.2 / k; ctx.stroke(); ctx.restore();   // dark halo: visible over dots and land
-    if (guess) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow dot = only a GeoIP guess
+    if (guess && !point) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow dot = only a GeoIP guess
     ctx.globalAlpha = 1;
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
   }
@@ -1355,7 +1355,7 @@ function nodesAt(mx, my) {
   if (sceneKey() === 'home') return out;
   const z = sceneKey() === 'flat' ? S.zt.flat : null;
   const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
-  const tol = 9 / (z ? z.k : 1), cut = idleCut();
+  const tol = hitPx(z ? z.k : 1) / (z ? z.k : 1), cut = idleCut();
   for (const h of S.hosts.values()) {
     if (!visibleRemote(h, cut)) continue;
     const p = pt(h.ll);
@@ -1377,7 +1377,7 @@ function hitTest(mx, my) {
   if (scene !== 'home') {
     const z = scene === 'flat' ? S.zt.flat : null;
     const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
-    const k = z ? z.k : 1, tol = 9 / k;
+    const k = z ? z.k : 1, tol = hitPx(k) / k;
     const hp = pt(S.home), homeD = hp ? Math.hypot(wx - hp[0], wy - hp[1]) : Infinity;
     let best = null, bd = tol;
     const cut = idleCut();
