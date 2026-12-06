@@ -159,26 +159,22 @@ let downAt = null;
 cv.addEventListener('pointerdown', (e) => {
   downAt = [e.clientX, e.clientY]; S.lastInteract = performance.now();
   if (S.view !== 'home' || e.button !== 0 || e.shiftKey) return;
-  const z = S.zt.home, [wx, wy] = z.invert([e.clientX, e.clientY]);   // a node of the force graph (not the pinned gateway or Internet) can be dragged
-  let best = null, bd = 16 / Math.max(1, z.k);
-  for (const d of [...S.devices.values(), ...S.ispNodes]) {
-    if (d.x == null || d.kind === 'gateway') continue;
-    const dd = Math.hypot(wx - d.x, wy - d.y);
-    if (dd < bd) { bd = dd; best = d; }
-  }
+  const z = S.zt.home, [wx, wy] = z.invert([e.clientX, e.clientY]);   // any node of the force graph can be dragged
+  const best = nodeAt([...S.devices.values(), internetNode, ...S.ispNodes], wx, wy, z.k);
   if (best) S.dragNode = best;
 });
 addEventListener('pointermove', (e) => {
   const d = S.dragNode;
-  if (!d || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4) return;
+  if (!d || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4) return;   // a short press stays a click
   const [wx, wy] = S.zt.home.invert([e.clientX, e.clientY]);
-  d.fx = wx; d.fy = wy; sim.alphaTarget(0.2);
+  d.fx = wx; d.fy = wy; d.pinned = true; sim.alphaTarget(0.15);   // held while dragged, and left where it is dropped
 });
-addEventListener('pointerup', () => {
-  const d = S.dragNode;
-  if (!d) return;
-  S.dragNode = null; sim.alphaTarget(0);
-  if (d.fx != null && downAt) d.fx = d.fy = null;   // let go: it settles where it was dropped
+addEventListener('pointerup', () => { if (S.dragNode) { S.dragNode = null; sim.alphaTarget(0); } });
+cv.addEventListener('dblclick', (e) => {   // double-click a node to let it float again (the gateway and Internet return to their anchors)
+  if (S.view !== 'home') return;
+  const z = S.zt.home, [wx, wy] = z.invert([e.clientX, e.clientY]);
+  const d = nodeAt([...S.devices.values(), internetNode, ...S.ispNodes], wx, wy, z.k);
+  if (d && d.pinned) { unpinNode(d); sim.alpha(Math.max(sim.alpha(), 0.3)); }
 });
 cv.addEventListener('click', (e) => {
   if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;

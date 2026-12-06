@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, nodeAt } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -697,4 +697,13 @@ test('ispRouterGraph: a long single-path run is one "n routers" node until its f
   const o = ispRouterGraph(routes, hosts, 64500, () => 0, new Set(['r:192.0.2.1']));
   assert.equal(o.nodes.filter((n) => n.kind === 'router').length, 5);
   assert.ok(o.links.find((l) => l.a === 'r:192.0.2.3' && l.b === 'r:192.0.2.4'));
+});
+
+test('nodeAt: the nearest positioned node within the pick radius, scaled by zoom', () => {
+  const nodes = [{ key: 'a', x: 0, y: 0 }, { key: 'b', x: 10, y: 0 }, { key: 'c' }];
+  assert.equal(nodeAt(nodes, 8, 0, 1).key, 'b');
+  assert.equal(nodeAt(nodes, 40, 0, 1), null);
+  assert.equal(nodeAt(nodes, 20, 0, 4), null);   // zoomed in the radius shrinks in world units: 4
+  assert.equal(nodeAt(nodes, 3, 0, 4).key, 'a');
+  assert.equal(nodeAt([], 0, 0, 1), null);
 });

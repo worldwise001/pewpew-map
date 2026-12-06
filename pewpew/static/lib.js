@@ -479,6 +479,18 @@ function peerNetworks(side) {
   return [...by.values()].sort((x, y) => y.n - x.n);
 }
 
+// The node of the home graph under a pointer, for dragging: the nearest of `nodes` (those with a position) within `px`
+// screen pixels at zoom `k`, world position (wx, wy). Null when none.
+function nodeAt(nodes, wx, wy, k, px = 16) {
+  let best = null, bd = px / Math.max(1, k);
+  for (const d of nodes) {
+    if (d.x == null) continue;
+    const dd = Math.hypot(wx - d.x, wy - d.y);
+    if (dd < bd) { bd = dd; best = d; }
+  }
+  return best;
+}
+
 // ---- hover/click on saved routes. polys: [{ip, pts: [[x,y,visible],...], seen}] already projected to the pointer's
 // coordinate space. Returns the routes whose line passes within `tol` of (px, py), nearest first; routes within `eps` of
 // the nearest one (a shared stretch) count as a bundle, ordered most recently heard from first. {best, group} or null.
@@ -744,4 +756,4 @@ function stretchFacts(stretch, group, routes, km) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, HANDOFF_KINDS };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, nodeAt, HANDOFF_KINDS };

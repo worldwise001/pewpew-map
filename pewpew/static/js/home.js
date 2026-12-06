@@ -52,11 +52,18 @@ function rebuildDevices() {
       if (at) { d.sw = S.devices.get('sw:' + at.switch) || null; d.port = at.port; break; }
     }
     Object.assign(d, deviceNaming(d, hs, label, isV6));
-    if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); } else { d.fx = d.fy = null; }
+    if (!d.pinned) unpinNode(d);   // the gateway holds its anchor, every other node floats, unless dragged and left there
   }
   rebuildDevLinks();
   rebuildIspNodes();   // sets the nodes and every link of the simulation
   sim.alpha(Math.max(sim.alpha(), 0.3));
+}
+// Let go of a node: back to floating, or for the gateway and the Internet back to their anchors.
+function unpinNode(d) {
+  d.pinned = false;
+  if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); }
+  else if (d === internetNode) { d.fx = W / 2; d.fy = EMBED ? 60 : 100; }
+  else d.fx = d.fy = null;
 }
 const gatewayDev = () => { for (const d of S.devices.values()) if (d.kind === 'gateway') return d; return null; };
 function devOf(ip) {
@@ -116,7 +123,7 @@ function rebuildIspNodes() {
       tx: gw.fx + (internetNode.fx - gw.fx) * t + 70, ty: gw.fy + (internetNode.fy - gw.fy) * t,
       x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
       vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
-    if (old) { o.fx = old.fx; o.fy = old.fy; }   // keeps a drag pin
+    if (old) { o.fx = old.fx; o.fy = old.fy; o.pinned = old.pinned; }   // keeps a drag pin
     o.color = ISP_COLOR[n.kind === 'handoff' ? n.handoff : n.kind]; o.r = ispRadius(n);
     byId.set(n.id, o); return o;
   });
