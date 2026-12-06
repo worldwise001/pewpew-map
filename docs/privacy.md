@@ -13,6 +13,12 @@ The rest of this page gives the detail: what is sent, to whom and how often.
 
 pewpew sees your traffic. It keeps the history in a local SQLite file, `~/.local/share/pewpew/pewpew.sqlite` by default. `--db` moves it, and `--retention` sets how long history is kept (7 days by default).
 
+## Likely app
+
+To guess which program made a connection, pewpew reads this machine's own socket table every 3 seconds (`lsof` or `ss`). It reads local state only and sends nothing over the network. `--no-apps` turns it off.
+
+Process names are kept in memory and lost on restart. They are never written to the SQLite file, and they are not in `/api/snapshot`, the hits page or any export. A page sees them only when it asks `/api/host` or `/api/through` for a host (the `apps` field).
+
 ## Network access
 
 The server listens on `127.0.0.1` only. `--bind` widens that, and pewpew warns when you do so without `--auth`.

@@ -68,7 +68,7 @@ Reference, to look something up:
 
 Background, to understand what you see:
 
-- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels and badges, colour modes, saved routes and route bundles, homelab inbound mode, the infrastructure and backbone overlays
+- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels and badges, likely app, colour modes, saved routes and route bundles, homelab inbound mode, the infrastructure and backbone overlays
 - [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md): why a dot is where it is, and the hints file
 - [Privacy and security](https://github.com/worldwise001/pewpew-map/blob/main/docs/privacy.md): what is stored and what leaves your machine
 

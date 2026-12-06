@@ -54,6 +54,23 @@ To move between panels:
 - Click `details ›` next to a router to open the router.
 - Press `Backspace` to go back, and `Esc` to close.
 
+## Likely app
+
+For this machine's own connections, a remote host's panel (under "Likely app"), the stacked spot list and the "traffic through here" table of a router show a guess such as "probably Google Chrome (also Slack)". Hover it for the caveats.
+
+pewpew polls the operating system's socket table every 3 seconds (`lsof` on macOS, `ss -tunp` on Linux) and matches each packet on protocol, local port, remote address and remote port. Turn it off with `--no-apps`.
+
+It is a guess:
+
+- Only this machine's connections can be attributed, not other devices on the LAN.
+- A connection that lasts under about 3 seconds is missed, and so is unconnected UDP (DNS, mDNS, QUIC listeners), which has no remote end to match.
+- An entry lingers 15 seconds after its socket closes, so a new connection on a reused port can be named wrongly.
+- On Linux, `ss` may need privileges to show other users' processes.
+- Helper processes are merged into their app.
+- It runs only with the live `tshark` source, not with `--demo` or a `-r` replay.
+
+Process names stay in memory: [Privacy and security](privacy.md#likely-app).
+
 ## Colour modes
 
 Press `c` to cycle through these:
