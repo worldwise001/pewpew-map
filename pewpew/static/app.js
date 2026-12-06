@@ -2157,10 +2157,11 @@ function renderPlace(sel) {
   const g = (hs[0] || {}).geo || {}, r0 = rts[0] || {};
   const place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || [r0.city, r0.cc].filter(Boolean).join(', ') || 'this spot';
   const n = hs.length + rts.length, what = hs.length === n ? `${n} destination${n === 1 ? '' : 's'}` : `${n} node${n === 1 ? '' : 's'}`;
-  const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => (r.how || [])[0] || 'GeoIP')))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
+  const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => locSource((r.how || [])[0] || 'GeoIP'))))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
+  const cityRow = S.cities.find((c) => c[0] === (g.city || r0.city)), codes = airportCodes(cityRow);   // the city's airport codes, by its name
   loadPorts(sel);
   const scroll = $('#panel').scrollTop;
-  $('#panel-body').innerHTML = `<h2>${esc(place)}</h2>
+  $('#panel-body').innerHTML = `<h2>${esc(place)}${codes.map((c) => `<span class="tag" title="airport code">${esc(c)}</span>`).join('')}</h2>
     <div class="sub">${what} identified · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
     ${hs.length ? `<table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
@@ -2168,7 +2169,7 @@ function renderPlace(sel) {
         `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span>` +
         `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}</td></tr>`;
     }).join('')}</table>` : ''}
-    ${rts.length ? `<h3>Routers</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
+    ${rts.length ? `<h3>Routers (${rts.length})</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
       `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}</span></td></tr>`).join('')}</table>` : ''}
     <div class="note">click one for its details</div>`;
   $('#panel').scrollTop = scroll;

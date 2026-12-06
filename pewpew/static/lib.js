@@ -252,6 +252,19 @@ function portChips(ports, esc, name = () => '', max = 4) {
     return `<span class="port" title="${esc(`${what} · ${Number(n).toLocaleString('en-US')} packets`)}">${g} ${esc(port)}${nm ? ' ' + esc(nm) : ''}</span>`;
   }).join(' ');
 }
+// A placement sentence boiled down to its source, for a crowded line: "name: New York (hint: Hurricane Electric site code)"
+// is "hint", "name: Frankfurt (IATA code)" is "IATA code", "GeoIP: ..." is "GeoIP", "IX: ..." is "exchange".
+function locSource(how) {
+  const s = String(how || '');
+  const m = /^name: .*\((.*)\)$/.exec(s);
+  if (m) return m[1].startsWith('hint') ? 'hint' : m[1];
+  if (/^GeoIP/.test(s)) return 'GeoIP';
+  if (/^IX/.test(s)) return 'exchange';
+  if (/^registry/i.test(s)) return 'registry';
+  return s.split(/[:(]/)[0].trim() || 'unplaced';
+}
+// A city's airport codes as badge text: [IATA, ICAO] with the empty ones left out. city: an /api/cities row [name, lon, lat, iata, icao].
+const airportCodes = (city) => (city ? [city[3], city[4]].filter(Boolean) : []);
 // Badges for the packet and protocol types seen with a host: [[name, packets], ...] busiest first, the top few.
 function protoBadges(protos, esc, max = 6) {
   const rows = (protos || []).filter((p) => p && p[1] > 0).slice(0, max);
@@ -412,4 +425,4 @@ function peerNetworks(side) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, protoBadges, portChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, locSource, airportCodes, protoBadges, portChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };

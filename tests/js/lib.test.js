@@ -473,3 +473,15 @@ test('bundleRoutes: the destination answering as the last hop is not a router', 
   const { bundles } = bundleRoutes(routes);
   assert.deepEqual(bundles.map((b) => b.asn), [577]);
 });
+
+test('locSource: a placement sentence boiled down to its source', () => {
+  const { locSource, airportCodes } = require('../../pewpew/static/lib.js');
+  assert.equal(locSource('name: New York (hint: Hurricane Electric site code)'), 'hint');
+  assert.equal(locSource('name: New York (IATA code)'), 'IATA code');
+  assert.equal(locSource('GeoIP: Toronto ±20 km, matches name'), 'GeoIP');
+  assert.equal(locSource('IX: DE-CIX Frankfurt'), 'exchange');
+  assert.equal(locSource(''), 'unplaced');
+  assert.deepEqual(airportCodes(['Chicago', -87.6, 41.9, 'ORD', 'KORD']), ['ORD', 'KORD']);
+  assert.deepEqual(airportCodes(['London', 0, 51, 'LHR', '']), ['LHR']);
+  assert.deepEqual(airportCodes(undefined), []);
+});
