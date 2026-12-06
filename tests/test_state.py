@@ -220,9 +220,12 @@ class CaptureGlueTest(unittest.TestCase):
             self.assertEqual(cmd[0], "/usr/bin/tshark")
             self.assertIn("-f", cmd)
             self.assertEqual(cmd[cmd.index("-i") + 1], "en0")
-            self.assertEqual(server.tshark_cmd(a, stdin=True)[-2:], ["-i", "-"])
+            self.assertEqual(cmd[cmd.index("-M") + 1], str(server.TSHARK_RESET))  # bounded memory on live capture
+            stdin_cmd = server.tshark_cmd(a, stdin=True)
+            self.assertEqual(stdin_cmd[stdin_cmd.index("-i") + 1], "-")
             a.pcap = "x.pcapng"
             self.assertEqual(server.tshark_cmd(a)[-2:], ["-r", "x.pcapng"])
+            self.assertNotIn("-M", server.tshark_cmd(a))
         with mock.patch.object(server, "find_tool", return_value=None), self.assertRaises(SystemExit):
             server.tshark_cmd(a)
 

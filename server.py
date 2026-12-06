@@ -880,6 +880,9 @@ def parse_line(line):
     return r
 
 
+TSHARK_RESET = 100_000  # packets between tshark session resets
+
+
 def tshark_cmd(args, iface=None, stdin=False):
     tshark = find_tool("tshark")
     if not tshark:
@@ -892,6 +895,7 @@ def tshark_cmd(args, iface=None, stdin=False):
         cmd += ["-r", args.pcap]
     else:
         cmd += ["-i", "-" if stdin else iface]
+        cmd += ["-M", str(TSHARK_RESET)]  # tshark keeps per-stream state forever otherwise: reset it to bound its memory
         bpf = build_bpf(args) if not stdin else ""
         if bpf:
             cmd += ["-f", bpf]
