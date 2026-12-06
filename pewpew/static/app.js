@@ -1628,7 +1628,10 @@ cv.addEventListener('mousemove', (e) => {
     const asn = h?.asn ? `<br><span class="ip">AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}</span>` : '';
     const inb = h?.inb ? `<br><span class="scan">${h.inb.toLocaleString()} inbound packets</span>` : '';
     const where = h && isRemote(h) ? `<br><span class="ip">📍 ${esc(locTag(h)[1])}</span>` : '';
-    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${where}${inb}`;
+    const dh = dev ? dev.ips.map((ip) => S.hosts.get(ip)).filter(Boolean) : h ? [h] : [];   // a device's addresses: any one may carry the MAC or vendor
+    const mk = h && !isRemote(h) && !dh.some((x) => x.vendor) ? makerNote((dh.find((x) => x.mac) || {}).mac, '') : '';
+    const maker = mk ? `<br><span class="ip">${esc(mk)}</span>` : '';
+    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${where}${maker}${inb}`;
   } else if (hit.type === 'flow') {
     const l = S.links.get(hit.a + '|' + hit.b);
     html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>` +
@@ -2095,7 +2098,7 @@ function renderHost(d, sel) {
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
       ${d.wan_ip ? `<dt>internet IP</dt><dd><span class="ip">${esc(d.wan_ip)}</span><div class="note">what the internet sees for this network; shared by everything behind your router</div></dd>` : ''}
-      ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</dd>` : ''}
+      ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : makerNote(d.mac, '') ? ' · ' + esc(makerNote(d.mac, '')) : ''}</dd>` : ''}
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
