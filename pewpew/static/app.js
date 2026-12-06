@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  hotRoutes: new Set(), litRoutes: new Set(), treeOpen: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  ispAuto: null, ispAsking: null, hotRoutes: new Set(), litRoutes: new Set(), treeOpen: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -2100,6 +2100,7 @@ function renderHost(d, sel) {
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
     ${trafficHtml}` }, ...(sel.dev === 'self' && sceneKey() !== 'home' ? [{ html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : [])] }, esc);
+  if (sel.dev === 'self') loadIsp(d.wan_ip);
   if (!d.node_only) drawSpark($('#spark'), d.rate);
 }
 function renderFlow(d) {
@@ -2236,12 +2237,31 @@ function routeChooserHtml(ips) {
       r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };
   }) } }] }, esc);
 }
-// The common routes out from home: a tree of networks (by city), busiest first. Click a branch to light its routes on the
-// map and list its destinations; the arrow folds it.
-let lastTree = null;
-function routesOutHtml() {
-  const tree = lastTree = routeTree(S.routes, S.hosts, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
-  if (!tree.children.length) return '<h3>Routes out from home</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+// Our own ISP and the pathways that stay inside it. The ISP is the network that announces this machine's public IP, found
+// once from /api/host; failing that, the network of the first public router on most saved routes (bundleRoutes); and the user
+// can set it, because both guesses can be wrong (VPN, CGNAT, a router that hides its hops).
+let lastIsp = null, lastTree = null;
+function ispNameOf(asn) {   // a name for an ASN from any saved route's hops
+  for (const v of S.routes.values()) for (const g of v.hops || []) for (const h of g || []) if (h && String(h.asn) === String(asn) && h.as_name) return h.as_name;
+  return '';
+}
+const ispChoice = () => {
+  const set = store('ispAsn', null);
+  if (set) return { asn: String(set), name: ispNameOf(set), how: 'set by you' };
+  if (S.ispAuto) return S.ispAuto;
+  const { isp, bundles } = bundleRoutes(S.routes);
+  return isp ? { asn: String(isp), name: bundles.find((b) => b.asn === isp)?.as_name || '', how: "the network of the first public router on most saved routes (your public IP's network is not known yet)" } : null;
+};
+async function loadIsp(wan) {
+  if (!wan || S.ispAuto || S.ispAsking === wan) return;
+  S.ispAsking = wan;
+  try {
+    const d = await (await fetch('/api/host?ip=' + encodeURIComponent(wan), { signal: AbortSignal.timeout(8000) })).json();
+    if (d.asn?.asn) S.ispAuto = { asn: String(d.asn.asn), name: d.asn.name || '', how: "from your public IP's ASN" };
+  } catch { /* try again on the next refresh */ }
+  S.ispAsking = null;
+}
+function treeRowsHtml(root, limit = 12) {
   const rows = [], walk = (n, left) => {
     for (const c of n.children.slice(0, left)) {
       const open = S.treeOpen.has(c.id) || (c.depth === 0 && !S.treeOpen.has('-' + c.id)), kids = c.children.length;
@@ -2253,23 +2273,60 @@ function routesOutHtml() {
     }
     if (n.children.length > left) rows.push(`<div class="note" style="padding-left:${(n.depth + 1) * 14}px">…and ${n.children.length - left} more</div>`);
   };
-  walk(tree, 12);
-  return `<h3>Routes out from home <span class="empty">(${tree.dests.size} destinations)</span></h3><div class="tree">${rows.join('')}</div>` +
-    '<div class="note">networks and cities seen on saved traceroutes, busiest first; click one to see its routes</div>';
+  walk(root, limit);
+  return rows.join('');
+}
+function routesOutHtml() {
+  const isp = ispChoice();
+  if (!isp) return '<h3>Routes out from home</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
+  lastTree = r.trunk;
+  const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
+  const handoff = kinds.map((k) => {
+    const g = r.handoffs.get(k), open = S.treeOpen.has('h:' + k) || !S.treeOpen.has('-h:' + k);
+    return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span>` +
+      `<span class="note"> ${g.dests.size} dest · ${g.pk.toLocaleString()} pkts</span></div>` +
+      (open ? g.nets.slice(0, 10).map((n) => `<div class="tnode" style="padding-left:14px"><span class="ttog">·</span><span class="tbr" data-handoff="${esc(n.id)}">` +
+        `<span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span>` +
+        `<span class="note"> ${n.dests.size} dest</span></div>`).join('') + (g.nets.length > 10 ? `<div class="note" style="padding-left:14px">…and ${g.nets.length - 10} more</div>` : '') : '');
+  }).join('');
+  return `<h3>Your ISP</h3><div><span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} <span class="chip" data-act2="isp" style="cursor:pointer" title="the wrong network? set the ASN yourself">correct…</span></div>
+    <div class="note">${esc(isp.how)}${isp.how === 'set by you' ? '' : '; a guess, wrong behind a VPN, CGNAT or hidden hops'}</div>
+    <h3>Inside it <span class="empty">(${r.trunk.dests.size} routes)</span></h3>
+    ${r.trunk.children.length ? `<div class="tree">${treeRowsHtml(r.trunk)}</div>` : '<div class="note">none of the saved routes show a router of this network first</div>'}
+    <h3>Where traffic leaves it</h3>${kinds.length ? `<div class="tree">${handoff}</div>` : '<div class="note">no routes leave it yet</div>'}
+    <div class="note">${r.inside.size ? `${r.inside.size} route${r.inside.size === 1 ? '' : 's'} never leave it. ` : ''}${r.direct.size ? `${r.direct.size} route${r.direct.size === 1 ? '' : 's'} saved none of your ISP's routers, so the first network seen counts as where they left. ` : ''}${r.outside.size} route${r.outside.size === 1 ? '' : 's'} have no usable hop and are not listed.
+      Handoff kinds are guessed from each network's type (exchange from the router's own exchange address), not from any contract.</div>`;
 }
 $('#panel-body').addEventListener('click', (e) => {
-  const tog = e.target.closest('[data-tog]'), br = e.target.closest('[data-branch]');
-  if (tog) {
-    const id = tog.dataset.tog, n = treeFind(lastTree, id), open = S.treeOpen.has(id) || (n && n.depth === 0 && !S.treeOpen.has('-' + id));
+  const tog = e.target.closest('[data-tog]'), br = e.target.closest('[data-branch]'), ho = e.target.closest('[data-handoff]'), fix = e.target.closest('[data-act2="isp"]');
+  if (fix) {
+    const cur = ispChoice(), v = prompt("ASN of your ISP (a number like 64500; leave empty to work it out again)", cur ? cur.asn : '');
+    if (v === null) return;
+    const asn = v.replace(/\D/g, '');
+    save('ispAsn', asn || null);
+    if (S.sel) refreshPanel();
+  } else if (tog) {
+    const id = tog.dataset.tog, n = id.startsWith('h:') ? null : treeFind(lastTree, id);
+    const open = id.startsWith('h:') ? S.treeOpen.has(id) || !S.treeOpen.has('-' + id) : S.treeOpen.has(id) || (n && n.depth === 0 && !S.treeOpen.has('-' + id));
     if (open) { S.treeOpen.delete(id); S.treeOpen.add('-' + id); } else { S.treeOpen.add(id); S.treeOpen.delete('-' + id); }
     if (S.sel) refreshPanel();
   } else if (br && lastTree) {
     const n = treeFind(lastTree, br.dataset.branch); if (!n) return;
-    const ips = [...n.dests], pts = routeRows(ips, S.routes, S.hosts).map((r) => routePts(r.ip, S.routes.get(r.ip)));
-    select({ type: 'routes', key: 'branch:' + n.id, ips, lit: true, stretch: sharedStretch(pts),
-      title: `via AS${n.asn} ${n.as_name.split(' - ').pop() || ''}${n.city ? ' · ' + n.city : ''}` });
+    openRoutes('branch:' + n.id, [...n.dests], `inside your ISP, via ${n.as_name.split(' - ').pop() || 'AS' + n.asn}${n.city ? ' · ' + n.city : ''}`);
+  } else if (ho && lastIsp) {
+    const id = ho.dataset.handoff, k = lastIsp.handoffs.get(id);
+    if (k) return openRoutes('handoff:' + id, [...k.dests], `handed off to ${id}`);
+    for (const g of lastIsp.handoffs.values()) {
+      const n = g.nets.find((x) => x.id === id);
+      if (n) return openRoutes('handoff:' + id, [...n.dests], `handed to ${n.as_name.split(' - ').pop() || 'AS' + n.asn}${n.ix ? ' at ' + n.ix : ''}${n.city ? ' · ' + n.city : ''}`);
+    }
   }
 });
+function openRoutes(key, ips, title) {
+  const pts = routeRows(ips, S.routes, S.hosts).map((r) => routePts(r.ip, S.routes.get(r.ip)));
+  select({ type: 'routes', key, ips, lit: true, stretch: sharedStretch(pts), title });
+}
 function renderRoutes(sel) {
   if (S.sel !== sel) return;
   S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
