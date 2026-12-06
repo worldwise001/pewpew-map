@@ -38,7 +38,7 @@ function drawHome(now, k) {
     }
     if (n.kind === 'run') { ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   }
-  for (const d of [...S.devices.values(), internetNode]) {
+  for (const d of [...S.devices.values(), ...legacyNet()]) {
     if (d.x == null) continue;
     const base = d.kind === 'self' ? 11 : d.kind === 'gateway' ? 12 : d === internetNode ? 16 : d.kind === 'multicast' ? 6 : 8;
     const col = KIND_COLOR[d.kind] || '#a3e635';
@@ -74,7 +74,7 @@ function drawHomeLabels(z) {
     const sub = n.kind === 'router' && n.ip && !one ? [n.ip, n.sub].filter(Boolean).join(' · ') : n.sub;
     if (sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(sub, x, y + 13); }
   }
-  for (const d of [...S.devices.values(), internetNode]) {
+  for (const d of [...S.devices.values(), ...legacyNet()]) {
     if (d.x == null) continue;
     const x = d.x * z.k + z.x, y = d.y * z.k + z.y + (d === internetNode ? 20 : 14) * z.k;
     ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = d.kind === 'multicast' ? '#64748b' : d.kind === 'owned' ? '#f9a8d4' : '#cbd5e1';

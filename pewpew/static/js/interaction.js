@@ -137,7 +137,7 @@ function hitTest(mx, my) {
   }
   const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
   let best = null, bd = 20 / Math.max(1, z.k) + 6;
-  for (const d of [...S.devices.values(), internetNode, ...S.ispNodes]) {
+  for (const d of [...S.devices.values(), ...legacyNet(), ...S.ispNodes]) {
     const dd = Math.hypot(wx - d.x, wy - d.y);
     if (dd < bd) { bd = dd; best = d; }
   }
@@ -160,7 +160,7 @@ cv.addEventListener('pointerdown', (e) => {
   downAt = [e.clientX, e.clientY]; S.lastInteract = performance.now();
   if (S.view !== 'home' || e.button !== 0 || e.shiftKey) return;
   const z = S.zt.home, [wx, wy] = z.invert([e.clientX, e.clientY]);   // any node of the force graph can be dragged
-  const best = nodeAt([...S.devices.values(), internetNode, ...S.ispNodes], wx, wy, z.k);
+  const best = nodeAt([...S.devices.values(), ...legacyNet(), ...S.ispNodes], wx, wy, z.k);
   if (best) S.dragNode = best;
 });
 addEventListener('pointermove', (e) => {
@@ -174,7 +174,7 @@ addEventListener('pointerup', () => { if (S.dragNode) { S.dragNode = null; sim.a
 cv.addEventListener('dblclick', (e) => {   // double-click a node to let it float again (the gateway and Internet return to their anchors)
   if (S.view !== 'home') return;
   const z = S.zt.home, [wx, wy] = z.invert([e.clientX, e.clientY]);
-  const d = nodeAt([...S.devices.values(), internetNode, ...S.ispNodes], wx, wy, z.k);
+  const d = nodeAt([...S.devices.values(), ...legacyNet(), ...S.ispNodes], wx, wy, z.k);
   if (d && d.pinned) { unpinNode(d); sim.alpha(Math.max(sim.alpha(), 0.3)); }
 });
 cv.addEventListener('click', (e) => {
@@ -273,8 +273,9 @@ cv.addEventListener('mousemove', (e) => {
     const n = S.ispNodes.find((x) => x.key === hit.id);
     const rt = `${n?.dests.size} route${n?.dests.size === 1 ? '' : 's'}`;
     const ttl = n?.ttls?.length ? 'TTL ' + (n.ttls.length > 1 && n.kind !== 'router' ? n.ttls[0] + '–' + n.ttls[n.ttls.length - 1] : n.ttls.join(', ')) : '';
-    if (n?.kind === 'wan') { const isp = ispChoice(); html = `<b>WAN</b>${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br><span class="ip">${isp ? esc((isp.name || '') + ' (AS' + isp.asn + ')') + ' · ' + esc(S.ispAuto && isp === S.ispAuto ? 'from your public IP (a guess behind CGNAT/VPN)' : isp.how) : 'ISP not known yet'} · not a router: your side of the way out · click for the Home panel</span>`; }
+    if (n?.kind === 'wan') { const isp = ispChoice(); html = `<b>WAN</b>${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br><span class="ip">${isp ? esc((isp.name || '') + ' (AS' + isp.asn + ')') + ' · ' + esc(S.ispAuto && isp === S.ispAuto ? 'from your public IP (a guess behind CGNAT/VPN)' : isp.how) : 'ISP not known yet'} · not a router: your side of the way out · click for where traffic leaves your ISP</span>`; }
     else if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through ${esc(n.net || 'your ISP')}<br><span class="ip">${esc(n.sub)} · ${ttl} · ${rt}${n.ips.length ? '<br>' + n.ips.map(esc).join(' → ') : ''}<br>click to show them</span>`;
+    else if (n?.other) html = `<b>Other</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">everything that does not go through a named network above, and routes with no usable hop · click to choose one</span>`;
     else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">entered ${n.entries.slice(0, 3).map((e) => [e.city, e.name || e.ip, e.ttls.length ? 'TTL ' + e.ttls.join(', ') : ''].filter(Boolean).map(esc).join(' · ')).join(' ; ')}${n.entries.length > 3 ? ' ; …' : ''}<br>${ttl} · click to choose one</span>`;
     else if (n) html = `<b>${esc(n.net || n.name || n.ip)}</b>${n.unannounced ? ' <span class="ip">(unannounced)</span>' : ''}${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
       `<span class="ip">${esc(n.name)}${n.name ? ' · ' : ''}${n.as_name && !n.unannounced ? esc(n.as_name) + ' · ' : ''}${n.city ? esc(n.city) + ' · ' : ''}${ttl || 'TTL unknown'} · ${rt} · click to choose one</span>`;
@@ -414,7 +415,7 @@ function buildLegend() {
 function updateHint() {
   $('#hint').innerHTML = S.view === 'global'
     ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · l locate me · 1/2/3 views · c colours · i inbound · r routes · 0 reset`
-    : 'drag to pan · click a device or link · click ☁ for where traffic leaves your ISP · 1/2/3 views · c colours · i inbound · 0 reset';
+    : 'drag to pan · click a device or link · click WAN for where traffic leaves your ISP · click a ☁ for its destinations · 1/2/3 views · c colours · i inbound · 0 reset';
   if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML += `<br><span class="credit">${esc(S.infra.attribution)}</span>`;
 }
 

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, wanSpot, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -676,7 +676,7 @@ test('ispRouterGraph: routers by IP in TTL order, unannounced hops kept, one Int
   assert.ok(!byId.has('r:198.51.100.9'));   // a host with no place is left out
   const has = (x, y) => g.links.find((l) => l.a === x && l.b === y);
   assert.ok(has('gw', 'r:192.0.2.1')); assert.ok(has('r:192.0.2.1', 'r:192.0.2.2')); assert.ok(has('r:192.0.2.2', 'r:192.0.2.3'));
-  assert.deepEqual(g.nodes.filter((n) => n.kind === 'exit').map((n) => n.id).sort(), ['x:AS64501', 'x:AS64502']);   // one per network, not per exit router
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'exit').map((n) => n.id).sort(), ['x:AS64501', 'x:AS64502', 'x:other']);   // one per network, not per exit router; plus the catch-all for the route that never left the ISP
   const xt = byId.get('x:AS64501');
   assert.equal(xt.label, 'Transit Alpha (AS64501)'); assert.equal(xt.sub, '3 destinations'); assert.equal(xt.pk, 12);
   assert.deepEqual(xt.ttls, [2, 7, 8]);   // where its hops were seen
@@ -732,7 +732,7 @@ test('ispRouterGraph: the whole saved chain (unannounced ISP ranges, no-replies 
   assert.equal(g3.nodes.filter((n) => n.kind === 'router').length, 4);
 });
 
-test('ispPaths: each destination\'s nodes in path order, the exit last; a destination outside the graph has none', () => {
+test('ispPaths: each destination\'s nodes in path order, the exit last; routes that never leave the ISP or have no hop go to Other', () => {
   const R = (ip, ttl, asn, as_name) => [{ ip, ttl, asn, as_name, city: 'Metro', cc: 'XX' }];
   const mk = (dest, path) => [dest, { hops: [...path, [{ ip: dest, asn: 64999 }]] }];
   const a = R('192.0.2.1', 2, 64500, 'ISP-A'), b = R('192.0.2.2', 3, 64500, 'ISP-B'), t = R('192.0.2.50', 4, 64501, 'TRANSIT - Transit, US');
@@ -740,9 +740,9 @@ test('ispPaths: each destination\'s nodes in path order, the exit last; a destin
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
   const m = ispPaths(ispRouterGraph(routes, hosts, 64500));
   assert.deepEqual(m.get('198.51.100.1'), ['r:192.0.2.1', 'r:192.0.2.2', 'x:AS64501']);
-  assert.deepEqual(m.get('198.51.100.2'), ['r:192.0.2.1']);   // never left the ISP's routers: no exit
+  assert.deepEqual(m.get('198.51.100.2'), ['x:other']);   // never left the ISP's routers: the catch-all (hung off the gateway, hops skipped)
   assert.deepEqual(m.get('198.51.100.3'), ['x:AS64501']);   // straight from the gateway
-  assert.equal(m.has('198.51.100.4'), false);   // no usable hop: no path
+  assert.deepEqual(m.get('198.51.100.4'), ['x:other']);   // no usable hop: the catch-all too
 });
 
 test('addWan: the gateway links only to a WAN node, which links to everything that hung off the gateway; paths start at WAN', () => {
@@ -760,10 +760,15 @@ test('addWan: the gateway links only to a WAN node, which links to everything th
   assert.equal(addWan(g0).nodes[0].label, 'WAN');   // unknown address: just WAN
   assert.deepEqual(ispPaths(g).get('198.51.100.1'), ['wan', 'r:192.0.2.1', 'x:AS64501']);
   assert.deepEqual(ispPaths(g).get('198.51.100.2'), ['wan', 'x:AS64501']);
-  assert.deepEqual([...ispOther(g)], []);   // both routes reached an exit
-  const inside = new Map([...routes, mk('198.51.100.3', [a])]);
+  assert.ok(!ispPaths(g).get('198.51.100.1').includes('x:other'));   // both routes reached a named network
+  const inside = new Map([...routes, mk('198.51.100.3', [a]), mk('198.51.100.4', [])]);
   const hs = new Map([...inside.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  assert.deepEqual([...ispOther(addWan(ispRouterGraph(inside, hs, 64500)))], ['198.51.100.3']);   // never left the ISP's routers: Other
+  const gi = addWan(ispRouterGraph(inside, hs, 64500)), pi = ispPaths(gi);
+  const other = gi.nodes.find((n) => n.id === 'x:other');
+  assert.deepEqual([other.kind, other.label, other.other, [...other.dests].sort()], ['exit', 'Other', true, ['198.51.100.3', '198.51.100.4']]);   // never left the ISP's routers, or no usable hop
+  assert.deepEqual(pi.get('198.51.100.3'), ['wan', 'x:other']);   // hangs off WAN: the ISP hop it passed is skipped
+  assert.deepEqual(pi.get('198.51.100.4'), ['wan', 'x:other']);
+  assert.deepEqual(gi.links.filter((l) => l.b === 'x:other').map((l) => l.a), ['wan']);
   const empty = { nodes: [], links: [], maxDepth: 0 };
   assert.equal(addWan(empty), empty);
 });

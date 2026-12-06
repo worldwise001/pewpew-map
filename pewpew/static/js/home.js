@@ -98,7 +98,7 @@ function ispTail(rh) {
   if (!rh || !S.ispNodes.length) return [internetNode];
   const ns = (S.ispPaths.get(rh.ip) || []).map((k) => S.ispByKey.get(k)).filter(Boolean);
   if (!ns.length) return [];
-  return ns[ns.length - 1].kind === 'exit' ? ns : [ns[0], internetNode];   // Other hangs off the WAN node (ns[0])
+  return ns;
 }
 function homePath(da, db, gw, rh) { // node sequence a packet takes on the home graph; rh: the remote host, for the way out
   if (!da || !db || da === db) return null;
@@ -122,7 +122,9 @@ function homePath(da, db, gw, rh) { // node sequence a packet takes on the home 
 // that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
 const ISP_COLOR = { wan: '#94a3b8', router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', exit: '#38bdf8' };
 const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'wan' ? 11 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
-function setSimNodes() { sim.nodes([...S.devices.values(), internetNode, ...S.ispNodes]); setSimLinks(); }
+// Before the ISP graph exists (no ISP known, no saved routes) a lone cloud stands for everything beyond the router.
+const legacyNet = () => (S.ispNodes.length ? [] : [internetNode]);
+function setSimNodes() { sim.nodes([...S.devices.values(), ...legacyNet(), ...S.ispNodes]); setSimLinks(); }
 function setSimLinks() { sim.force('link').links([...S.devLinks.values(), ...S.ispLinks]); }
 // The machine's public address, once, from the self host's detail (the server's CDN trace): it labels the WAN node and gives the
 // ISP guess when nothing else has. Shown only in this browser.
@@ -163,10 +165,8 @@ function rebuildIspNodes() {
     byId.set(n.id, o); return o;
   });
   S.ispByKey = new Map(S.ispNodes.map((n) => [n.key, n]));
-  S.devLinks.delete([gw.key, internetNode.key].sort().join('|'));   // Other hangs off WAN, not the router
+  S.devLinks.delete([gw.key, internetNode.key].sort().join('|'));   // the lone cloud only stands in until the graph exists
   S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), source: byId.get(l.a), target: byId.get(l.b), isp: true, dests: l.dests, act: 0 }));
-  const wanN = S.ispByKey.get('wan');
-  if (wanN) S.ispLinks.push({ a: wanN, b: internetNode, source: wanN, target: internetNode, isp: true, dests: ispOther(g), act: 0 });
   const sig = S.ispNodes.map((n) => n.key).join('|');
   setSimNodes();
   if (sig !== S.ispSig) { S.ispSig = sig; sim.alpha(Math.max(sim.alpha(), 0.3)); }
@@ -175,7 +175,12 @@ setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15
 const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };
 function clickIspNode(id) {
   const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
-  if (n.kind === 'wan') { const me = S.devices.get('self'); return select(me ? { type: 'host', ip: me.primary, ips: me.ips, dev: 'self' } : null); }
+  if (n.kind === 'wan') {   // the Home panel, whose ISP sections include where traffic leaves the ISP
+    const me = S.devices.get('self');
+    select(me ? { type: 'host', ip: me.primary, ips: me.ips, dev: 'self' } : null);
+    setTimeout(() => [...document.querySelectorAll('#panel-body h3')].find((h) => /Where traffic leaves/.test(h.textContent))?.scrollIntoView({ block: 'start' }), 500);
+    return;
+  }
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
   openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`);
 }
