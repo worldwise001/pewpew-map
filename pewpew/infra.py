@@ -17,7 +17,6 @@ import urllib.request
 from . import lookups, refresh
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
-WEEK = 7 * 86400
 MIN_IX_NETS = 25
 TOP_FACILITIES = 2000
 
@@ -97,7 +96,7 @@ def fetch():
     return raw
 
 
-SOURCE = refresh.Source("infra", WEEK, fetch, compact, version=3,
+SOURCE = refresh.Source("infra", fetch, compact, version=3,
                         note="TeleGeography Submarine Cable Map and PeeringDB (fac, ix, ixfac)")
 
 

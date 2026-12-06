@@ -1,15 +1,16 @@
 """One background scheduler that keeps slow-changing reference data fresh.
 
-A source is (name, ttl, fetch, build): `fetch()` returns a JSON-able raw payload from the network, `build(raw)`
+A source is (name, fetch, build, ttl): `fetch()` returns a JSON-able raw payload from the network, `build(raw)`
 turns it into the object the rest of pewpew uses. The scheduler:
 
   - stores the RAW payload plus its fetched-at time in SQLite (`cache` table, kind "source", key "<name>:v<version>"),
     and rebuilds the object from it at startup and after each refresh. A pewpath upgrade can therefore reinterpret old
     data without refetching; bump `version` only when the raw shape itself changes;
-  - refreshes a source when its stored copy is older than its ttl, one source at a time (no bursts), after a random
+  - refreshes a source when its stored copy is older than its ttl (DEFAULT_TTL, 7 days, unless the source sets
+    one), one source at a time (no bursts), after a random
     start-up delay so restarts do not all hit the network together;
   - backs off exponentially after a failure (base 5 min, doubling to 6 h, with jitter), never a tight retry loop, and
-    keeps serving the previous object while it retries;
+    keeps serving the previous (stale) object while a refresh is pending or failing: a failure never drops data;
   - keeps no raw payload in memory after building, and refuses payloads over MAX_BYTES.
 
 Sources are never refreshed with --offline or --demo (the server just does not start the thread), and tests drive
@@ -24,6 +25,7 @@ from dataclasses import dataclass
 from typing import Any
 
 KIND = "source"
+DEFAULT_TTL = 7 * 86400  # a stored copy older than this is stale and due, including at startup
 MAX_BYTES = 64 * 1024 * 1024
 BACKOFF_BASE = 300
 BACKOFF_MAX = 6 * 3600
@@ -35,9 +37,9 @@ IDLE_MAX = 3600  # re-check the schedule at least this often
 @dataclass(frozen=True)
 class Source:
     name: str
-    ttl: float
     fetch: Callable[[], Any]
     build: Callable[[Any], Any]
+    ttl: float = DEFAULT_TTL
     version: int = 1
     note: str = ""  # what leaves the machine, for docs and /api/info
 
@@ -151,6 +153,7 @@ class Refresher:
                 f = st["fetched"]
                 out.append({"name": n, "ttl": self.sources[n].ttl, "fetched_at": f,
                             "age": None if f is None else max(0, round(now - f)),
+                            "stale": f is not None and now - f > self.sources[n].ttl,
                             "ok": st["error"] is None and st["loaded"], "error": st["error"],
                             "fails": st["fails"], "next_due": st["next"], "note": self.sources[n].note})
         return out

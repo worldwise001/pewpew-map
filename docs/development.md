@@ -65,7 +65,7 @@ def fetch():            # network: return a JSON-able raw payload; raise on any 
 def build(raw):         # pure: raw payload -> the object the rest of pewpew uses
     ...
 
-SOURCE = refresh.Source("my-source", ttl=7 * 86400, fetch=fetch, build=build, version=1,
+SOURCE = refresh.Source("my-source", fetch, build, ttl=refresh.DEFAULT_TTL, version=1,
                         note="who is contacted, for docs")
 ```
 
@@ -74,4 +74,4 @@ To add one: define `SOURCE` in its module, add it to the list passed to `refresh
 - The raw payload is stored in the SQLite `cache` table (kind `source`, key `name:v<version>`) with its fetch time, and rebuilt at startup, so improving `build` (or upgrading pewpath) reinterprets old data without refetching. Bump `version` only when the raw shape changes; old rows are then ignored.
 - One source is fetched per tick, after a random start-up delay. A failure keeps the previous object, backs off exponentially (5 min doubling to 6 h) and never retries in a loop. Payloads over 64 MB are refused.
 - Tests never touch the network: build a `Refresher` with a fake store, a fake clock, a fake rng and fake sources, and call `tick()` (see `tests/test_refresh.py`). Stub `lookups.PeeringDB.get` for PeeringDB sources.
-- `/api/info` reports `sources`: name, ttl, fetched_at, age, ok, error, fails, next_due, note.
+- `/api/info` reports `sources`: name, ttl, fetched_at, age, stale, ok, error, fails, next_due, note. `stale` is true when the stored copy is older than the source's ttl (default `refresh.DEFAULT_TTL`, 7 days); the stale copy keeps being served while a refresh is pending or failing.

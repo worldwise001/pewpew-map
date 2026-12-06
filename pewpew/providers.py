@@ -1,6 +1,6 @@
 """Where big compute, service and CDN providers have a presence: which datacenters could their hosts be in.
 
-Source (fetched at runtime, cached in SQLite for a month (raw rows, via refresh.py), never bundled with pewpew):
+Source (fetched at runtime, cached in SQLite, refreshed after 7 days (raw rows, via refresh.py), never bundled with pewpew):
   PeeringDB  https://www.peeringdb.com  `netfac` (a network is present in a facility) joined to `fac`
              (name, city, country, coordinates), through the shared rate-limited `lookups.PeeringDB` client.
 
@@ -19,7 +19,6 @@ from pewpath import datasets
 from . import lookups, refresh
 
 WEEK = 7 * 86400
-TTL = 30 * 86400  # facility presence changes slowly; a month keeps the PeeringDB load negligible
 KEY = "v1"
 CHUNK = 500  # facility ids per `fac` request: few calls (anonymous PeeringDB throttles hard), URLs under ~4 KB
 ATTRIBUTION = "Provider facilities: PeeringDB."
@@ -88,7 +87,7 @@ def build(raw):
             "facilities": datasets.from_peeringdb(raw["fac"], raw["netfac"])}
 
 
-SOURCE = refresh.Source("peeringdb-providers", TTL, fetch, build,
+SOURCE = refresh.Source("peeringdb-providers", fetch, build,
                         note="PeeringDB API (netfac, fac) for the provider ASNs in pewpew/providers.py")
 
 

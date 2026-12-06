@@ -73,8 +73,8 @@ def refresher(store=None, offline=False):
 
 class SourceTest(unittest.TestCase):
     def test_source_registration(self):
-        self.assertEqual((providers.SOURCE.name, providers.SOURCE.ttl), ("peeringdb-providers", providers.TTL))
-        self.assertGreaterEqual(providers.TTL, 14 * 86400)
+        self.assertEqual((providers.SOURCE.name, providers.SOURCE.ttl), ("peeringdb-providers", refresh.DEFAULT_TTL))
+        self.assertEqual(refresh.DEFAULT_TTL, 7 * 86400)
 
     def test_fetch_build_and_store_raw(self):
         r = refresher()

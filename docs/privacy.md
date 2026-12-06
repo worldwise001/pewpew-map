@@ -28,7 +28,7 @@ On a timer:
 | your nearest PoP | Cloudflare, Fastly and CloudFront | once an hour |
 | cloud IP ranges | AWS, Google Cloud, Oracle, DigitalOcean and Linode published lists | once a day, cached in the SQLite DB |
 | cables, IXPs and facilities | TeleGeography's Submarine Cable Map and PeeringDB | once a week, cached |
-| provider datacenters | PeeringDB API only (`netfac`, `fac`; the request names provider ASNs, nothing about you or your traffic) | when the cached copy is 30 days old |
+| provider datacenters | PeeringDB API only (`netfac`, `fac`; the request names provider ASNs, nothing about you or your traffic) | when the cached copy is 7 days old |
 
 Cables, IXPs, facilities and provider datacenters run on one serial scheduler: one request at a time, a random delay after start-up, and exponential backoff after an error. The raw answers are stored in the SQLite DB with their fetch time, so a restart rebuilds them without asking again. `/api/info` lists each source's age and status (no payloads). None of it runs with `--offline`, and provider datacenters do not run with `--demo`.
 
