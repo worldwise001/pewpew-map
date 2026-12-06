@@ -196,11 +196,13 @@ The Home panel, the panel of your own machine, shows how your routes leave your 
 
 - **Your ISP.** Its ASN and name, and how pewpew found it. In order: an ASN you set (`correct…` asks for one, saved in the browser; leave it empty for automatic), then the ASN of this machine's public IP, then the network of the first public router on most saved routes. All of these are guesses, and wrong behind a VPN, CGNAT or hidden hops.
 - **Inside it.** A tree, in path order, of your ISP's own routers, grouped by network and city like [route bundles](#route-bundles), with destination and packet counts. Click a branch to light its routes on the map and open the route chooser. The arrow folds a branch.
-- **Where traffic leaves it.** The first network after your ISP, grouped as `exchange` (the router sits on an exchange address), `transit` (backbone networks), `peer` (access networks), `cloud / CDN` (datacenter networks) and `other`. Each group lists every network in it, busiest first, with nothing cut off. A row reads "N dest · N pkts" before the network name. A network appears under exactly one kind: `exchange` wins, then the kind most of its routers have, else `other`. Its cities are merged under it. Click a group or a network to list the destinations behind it, and click a row to open that host.
+- **Where traffic leaves it.** The first network after your ISP, grouped as `exchange`, `transit`, `peer`, `cloud / CDN` and `other`. Each group lists every network in it, busiest first, with nothing cut off. A row reads "N dest · N pkts" before the network name, then a grey tag `kind · evidence (n routers)`. Hover the tag, or open the row's arrow, for the full explanation. A network appears under exactly one kind, with its cities merged under it. Click a group or a network to list the destinations behind it, and click a row to open that host.
+  - **Evidence, strongest first.** (1) An exchange address: the router sits on an IXP range, so `exchange`. (2) A BGP relationship saved on the hop from RIPEstat: upstream means `transit`, neighbour or downstream means `peer`; "not adjacent" is ignored. (3) The network's type badge: backbone is `transit`, datacenter or content is `cloud / CDN`, ISP or cable is `peer`. (4) A hosting provider's address is `cloud / CDN`. With none of these the kind is `other`, tagged "no evidence".
+  - **One kind per network.** Every router seen in the network votes with its own evidence. The strongest evidence present decides, and within that strength the most common kind wins.
 
 Limits:
 
-- The kind is a guess from the network's PeeringDB-style type, not from any contract.
+- The kinds are guesses. `transit` and `peer` are not read from any contract or from full BGP data.
 - Packet counts are what this page has seen since it loaded, so they restart on reload.
 - Saved routes often hold none of your ISP's routers, because those hops weren't saved. Such a route counts as leaving at the first network seen.
 - A route with no usable hop is not listed.
