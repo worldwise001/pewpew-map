@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -1130,4 +1130,20 @@ test('ispRouterGraph: a trace that dies inside the ISP, to an Amazon destination
   assert.deepEqual([...other.dests], ['203.0.113.83']);
   assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // off the last Bell hop, one edge
   assert.equal(g.links.filter((l) => l.b === 'x:AS16509').length, 1);
+});
+
+test('rateText / rateOf / sumRates: units roll over, idle is empty, tiny values stay readable', () => {
+  assert.equal(rateText(0, 0), '');
+  assert.equal(rateText(0.01, 0.5), '');   // noise hides
+  assert.equal(rateText(0.4, 3), '3 b/s · 0.4 pkt/s');
+  assert.equal(rateText(12.4, 999), '999 b/s · 12 pkt/s');
+  assert.equal(rateText(12, 1000), '1.0 Kb/s · 12 pkt/s');
+  assert.equal(rateText(1500, 12345), '12 Kb/s · 1,500 pkt/s');
+  assert.equal(rateText(5, 2.5e6), '2.5 Mb/s · 5.0 pkt/s');
+  assert.equal(rateText(5, 999990), '1.0 Mb/s · 5.0 pkt/s');   // no "1000 Kb/s"
+  assert.equal(rateText(5, 3e9), '3.0 Gb/s · 5.0 pkt/s');
+  const hosts = new Map([['a', { rwP: 50, rwB: 5000 }], ['b', { rwP: 10, rwB: 1000 }], ['c', {}]]);
+  assert.deepEqual(rateOf(hosts.get('a')), { pps: 50 / RATE_TAU, bps: 5000 * 8 / RATE_TAU });
+  assert.deepEqual(rateOf(undefined), { pps: 0, bps: 0 });
+  assert.deepEqual(sumRates(['a', 'b', 'c', 'zz'], hosts), { pps: 12, bps: 9600 });
 });

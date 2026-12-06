@@ -838,6 +838,26 @@ function groupRouters(ips, routes) {
   }
   return [...rows.values()].map((r) => ({ ...r, dests: [...r.dests].sort() })).sort((x, y) => (x.ttl ?? 99) - (y.ttl ?? 99) || (x.ip < y.ip ? -1 : 1));
 }
+// Current data and packet rates. Each host keeps a decaying packet and byte count (rwP, rwB: the sum of what it saw, fading with
+// time constant RATE_TAU seconds), which in steady traffic equals rate x tau; dividing by tau gives a rate smoothed over a few
+// seconds with no flicker.
+const RATE_TAU = 5;
+const rateOf = (h, tau = RATE_TAU) => ({ pps: ((h && h.rwP) || 0) / tau, bps: (((h && h.rwB) || 0) * 8) / tau });
+function sumRates(ips, hosts, tau = RATE_TAU) {
+  let pps = 0, bps = 0;
+  for (const ip of ips) { const r = rateOf(hosts.get(ip), tau); pps += r.pps; bps += r.bps; }
+  return { pps, bps };
+}
+// "1.2 Mb/s · 34 pkt/s": bits per second with sensible units, packets per second (one decimal below 10); '' when idle (under
+// 0.05 pkt/s and 1 b/s), so a quiet node shows nothing rather than noise.
+function rateText(pps, bps) {
+  if (!(pps >= 0.05 || bps >= 1)) return '';
+  const u = ['b', 'Kb', 'Mb', 'Gb', 'Tb']; let i = 0, v = bps;
+  while (v >= 999.95 && i < u.length - 1) { v /= 1000; i++; }
+  const bits = (i ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) : String(Math.round(v))) + ' ' + u[i] + '/s';
+  const pk = pps < 10 ? pps.toFixed(1) : Math.round(pps).toLocaleString('en-US');
+  return `${bits} · ${pk} pkt/s`;
+}
 // Put a synthetic WAN node between the gateway and everything beyond it (the first ISP hops, or an exit when no hop was
 // seen), so the router has one link out. g: an ispRouterGraph result; ip: the machine's public address ('' when unknown).
 // The node is not a router: kind 'wan', depth 0, carrying every destination. Returns a new graph; g unchanged when empty.
@@ -1078,4 +1098,4 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
 if (typeof module !== 'undefined') module.exports = { loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
