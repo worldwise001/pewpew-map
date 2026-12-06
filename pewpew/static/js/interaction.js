@@ -167,7 +167,8 @@ addEventListener('pointermove', (e) => {
   const d = S.dragNode;
   if (!d || !downAt || Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) < 4) return;   // a short press stays a click
   const [wx, wy] = S.zt.home.invert([e.clientX, e.clientY]);
-  d.fx = wx; d.fy = wy; d.pinned = true; sim.alphaTarget(0.15);   // held while dragged, and left where it is dropped
+  d.fx = wx; d.fy = wy; d.pinned = true; sim.alphaTarget(0.15);
+  if (d.kind === 'gateway') followGateway(d);   // held while dragged, and left where it is dropped
 });
 addEventListener('pointerup', () => { if (S.dragNode) { S.dragNode = null; sim.alphaTarget(0); } });
 cv.addEventListener('dblclick', (e) => {   // double-click a node to let it float again (the gateway and Internet return to their anchors)

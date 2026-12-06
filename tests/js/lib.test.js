@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -727,8 +727,8 @@ test('addWan: the gateway links only to a WAN node, which links to everything th
   assert.deepEqual(g.links.filter((l) => l.a === 'wan').map((l) => l.b).sort(), ['r:192.0.2.1', 'x:AS64501']);
   assert.equal(g.links.find((l) => l.a === 'gw').dests.size, 2);
   const wan = g.nodes[0];
-  assert.deepEqual([wan.id, wan.kind, wan.label, wan.sub, wan.dests.size], ['wan', 'wan', 'WAN', '203.0.113.7', 2]);
-  assert.equal(addWan(g0).nodes[0].sub, '');   // unknown address: just WAN
+  assert.deepEqual([wan.id, wan.kind, wan.label, wan.ip, wan.dests.size], ['wan', 'wan', 'WAN · 203.0.113.7', '203.0.113.7', 2]);
+  assert.equal(addWan(g0).nodes[0].label, 'WAN');   // unknown address: just WAN
   assert.deepEqual(ispPaths(g).get('198.51.100.1'), ['wan', 'r:192.0.2.1', 'x:AS64501']);
   assert.deepEqual(ispPaths(g).get('198.51.100.2'), ['wan', 'x:AS64501']);
   assert.deepEqual([...ispOther(g)], []);   // both routes reached an exit
@@ -737,6 +737,13 @@ test('addWan: the gateway links only to a WAN node, which links to everything th
   assert.deepEqual([...ispOther(addWan(ispRouterGraph(inside, hs, 64500)))], ['198.51.100.3']);   // never left the ISP's routers: Other
   const empty = { nodes: [], links: [], maxDepth: 0 };
   assert.equal(addWan(empty), empty);
+});
+
+test('wanSpot: a fixed distance from the gateway towards the anchor', () => {
+  assert.deepEqual(wanSpot({ x: 0, y: 0 }, { x: 0, y: -300 }, 100), [0, -100]);
+  const [x, y] = wanSpot({ x: 10, y: 10 }, { x: 13, y: 14 }, 50);
+  assert.ok(Math.abs(x - 40) < 1e-9 && Math.abs(y - 50) < 1e-9);
+  assert.deepEqual(wanSpot({ x: 5, y: 5 }, { x: 5, y: 5 }), [5, 5]);
 });
 
 test('nodeAt: the nearest positioned node within the pick radius, scaled by zoom', () => {

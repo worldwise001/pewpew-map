@@ -29,7 +29,8 @@ function resize() {
   if (cablesGeo) flatPaths.cables = new Path2D(gp(cablesGeo));
   [homeNode.gx, homeNode.gy] = flat(S.home);
   for (const h of S.hosts.values()) placeGlobal(h);
-  if (!internetNode.pinned) { internetNode.fx = W / 2; internetNode.fy = EMBED ? 60 : 100; }
+  if (!internetNode.pinned) { internetNode.fx = internetNode.fy = null; }   // Other floats; its soft target is set with the graph
+  [internetNode.tx, internetNode.ty] = homeAnchor();
   sim.force('x', d3.forceX(W / 2).strength(0.03)).force('y', d3.forceY(H / 2 + 40).strength(0.05));
   S.devDirty = true;
 }

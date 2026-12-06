@@ -58,11 +58,15 @@ function rebuildDevices() {
   rebuildIspNodes();   // sets the nodes and every link of the simulation
   sim.alpha(Math.max(sim.alpha(), 0.3));
 }
-// Let go of a node: back to floating, or for the gateway and the Internet back to their anchors.
+// The far end of the way out (where Other settles, and the direction the WAN node and the ISP hops lie in), and the WAN node's
+// own spot: pinned a fixed distance beyond the router, so that pair holds the whole graph in place.
+const homeAnchor = () => [W / 2, EMBED ? 60 : 100];
+function wanPos(gw) { const [ax, ay] = homeAnchor(); return wanSpot({ x: gw.fx, y: gw.fy }, { x: ax, y: ay }); }
+// Let go of a node: back to floating, or for the gateway and the WAN node back to their pinned spots.
 function unpinNode(d) {
   d.pinned = false;
   if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); }
-  else if (d === internetNode) { d.fx = W / 2; d.fy = EMBED ? 60 : 100; }
+  else if (d.kind === 'wan') { const gw = gatewayDev(); if (gw) [d.fx, d.fy] = wanPos(gw); }
   else d.fx = d.fy = null;
 }
 const gatewayDev = () => { for (const d of S.devices.values()) if (d.kind === 'gateway') return d; return null; };
@@ -88,6 +92,8 @@ function swPath(a, b) { // BFS over switch-to-switch links
 // What follows the gateway for traffic to remote host rh: its observed path through the ISP's nodes, ending at the network it
 // entered (or at Other when its route never left the ISP's routers). Nothing past the gateway for a host with no saved path.
 // With no ISP graph at all (or no host), straight to Other as before.
+// When the gateway is dragged, the WAN node follows unless it has been placed by hand.
+function followGateway(gw) { const w = S.ispByKey.get('wan'); if (w && !w.pinned && gw.fx != null) [w.fx, w.fy] = wanPos(gw); }
 function ispTail(rh) {
   if (!rh || !S.ispNodes.length) return [internetNode];
   const ns = (S.ispPaths.get(rh.ip) || []).map((k) => S.ispByKey.get(k)).filter(Boolean);
@@ -115,7 +121,7 @@ function homePath(da, db, gw, rh) { // node sequence a packet takes on the home 
 // like the rest), with a soft pull along the way from the gateway to the Internet node, deeper hops further along, and links
 // that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
 const ISP_COLOR = { wan: '#94a3b8', router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', exit: '#38bdf8' };
-const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'wan' ? 8 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
+const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'wan' ? 11 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
 function setSimNodes() { sim.nodes([...S.devices.values(), internetNode, ...S.ispNodes]); setSimLinks(); }
 function setSimLinks() { sim.force('link').links([...S.devLinks.values(), ...S.ispLinks]); }
 // The machine's public address, once, from the self host's detail (the server's CDN trace): it labels the WAN node and gives the
@@ -140,16 +146,19 @@ function rebuildIspNodes() {
   ensureWan();
   const byId = new Map([['gw', gw], ['internet', internetNode]]);
   const prev = new Map(S.ispNodes.map((n) => [n.key, n]));
-  const span = g.maxDepth + 2;   // depths 1..maxDepth are routers, then the exits
+  const [ax, ay] = homeAnchor(), span = g.maxDepth + 2;
+  [internetNode.tx, internetNode.ty] = [ax, ay];
+  if (internetNode.x == null) [internetNode.x, internetNode.y] = [ax, ay];   // depths 1..maxDepth are routers, then the exits
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
     const t = Math.min(1, (n.depth + (n.kind === 'wan' ? 0.5 : 0)) / span), old = prev.get(n.id), nb = near.get(n.id);
     const o = { ...n, key: n.id, isp: true, depthT: n.depth,
-      tx: gw.fx + (internetNode.fx - gw.fx) * t + 70, ty: gw.fy + (internetNode.fy - gw.fy) * t,
+      tx: gw.fx + (ax - gw.fx) * t + 70, ty: gw.fy + (ay - gw.fy) * t,
       x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
       vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
     if (old) { o.fx = old.fx; o.fy = old.fy; o.pinned = old.pinned; }   // keeps a drag pin
+    if (n.kind === 'wan' && !o.pinned) { [o.fx, o.fy] = wanPos(gw); o.x = o.fx; o.y = o.fy; }   // pinned beyond the router
     o.color = ISP_COLOR[n.kind === 'router' && n.unannounced ? 'unannounced' : n.kind]; o.r = ispRadius(n);
     byId.set(n.id, o); return o;
   });
@@ -197,7 +206,7 @@ function devLinksFor(l, gw) {
   return out;
 }
 const sim = d3.forceSimulation([])
-  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? (l.target === internetNode ? 170 : l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0))) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? (l.target === internetNode ? 0.03 : 0.3) : l.structural ? 0.35 : 0.12)))
+  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? (l.target === internetNode ? 150 : l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0))) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? (l.target === internetNode ? 0.15 : 0.3) : l.structural ? 0.35 : 0.12)))
   .force('ispx', d3.forceX((d) => d.tx ?? 0).strength((d) => (d.tx == null ? 0 : 0.05)))   // a gentle pull of the ISP nodes outward from the gateway, in columns
   .force('ispy', d3.forceY((d) => d.ty ?? 0).strength((d) => (d.ty == null ? 0 : 0.12)))
   .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))
