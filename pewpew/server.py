@@ -42,6 +42,14 @@ from .store import Store, default_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
+
+
+def static_rev():
+    """A short id of the page files and this server process: an open page compares it between polls and offers a reload after a restart."""
+    try:
+        return "%x" % hash(tuple((n, os.stat(os.path.join(STATIC, n)).st_mtime_ns) for n in sorted(os.listdir(STATIC))))
+    except OSError:
+        return ""
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 MAC_WS_BIN = "/Applications/Wireshark.app/Contents/MacOS"
 COLLECTOR_UDP_PORTS = {2055, 4739, 9995, 9996, 6343, 37008}  # NetFlow, IPFIX, sFlow, TZSP
@@ -1338,7 +1346,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
                                "autotrace": self.tracer.status() if self.tracer else None})
         if u.path == "/api/info":   # light status poll (the UI's trace-queue button): no host list
-            return self._json({"autotrace": self.tracer.status() if self.tracer else None,
+            return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
+                               "autotrace": self.tracer.status() if self.tracer else None,
                                "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
                                "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/through":   # traffic of the hosts whose paths cross a router: ?ips=a,b,c

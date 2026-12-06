@@ -2037,10 +2037,13 @@ function renderPlace(sel) {
 }
 // Background traceroute queue (the server's AutoTracer): a header button with the counts, and a panel
 // listing what is running, what is next and what just finished.
-let traceQ = null;
+let traceQ = null, pageRev = null;
+$('#reload').addEventListener('click', () => location.reload());
 async function pollTraceQueue() {
   try {
-    traceQ = (await (await fetch('/api/info', { signal: AbortSignal.timeout(5000) })).json()).autotrace || null;
+    const info = await (await fetch('/api/info', { signal: AbortSignal.timeout(5000) })).json();
+    traceQ = info.autotrace || null;
+    if (info.rev) { if (pageRev == null) pageRev = info.rev; else if (info.rev !== pageRev) $('#reload').hidden = false; }   // the server runs newer page code
   } catch { return; }
   const b = $('#traceq');
   b.hidden = !traceQ;
