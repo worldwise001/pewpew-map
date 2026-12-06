@@ -552,24 +552,26 @@ function handoffKind(h) {
 }
 // The pathways that stay inside our own ISP. isp: its ASN. A route counts when its first public router is the ISP's; the ISP's
 // routers then form the trunk (a tree in path order, by network and city), and the first router after them is the handoff,
-// grouped by kind. Routes that never show an ISP router go to `outside` (nothing of the trunk was seen), routes that never
-// leave it to `inside`. Returns {trunk, handoffs: Map kind -> {kind, dests, pk, nets: [{id, asn, as_name, city, cc, ix, dests, pk}]}, outside, inside}.
+// grouped by kind. Routes that never show an ISP router (its hops were not saved) hand off at the first network seen and
+// are also in `direct`; routes with no usable hop at all go to `outside`, routes that never leave the ISP to `inside`. Returns {trunk, handoffs: Map kind -> {kind, dests, pk, nets: [{id, asn, as_name, city, cc, ix, dests, pk}]}, outside, inside}.
 function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
-  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set();
+  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set();
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const gs = routeGroups(dest, v), w = weightOf(dest) || 0;
-    if (!gs.length || String(gs[0].h.asn) !== String(isp)) { outside.add(dest); continue; }
+    if (!gs.length) { outside.add(dest); continue; }
     let n = 0, node = trunk;
-    trunk.dests.add(dest); trunk.pk += w;
-    while (n < gs.length && String(gs[n].h.asn) === String(isp)) {
-      const { key, h, ips } = gs[n];
-      let c = node.children.get(key);
-      if (!c) { c = { id: node.id ? node.id + '>' + key : key, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', depth: node.depth + 1,
-        dests: new Set(), routers: new Set(), pk: 0, children: new Map() }; node.children.set(key, c); }
-      c.dests.add(dest); ips.forEach((ip) => c.routers.add(ip)); c.pk += w;
-      node = c; n++;
-    }
+    if (String(gs[0].h.asn) === String(isp)) {   // the ISP's own routers, in path order
+      trunk.dests.add(dest); trunk.pk += w;
+      while (n < gs.length && String(gs[n].h.asn) === String(isp)) {
+        const { key, h, ips } = gs[n];
+        let c = node.children.get(key);
+        if (!c) { c = { id: node.id ? node.id + '>' + key : key, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', depth: node.depth + 1,
+          dests: new Set(), routers: new Set(), pk: 0, children: new Map() }; node.children.set(key, c); }
+        c.dests.add(dest); ips.forEach((ip) => c.routers.add(ip)); c.pk += w;
+        node = c; n++;
+      }
+    } else direct.add(dest);   // none of the ISP's routers were saved (hidden or unnumbered hops): the first network seen is where it left
     const next = gs[n];
     if (!next) { inside.add(dest); continue; }
     const kind = handoffKind(next.h);
@@ -581,7 +583,7 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     net.dests.add(dest); net.pk += w;
   }
   for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
-  return { trunk: sortTree(trunk), handoffs, outside, inside };
+  return { trunk: sortTree(trunk), handoffs, outside, inside, direct };
 }
 // A node of that tree by its id, or null.
 function treeFind(root, id) {

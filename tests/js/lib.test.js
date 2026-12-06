@@ -575,7 +575,7 @@ test('handoffKind: exchange, transit, cloud, peer, other from what is known of t
   assert.equal(handoffKind(null), 'other');
 });
 
-test('ispRoutes: the ISP trunk in path order, handoffs grouped by kind, routes with no ISP router set aside', () => {
+test('ispRoutes: the ISP trunk in path order, handoffs grouped by kind, routes with no ISP router handed off at the first network seen', () => {
   const R = (ip, asn, city, badge, ix) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [], ix }];
   const mk = (dest, path) => [dest, { hops: [[{ ip: '10.0.0.1', private: true }], ...path, [{ ip: dest, asn: 64999 }]] }];
   const ia = R('192.0.2.1', 64500, 'Home'), ib = R('192.0.2.2', 64500, 'Metro');
@@ -593,8 +593,9 @@ test('ispRoutes: the ISP trunk in path order, handoffs grouped by kind, routes w
   assert.equal(first.dests.size, 5); assert.deepEqual(first.children.map((c) => c.city), ['Metro']);   // Home -> Metro, in path order
   assert.equal(first.children[0].dests.size, 4);
   assert.deepEqual([...r.handoffs.keys()].sort(), ['cloud / CDN', 'exchange', 'transit']);
-  assert.equal(r.handoffs.get('transit').dests.size, 2); assert.equal(r.handoffs.get('transit').pk, 11);
+  assert.equal(r.handoffs.get('transit').dests.size, 3); assert.equal(r.handoffs.get('transit').pk, 12);   // .6 shows none of the ISP's routers: handed off at the first network seen
   assert.equal(r.handoffs.get('exchange').nets[0].ix, 'Example-IX');
   assert.deepEqual([...r.inside], ['198.51.100.5']);
-  assert.deepEqual([...r.outside].sort(), ['198.51.100.6', '198.51.100.7']);
+  assert.deepEqual([...r.direct], ['198.51.100.6']);
+  assert.deepEqual([...r.outside], ['198.51.100.7']);
 });
