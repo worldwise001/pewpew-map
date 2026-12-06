@@ -266,8 +266,6 @@ class StateTest(unittest.TestCase):
         self.assertEqual((owned["kind"], owned["label"]), ("owned", "web-vm"))
         ev, _, _ = self.ingest(rec("45.33.32.8", "203.0.113.10", 40001, 443, syn=True, ack=True))
         self.assertEqual(ev[0][8], "in")
-        ev, _, _ = self.ingest(rec("45.33.32.9", "203.0.113.10", 40002, 22, syn_only_flow=True))
-        self.assertEqual(ev[0][8], "scan")
         report = self.st.hits_report(3600, "service", "in")
         keys = {r["key"] for r in report["rows"]}
         self.assertIn("203.0.113.10:22/tcp", keys)
@@ -322,46 +320,12 @@ class StateTest(unittest.TestCase):
                 rep = self.st.hits_report(3600, g)
                 self.assertGreater(rep["total_rows"], 0)
         self.assertEqual(self.st.hits_report(3600, "host", "scan")["rows"][0]["key"], "45.33.32.7")
-        info = {"source": "test", "exporters": {"10.0.0.1": {"packets": 3, "records": 9, "last": 0}}}
+        info = {"source": "test"}
         m = self.st.metrics(info)
         self.assertIn("pewpew_packets_total", m)
         self.assertIn("pewpew_inbound_packets_total", m)
         self.st.prune(max_age=-1)
         self.assertNotIn("93.184.216.34", {h["ip"] for h in self.st.snapshot()["hosts"]})
-
-
-class FlowSourceTest(unittest.TestCase):
-    def test_flow_end_to_end(self):
-        import socket
-        import threading
-        from types import SimpleNamespace
-
-        from tests import helpers
-        tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(tmp.cleanup)
-        st = server.State(Geo(None, None), Store(os.path.join(tmp.name, "f.sqlite")), set(), None,
-                          {"udp": {2055}, "tcp_self": set()})
-        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        probe.bind(("127.0.0.1", 0))
-        port = probe.getsockname()[1]
-        probe.close()
-        args = SimpleNamespace(listen="127.0.0.1", listen_port=port, allow_exporter=[])
-        threading.Thread(target=server.run_flow, args=(st, args, {"exporters": {}}), daemon=True).start()
-        out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
-        self.addCleanup(out.close)
-        pkt = helpers.netflow_v5([{"src": "45.33.32.7", "dst": "192.168.1.10", "sport": 40000, "dport": 22,
-                                   "flags": 0x02, "pkts": 3},
-                                  {"src": "192.168.1.10", "dst": "192.168.1.1", "sport": 40000, "dport": 2055,
-                                   "proto": 17}])
-        deadline = time.time() + 3
-        ev = []
-        while time.time() < deadline and not ev:
-            out.sendto(pkt, ("127.0.0.1", port))
-            time.sleep(0.1)
-            ev = st.flush()[0]
-        self.assertTrue(ev, "no flow events arrived")
-        self.assertEqual(ev[0][8], "scan")
-        self.assertTrue(all(e[1] != "192.168.1.1" for e in ev))  # the collector feed itself is excluded
 
 
 if __name__ == "__main__":
@@ -400,16 +364,6 @@ class LoadHintsTest(unittest.TestCase):
         self.assertIsNotNone(server.load_hints([]))
 
 
-class ExporterStatsTest(unittest.TestCase):
-    def test_table_is_bounded_and_updates_in_place(self):
-        ex = {}
-        for i in range(server.MAX_EXPORTERS + 20):
-            server.exporter_stats(ex, f"10.0.{i >> 8}.{i & 255}", records=0)["packets"] += 1
-        self.assertEqual(len(ex), server.MAX_EXPORTERS)
-        server.exporter_stats(ex, "10.0.0.0", records=0)["packets"] += 1
-        self.assertEqual(ex["10.0.0.0"], {"packets": 2, "last": 0, "records": 0})
-
-
 class CaptureGlueTest(unittest.TestCase):
     def test_bpf_and_tshark_cmd(self):
         from types import SimpleNamespace
@@ -423,8 +377,6 @@ class CaptureGlueTest(unittest.TestCase):
             self.assertIn("-f", cmd)
             self.assertEqual(cmd[cmd.index("-i") + 1], "en0")
             self.assertEqual(cmd[cmd.index("-M") + 1], str(server.TSHARK_RESET))  # bounded memory on live capture
-            stdin_cmd = server.tshark_cmd(a, stdin=True)
-            self.assertEqual(stdin_cmd[stdin_cmd.index("-i") + 1], "-")
             a.pcap = "x.pcapng"
             self.assertEqual(server.tshark_cmd(a)[-2:], ["-r", "x.pcapng"])
             self.assertNotIn("-M", server.tshark_cmd(a))

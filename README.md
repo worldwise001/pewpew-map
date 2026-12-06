@@ -9,7 +9,7 @@
 A live "pew pew" map of your network. pewpew draws every packet or flow as a shot flying between your home and the host at the other end.
 
 > [!WARNING]
-> **Experimental, and written almost entirely by an AI (Claude) under human direction.** It has unit tests and has run against real traffic (tshark capture), but no human has reviewed it carefully. **Nobody has tested the MikroTik options on real hardware yet** (IPFIX/NetFlow from Traffic Flow, the TZSP stream, the REST topology poller). Read the code before you point it at anything you care about, and don't expose it to the internet.
+> **Experimental, and written almost entirely by an AI (Claude) under human direction.** It has unit tests and has run against real traffic (tshark capture), but no human has reviewed it carefully. **Nobody has tested the MikroTik topology poller on real hardware yet.** Read the code before you point it at anything you care about, and don't expose it to the internet.
 
 ![Globe view with demo traffic](https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/globe.jpg)
 
@@ -51,14 +51,14 @@ To place remote hosts on the map, download the free MaxMind GeoLite2 City and AS
 pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
 ```
 
-pewpew-map can also replay a pcap file or receive NetFlow/IPFIX from a router. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).
+pewpew-map can also replay a pcap file. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).
 
 ## Docs
 
 Guides, to get something done:
 
 - [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md): install, start, pick a traffic source, place hosts on the map
-- [MikroTik](https://github.com/worldwise001/pewpew-map/blob/main/docs/mikrotik.md): IPFIX, TZSP and REST setup (untested)
+- [MikroTik](https://github.com/worldwise001/pewpew-map/blob/main/docs/mikrotik.md): mirror port and REST topology setup (untested)
 - [Grafana](https://github.com/worldwise001/pewpew-map/blob/main/docs/grafana.md): Prometheus metrics and an embeddable view
 
 Reference, to look something up:

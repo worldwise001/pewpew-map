@@ -39,7 +39,7 @@ class HTTPTest(unittest.TestCase):
             pass
         H.state, H.lookups, H.auth = cls.state, Lookups(Geo(None, None), store, offline=True, shodan=False), cls.auth
         H.allowed_hosts = cls.allowed_hosts
-        H.info = {"source": "test", "mode": "test", "retention": 86400, "exporters": {}}
+        H.info = {"source": "test", "mode": "test", "retention": 86400}
         cls.httpd = server.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"

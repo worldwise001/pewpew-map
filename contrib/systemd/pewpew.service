@@ -1,4 +1,4 @@
-# pewpew as a service on a Linux VM, e.g. receiving IPFIX from MikroTik.
+# pewpew as a service on a Linux VM, capturing on a mirror port. Needs tshark. Set the interface below.
 #   sudo useradd --system --home /var/lib/pewpew --create-home pewpew
 #   sudo cp -r . /opt/pewpew && sudo cp contrib/systemd/pewpew.service /etc/systemd/system/
 #   sudo install -m 600 -o root /dev/null /etc/pewpew.env   # then add secrets, see below
@@ -19,14 +19,16 @@ User=pewpew
 EnvironmentFile=-/etc/pewpew.env
 WorkingDirectory=/opt/pewpew
 ExecStart=/usr/bin/python3 -m pewpew \
-    --source flow --listen-port 2055 \
+    -i eth0 \
     --bind 0.0.0.0 --port 8765 \
     --mmdb /var/lib/GeoIP/GeoLite2-City.mmdb --mmdb /var/lib/GeoIP/GeoLite2-ASN.mmdb \
     --db /var/lib/pewpew/pewpew.sqlite --retention 7d
 Restart=on-failure
 RestartSec=5
 
-# hardening: flow mode needs no capture privileges at all
+# capture needs these two capabilities and nothing else
+AmbientCapabilities=CAP_NET_RAW CAP_NET_ADMIN
+CapabilityBoundingSet=CAP_NET_RAW CAP_NET_ADMIN
 NoNewPrivileges=yes
 ProtectSystem=strict
 ProtectHome=yes

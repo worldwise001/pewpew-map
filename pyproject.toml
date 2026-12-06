@@ -1,10 +1,10 @@
 [project]
 name = "pewpew-map"
 version = "0.1.0"
-description = "Live 'pew pew' network map from pcap, NetFlow/IPFIX or TZSP (experimental)"
+description = "Live 'pew pew' network map from live capture or pcap (experimental)"
 readme = "README.md"
 license = "MIT"
-keywords = ["network", "visualization", "netflow", "ipfix", "traceroute", "geoip"]
+keywords = ["network", "visualization", "pcap", "traceroute", "geoip"]
 classifiers = [
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",

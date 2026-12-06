@@ -12,11 +12,9 @@ Pick where traffic comes from with `--source`.
 |---|---|---|
 | `tshark` (default) | live capture on `-i IFACE` (a mirror/SPAN port sees the whole LAN) | tshark and capture permission |
 | `pcap` | replay `-r file.pcapng --speed 4` | tshark |
-| `flow` | NetFlow v5/v9/**IPFIX** on UDP `--listen-port 2055` | nothing |
-| `tzsp` | MikroTik `/tool sniffer` stream on UDP 37008, decoded by tshark | tshark |
 | `demo` | made-up traffic | nothing |
 
-For `flow` and `tzsp` on MikroTik, see [mikrotik.md](mikrotik.md).
+For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 
 ## Flags
 
@@ -29,8 +27,6 @@ For `flow` and `tzsp` on MikroTik, see [mikrotik.md](mikrotik.md).
 | `-i IFACE` | capture interface for `tshark` (default: the one that holds the default route) |
 | `-f FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
 | `-r FILE`, `--speed N` | replay a pcap or pcapng file, at N times its speed (default 1) |
-| `--listen ADDR`, `--listen-port N` | UDP address and port for `flow` and `tzsp` (default `0.0.0.0`; port 2055 for `flow`, 37008 for `tzsp`) |
-| `--allow-exporter IP` | accept `flow` and `tzsp` packets only from this router (repeatable) |
 | `--exclude-port N` | also drop UDP traffic on this port (repeatable). Collector feeds are dropped by default |
 | `--no-exclude` | keep collector feeds and the UI's own traffic |
 | `--watch IP[/LEN][=LABEL]` | your public IPs or DNAT targets, for the [homelab inbound view](features.md#homelab-inbound-mode) (repeatable) |

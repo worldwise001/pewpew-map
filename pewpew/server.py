@@ -4,8 +4,6 @@
 Sources (pick one with --source):
   tshark  live capture on an interface (default; or a mirror/SPAN port)
   pcap    replay a capture file (-r FILE)
-  tzsp    receive a MikroTik `/tool sniffer` TZSP stream, decode it with tshark
-  flow    NetFlow v5/v9/IPFIX collector (MikroTik RouterOS Traffic Flow); no tshark needed
   demo    synthetic traffic
 
 Traffic is aggregated into host/flow state, classified (application, transport,
@@ -37,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, collectors, infra, mikrotik, ownlookups, pops, probable, providers, refresh, shodan
+from . import autotrace, badges, cloud, infra, mikrotik, ownlookups, pops, probable, providers, refresh, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -715,9 +713,7 @@ class State:
                 initiator_remote = (not ls) if to_dst else (not ld)
                 d = "in" if initiator_remote else "out"
                 if d == "in" and r.get("tr") == "tcp" and to_dst and not ls:
-                    if r.get("syn_only_flow"):
-                        d = "scan"   # flow record: SYNs that never got an ACK back
-                    elif r.get("syn") and not r.get("ack") and (f is None or not f["ab" if dst == key[0] else "ba"]):
+                    if r.get("syn") and not r.get("ack") and (f is None or not f["ab" if dst == key[0] else "ba"]):
                         d = "scan"   # packet: unanswered inbound SYN (so far)
             r["dir"] = d
             cast = cast_of(dst, r.get("dmac", ""))
@@ -1009,10 +1005,6 @@ class State:
             lines += [f'pewpew_hosts{{kind="{k}"}} {v}' for k, v in kinds.items()]
             lines += ["# HELP pewpew_excluded_packets_total Packets dropped as collector/UI traffic.",
                       "# TYPE pewpew_excluded_packets_total counter", f"pewpew_excluded_packets_total {self.excluded}"]
-        lines += ["# HELP pewpew_exporter_packets_total Flow/TZSP datagrams received per exporter.",
-                  "# TYPE pewpew_exporter_packets_total counter"]
-        lines += [f'pewpew_exporter_packets_total{{exporter="{esc(ip)}"}} {e.get("packets", 0)}'
-                  for ip, e in list(info.get("exporters", {}).items())]
         return "\n".join(lines) + "\n"
 
 # ---------------------------------------------------------------- sources
@@ -1078,20 +1070,20 @@ CLIENT_DNS_AGE = 6 * 3600       # a lookup older than this no longer names a new
 TSHARK_RESET = 100_000  # packets between tshark session resets
 
 
-def tshark_cmd(args, iface=None, stdin=False):
+def tshark_cmd(args, iface=None):
     tshark = find_tool("tshark")
     if not tshark:
-        sys.exit("tshark not found: install Wireshark / tshark, or use --source flow")
+        sys.exit("tshark not found: install Wireshark / tshark")
     cmd = [tshark, "-l", "-n", "-N", "m", "-Q", "-T", "fields",
            "-E", "separator=/t", "-E", "occurrence=a", "-E", "aggregator=,"]
     for f in FIELDS:
         cmd += ["-e", f]
-    if args.pcap and not stdin:
+    if args.pcap:
         cmd += ["-r", args.pcap]
     else:
-        cmd += ["-i", "-" if stdin else iface]
+        cmd += ["-i", iface]
         cmd += ["-M", str(TSHARK_RESET)]  # tshark keeps per-stream state forever otherwise: reset it to bound its memory
-        bpf = build_bpf(args) if not stdin else ""
+        bpf = build_bpf(args)
         if bpf:
             cmd += ["-f", bpf]
     return cmd
@@ -1158,86 +1150,6 @@ def run_tshark(state, args, info):
         time.sleep(3)
 
 
-def allowed(addr, args):
-    return not args.allow_exporter or addr[0] in args.allow_exporter
-
-
-MAX_EXPORTERS = 256   # per-exporter stats: spoofed source addresses must not grow the table without limit
-
-
-def exporter_stats(exporters, ip, **fields):
-    e = exporters.get(ip)
-    if e is None:
-        e = dict.fromkeys(("packets", "last", *fields), 0) | fields
-        if len(exporters) < MAX_EXPORTERS:
-            exporters[ip] = e
-    return e
-
-
-def run_tzsp(state, args, info):
-    """MikroTik sniffer stream -> strip TZSP -> pcap on tshark's stdin -> normal dissection."""
-    sock = collectors.udp_socket(args.listen, args.listen_port or 37008)
-    ex = info["exporters"]
-    while True:
-        p = subprocess.Popen(tshark_cmd(args, stdin=True), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
-                             stderr=subprocess.PIPE, text=False, bufsize=0)
-        out = open(p.stdout.fileno(), encoding="utf-8", errors="replace", closefd=False)
-        p_text = type("P", (), {"stdout": out})
-        threading.Thread(target=pump, args=(state, p_text), daemon=True).start()
-        # pass p explicitly: a lambda would read whichever tshark the loop has restarted by then
-        threading.Thread(target=stderr_logger, args=(p, "tshark"), daemon=True).start()
-        try:
-            p.stdin.write(collectors.PCAP_HEADER)
-            while True:
-                data, addr = sock.recvfrom(65535)
-                if not allowed(addr, args):
-                    continue
-                d = collectors.tzsp_decap(data)
-                e = exporter_stats(ex, addr[0], dropped=0)
-                e["last"] = time.time()
-                if not d or d[0] != 1:  # only Ethernet encapsulation
-                    e["dropped"] += 1
-                    continue
-                e["packets"] += 1
-                p.stdin.write(collectors.pcap_record(d[1]))
-        except (BrokenPipeError, OSError) as err:
-            print(f"tzsp: tshark pipe closed ({err}); restarting in 3s", file=sys.stderr, flush=True)
-            p.kill()
-            time.sleep(3)
-
-
-def run_flow(state, args, info):
-    sock = collectors.udp_socket(args.listen, args.listen_port or 2055)
-    fc = collectors.FlowCollector()
-    ex = info["exporters"]
-    while True:
-        data, addr = sock.recvfrom(65535)
-        if not allowed(addr, args):
-            continue
-        recs = fc.decode(data, addr)
-        e = exporter_stats(ex, addr[0], records=0)
-        e["packets"] += 1
-        e["records"] += len(recs)
-        e["last"] = time.time()
-        e["no_template"] = fc.stats["no_template"]
-        for rec in recs:
-            r = collectors.record_to_event(rec)
-            if r:
-                if rec.get("proto") in (1, 58) and rec.get("dport"):
-                    r["icmp_type"], r["icmp6"] = rec["dport"] >> 8, rec.get("proto") == 58
-                flags = rec.get("tcp_flags", 0)
-                if rec.get("proto") == 6 and flags & 0x04:
-                    r["rst"] = True
-                if rec.get("proto") == 6 and flags & 0x12 == 0x02:
-                    r["syn_only_flow"] = True
-                r["tr"] = collectors_tr(rec.get("proto"))
-                safe_ingest(state, r)
-
-
-def collectors_tr(proto):
-    return IP_PROTO.get(proto or 0, "other")
-
-
 DEMO_REMOTE = [("142.250.72.14", "www.google.com"), ("140.82.112.4", "github.com"),
                ("151.101.1.140", "reddit.com"), ("104.16.132.229", "cloudflare.com"),
                ("13.107.42.14", "outlook.office.com"), ("31.13.71.36", "facebook.com"),
@@ -1297,7 +1209,7 @@ def run_demo(state, args, info):
         time.sleep(random.expovariate(60))
 
 
-SOURCES = {"tshark": run_tshark, "pcap": run_tshark, "tzsp": run_tzsp, "flow": run_flow, "demo": run_demo}
+SOURCES = {"tshark": run_tshark, "pcap": run_tshark, "demo": run_demo}
 
 # ---------------------------------------------------------------- http
 
@@ -1614,10 +1526,6 @@ def main():
     src.add_argument("-f", "--filter", default="", help="extra BPF capture filter, e.g. 'not port 22'")
     src.add_argument("-r", "--pcap", help="replay a pcap/pcapng file")
     src.add_argument("--speed", type=float, default=1.0, help="pcap replay speed multiplier")
-    src.add_argument("--listen", default="0.0.0.0", help="UDP listen address for flow/tzsp (default 0.0.0.0)")
-    src.add_argument("--listen-port", type=int, help="UDP port for flow (2055) / tzsp (37008)")
-    src.add_argument("--allow-exporter", action="append", default=[], metavar="IP",
-                     help="only accept flow/TZSP packets from this exporter (repeatable)")
     src.add_argument("--exclude-port", action="append", type=int, default=[], metavar="PORT",
                      help="also drop UDP traffic on this port (collector feeds are dropped by default)")
     src.add_argument("--no-exclude", action="store_true", help="don't drop collector feeds / own UI traffic")
@@ -1731,9 +1639,7 @@ def main():
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
 
     info = {"source": args.source, "mode": args.source, "iface": args.iface, "geo": bool(city), "asn_db": bool(asn),
-            "retention": args.retention, "exporters": {},
-            "listen": f"{args.listen}:{args.listen_port or {'flow': 2055, 'tzsp': 37008}.get(args.source, '')}"
-            if args.source in ("flow", "tzsp") else None,
+            "retention": args.retention,
             "excluding": sorted(args.exclude_udp),
             "watch": [{"net": str(n), "label": lab} for n, lab in watch]}
     poller = mikrotik.from_env_and_args(args.mikrotik, args.mikrotik_insecure, args.mikrotik_every)
@@ -1756,8 +1662,6 @@ def main():
     print(f"db:      {args.db} (history {args.retention // 3600}h)")
     print(f"lookups: {'offline' if args.offline else 'on demand'}"
           f"{'; shodan ' + lookups.capabilities()['shodan_mode'] if args.shodan and not args.offline else ''}")
-    if args.source in ("flow", "tzsp"):
-        print(f"listen:  udp {info['listen']}  exporters: {', '.join(args.allow_exporter) or 'any'}")
     if args.exclude_udp:
         print(f"exclude: udp ports {sorted(args.exclude_udp)} + tcp/{args.port} to/from this host")
         print("         (router feeds: NetFlow 2055/9995/9996, IPFIX 4739, sFlow 6343, TZSP 37008, and this page's own traffic;")

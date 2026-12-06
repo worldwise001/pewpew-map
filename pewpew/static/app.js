@@ -2161,7 +2161,7 @@ async function loadSnapshot() {
   for (const [a, b, n] of snap.flows) { const l = linkFor(a, b); l.isNew = false; if (n) l.name = n; }
   rebuildDevices();
   const mode = $('#mode');
-  const src = snap.source === 'tshark' ? 'live · ' + snap.iface : snap.source === 'flow' || snap.source === 'tzsp' ? `${snap.source} · ${snap.listen}` : snap.source;
+  const src = snap.source === 'tshark' ? 'live · ' + snap.iface : snap.source;
   mode.textContent = src + (snap.geo ? '' : ' · no geo db');
   mode.title = `excluding udp ${(snap.excluding || []).join(', ')}` + (snap.watch?.length ? `\nwatching ${snap.watch.map((w) => w.net + (w.label ? '=' + w.label : '')).join(', ')}` : '');
   mode.className = 'pill ' + (snap.geo ? 'live' : 'warn');

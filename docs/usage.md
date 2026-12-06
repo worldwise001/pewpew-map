@@ -6,7 +6,7 @@ A guide to installing pewpew, starting it, picking a traffic source and placing 
 
 - Python 3.10 or later.
 - [pewpath](https://github.com/worldwise001/pewpath), the only dependency.
-- `tshark` (part of Wireshark), for the sources that read packets: live capture, pcap replay and TZSP. The `flow` and `demo` sources don't need it.
+- `tshark` (part of Wireshark), for live capture and pcap replay. The `demo` source doesn't need it.
 
 ## Install
 
@@ -48,20 +48,18 @@ open http://127.0.0.1:8765
 
 Pick one with `--source`. With no `--source`, pewpew captures live with tshark, or replays the file if you pass `-r`.
 
-The sources are `tshark`, `pcap`, `flow`, `tzsp` and `demo`; [Configuration](configuration.md) has a table of what each reads and needs.
+The sources are `tshark`, `pcap` and `demo`; [Configuration](configuration.md) has a table of what each reads and needs.
 
-One example per source:
+Examples:
 
 ```bash
 pewpew-map -i en0                                 # live capture
 pewpew-map --source pcap -r trace.pcapng --speed 4  # replay a capture file at 4x
-pewpew-map --source flow --listen-port 2055 --allow-exporter 192.0.2.1   # NetFlow v5/v9 or IPFIX
-pewpew-map --source tzsp                          # MikroTik /tool sniffer stream (untested)
 ```
 
 Without `-i`, live capture uses the interface that holds the default route.
 
-Router-side setup for `flow` and `tzsp` is in [MikroTik](mikrotik.md). Nobody has tested the MikroTik options on real hardware yet.
+To see a whole network from one machine, capture on a mirror port; see [MikroTik](mikrotik.md). Flow logs (NetFlow/IPFIX) are not supported yet; they are on the [to-do list](roadmap.md).
 
 ## Place hosts on the map
 

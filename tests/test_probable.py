@@ -235,7 +235,7 @@ class EndpointTest(unittest.TestCase):
         class H(server.Handler):
             pass
         H.state, H.lookups, H.auth, H.allowed_hosts = state, lookups.Lookups(Geo(None, None), store, offline=True, shodan=False), None, None
-        H.info = {"source": "test", "mode": "test", "retention": 86400, "exporters": {}}
+        H.info = {"source": "test", "mode": "test", "retention": 86400}
         H.refresher = loaded()
         httpd = server.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()

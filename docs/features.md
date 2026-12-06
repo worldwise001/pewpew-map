@@ -64,7 +64,6 @@ Use this to watch what reaches the services you host.
 - Mark your public IPs (or DNAT targets) with `--watch 203.0.113.7=web-vm`.
 - Press `i` to show only remote-initiated traffic.
 - Unanswered SYNs show as scans.
-- With MikroTik IPFIX NAT fields, the panel shows which internal host received a DNAT'd flow.
 
 ## Host placement
 

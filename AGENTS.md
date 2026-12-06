@@ -18,7 +18,6 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 |---|---|
 | `server.py` (top level) | shim for `python3 server.py`; the code lives in the `pewpew/` package |
 | `pewpew/server.py` | CLI, `State` (hosts, links, geo refinement, `geo_worker`), HTTP handler, demo generator |
-| `pewpew/collectors.py` | tshark JSON parsing, NetFlow v5/v9/IPFIX and TZSP decoding |
 | `pewpew/geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
 | `pewpew/cloud.py` | cloud provider IP-range parsers and longest-prefix lookup; `hint_ranges` turns `Hints.prefixes` into a table |
 | `pewpew/pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
@@ -56,7 +55,7 @@ Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/t
 
 ## Untested areas
 
-- Every MikroTik path: Traffic Flow IPFIX/NetFlow, the TZSP stream and REST topology. They are written from RouterOS documentation and tested only with synthetic data.
+- The MikroTik REST topology poller. It is written from RouterOS documentation and tested only with synthetic data.
 - Platforms other than macOS and Linux.
 
 ## Be gentle with free APIs
