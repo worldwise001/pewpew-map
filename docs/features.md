@@ -178,7 +178,7 @@ Every saved traceroute stays on the map as a thin, faint line, whether or not it
 
 Dots grow with the packets that hit them in a sliding window of about a minute (an exponential decay with a 45 s time constant): a host, and a router on the path to busy hosts, swells while traffic flows and shrinks when it stops. Zoomed out they are points; they open up into circles as you zoom in.
 
-Every saved route is traced again once it is older than "refresh every route" (a day by default, or 6 hours or an hour while testing), busy or not. Paths with live traffic are traced again on a timer (every hour by default; `--retrace-active` or the settings panel's "re-trace busy paths" sets it: daily only, 10, 15 or 30 min, hourly, every 2 hours). "Live" means a packet in the last 10 minutes. Quiet hosts keep the daily refresh, and one trace still stands for a whole /24.
+Every saved route is traced again once it is older than "refresh every route" (an hour by default, or 6 hours or a day), busy or not. Paths with live traffic are traced again on a timer (every 10 minutes by default; `--retrace-active` or the settings panel's "re-trace busy paths" sets it: refresh only, 10, 15 or 30 min, hourly, every 2 hours). A busy path is never traced less often than the refresh interval says. "Live" means a packet in the last 10 minutes. Quiet hosts keep the refresh interval, and one trace still stands for a whole /24.
 
 ## Picking a route
 

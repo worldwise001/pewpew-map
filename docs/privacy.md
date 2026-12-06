@@ -130,7 +130,7 @@ pewpew runs a traceroute when you click a host. It also traces in the background
 
 - only to hosts you already talk to: first the ones it can't place, then the ones whose GeoIP databases disagree, then the busiest
 - 4 at a time by default (`--auto-trace N`), and 8 for the first 10 minutes after start (`--trace-burst SECONDS`)
-- one per /24 (IPv6 /48) per day, or one per address for datacenter providers, who sell small blocks to different customers
+- one per /24 (IPv6 /48) per refresh interval (`--trace-refresh`, an hour by default), or one per address for datacenter providers, who sell small blocks to different customers
 - with a pause between starts (1.5 s, 0.5 s during the burst)
 
 `--auto-trace 0` turns the background part off. The `↯` button in the header shows the queue.
