@@ -1,7 +1,9 @@
 # Development
 
 ```bash
-python3 -m unittest discover -s tests -t .          # stdlib only, no network needed
+# pewpath is not on PyPI yet: install it from a local checkout next to this one
+pip install -e ../pewpath
+python3 -m unittest discover -s tests -t .          # no network needed
 pip install coverage ruff
 coverage run -m unittest discover -s tests -t . && coverage report
 ruff check .

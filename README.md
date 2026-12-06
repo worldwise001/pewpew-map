@@ -20,7 +20,7 @@ A live "pew pew" map of your network: every packet or flow is drawn as a shot fl
 
 ## Quick start
 
-Needs Python 3.10+ and nothing else (stdlib only). Live capture also needs `tshark` (Wireshark).
+Needs Python 3.10+; the only dependency is [pewpath](https://github.com/worldwise001/pewpath) (stdlib only), which pip installs for you. Live capture also needs `tshark` (Wireshark).
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
@@ -104,7 +104,7 @@ Details and what leaves your machine: [docs/privacy.md](docs/privacy.md).
 - Unanswered SYNs show as **scans**.
 - With MikroTik IPFIX NAT fields, the panel shows which internal host a DNAT'd flow was forwarded to.
 
-**Locations that don't lie (much)**: GeoIP often only knows the country, which puts US addresses on a dot in Kansas. pewpew prefers cloud-region ranges, CDN PoPs, naming schemes in reverse DNS, traceroutes and a shared [hints.json](pewpew/hints.json), and hides hosts it can only place by country. Every dot says how it was placed. See [docs/locations.md](docs/locations.md).
+**Locations that don't lie (much)**: GeoIP often only knows the country, which puts US addresses on a dot in Kansas. pewpew prefers cloud-region ranges, CDN PoPs, naming schemes in reverse DNS, traceroutes and a shared [hints.json](https://github.com/worldwise001/pewpath/blob/main/pewpath/hints.json) (shipped in pewpath), and hides hosts it can only place by country. Every dot says how it was placed. See [docs/locations.md](docs/locations.md).
 
 **Other features**
 

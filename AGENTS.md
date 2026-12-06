@@ -6,10 +6,10 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 
 - **No private data in the repo.** That means no real IPs, hostnames, MACs, locations, account IDs, paths under a user's home, or captures. For examples, use documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) or well-known public services.
 - **Secrets come only from environment variables:** `PEWPEW_AUTH`, `PEWPEW_MIKROTIK_PASSWORD`, `SHODAN_API_KEY`, `PEERINGDB_API_KEY`. Never take them as flags, write them to files or log them.
-- **`hints.json` holds generic, public facts only:** CDN edge ASNs, naming schemes, single-site networks. Its `prefix` section stays empty (a test enforces this). User-specific corrections go in a separate file passed with `--hints`, outside the repo.
+- **`hints.json` (shipped in pewpath, not here) holds generic, public facts only:** CDN edge ASNs, naming schemes, single-site networks. Its `prefix` section stays empty (pewpath's tests enforce this). User-specific corrections go in a separate file passed with `--hints`, outside the repo.
 - **Don't bundle third-party datasets.** TeleGeography cable data is CC BY-NC-SA: it is fetched at runtime, cached, and shown with attribution. The same goes for MaxMind databases, cloud IP ranges and PeeringDB.
 - **Screenshots and demos come from `--demo`, with home pinned by URL** (for example `?lat=37.77&lon=-122.42`, San Francisco). Demo mode deliberately fakes the local machine and LAN and skips the CDN PoP probe, so nothing reveals where it runs. Check every image for real hostnames, LAN addresses or locations before committing it.
-- **Stdlib only on the server.** No pip dependencies at runtime. The frontend is plain JS with d3 from a CDN; there is no build step.
+- **Stdlib plus pewpath on the server.** The only runtime dependency is [pewpath](https://github.com/worldwise001/pewpath) (itself stdlib only); add no others. The frontend is plain JS with d3 from a CDN; there is no build step.
 - **Commits stay small and focused**: one concern per commit, not a pile of unrelated changes.
 
 ## Layout
@@ -20,18 +20,17 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 | `pewpew/server.py` | CLI, `State` (hosts, links, geo refinement, `geo_worker`), HTTP handler, demo generator |
 | `pewpew/collectors.py` | tshark JSON parsing, NetFlow v5/v9/IPFIX and TZSP decoding |
 | `pewpew/geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
-| `pewpew/geohint.py` | gazetteer (IATA, CLLI, cities) and hostname parsing |
-| `pewpew/hints.py`, `pewpew/hints.json` | hints loader and the generic hints |
-| `pewpew/cloud.py` | cloud provider IP-range parsers and longest-prefix lookup |
+| `pewpew/cloud.py` | cloud provider IP-range parsers and longest-prefix lookup; `hint_ranges` turns `Hints.prefixes` into a table |
 | `pewpew/pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
 | `pewpew/infra.py` | submarine cables, IXPs and facilities for the overlay |
 | `pewpew/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
-| `pewpew/pewpath.py` | pure inferences over a trace's hops: placing hops, exchanges shared at AS boundaries, the located path (no I/O; keep it that way) |
 | `pewpew/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
 | `pewpew/store.py` | SQLite cache and the per-minute history rollup |
 | `pewpew/static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
 
-Inside the package, modules import each other relatively (`from . import geohint`); tests use `from pewpew import ...`.
+Hostname/hop location inference (gazetteer, `hints.json`, `refine_hop_geo`, `annotate_shared_ixs`, `placed_path`) lives in the separate [pewpath](https://github.com/worldwise001/pewpath) library, which is stateless: pewpew builds one `Hints` at startup (`pewpath.load(--hints files)`) and passes `hints=` explicitly. Fix gazetteer or generic-hint problems in pewpath, not here.
+
+Inside the package, modules import each other relatively (`from . import cloud`); tests use `from pewpew import ...`.
 
 ## Placement
 
