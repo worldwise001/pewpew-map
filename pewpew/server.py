@@ -1604,12 +1604,12 @@ def main():
                            "(never with --demo or --offline; see docs/privacy.md)")
     data.add_argument("--shodan", action="store_true",
                       help="enable Shodan lookups (uses SHODAN_API_KEY from env, else keyless InternetDB)")
-    args = ap.parse_args()
     data.add_argument("--shodan-auto", action="store_true",
                       help="with --shodan: also look up remote hosts that have no useful name, in the background, "
                            "busiest first, one lookup per address per 7 days (sends only the IP; see docs/privacy.md)")
     data.add_argument("--shodan-auto-rate", type=int, default=30, metavar="N",
                       help="most automatic Shodan lookups per hour (default 30, at most 120)")
+    args = ap.parse_args()
 
     if args.demo:
         args.source = "demo"
