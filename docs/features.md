@@ -194,7 +194,7 @@ The Home panel, the panel of your own machine, shows how your routes leave your 
 
 - **Your ISP.** Its ASN and name, and how pewpew found it. In order: an ASN you set (`correct…` asks for one, saved in the browser; leave it empty for automatic), then the ASN of this machine's public IP, then the network of the first public router on most saved routes. All of these are guesses, and wrong behind a VPN, CGNAT or hidden hops.
 - **Inside it.** A tree, in path order, of your ISP's own routers, grouped by network and city like [route bundles](#route-bundles), with destination and packet counts. Click a branch to light its routes on the map and open the route chooser. The arrow folds a branch.
-- **Where traffic leaves it.** The first network after your ISP, grouped as `exchange` (the router sits on an exchange address), `transit` (backbone networks), `peer` (access networks), `cloud / CDN` (datacenter networks) and `other`. Each group opens into networks by city. Click a group or a network to list the destinations behind it, and click a row to open that host.
+- **Where traffic leaves it.** The first network after your ISP, grouped as `exchange` (the router sits on an exchange address), `transit` (backbone networks), `peer` (access networks), `cloud / CDN` (datacenter networks) and `other`. Each group lists every network in it, busiest first, with nothing cut off. A row reads "N dest · N pkts" before the network name. A network appears under exactly one kind: `exchange` wins, then the kind most of its routers have, else `other`. Its cities are merged under it. Click a group or a network to list the destinations behind it, and click a row to open that host.
 
 Limits:
 
