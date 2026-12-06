@@ -533,6 +533,17 @@ const knownPath = (home, v) => {
   const pts = [home, ...((v && (v.full || v.path)) || []).filter(isDrawable)];
   return pts.length > 1 ? pts : null;
 };
+// The line a packet to host `h` follows from `home`. v: its saved route (or null). A host with a place: the placed hops of the route
+// in order, bridged where hops are missing by straight great-circle segments, ending at the host's own dot; with no route, or no
+// placed hop, just home -> host. A host with no place of its own is never an end: the packet goes as far as the route is known and
+// fades there (null when no hop was placed). Returns {pts, kind: 'route'|'direct'|'fade'} or null.
+const packetPath = (home, v, h) => {
+  const known = knownPath(home, v);
+  if (!isPlaced(h)) return known ? { pts: known, kind: 'fade' } : null;
+  const pts = known ? known.slice() : [home], last = pts[pts.length - 1];
+  if (Math.hypot((last[0] - h.ll[0]) * Math.cos(h.ll[1] * Math.PI / 180), last[1] - h.ll[1]) > 0.25) pts.push(h.ll);
+  return { pts, kind: pts.length > 2 ? 'route' : 'direct' };
+};
 // ---- route chooser. A host is drawable and listable only when it has a place of its own: never a line to an unplaced one.
 const routeHostOk = (h) => isPlaced(h);
 // Rows for the chooser, one per route ending at a placed host, most recently heard from first. routes: Map ip -> saved
@@ -1190,6 +1201,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 
 // "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
-if (typeof module !== 'undefined') module.exports = { knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

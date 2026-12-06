@@ -69,15 +69,11 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       const rs = isRemote(hs), rd = isRemote(hd);
       if (rs === rd) { dbg('drop:local-local or remote-remote'); return; }
       const target = rs ? hs : hd;
-      let known = routeFor(target), fade = null;   // null while untraced, and for a trace that placed nothing
-      if (!shown(target)) {   // no place of its own: never drawn there. The packet goes as far as the route is known and fades out (or in) at that hop
-        known = knownPath(S.home, savedRoute(target));
-        if (!known) { dbg('drop:no known place and no placed hop'); return; }
-        fade = rs ? 'in' : 'out'; dbg('fading at last placed hop');
-      } else if (S.follow && !known) {
-        if (!savedRoute(target)) { dbg('drop:not traced yet'); return; }   // untraced: no packets travel until the route is known, they would cut straight across
-        dbg('traced, nothing placed: direct arc');   // traced but the trace placed at most one hop: a straight line is all there is to show
-      }
+      // as far toward the destination as is known: its route's placed hops (gaps bridged), else straight from home; a host with no place of its own fades at the last hop
+      const pp = packetPath(S.home, S.follow ? savedRoute(target) : null, target);
+      if (!pp) { dbg('drop:no place and no placed hop'); return; }
+      const known = pp.pts.length > 2 ? pp.pts : null, fade = pp.kind === 'fade' ? (rs ? 'in' : 'out') : null;
+      dbg('path:' + pp.kind);
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
       const route = viaCables(known || [S.home, target.ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)

@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1017,4 +1017,18 @@ test('ispRouterGraph / ispRoutes: a trace whose answering hops all end inside th
   const r = ispRoutes(rr, hosts, 577);
   assert.deepEqual([[...r.inside], r.handoffs.size], [['203.0.113.11'], 1]);   // only the unknown is "never leaves"
   assert.deepEqual([...r.handoffs.values()][0].nets.map((n) => [n.asn, [...n.dests]]), [[54113, ['203.0.113.10']]]);
+});
+
+test('packetPath: toward the destination as far as is known, gaps bridged, never to an unplaced host or the placeholder', () => {
+  const H = [0, 0], A = [10, 10], B = [20, 20], D = [30, 30], host = (ll, extra = {}) => ({ ll, ...extra });
+  assert.deepEqual(packetPath(H, { path: [A, B, D] }, host(D)), { pts: [H, A, B, D], kind: 'route' });   // the whole route
+  assert.deepEqual(packetPath(H, { path: [A, B] }, host(D)), { pts: [H, A, B, D], kind: 'route' });   // a missing tail is bridged to the destination
+  assert.deepEqual(packetPath(H, { path: [A, UNLOCATED, B] }, host(D)).pts, [H, A, B, D]);   // an unplaced hop in the middle is skipped, A to B is a straight segment
+  assert.deepEqual(packetPath(H, { path: [] }, host(D)), { pts: [H, D], kind: 'direct' });   // traced, nothing placed
+  assert.deepEqual(packetPath(H, null, host(D)), { pts: [H, D], kind: 'direct' });   // never traced: home to the destination
+  assert.deepEqual(packetPath(H, { path: [D] }, host(D)), { pts: [H, D], kind: 'direct' });   // the route already ends there: no repeated point
+  assert.deepEqual(packetPath(H, { path: [A, B] }, host(D, { unknown: true })), { pts: [H, A, B], kind: 'fade' });   // no place of its own: as far as known, then fade
+  assert.equal(packetPath(H, { path: [] }, host(D, { unknown: true })), null);
+  assert.equal(packetPath(H, null, host(UNLOCATED)), null); assert.equal(packetPath(H, null, undefined), null);
+  for (const r of [packetPath(H, { path: [A, UNLOCATED] }, host(D)), packetPath(H, null, host(D))]) assert.ok(r.pts.every(isDrawable));
 });
