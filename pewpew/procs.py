@@ -13,7 +13,6 @@ Privacy: process names live in memory and are served only to the page that asks 
 to the SQLite store and never appear in snapshots. Standard library only; if the tool is missing or not permitted
 the poll finds nothing and the feature stays quiet.
 """
-import collections
 import ipaddress
 import re
 import shutil
