@@ -92,7 +92,7 @@ class OpenServerTest(HTTPTest):
         self.assertEqual(self.get("/api/asn?asn=AS13335", {"X-Pewpew": "1"})[0], 200)
 
     def test_read_only_endpoints(self):
-        for path in ("/api/routes", "/api/topology", "/api/pops", "/api/hits?window=3600&group=asn",
+        for path in ("/api/routes", "/api/topology", "/api/pops", "/api/providers", "/api/hits?window=3600&group=asn",
                      "/api/hits?group=bogus&dir=bogus&window=x", "/api/trace?ip=1.1.1.1"):
             with self.subTest(path=path):
                 code, _, body = self.get(path)
@@ -124,6 +124,7 @@ class LoopbackHostTest(HTTPTest):
         self.assertEqual(self.get("/api/snapshot", {"Host": "evil.example"})[0], 421)
         self.assertEqual(self.get("/api/snapshot", {"Host": "evil.example:8765"})[0], 421)
         self.assertEqual(self.get("/api/snapshot", {"Host": "127.0.0.1.evil.example"})[0], 421)
+        self.assertEqual(self.get("/api/providers", {"Host": "evil.example"})[0], 421)
         for ok in ("127.0.0.1:8765", "localhost", "LOCALHOST:8765", "[::1]:8765"):
             with self.subTest(host=ok):
                 self.assertEqual(self.get("/api/snapshot", {"Host": ok})[0], 200)
@@ -161,6 +162,8 @@ class AuthServerTest(HTTPTest):
         self.assertEqual(self.get("/api/snapshot", {"Authorization": "Basic !!!"})[0], 401)
         good = "Basic " + base64.b64encode(self.auth.encode()).decode()
         self.assertEqual(self.get("/api/snapshot", {"Authorization": good})[0], 200)
+        self.assertEqual(self.get("/api/providers")[0], 401)
+        self.assertEqual(self.get("/api/providers", {"Authorization": good})[0], 200)
 
 
 if __name__ == "__main__":

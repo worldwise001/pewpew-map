@@ -28,6 +28,7 @@ On a timer:
 | your nearest PoP | Cloudflare, Fastly and CloudFront | once an hour |
 | cloud IP ranges | AWS, Google Cloud, Oracle, DigitalOcean and Linode published lists | once a day, cached in the SQLite DB |
 | cables, IXPs and facilities | TeleGeography's Submarine Cable Map and PeeringDB | once a week, cached |
+| provider datacenters | PeeringDB API only (`netfac`, `fac`; the request names provider ASNs, nothing about you or your traffic) | at most weekly, cached 30 days |
 
 Two details on the timed lookups:
 

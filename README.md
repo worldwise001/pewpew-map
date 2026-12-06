@@ -55,6 +55,7 @@ pewpew-map can also replay a pcap file or receive NetFlow/IPFIX from a router. S
 - [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md): install options, traffic sources, optional lookups
 - [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, colour modes, homelab inbound mode, infrastructure overlay
 - [Configuration](https://github.com/worldwise001/pewpew-map/blob/main/docs/configuration.md): GeoIP, flags, keys, home location
+- [Provider datacenters](https://github.com/worldwise001/pewpew-map/blob/main/docs/providers.md): where cloud and CDN providers have facilities (PeeringDB)
 - [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md) and the hints file
 - [MikroTik](https://github.com/worldwise001/pewpew-map/blob/main/docs/mikrotik.md): IPFIX, TZSP and REST setup (untested)
 - [Grafana](https://github.com/worldwise001/pewpew-map/blob/main/docs/grafana.md): Prometheus metrics and an embeddable view

@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, cloud, collectors, infra, mikrotik, pops
+from . import autotrace, cloud, collectors, infra, mikrotik, pops, providers
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -1269,7 +1269,7 @@ class QuietServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = infra = tracer = None
+    state = lookups = topology = pops = infra = providers = tracer = None
     info = {}
     auth = None
     allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
@@ -1363,6 +1363,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(lk.routes())
         if u.path == "/api/infra":
             return self._json(self.infra.get() if self.infra else {"cables": [], "ixps": [], "facilities": [], "landings": []})
+        if u.path == "/api/providers":
+            return self._json(self.providers.get() if self.providers else {"providers": {}, "attribution": ""})
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
                                "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(lk.hints.anycast_asns),
@@ -1597,6 +1599,9 @@ def main():
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
         Handler.infra = infra.Infra(store)
         threading.Thread(target=Handler.infra.run, daemon=True, name="infra").start()
+        if args.source != "demo":  # demo makes no PeeringDB calls beyond the overlay's
+            Handler.providers = providers.Providers(store)
+            threading.Thread(target=Handler.providers.run, daemon=True, name="providers").start()
         geo.cloud = cloud.CloudRanges(store)
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
 
