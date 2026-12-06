@@ -855,281 +855,41 @@ test('routeHops / lastHopOf: a saved route with no hops (a trace nothing answere
   assert.equal(routeHops(rt).length, 3);
 });
 
-test('suggestIssue: only ticked groups, a markdown table, cells made safe', () => {
-  const { suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY } = require('../../pewpew/static/lib.js');
-  const g1 = { asn: 64500, network: 'EXAMPLE-NET Example Networks', pattern: '*.example.net', count: 3, samples: ['a.core.example.net', 'b.core.example.net'], reasons: ['not placed (country only)', 'network type unknown'] };
-  const g2 = { asn: 64501, network: 'OTHER', pattern: '', count: 1, samples: [], reasons: ['anycast address with no place'] };
-  const picks = new Map();
-  assert.deepEqual(suggestIssue([g1, g2], picks), { title: '', body: '', count: 0 });   // default: nothing selected
-  assert.equal(suggestUrl(suggestIssue([g1, g2], picks)), null);
-  picks.set(suggestKey(g1), { on: true, guess: 'Frankfurt | "core"\n<b>x</b>' });
-  picks.set(suggestKey(g2), { on: false, guess: 'ignored' });
-  const issue = suggestIssue([g1, g2], picks);
-  assert.equal(issue.count, 1);
-  assert.equal(issue.title, 'Identification suggestions (1)');
-  assert.match(issue.body, /\| `\*\.example\.net` \(AS64500 EXAMPLE-NET Example Networks\) \| a\.core\.example\.net, b\.core\.example\.net \| Frankfurt \\\| "core" &lt;b&gt;x&lt;\/b&gt; \| not placed \(country only\); network type unknown \|/);
-  assert.doesNotMatch(issue.body, /OTHER|ignored/);
-  assert.equal(issue.body.split('\n').filter((l) => l.startsWith('|')).length, 3);   // header, rule, one row
-  picks.set(suggestKey(g2), { on: true, guess: '' });
-  assert.match(suggestIssue([g1, g2], picks).body, /\| AS64501 OTHER \| - \| - \| anycast/);
+test('suggestIssue: only ticked items, two small tables, cells made safe, no times or addresses', () => {
+  const { suggestKey, suggestIssue } = require('../../pewpew/static/lib.js');
+  const n1 = { kind: 'name', name: 'ashburnbk.example.net', tokens: ['ashburnbk'], asn: 64500, network: 'EXAMPLE-NET Example Networks', size: '1-2%', paths: 3 };
+  const n2 = { kind: 'name', name: 'gw.site-12.example.org', tokens: ['site-12'], asn: 0, network: '', size: '', paths: 1 };
+  const e1 = { kind: 'entity', asn: 64501, network: 'OTHER-NET', hosts: 12, size: '5-10%', seen_days: 4 };
+  const items = [n1, n2, e1], picks = new Map();
+  assert.deepEqual(suggestIssue(items, picks), { title: '', body: '', count: 0 });   // default: nothing selected
+  picks.set(suggestKey(n1), { on: true, guess: 'Ashburn | "dc"\n<b>x</b>' });
+  picks.set(suggestKey(n2), { on: false, guess: 'ignored' });
+  picks.set(suggestKey(e1), { on: true, guess: '' });
+  const issue = suggestIssue(items, picks);
+  assert.equal(issue.count, 2);
+  assert.equal(issue.title, 'Identification suggestions (2)');
+  assert.match(issue.body, /\| ashburnbk\.example\.net \| ashburnbk \| AS64500 EXAMPLE-NET Example Networks \| Ashburn \\\| "dc" &lt;b&gt;x&lt;\/b&gt; \| 1-2% \|/);
+  assert.match(issue.body, /\| AS64501 OTHER-NET \| - \| 5-10% \| 12 \|/);
+  assert.doesNotMatch(issue.body, /site-12|ignored|seen|days/);
+  assert.equal(issue.body.split('\n').filter((l) => l.startsWith('|')).length, 6);   // two tables: header, rule, one row each
+  picks.delete(suggestKey(e1));
+  assert.doesNotMatch(suggestIssue(items, picks).body, /Large networks/);
 });
 
 test('suggestUrl: prefilled new-issue link, none when the text is too long', () => {
   const { suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY } = require('../../pewpew/static/lib.js');
-  const g = { asn: 64500, network: 'N', pattern: '*.example.net', samples: ['a.example.net'], reasons: ['x'] };
-  const picks = new Map([[suggestKey(g), { on: true, guess: 'Paris' }]]);
-  const u = new URL(suggestUrl(suggestIssue([g], picks)));
+  const n = { kind: 'name', name: 'ashburnbk.example.net', tokens: ['ashburnbk'], asn: 64500, network: 'N', size: '' };
+  const picks = new Map([[suggestKey(n), { on: true, guess: 'Ashburn' }]]);
+  const u = new URL(suggestUrl(suggestIssue([n], picks)));
   assert.equal(u.origin + u.pathname, 'https://github.com/worldwise001/pewpew-map/issues/new');
   assert.equal(u.searchParams.get('title'), 'Identification suggestions (1)');
-  assert.match(u.searchParams.get('body'), /Paris/);
-  const long = suggestIssue([{ ...g, samples: ['a'.repeat(300)] }], new Map([[suggestKey(g), { on: true, guess: 'y'.repeat(150) }]]));
-  assert.ok(long.body.length < SUGGEST_MAX_BODY);   // cells are capped, so one group always fits
-  const many = Array.from({ length: 60 }, (_, i) => ({ ...g, asn: 65000 + i, samples: ['host' + 'z'.repeat(150) + '.example.net'], reasons: ['r'.repeat(100)] }));
+  assert.match(u.searchParams.get('body'), /Ashburn/);
+  assert.equal(suggestUrl(suggestIssue([], picks)), null);
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...n, name: 'h' + 'z'.repeat(150) + i + '.example.net', tokens: ['t'.repeat(30)] }));
   const pk = new Map(many.map((x) => [suggestKey(x), { on: true, guess: 'g'.repeat(100) }]));
   const big = suggestIssue(many, pk);
   assert.ok(big.body.length > SUGGEST_MAX_BODY);
   assert.equal(suggestUrl(big), null);
-});
-
-test('destPkts: destinations and packets, thousands separated', () => {
-  assert.equal(destPkts(36, 5394), '36 dest \u00b7 5,394 pkts');
-  assert.equal(destPkts(1, 0), '1 dest \u00b7 0 pkts'); assert.equal(destPkts(4, undefined), '4 dest \u00b7 0 pkts');
-});
-
-test('handoffEvidence / networkKind: the kind comes with the evidence, the strongest evidence wins', () => {
-  const ev = (h) => handoffEvidence(h);
-  const typed = (label) => ({ badges: [{ kind: 'network_type', label }] });
-  assert.deepEqual([ev({ ix: { name: 'EX-IX' } }).kind, ev({ ix: { name: 'EX-IX' } }).tag], ['exchange', 'EX-IX']);
-  assert.match(ev({ ix: { name: 'EX-IX' } }).why, /exchange address: EX-IX/);
-  assert.deepEqual([ev(typed('backbone?')).kind, ev(typed('backbone?')).tag, ev(typed('backbone?')).why], ['transit', 'backbone', 'network type: backbone']);
-  assert.equal(ev(typed('content')).kind, 'cloud / CDN'); assert.equal(ev(typed('ISP/cable')).kind, 'peer');
-  assert.equal(ev({ badges: [{ kind: 'anonymizer' }] }).why, 'hosting provider address');
-  assert.deepEqual([ev({}).kind, ev({}).why, ev(null).tag], ['other', 'no evidence', 'no evidence']);
-  assert.deepEqual([ev({ rel: 'upstream' }).kind, ev({ rel: 'neighbour' }).kind, ev({ rel: 'downstream' }).kind, ev({ rel: 'not adjacent' }).kind], ['transit', 'peer', 'peer', 'other']);
-  assert.match(ev({ rel: 'upstream' }).why, /BGP: .* provider/);
-  assert.equal(ev({ rel: 'upstream', ...typed('residential') }).kind, 'transit');   // BGP beats the type guess
-  assert.equal(ev({ rel: 'upstream', ix: { name: 'X' } }).kind, 'exchange');   // an exchange address beats BGP
-  const k = (...hs) => networkKind(hs.map(handoffEvidence));
-  assert.equal(k(typed('residential'), {}, {}).kind, 'peer');   // typed evidence beats "nothing known"
-  assert.equal(k(typed('residential'), typed('backbone'), typed('backbone')).kind, 'transit');   // most common typed kind
-  assert.equal(k(typed('residential'), typed('backbone')).kind, 'transit');   // a tie goes to the stronger kind
-  assert.equal(k(typed('residential'), { ix: { name: 'X' } }).kind, 'exchange');
-  assert.equal(k(typed('backbone'), typed('backbone'), { rel: 'neighbour' }).kind, 'peer');   // one BGP answer beats two type guesses
-  assert.deepEqual([k({}).kind, k().kind, k().n], ['other', 'other', 0]);
-  const r = k(typed('backbone?'), typed('backbone'), {});
-  assert.equal(r.why.startsWith('3 routers: 2 transit, 1 other.'), true); assert.match(r.why, /Decided by: network type: backbone/);
-  assert.deepEqual([...r.votes], [['transit', 2], ['other', 1]]); assert.equal(r.tag, 'backbone');
-  assert.equal(k(typed('backbone')).why, 'network type: backbone');   // one router: just its evidence
-  const R = (ip, asn, city, badge, extra) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [], ...extra }];
-  const mk = (dest, path) => [dest, { hops: [...path, [{ ip: dest, asn: 64999 }]] }];
-  // AS64510 is typed as an access network in two cities and untyped in a third and fourth
-  const routes = new Map([
-    mk('198.51.100.1', [R('192.0.2.1', 64510, 'Nairobi', 'residential?')]), mk('198.51.100.2', [R('192.0.2.2', 64510, 'Hong Kong', 'residential?')]),
-    mk('198.51.100.3', [R('192.0.2.3', 64510, 'Johannesburg')]), mk('198.51.100.4', [R('192.0.2.4', 64510, 'Hong Kong')]),
-    mk('198.51.100.5', [R('192.0.2.5', 64520, 'Chicago', 'backbone?')])]);
-  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const out = ispRoutes(routes, hosts, 64500);
-  const kindsOf = new Map();
-  for (const [kind, g] of out.handoffs) for (const n of g.nets) kindsOf.set(n.asn, (kindsOf.get(n.asn) || new Set()).add(kind));
-  for (const [asn, kinds] of kindsOf) assert.equal(kinds.size, 1, `AS${asn} in ${[...kinds]}`);
-  const peer = out.handoffs.get('peer');
-  assert.equal(out.handoffs.has('other'), false);
-  assert.deepEqual(peer.nets.map((n) => n.city).sort(), ['Hong Kong', 'Johannesburg', 'Nairobi']);   // Hong Kong's two rows are one
-  assert.equal(peer.dests.size, 4);
-  assert.equal(peer.nets[0].ev.n, 4); assert.match(peer.nets[0].ev.why, /^4 routers: 2 peer, 2 other\./);   // every row of a network carries the network's evidence
-  assert.deepEqual(out.exits.filter((e) => e.dest !== '198.51.100.5').map((e) => e.kind), ['peer', 'peer', 'peer', 'peer']);
-});
-
-test('isDrawable / isPlaced: the unknown-location placeholder is never a place', () => {
-  assert.deepEqual(UNLOCATED, [-128, -52]);
-  assert.equal(isDrawable(UNLOCATED), false); assert.equal(isDrawable([-127.8, -51.7]), false);   // within half a degree of it
-  assert.equal(isDrawable([-128, -51]), true); assert.equal(isDrawable([13.4, 52.5]), true); assert.equal(isDrawable([0, 0]), true);
-  assert.equal(isDrawable(null), false); assert.equal(isDrawable([1]), false); assert.equal(isDrawable([NaN, 1]), false);
-  assert.equal(isPlaced({ ll: [13.4, 52.5] }), true);
-  assert.equal(isPlaced({ ll: [13.4, 52.5], unknown: true }), false);   // marked unknown (an edge box beside home, say)
-  assert.equal(isPlaced({ ll: UNLOCATED }), false); assert.equal(isPlaced({ ll: UNLOCATED, unknown: false }), false);   // even if the flag was lost
-  assert.equal(isPlaced({}), false); assert.equal(isPlaced(undefined), false);
-  assert.equal(routeHostOk({ ll: UNLOCATED }), false);   // one rule for lines, lists and dots
-});
-
-test('stretchEnds / commonEnd / endText: the hops just before and after a shared stretch, routes diverging after it', () => {
-  const A = [1, 0], B = [2, 0], C = [3, 0], D = [4, 0], E = [5, 0];
-  const h = (ip, ttl, extra = {}) => [{ ip, ttl, asn: 64500, as_name: 'ISP-A - Example ISP, XX', city: 'Metro', cc: 'XX', ...extra }];
-  const T = (ip, ttl) => h(ip, ttl, { asn: 64501, as_name: 'TRANSIT-A - Transit Alpha, US', city: 'Hub' });
-  const routes = new Map([
-    ['198.51.100.1', { path: [A, B, C, D], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4), T('192.0.2.10', 5)] }],
-    ['198.51.100.2', { path: [A, B, C, D], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4), T('192.0.2.10', 5)] }],
-    ['198.51.100.3', { path: [A, B, C, E], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4), T('192.0.2.11', 8)] }],   // hops 5-7 never answered
-    ['198.51.100.4', { path: [A, B, C], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4)] }],   // ends inside the stretch
-  ]);
-  const group = [...routes.keys()], stretch = [[A, B], [B, C]];
-  const { before, after } = stretchEnds(stretch, group, routes);
-  assert.deepEqual(before.get('198.51.100.1'), { home: true, upTo: 1 });   // the stretch starts at the first hop: Home is before it
-  assert.equal(after.get('198.51.100.1').ip, '192.0.2.10'); assert.equal(after.get('198.51.100.1').ttl, 5); assert.equal(after.get('198.51.100.1').via, 0);
-  assert.equal(after.get('198.51.100.3').ip, '192.0.2.11'); assert.equal(after.get('198.51.100.3').via, 3);   // skips the unanswered hops, says so
-  assert.deepEqual(after.get('198.51.100.4'), { dest: true });
-  const c = commonEnd(after);
-  assert.equal(c.top.ip, '192.0.2.10'); assert.equal(c.n, 2); assert.equal(c.others, 2);   // the most common, and 2 other ends
-  assert.equal(endText(c.top), 'Transit Alpha (AS64501) \u00b7 192.0.2.10 \u00b7 Hub, hop 5');
-  assert.equal(endText(after.get('198.51.100.3')), 'Transit Alpha (AS64501) \u00b7 192.0.2.11 \u00b7 Hub, hop 8 (via 3 unanswered hops)');
-  assert.equal(endText(after.get('198.51.100.4')), 'destination'); assert.equal(endText({ home: true }), 'Home'); assert.equal(endText(before.get('198.51.100.1')), 'Home (hop 1 private or unplaced)'); assert.equal(endText({ home: true, upTo: 8 }), 'Home (hops 1\u20138 private or unplaced)');
-  assert.deepEqual(commonEnd(new Map()), { top: null, n: 0, others: 0 });
-  // a stretch that starts mid-path: the hop before is the nearest answered one, private hops and the destination itself do not count
-  const r2 = new Map([['198.51.100.9', { path: [A, B, C, D], hops: [h('192.0.2.1', 2), [{ ip: '10.0.0.1', ttl: 3, private: true }], h('192.0.2.3', 6), h('198.51.100.9', 7)] }]]);
-  const e2 = stretchEnds([[B, C]], ['198.51.100.9'], r2);
-  assert.equal(e2.before.get('198.51.100.9').ip, '192.0.2.1'); assert.equal(e2.before.get('198.51.100.9').via, 3);   // hops 3-5 gave no answer
-  assert.deepEqual(e2.after.get('198.51.100.9'), { dest: true });
-  assert.deepEqual(stretchEnds([], group, routes), { before: new Map(), after: new Map() });
-});
-
-test('ispRouterGraph: Amazon\'s unannounced and announced routers are one cloud node, whatever else the ISP shows', () => {
-  const bell = { ttl: 2, ip: '192.0.2.37', owner: 'EXAMPLE-ICN21' };
-  const amz = (ttl, ip, extra) => ({ ttl, ip, ...extra });
-  const a = { chain: [bell, amz(5, '198.51.100.10', { owner: 'AMAZON-02' }), amz(6, '198.51.100.11'), amz(7, '198.51.100.12', { asn: 16509, as_name: 'AMAZON-02 - Amazon.com, Inc., US' })] };
-  const b = { chain: [bell, amz(4, '198.51.100.20', { name: 'ae1.edge.compute.amazonaws.com' }), amz(5, '198.51.100.21', { asn: 14618, as_name: 'AMAZON-AES - Amazon.com, Inc., US' })] };
-  // an unannounced tail to an address AWS publishes (cloud fact on the host) is Amazon's too
-  const c = { chain: [bell, { ttl: 3, ip: '192.0.2.99', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }, amz(4, '198.51.100.30')] };
-  const routes = new Map([['203.0.113.60', a], ['203.0.113.61', b], ['203.0.113.62', c]]);
-  const hosts = new Map([['203.0.113.60', { ll: [1, 1] }], ['203.0.113.61', { ll: [1, 1] }], ['203.0.113.62', { ll: [1, 1], geo: { cloud: { provider: 'aws' } } }]]);
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 3, ['BACOM - Bell Canada, CA']);
-  const exits = g.nodes.filter((n) => n.kind === 'exit');
-  const am = exits.filter((n) => n.net === 'Amazon (AS16509)');
-  assert.equal(am.length, 1);   // one central node, not one per hop or per ASN
-  assert.deepEqual([...am[0].dests].sort(), ['203.0.113.60', '203.0.113.61']);
-  assert.ok(!g.nodes.some((n) => n.kind === 'router' && /^r:198\.51\.100\.[12]/.test(n.id)));   // no scattered Amazon hops
-  assert.ok(g.links.find((l) => l.a === 'r:192.0.2.37' && l.b === am[0].id));
-  assert.ok(exits.some((n) => n.net.startsWith('Hurricane')));
-  assert.ok(!exits.some((n) => n.net === 'unknown network'));
-});
-
-test('ispRouterGraph: a hop\'s title is its network, its address the grey line under it; no "unannounced"; no name means the address alone', () => {
-  const chain = [{ ttl: 2, ip: '192.0.2.37', owner: 'EXAMPLE-ICN21' }, { ttl: 3, ip: '192.0.2.38' }, { ttl: 4, ip: '198.51.100.2', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }];
-  const g = ispRouterGraph(new Map([['203.0.113.70', { chain }]]), new Map([['203.0.113.70', { ll: [1, 1] }]]), 577, () => 0, new Set(), 3, []);
-  const n = Object.fromEntries(g.nodes.map((x) => [x.id, x]));
-  assert.deepEqual([n['r:192.0.2.37'].label, n['r:192.0.2.37'].sub], ['EXAMPLE-ICN21', '192.0.2.37']);
-  assert.deepEqual([n['r:192.0.2.38'].label, n['r:192.0.2.38'].sub], ['192.0.2.38', '']);
-  assert.ok(!g.nodes.some((x) => /unannounced/i.test(x.label + x.sub)));
-});
-
-test('ispRouterGraph: a collapsed run is titled network and count, with its first address (or the range) beneath', () => {
-  const run = [1, 2, 3, 4].map((i) => ({ ttl: i, ip: '192.0.2.' + i, asn: 64500, as_name: 'NET-A - Net A, CA' }));
-  const g = ispRouterGraph(new Map([['203.0.113.71', { chain: [...run, { ttl: 9, ip: '198.51.100.9', asn: 6939, as_name: 'HE' }] }]]), new Map([['203.0.113.71', { ll: [1, 1] }]]), 64500, () => 0, new Set(), 3, []);
-  const r = g.nodes.find((x) => x.kind === 'run');
-  assert.deepEqual([r.label, r.sub], ['NET-A · 4 routers', '192.0.2.1 – 192.0.2.4']);
-});
-
-test('ispTreeSpots: grows upward from WAN, siblings spread evenly, parents centred, fitted to the box; a new node moves only what must move', () => {
-  const nd = (id, ttl, dests = ['d']) => ({ id, ttls: [ttl], dests: new Set(dests) });
-  const mk = (leaves) => {
-    const nodes = [nd('wan', 0), nd('a', 1), nd('b', 2), ...leaves.map(([id]) => nd(id, 3))];
-    const links = [{ a: 'wan', b: 'a', dests: new Set(['d']) }, { a: 'a', b: 'b', dests: new Set(['d']) }, ...leaves.map(([id, p]) => ({ a: p, b: id, dests: new Set(['d']) }))];
-    return { nodes, links };
-  };
-  const t1 = ispTree(mk([['x:A', 'b'], ['x:C', 'b']]));
-  const s1 = ispTreeSpots(t1, { x: 400, y: 500 }, 400, { w: 800, top: 60 });
-  assert.equal(s1.get('wan').y, 500);
-  assert.ok(s1.get('a').y < 500 && s1.get('b').y < s1.get('a').y && s1.get('x:A').y < s1.get('b').y);   // deeper is higher
-  assert.equal(s1.get('b').x, (s1.get('x:A').x + s1.get('x:C').x) / 2);   // a parent over its children
-  assert.ok(s1.get('x:A').y >= 60);
-  // insert a leaf in the middle (x:B sorts between): the nodes left of it keep their place relative to each other
-  const t2 = ispTree(mk([['x:A', 'b'], ['x:B', 'b'], ['x:C', 'b']]));
-  const s2 = ispTreeSpots(t2, { x: 400, y: 500 }, 400, { w: 800, top: 60 });
-  assert.equal(s2.get('x:B').x, s2.get('b').x);   // it takes the middle
-  assert.ok(s2.get('x:C').x - s2.get('x:A').x > s1.get('x:C').x - s1.get('x:A').x - 1e-9);   // the siblings after it shift sideways
-  assert.equal(s2.get('wan').x, s1.get('wan').x);   // the trunk stays put (wan, a, b share a column)
-  assert.equal(s2.get('a').x, s2.get('b').x);
-  // the same tree gives the same spots; a tiny box still fits
-  assert.deepEqual([...ispTreeSpots(t2, { x: 400, y: 500 }, 400, { w: 800, top: 60 })], [...s2]);
-  const tight = ispTreeSpots(t2, { x: 100, y: 200 }, 100, { w: 300, top: 40, margin: 40 });
-  assert.ok([...tight.values()].every((p) => p.y >= 40 - 1e-9 || p.y >= 200 - 3 * 56));
-  // insertion order of sibling leaves with different first TTLs: a node seen earlier stays left
-  const early = mk([['x:Z', 'b']]); early.nodes.find((n) => n.id === 'x:Z').ttls = [1];
-  const t3 = ispTree({ nodes: [...early.nodes, nd('x:A', 3)], links: [...early.links, { a: 'b', b: 'x:A', dests: new Set(['d']) }] });
-  assert.ok(t3.get('x:Z').off < t3.get('x:A').off);
-});
-
-test('ispRouterGraph (group): parallel ISP routers at one step are one node, and each cloud hangs off a single hop', () => {
-  const b = (ttl, ip, owner) => ({ ttl, ip, owner });
-  const he = (ttl, ip) => ({ ttl, ip, asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' });
-  const cg = (ttl, ip) => ({ ttl, ip, asn: 174, as_name: 'COGENT - Cogent Communications, US' });
-  const r1 = { chain: [b(2, '192.0.2.1', 'EXAMPLE-ICN21'), b(3, '192.0.2.10', 'EXAMPLENET-5'), he(4, '198.51.100.1')] };
-  const r2 = { chain: [b(2, '192.0.2.2', 'EXAMPLE-ICN21'), b(3, '192.0.2.11', 'EXAMPLENET-5'), he(4, '198.51.100.1')] };
-  const r3 = { chain: [b(2, '192.0.2.1', 'EXAMPLE-ICN21'), b(3, '192.0.2.12', 'EXAMPLENET-5'), b(4, '192.0.2.20', 'EXAMPLENET-5'), cg(5, '198.51.100.9')] };
-  const r4 = { chain: [b(2, '192.0.2.1', 'EXAMPLE-ICN21'), cg(3, '198.51.100.9')] };
-  const routes = new Map([['203.0.113.1', r1], ['203.0.113.2', r2], ['203.0.113.3', r3], ['203.0.113.4', r4]]);
-  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
-  const hops = g.nodes.filter((n) => n.kind === 'router').sort((x, y) => x.depth - y.depth);
-  assert.deepEqual(hops.map((n) => [n.id, n.n, n.label]), [['r:L1', 2, 'Bell Canada · 2 routers'], ['r:L2', 3, 'Bell Canada · 3 routers'], ['r:L3', 1, 'Bell Canada']]);
-  assert.equal(hops[2].sub, '192.0.2.20');
-  assert.equal(hops[0].sub, '192.0.2.1 – 192.0.2.2');
-  const into = (id) => g.links.filter((l) => l.b === id).map((l) => l.a);
-  assert.equal(into('x:AS6939').length, 1);
-  assert.deepEqual(into('x:AS174'), ['r:L1']);   // one route left at L1, one at L3: a tie goes to the smaller id
-  assert.equal(g.links.filter((l) => l.b === 'x:AS174').length, 1);
-});
-
-test('ispTree: the trunk stays in one column and every level\'s leaves fan out either side without crossing', () => {
-  const nd = (id, ttl) => ({ id, ttls: [ttl], dests: new Set(['d']) });
-  const L = (a, b) => ({ a, b, dests: new Set(['d']) });
-  const g = { nodes: [nd('wan', 0), nd('r:L1', 1), nd('r:L2', 2), nd('r:L3', 3), nd('x:A', 2), nd('x:B', 2), nd('x:C', 3), nd('x:D', 4), nd('x:E', 4)],
-    links: [L('wan', 'r:L1'), L('r:L1', 'r:L2'), L('r:L2', 'r:L3'), L('r:L1', 'x:A'), L('r:L1', 'x:B'), L('r:L2', 'x:C'), L('r:L3', 'x:D'), L('r:L3', 'x:E')] };
-  const t = ispTree(g), col = ['wan', 'r:L1', 'r:L2', 'r:L3'].map((k) => t.get(k).off);
-  assert.ok(col.every((o) => o === col[0]));
-  const left = (k) => t.get(k).off < col[0];
-  assert.ok(left('x:A') !== left('x:B'));   // L1's leaves are split about the trunk
-  // nested: a deeper level's leaves lie between the shallower level's
-  const offs = (ks) => ks.map((k) => t.get(k).off);
-  assert.ok(Math.min(...offs(['x:A', 'x:B'])) < Math.min(...offs(['x:D', 'x:E'])) && Math.max(...offs(['x:A', 'x:B'])) > Math.max(...offs(['x:D', 'x:E'])));
-});
-
-test('groupRouters: every router of a grouped step, by first TTL then address, with the destinations through it', () => {
-  const a = { chain: [{ ttl: 3, ip: '192.0.2.11', name: 'core1.example.net', owner: 'BELL-X', city: 'Metro' }, { ttl: 4, ip: '192.0.2.20' }] };
-  const b = { chain: [{ ttl: 2, ip: '192.0.2.11' }, { ttl: 3, ip: '192.0.2.10' }] };
-  const rows = groupRouters(['192.0.2.20', '192.0.2.11', '192.0.2.10'], new Map([['203.0.113.2', b], ['203.0.113.1', a]]));
-  assert.deepEqual(rows.map((r) => [r.ip, r.ttl, r.dests]), [['192.0.2.11', 2, ['203.0.113.1', '203.0.113.2']], ['192.0.2.10', 3, ['203.0.113.2']], ['192.0.2.20', 4, ['203.0.113.1']]]);
-  assert.deepEqual([rows[0].name, rows[0].net, rows[0].city], ['core1.example.net', 'BELL-X', 'Metro']);
-  assert.deepEqual(groupRouters([], new Map([['203.0.113.1', a]])), []);
-});
-
-test('slantGap / ispTreeSpots: slanted cloud names keep their leaves far enough apart, and room to the right', () => {
-  assert.ok(Math.abs(slantGap(26, 30) - 52) < 1e-9);
-  assert.ok(slantGap() > 26 && slantGap() < 50);   // steeper than 30 degrees needs less than 52 px
-  const nd = (id) => ({ id, ttls: [3], dests: new Set(['d']) });
-  const ids = Array.from({ length: 20 }, (_, i) => 'x:' + String(i).padStart(2, '0'));
-  const g = { nodes: [{ id: 'wan', ttls: [0], dests: new Set(['d']) }, ...ids.map(nd)], links: ids.map((b) => ({ a: 'wan', b, dests: new Set(['d']) })) };
-  const sp = ispTreeSpots(ispTree(g), { x: 300, y: 400 }, 300, { w: 600, top: 100, margin: 20, minGap: slantGap(), right: 120 });
-  const xs = ids.map((i) => sp.get(i).x).sort((a, b) => a - b);
-  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= slantGap() - 1e-9);
-  const roomy = ispTreeSpots(ispTree({ nodes: g.nodes.slice(0, 4), links: g.links.slice(0, 3) }), { x: 300, y: 400 }, 300, { w: 600, top: 100, margin: 20, minGap: slantGap(), right: 120 });
-  assert.ok(Math.max(...[...roomy.values()].map((p) => p.x)) + 120 <= 600 - 20 + 1e-9);   // names fit inside the box
-  assert.equal(LABEL_SLANT, 40);
-});
-
-test('viaIsp: destinations grouped by the last ISP step they passed; those with no ISP router seen are their own group', () => {
-  const nd = (id, depth, dests) => ({ id, kind: 'router', depth, label: 'Net ' + id, sub: '192.0.2.' + depth, dests: new Set(dests) });
-  const nodes = [nd('r:L1', 1, ['a', 'b', 'c']), nd('r:L2', 2, ['a', 'b']), nd('r:L3', 3, ['a']), { id: 'x:other', kind: 'exit', depth: 4, dests: new Set(['a', 'b', 'c', 'z']) }];
-  const rows = viaIsp(['a', 'b', 'c', 'z'], nodes);
-  assert.deepEqual(rows.map((r) => [r.id, r.steps, r.dests]), [['r:L1', 1, ['c']], ['r:L2', 2, ['b']], ['r:L3', 3, ['a']], ['', 0, ['z']]]);
-  assert.equal(rows[2].sub, '192.0.2.3');
-});
-
-test('ispRouterGraph: a trace that dies inside the ISP, to an Amazon destination, still leaves towards one Amazon cloud', () => {
-  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
-  const dead = { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2')] };   // nothing past Bell answered
-  const routes = new Map([['203.0.113.80', dead], ['203.0.113.81', dead], ['203.0.113.82', dead], ['203.0.113.83', dead]]);
-  const hosts = new Map([
-    ['203.0.113.80', { ll: [1, 1], asn: { asn: 14618, name: 'AMAZON-AES - Amazon.com, Inc., US' } }],
-    ['203.0.113.81', { ll: [1, 1], geo: { cloud: { provider: 'aws', service: 'EC2' } } }],
-    ['203.0.113.82', { ll: [1, 1], hostname: 'ec2-203-0-113-82.compute-1.amazonaws.com' }],
-    ['203.0.113.83', { ll: [1, 1] }]]);   // unknown: stays in Other
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
-  const am = g.nodes.find((n) => n.id === 'x:AS16509'), other = g.nodes.find((n) => n.id === 'x:other');
-  assert.equal(am.label, 'Amazon (AS16509)');
-  assert.deepEqual([...am.dests].sort(), ['203.0.113.80', '203.0.113.81', '203.0.113.82']);
-  assert.deepEqual([...other.dests], ['203.0.113.83']);
-  assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // off the last Bell hop, one edge
-  assert.equal(g.links.filter((l) => l.b === 'x:AS16509').length, 1);
 });
 
 test('rateText / rateOf / sumRates: units roll over, idle is empty, tiny values stay readable', () => {

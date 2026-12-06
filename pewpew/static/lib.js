@@ -1070,23 +1070,28 @@ function lastHopOf(rt) {
 const SUGGEST_ISSUE_URL = 'https://github.com/worldwise001/pewpew-map/issues/new';
 const SUGGEST_MAX_BODY = 6000;   // GitHub refuses very long links: past this the text is copy-only
 const mdCell = (s, n = 160) => String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/[|`<>\\]/g, (c) => ({ '|': '\\|', '<': '&lt;', '>': '&gt;', '`': "'", '\\': '/' })[c]).trim().slice(0, n);
-const suggestKey = (g) => `${g.asn || 0}|${g.pattern || ''}`;
-const suggestWhat = (g) => {
-  const net = g.asn ? `AS${g.asn}${g.network ? ' ' + mdCell(g.network, 60) : ''}` : '';
-  return g.pattern ? `\`${g.pattern}\`${net ? ` (${net})` : ''}` : net || 'unknown network';
-};
-// groups: /api/suggestions groups; picks: Map suggestKey -> {on, guess}. Only ticked groups are included.
-function suggestIssue(groups, picks) {
-  const chosen = (groups || []).filter((g) => picks && picks.get(suggestKey(g))?.on);
+const suggestKey = (it) => `${it.kind}|${it.kind === 'name' ? it.name : it.asn}`;
+const suggestNet = (it) => it.asn ? `AS${it.asn}${it.network ? ' ' + mdCell(it.network, 60) : ''}` : '-';
+// items: /api/suggestions names then entities; picks: Map suggestKey -> {on, guess}. Only ticked items are included.
+// The issue carries a hostname or a network, the token that stood out, a coarse traffic bucket and a host count; never a
+// time or an address (the page may show how long a network has been seen, the issue does not).
+function suggestIssue(items, picks) {
+  const chosen = (items || []).filter((it) => picks && picks.get(suggestKey(it))?.on);
   if (!chosen.length) return { title: '', body: '', count: 0 };
-  const rows = chosen.map((g) => `| ${suggestWhat(g)} | ${mdCell((g.samples || []).join(', ')) || '-'} | ${mdCell(picks.get(suggestKey(g)).guess) || '-'} | ${mdCell((g.reasons || []).join('; '))} |`);
-  const body = `Suggestions from a pewpew-map user: networks and names the map could not identify. Public names and network facts only, reviewed and edited by hand.
+  const guess = (it) => mdCell(picks.get(suggestKey(it)).guess) || '-';
+  const names = chosen.filter((it) => it.kind === 'name'), ents = chosen.filter((it) => it.kind === 'entity');
+  const parts = ['Suggestions from a pewpew-map user: names and networks the map could not identify. Public names and network facts only, reviewed and edited by hand.'];
+  if (names.length) parts.push(`**Hostnames pewpath does not place**
 
-| Pattern or ASN | Sample public names | What I think it is | Why unidentified |
+| Hostname | Token | Network | What I think it is | Traffic |
+|---|---|---|---|---|
+${names.map((it) => `| ${mdCell(it.name)} | ${mdCell((it.tokens || []).join(', ')) || '-'} | ${suggestNet(it)} | ${guess(it)} | ${mdCell(it.size) || '-'} |`).join('\n')}`);
+  if (ents.length) parts.push(`**Large networks pewpath has no facts for**
+
+| Network | What I think it is | Traffic | Hosts |
 |---|---|---|---|
-${rows.join('\n')}
-`;
-  return { title: `Identification suggestions (${chosen.length})`, body, count: chosen.length };
+${ents.map((it) => `| ${suggestNet(it)} | ${guess(it)} | ${mdCell(it.size) || '-'} | ${mdCell(it.hosts) || '-'} |`).join('\n')}`);
+  return { title: `Identification suggestions (${chosen.length})`, body: parts.join('\n\n') + '\n', count: chosen.length };
 }
 // The prefilled-issue link, or null when there is nothing to send or the text is too long for a link (copy it instead).
 function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
