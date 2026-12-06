@@ -16,18 +16,21 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 
 | File | Role |
 |---|---|
-| `server.py` | CLI, `State` (hosts, links, geo refinement, `geo_worker`), HTTP handler, demo generator |
-| `collectors.py` | tshark JSON parsing, NetFlow v5/v9/IPFIX and TZSP decoding |
-| `geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
-| `geohint.py` | gazetteer (IATA, CLLI, cities) and hostname parsing |
-| `hints.py`, `hints.json` | hints loader and the generic hints |
-| `cloud.py` | cloud provider IP-range parsers and longest-prefix lookup |
-| `pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
-| `infra.py` | submarine cables, IXPs and facilities for the overlay |
-| `lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
-| `mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
-| `store.py` | SQLite cache and the per-minute history rollup |
-| `static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
+| `server.py` (top level) | shim for `python3 server.py`; the code lives in the `pewpew/` package |
+| `pewpew/server.py` | CLI, `State` (hosts, links, geo refinement, `geo_worker`), HTTP handler, demo generator |
+| `pewpew/collectors.py` | tshark JSON parsing, NetFlow v5/v9/IPFIX and TZSP decoding |
+| `pewpew/geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
+| `pewpew/geohint.py` | gazetteer (IATA, CLLI, cities) and hostname parsing |
+| `pewpew/hints.py`, `pewpew/hints.json` | hints loader and the generic hints |
+| `pewpew/cloud.py` | cloud provider IP-range parsers and longest-prefix lookup |
+| `pewpew/pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
+| `pewpew/infra.py` | submarine cables, IXPs and facilities for the overlay |
+| `pewpew/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
+| `pewpew/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
+| `pewpew/store.py` | SQLite cache and the per-minute history rollup |
+| `pewpew/static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
+
+Inside the package, modules import each other relatively (`from . import geohint`); tests use `from pewpew import ...`.
 
 ## Placement
 
@@ -42,7 +45,7 @@ Getting locations right is most of the subtle work; see [docs/locations.md](docs
 ```bash
 python3 -m unittest discover -s tests -t .
 ruff check .
-node --check static/app.js static/hits.js
+node --check pewpew/static/app.js pewpew/static/hits.js
 ```
 
 Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/test_pops.py` do. CI enforces a coverage floor; see `pyproject.toml`.

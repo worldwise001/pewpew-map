@@ -7,6 +7,22 @@ license = "MIT"
 requires-python = ">=3.10"
 dependencies = []  # stdlib only; tshark is optional (not needed for --source flow)
 
+[project.scripts]
+pewpew = "pewpew.server:main"
+
+[project.urls]
+Homepage = "https://github.com/worldwise001/pewpew"
+
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[tool.setuptools]
+packages = ["pewpew"]
+
+[tool.setuptools.package-data]
+pewpew = ["hints.json", "static/*"]
+
 [tool.ruff]
 line-length = 150
 target-version = "py310"

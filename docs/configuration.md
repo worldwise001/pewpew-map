@@ -16,7 +16,7 @@ Locations come from MaxMind `.mmdb` files, read offline by a built-in reader. Ge
 
 - pass `--mmdb path/GeoLite2-City.mmdb --mmdb path/GeoLite2-ASN.mmdb`;
 - set `PEWPEW_MMDB` or `PEWPEW_GEOIP_DIR`;
-- put the files next to `server.py`.
+- put the files in the checkout, next to `server.py`.
 
 The usual system GeoIP directories are checked too. Without them, the map still works, but remote hosts aren't placed.
 

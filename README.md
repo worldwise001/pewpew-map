@@ -28,6 +28,8 @@ python3 server.py --demo                      # made-up traffic, to look around
 open http://127.0.0.1:8765
 ```
 
+Or install it as a `pewpew` command (`pip install .`, or `pipx install .`) and run `pewpew --demo`. From a checkout, `python3 server.py` and `python3 -m pewpew` are the same thing.
+
 Real traffic:
 
 ```bash
@@ -102,7 +104,7 @@ Details and what leaves your machine: [docs/privacy.md](docs/privacy.md).
 - Unanswered SYNs show as **scans**.
 - With MikroTik IPFIX NAT fields, the panel shows which internal host a DNAT'd flow was forwarded to.
 
-**Locations that don't lie (much)**: GeoIP often only knows the country, which puts US addresses on a dot in Kansas. pewpew prefers cloud-region ranges, CDN PoPs, naming schemes in reverse DNS, traceroutes and a shared [hints.json](hints.json), and hides hosts it can only place by country. Every dot says how it was placed. See [docs/locations.md](docs/locations.md).
+**Locations that don't lie (much)**: GeoIP often only knows the country, which puts US addresses on a dot in Kansas. pewpew prefers cloud-region ranges, CDN PoPs, naming schemes in reverse DNS, traceroutes and a shared [hints.json](pewpew/hints.json), and hides hosts it can only place by country. Every dot says how it was placed. See [docs/locations.md](docs/locations.md).
 
 **Other features**
 
