@@ -1,14 +1,23 @@
 """The page works offline: nothing is loaded from a CDN, and every vendored file it references is served."""
 import base64
+import contextlib
 import hashlib
+import importlib.util
+import io
 import json
 import os
 import re
+import tarfile
+import unittest
 
 from pewpew import frontend, server
 from tests import test_http
 
 STATIC = server.STATIC
+VENDOR = os.path.join(STATIC, "vendor")
+SCRIPT = os.path.join(os.path.dirname(STATIC), "..", "scripts", "fetch_vendor.py")
+HAVE = not frontend.missing(VENDOR)   # a fresh clone or CI has none: scripts/fetch_vendor.py downloads them
+need_files = unittest.skipUnless(HAVE, "vendored files not fetched (uv run python scripts/fetch_vendor.py)")
 EXTERNAL = re.compile(r"""(?:src|href)\s*=\s*["'](?:https?:)?//""", re.I)
 
 
@@ -30,6 +39,7 @@ class VendorTest(test_http.HTTPTest):
                 self.fail(f"{name} fetches an external URL: {src[m.start():m.start() + 80]!r}")
         self.assertNotIn("cdn.jsdelivr.net", read("js/canvas.js"))
 
+    @need_files
     def test_every_vendor_path_is_served(self):
         paths = set(re.findall(r"""["'](/vendor/[^"']+)""", read("index.html")))
         paths |= {"/vendor/" + p for p in re.findall(r"""vendored\('([^']+)'""", read("js/canvas.js"))}
@@ -43,6 +53,7 @@ class VendorTest(test_http.HTTPTest):
         self.assertEqual(body.decode(), read("index.html"))
         self.assertNotIn(b"PEWPEW_CDN", body)
 
+    @need_files
     def test_cdn_pins_match_the_vendored_files(self):
         for path, (_, integrity) in frontend.FILES.items():
             with self.subTest(path=path), open(os.path.join(STATIC, "vendor", path), "rb") as fh:
@@ -50,6 +61,7 @@ class VendorTest(test_http.HTTPTest):
         for path in frontend.FILES:
             self.assertTrue(frontend.FILES[path][0].split("@")[1][0].isdigit() or "@v" in frontend.FILES[path][0])   # exact versions
 
+    @need_files
     def test_licences_ship_with_the_files(self):
         for name in ("d3.txt", "topojson-client.txt", "world-atlas.txt", "natural-earth.md"):
             with self.subTest(name=name):
@@ -79,4 +91,70 @@ class CdnTest(test_http.HTTPTest):
         for entry in table.values():
             self.assertTrue(entry["url"].startswith("https://cdn.jsdelivr.net/"))
             self.assertTrue(entry["integrity"].startswith("sha384-"))
-        self.assertEqual(self.get("/vendor/d3.min.js")[0], 200)   # still served: a mixed setup never 404s
+
+
+class FetchScriptTest(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        spec = importlib.util.spec_from_file_location("fetch_vendor", SCRIPT)
+        cls.fv = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(cls.fv)
+
+    def main(self, argv):
+        with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
+            return self.fv.main(argv)
+
+    def test_manifest_is_pinned_and_consistent(self):
+        for _name, version, integrity, files in self.fv.TARBALLS:
+            self.assertRegex(version, r"^\d+\.\d+\.\d+$")
+            self.assertRegex(integrity, r"^sha512-[A-Za-z0-9+/]{86}==$")
+            self.assertTrue(all(m.startswith("package/") for m in files))
+        want = self.fv.expected()
+        self.assertEqual(len(want), 11)
+        for rel, h in want.items():
+            self.assertRegex(h, r"^[0-9a-f]{64}$")
+            self.assertFalse(rel.startswith(("/", "..")) or ".." in rel.split("/"))
+        self.assertTrue(set(frontend.FILES) <= set(want))   # everything --cdn can name is also fetched
+        with open(os.path.join(VENDOR, "README.md"), encoding="utf-8") as fh:
+            readme = fh.read()
+        for rel, h in want.items():
+            self.assertIn(f"{h}  {rel}", readme)   # the documented hashes are the script's
+
+    def test_integrity_and_member_reading(self):
+        buf = io.BytesIO()
+        with tarfile.open(fileobj=buf, mode="w:gz") as tf:
+            info = tarfile.TarInfo("package/a.txt")
+            info.size = 2
+            tf.addfile(info, io.BytesIO(b"hi"))
+            link = tarfile.TarInfo("package/link")
+            link.type, link.linkname = tarfile.SYMTYPE, "/etc/passwd"
+            tf.addfile(link)
+        data = buf.getvalue()
+        self.assertEqual(self.fv.members(data, ["package/a.txt"]), {"package/a.txt": b"hi"})
+        with self.assertRaises(SystemExit):
+            self.fv.members(data, ["package/link"])   # only regular files are read
+        import base64
+        import hashlib
+        good = "sha512-" + base64.b64encode(hashlib.sha512(data).digest()).decode()
+        self.fv.check_integrity(data, good, "x")
+        with self.assertRaises(SystemExit):
+            self.fv.check_integrity(data + b"x", good, "x")
+
+    def test_check_reports_missing_and_changed_files(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(self.main(["--check", "--dest", d]), 1)
+            if HAVE:
+                for rel in self.fv.expected():
+                    os.makedirs(os.path.dirname(os.path.join(d, rel)), exist_ok=True)
+                    with open(os.path.join(VENDOR, rel), "rb") as src, open(os.path.join(d, rel), "wb") as dst:
+                        dst.write(src.read())
+                self.assertEqual(self.main(["--check", "--dest", d]), 0)
+                with open(os.path.join(d, "d3.min.js"), "ab") as fh:
+                    fh.write(b"//")
+                self.assertEqual(self.main(["--check", "--dest", d]), 1)
+
+    def test_missing_lists_what_is_absent(self):
+        import tempfile
+        with tempfile.TemporaryDirectory() as d:
+            self.assertEqual(frontend.missing(d), sorted(frontend.FILES))

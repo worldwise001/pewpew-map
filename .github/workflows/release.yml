@@ -18,7 +18,10 @@ jobs:
         with:
           python-version: "3.13"
       - run: pip install build twine
+      - run: python scripts/fetch_vendor.py   # third-party frontend files are not in git
+      - run: python scripts/fetch_vendor.py --check   # never publish a wheel without them
       - run: python -m build
+      - run: python -m zipfile -l dist/*.whl | grep -q 'static/vendor/world/countries-10m.json'   # the wheel really carries them
       - run: twine check --strict dist/*
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:

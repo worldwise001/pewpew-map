@@ -1,9 +1,11 @@
 """Where the page gets d3, topojson and the basemaps from: the vendored copies (default) or jsdelivr (`--cdn`).
 
-The files under static/vendor are byte-for-byte the pinned releases below, so the CDN URLs here carry the same
-versions and SRI hashes. index.html always names the vendored paths; with --cdn the server rewrites it as it serves it.
+The files under static/vendor (not in git: scripts/fetch_vendor.py downloads them) are byte-for-byte the pinned releases
+below, so the CDN URLs here carry the same versions and SRI hashes.
+index.html always names the vendored paths; with --cdn the server rewrites it as it serves it.
 """
 import json
+import os
 import re
 
 JSDELIVR = "https://cdn.jsdelivr.net/"
@@ -21,6 +23,14 @@ FILES = {
     "lakes/ne_110m_lakes.geojson": (_LAKES + "ne_110m_lakes.geojson", "sha384-Xr2hBjNq02ZYwrcolIAYIvRNwWEygbHyI1TAhAUEBFJoKi9Jrwn0XVY9FYITzta8"),
     "lakes/ne_50m_lakes.geojson": (_LAKES + "ne_50m_lakes.geojson", "sha384-/glkR903+JPrcnf50aYcGt4NgJXaZ9+bRMxtqwS/aijMpbsEZBRB2fTi3Oz0oG+L"),
 }
+FETCH_HINT = "uv run python scripts/fetch_vendor.py"
+
+
+def missing(vendor):
+    """The vendored files (paths under `vendor`) that are not there."""
+    return sorted(p for p in FILES if not os.path.isfile(os.path.join(vendor, p)))
+
+
 _SCRIPT = re.compile(r'<script src="/vendor/([^"]+)"></script>')
 
 

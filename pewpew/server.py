@@ -35,7 +35,24 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, frontend, infra, macs, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan, suggest
+from . import (
+    autotrace,
+    badges,
+    cloud,
+    frontend,
+    infra,
+    macs,
+    mikrotik,
+    ownlookups,
+    pops,
+    probable,
+    procs,
+    providers,
+    refresh,
+    sanity,
+    shodan,
+    suggest,
+)
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path

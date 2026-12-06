@@ -31,3 +31,8 @@ htmlcov/
 build/
 *.egg-info/
 uv.lock
+
+# third-party frontend files: downloaded by scripts/fetch_vendor.py (see pewpew/static/vendor/README.md), never committed
+pewpew/static/vendor/*
+!pewpew/static/vendor/.gitkeep
+!pewpew/static/vendor/README.md
