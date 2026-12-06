@@ -75,10 +75,10 @@ What comes back is used as hints: ports, hostnames (reverse DNS and certificate 
 
 A traceroute runs when you click a host. pewpew also traces in the background:
 
-- to the busiest hosts you already talk to
-- 2 at a time by default (`--auto-trace N`)
+- to the hosts you already talk to: ones we can't place first, then the busiest
+- 4 at a time by default (`--auto-trace N`), and 8 for the first 10 minutes after start (`--trace-burst SECONDS`)
 - one per /24 (IPv6 /48) per day
-- with a pause between starts
+- with a pause between starts (1.5 s, 0.5 s during the burst)
 
 `--auto-trace 0` turns the background part off. The `↯` button in the header shows the queue.
 

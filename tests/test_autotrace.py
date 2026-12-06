@@ -104,3 +104,13 @@ class AutoTraceTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BurstTest(unittest.TestCase):
+    def test_burst_is_faster_then_ends(self):
+        t = autotrace.AutoTracer(FakeLookups(), gap=1.5, burst=600, burst_gap=0.5)
+        self.assertTrue(t.bursting())
+        self.assertTrue(t.status()["burst"])
+        t.started -= 601
+        self.assertFalse(t.bursting())
+        self.assertEqual(autotrace.AutoTracer(FakeLookups(), burst=0).burst_workers, 0)

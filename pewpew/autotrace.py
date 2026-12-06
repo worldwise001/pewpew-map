@@ -43,8 +43,12 @@ def prefix_of(ip):
 
 
 class AutoTracer:
-    def __init__(self, lookups, workers=2, gap=3.0, refresh=DAY, max_queue=5000, wait=120):
+    def __init__(self, lookups, workers=4, gap=1.5, refresh=DAY, max_queue=5000, wait=120,
+                 burst=600, burst_workers=4, burst_gap=0.5):
+        """burst: for this many seconds after start, `burst_workers` extra workers run and starts are `burst_gap`
+        apart, because at launch every host is new and nothing is mapped yet. 0 turns the burst off."""
         self.lookups, self.workers, self.gap, self.refresh = lookups, workers, gap, refresh
+        self.burst, self.burst_workers, self.burst_gap, self.started = burst, burst_workers if burst else 0, burst_gap, time.time()
         self.max_queue, self.wait = max_queue, wait
         self.heap, self.queued, self.seq = [], set(), itertools.count()
         self.prefix_done = {}               # prefix -> when we last traced into it
@@ -54,6 +58,9 @@ class AutoTracer:
         self.done = self.skipped = 0
         self.active = {}                    # ip -> when its trace started
         self.recent = collections.deque(maxlen=8)   # (ip, finished at) of the last traces
+
+    def bursting(self):
+        return time.time() - self.started < self.burst
 
     # ---- feeding the queue
     def candidates(self, state):
@@ -83,7 +90,8 @@ class AutoTracer:
             self.wake.notify()
         return True
 
-    def sweep(self, state, limit=200):
+    def sweep(self, state, limit=None):
+        limit = limit or (600 if self.bursting() else 200)
         n = 0
         for b, ip in self.candidates(state)[:limit]:
             if self.lookups.traced_recently(ip, self.refresh):
@@ -106,8 +114,9 @@ class AutoTracer:
                 self.skipped += 1           # a neighbour in the same prefix got traced while this one waited
                 return ""
             self.prefix_done[pfx] = time.time()
-            pause = self.last_start + self.gap - time.time()
-            self.last_start = max(time.time(), self.last_start + self.gap)
+            gap = min(self.gap, self.burst_gap) if self.bursting() else self.gap
+            pause = self.last_start + gap - time.time()
+            self.last_start = max(time.time(), self.last_start + gap)
         if pause > 0:
             time.sleep(pause)
         return ip
@@ -134,9 +143,12 @@ class AutoTracer:
                 self.recent.append((ip, time.time()))
                 self.done += 1
 
-    def worker(self):
+    def worker(self, n=0):
         while True:
-            ip = self.next_ip()
+            if n >= self.workers and not self.bursting():   # an extra burst worker: idle once the burst is over
+                time.sleep(5)
+                continue
+            ip = self.next_ip(timeout=5)
             if ip:
                 try:
                     self.run_one(ip)
@@ -145,15 +157,15 @@ class AutoTracer:
 
     def status(self):
         with self.lock:
-            return {"workers": self.workers, "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
+            return {"workers": self.workers, "burst": self.bursting(), "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
                     "prefixes": len(self.prefix_done),
                     "active": [[ip, round(time.time() - t0)] for ip, t0 in self.active.items()],
                     "next": [[ip, -w] for w, _s, ip in heapq.nsmallest(8, self.heap)],   # [ip, bytes] busiest first
                     "recent": [[ip, round(time.time() - t)] for ip, t in reversed(self.recent)]}
 
     def start(self, state, sweep_every=10):
-        for i in range(self.workers):
-            threading.Thread(target=self.worker, daemon=True, name=f"autotrace-{i}").start()
+        for i in range(self.workers + self.burst_workers):
+            threading.Thread(target=self.worker, args=(i,), daemon=True, name=f"autotrace-{i}").start()
 
         def feeder():
             while True:
@@ -165,5 +177,5 @@ class AutoTracer:
                             del self.prefix_done[p]
                 except Exception:
                     pass
-                time.sleep(sweep_every)
+                time.sleep(3 if self.bursting() else sweep_every)
         threading.Thread(target=feeder, daemon=True, name="autotrace-feed").start()

@@ -41,7 +41,8 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 | `--bind 0.0.0.0 --auth user:pass` | view from other machines (`--auth` can also come from `$PEWPEW_AUTH`) |
 | `--ping-hosts` | opt in to one active ping per remote host per day, to rule out places a ping time makes impossible (off by default; never with `--demo`/`--offline`; see [privacy](privacy.md)) |
 | `--show-own-lookups` | draw pewpew's own lookup connections (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads), which are hidden by default |
-| `--auto-trace N` | background traceroutes, N at a time (default 2; 0 = off; off with `--demo`/`--offline`) |
+| `--auto-trace N` | background traceroutes, N at a time (default 4; 0 = off; off with `--demo`/`--offline`) |
+| `--trace-burst SECONDS` | trace faster for this long after start, while every host is new: 4 more at a time and a start every 0.5 s (default 600; 0 = off) |
 | `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable) |
 | `--retention 7d` | history kept for `/hits` |
 | `--cable-details` | also fetch each undersea cable's page from TeleGeography (about 700 requests, 1-2 s apart, spread over about a day, once a year) for exact landing links, RFS year, length and owners. Off by default; see [privacy.md](privacy.md) |

@@ -1623,9 +1623,12 @@ def main():
                       help="draw pewpew's own lookup traffic (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads) "
                            "instead of hiding it")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
-    data.add_argument("--auto-trace", type=int, default=2, metavar="N",
+    data.add_argument("--auto-trace", type=int, default=4, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
-                           "per day (default 2; 0 = off; always off with --demo or --offline)")
+                           "per day (default 4; 0 = off; always off with --demo or --offline)")
+    data.add_argument("--trace-burst", type=int, default=600, metavar="SECONDS",
+                      help="after start, trace faster for this long (4 more at a time, a start every 0.5 s) while "
+                           "every host is new; 0 = no burst (default 600)")
     data.add_argument("--ping-hosts", action="store_true",
                       help="opt in to active pings: one probe (3 echo requests) per remote host per day, only for hosts "
                            "pewpew has seen, one at a time, to rule out places a ping time makes impossible "
@@ -1730,9 +1733,10 @@ def main():
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
     if args.auto_trace > 0 and not args.offline and args.source != "demo":  # demo: real traces would reveal your path
-        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace)
+        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst)
         Handler.tracer.start(state)
-        print(f"trace:   auto-tracing busy remote hosts, {args.auto_trace} at a time, one per /24 per day")
+        print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per day"
+              + (f"; faster for the first {args.trace_burst // 60} min" if args.trace_burst else ""))
 
     srv = QuietServer((args.bind, args.port), Handler)
     srv.daemon_threads = True
