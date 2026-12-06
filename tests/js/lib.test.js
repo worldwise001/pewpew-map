@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -598,4 +598,16 @@ test('ispRoutes: the ISP trunk in path order, handoffs grouped by kind, routes w
   assert.deepEqual([...r.inside], ['198.51.100.5']);
   assert.deepEqual([...r.direct], ['198.51.100.6']);
   assert.deepEqual([...r.outside], ['198.51.100.7']);
+});
+
+test('stretchFacts: ends, length and the routers on a shared stretch', () => {
+  const H = [0, 0], A = [1, 0], B = [2, 0], C = [3, 0];
+  const hop = (ip, extra = {}) => [{ ip, ...extra }];
+  const routes = new Map([
+    ['198.51.100.1', { path: [A, B, C], hops: [hop('192.0.2.1'), hop('192.0.2.2'), hop('198.51.100.1')] }],
+    ['198.51.100.2', { path: [A, B], hops: [hop('192.0.2.1'), hop('192.0.2.3', { private: true })] }]]);
+  const f = stretchFacts([[H, A], [A, B]], ['198.51.100.1', '198.51.100.2'], routes, (a, b) => Math.abs(a[0] - b[0]) * 10);
+  assert.deepEqual(f.from, H); assert.deepEqual(f.to, B);
+  assert.equal(f.km, 20); assert.deepEqual([...f.routers].sort(), ['192.0.2.1', '192.0.2.2']);   // not C's router, not a private one
+  assert.equal(stretchFacts([], [], routes, () => 0), null);
 });
