@@ -19,10 +19,12 @@ GeoIP often knows only the country, which puts US addresses on one dot in Kansas
 - **The pewpew-map server** holds the host records and calls `place_host` through `/api/placement`.
 - **The page** sends the three facts only it knows (the ping time, the route's last placed hop and your home), draws what comes back and stacks dots that share a spot.
 
-Two cases follow from pewpath's rules:
+Three cases follow from pewpath's rules:
 
 - **Provider networks.** AWS, Google, Microsoft, Meta, Cloudflare and a few others answer from inside their own datacenters, so a traceroute ends at the best hop before them. When GeoIP knows only the country, pewpew draws the host at that hop, tagged `trace`, at low confidence.
 - **Edge networks.** The hints list some networks as edge networks by ASN. pewpew draws their hosts near you, and the badge reads `edge?` until a ping confirms it. A reply slower than 40 ms is too slow for a nearby PoP, so the host then loses the `edge` tag.
+
+- **Kansas guesses.** GeoIP databases drop a block they cannot place on Kansas City or the middle of the US. pewpew never draws a big provider's host or router there on GeoIP alone. The host is unplaced, or goes to its traceroute's last placed hop.
 
 When pewpew has no ping for a host, it uses the round trip its traceroute measured to that host.
 
