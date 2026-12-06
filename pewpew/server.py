@@ -1230,6 +1230,8 @@ class Handler(BaseHTTPRequestHandler):
     state = lookups = topology = pops = infra = tracer = None
     info = {}
     auth = None
+    allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
+    timeout = 120          # idle/stalled connections (a client that stops reading the event stream) give up
     protocol_version = "HTTP/1.1"
     server_version = "pewpew"
     sys_version = ""
@@ -1263,6 +1265,19 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         return False
 
+    def _host_ok(self):
+        # DNS rebinding: a page on evil.example whose name is re-pointed at 127.0.0.1 reaches this server as
+        # same-origin, so it could read the map and send the X-Pewpew header. Its requests still say
+        # "Host: evil.example", so refuse names we weren't started for (only matters without --auth).
+        if self.allowed_hosts is None:
+            return True
+        host = self.headers.get("Host", "").lower()
+        host = host[1:].partition("]")[0] if host.startswith("[") else host.partition(":")[0]
+        if host in self.allowed_hosts:
+            return True
+        self._json({"error": "unexpected Host header"}, 421)
+        return False
+
     def _action_ok(self):
         # Endpoints with outside effects need a custom header: browsers can't send it cross-site
         # without a CORS preflight, which this server never approves.
@@ -1272,7 +1287,7 @@ class Handler(BaseHTTPRequestHandler):
         return False
 
     def do_GET(self):
-        if not self._authorized():
+        if not self._host_ok() or not self._authorized():
             return
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
@@ -1387,6 +1402,13 @@ class Handler(BaseHTTPRequestHandler):
             pass
         finally:
             self.state.clients.remove(q)
+
+
+def local_host_names(bind):
+    """Host header names that mean this machine when listening on loopback only, else None (any)."""
+    if bind not in ("127.0.0.1", "::1", "localhost"):
+        return None
+    return {"localhost", "127.0.0.1", "::1", bind}
 
 
 def broadcast_tick(state, n, retention):
@@ -1535,6 +1557,7 @@ def main():
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
     Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
     Handler.topology = poller
+    Handler.allowed_hosts = None if args.auth else local_host_names(args.bind)
     # Which CDN/anycast PoPs serve us: places anycast hosts where they really are. Skipped for --demo:
     # the traffic is made up, and real PoPs would reveal where the machine running the demo is.
     if not args.offline and args.source != "demo":

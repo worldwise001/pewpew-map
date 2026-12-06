@@ -15,6 +15,7 @@ from pewpew.store import Store
 
 class HTTPTest(unittest.TestCase):
     auth = None
+    allowed_hosts = None
 
     @classmethod
     def setUpClass(cls):
@@ -29,6 +30,7 @@ class HTTPTest(unittest.TestCase):
         class H(server.Handler):
             pass
         H.state, H.lookups, H.auth = cls.state, Lookups(Geo(None, None), store, offline=True, shodan=False), cls.auth
+        H.allowed_hosts = cls.allowed_hosts
         H.info = {"source": "test", "mode": "test", "retention": 86400, "exporters": {}}
         cls.httpd = server.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
@@ -105,6 +107,23 @@ class OpenServerTest(HTTPTest):
         for evil in ("/../server.py", "/%2e%2e/server.py", "/static/../../etc/passwd", "/nope.txt"):
             with self.subTest(path=evil):
                 self.assertEqual(self.get(evil)[0], 404)
+
+
+class LoopbackHostTest(HTTPTest):
+    allowed_hosts = server.local_host_names("127.0.0.1")
+
+    def test_rebound_hostnames_are_refused(self):
+        self.assertEqual(self.get("/api/snapshot", {"Host": "evil.example"})[0], 421)
+        self.assertEqual(self.get("/api/snapshot", {"Host": "evil.example:8765"})[0], 421)
+        self.assertEqual(self.get("/api/snapshot", {"Host": "127.0.0.1.evil.example"})[0], 421)
+        for ok in ("127.0.0.1:8765", "localhost", "LOCALHOST:8765", "[::1]:8765"):
+            with self.subTest(host=ok):
+                self.assertEqual(self.get("/api/snapshot", {"Host": ok})[0], 200)
+
+    def test_only_loopback_binds_restrict_hosts(self):
+        self.assertIsNone(server.local_host_names("0.0.0.0"))
+        self.assertIsNone(server.local_host_names("192.0.2.10"))
+        self.assertIn("localhost", server.local_host_names("localhost"))
 
 
 class QuietServerTest(unittest.TestCase):
