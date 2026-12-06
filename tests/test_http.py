@@ -112,7 +112,7 @@ class OpenServerTest(HTTPTest):
         code, _, body = self.get("/api/suggestions")
         self.assertEqual(code, 200)
         out = json.loads(body)
-        self.assertEqual(list(out), ["groups"])
+        self.assertEqual(sorted(out), ["entities", "names"])
         self.assertNotIn("93.184.216.34", body.decode())
         self.assertNotIn("192.168.1", body.decode())
 

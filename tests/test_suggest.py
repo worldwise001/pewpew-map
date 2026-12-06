@@ -1,8 +1,9 @@
-import json
 import os
 import tempfile
 import time
 import unittest
+
+import pewpath
 
 from pewpew import server, suggest
 from pewpew.geo import Geo
@@ -10,9 +11,13 @@ from pewpew.lookups import Lookups
 from pewpew.store import Store
 
 
-def cand(ip, name="", asn=64500, as_name="EXAMPLE-NET Example Networks", geo=None):
-    geo = geo if geo is not None else {"cc": "US"}
-    return {"ip": ip, "name": name, "asn": asn, "as_name": as_name, "evidence": {"geo": geo, "asn": asn, "name": name or None}}
+def hop(ip, name, asn=64500, as_name="EXAMPLE-NET Example Networks", weight=1000, path="a", geo=None):
+    return {"ip": ip, "name": name, "asn": asn, "as_name": as_name, "weight": weight, "path": path,
+            "evidence": {"geo": geo if geo is not None else {"cc": "US"}, "asn": asn, "name": name}}
+
+
+def host(ip, asn, nbytes, first=1e9, name="N"):
+    return {"ip": ip, "asn": asn, "as_name": name, "bytes": nbytes, "first": first}
 
 
 class NameTest(unittest.TestCase):
@@ -30,45 +35,93 @@ class NameTest(unittest.TestCase):
         self.assertEqual(suggest.pattern_of("example.net"), "")
 
 
-class BuildTest(unittest.TestCase):
-    def test_groups_by_network_and_pattern_ranked_by_count(self):
-        cs = [cand("8.8.8.%d" % i, "r%d.core.example.net" % i) for i in range(1, 4)]
-        cs += [cand("9.9.9.1", "x.other.example.org", 64501, "OTHER-NET")]
-        out = suggest.build(cs)
-        self.assertEqual([(g["asn"], g["pattern"], g["count"]) for g in out],
-                         [(64500, "*.example.net", 3), (64501, "*.example.org", 1)])
-        self.assertEqual(out[0]["samples"], ["r1.core.example.net", "r2.core.example.net", "r3.core.example.net"])
-        self.assertIn("not placed (country only)", out[0]["reasons"])
+class TokenTest(unittest.TestCase):
+    def test_site_looking_names(self):
+        self.assertEqual(suggest.site_tokens("ae1.cr2.fra1.example.net"), [])   # an airport code pewpath knows
+        self.assertEqual(suggest.site_tokens("gw.usnyc3-vip.example.net"), ["usnyc3"])
+        self.assertEqual(suggest.site_tokens("ashburnbk.example.net"), ["ashburnbk"])
+        self.assertEqual(suggest.site_tokens("r1.site-12.example.net"), ["site-12"])
+        self.assertEqual(suggest.site_tokens("gw.zzq9.example.co.uk"), ["zzq9"])
 
-    def test_placed_hosts_are_not_suggestions(self):
-        geo = {"cc": "DE", "lat": 50.11, "lon": 8.68, "radius": 20, "city": "Frankfurt"}
-        out = suggest.build([cand("8.8.8.9", "ae1.cr2.fra1.example.net", geo=geo)])
-        self.assertFalse([g for g in out if "not placed (country only)" in g["reasons"]])
+    def test_ordinary_names_have_no_token(self):
+        for n in ("xe-0-1.br1.example.net", "core-ge0.example.net", "ae12.cr3.example.net", "mail.example.net",
+                  "static.example.net", "host-3.example.net", "frankfurt.example.net"):
+            self.assertEqual(suggest.site_tokens(n), [], n)
 
-    def test_private_own_and_duplicate_addresses_are_skipped(self):
-        cs = [cand("192.168.1.5", "nas.example.net"), cand("10.0.0.1"), cand("127.0.0.1"), cand("fe80::1"),
-              cand("8.8.8.50", "me.example.net"), cand("not-an-ip"), cand("8.8.8.9", "a.example.net"),
-              cand("8.8.8.9", "a.example.net")]
-        out = suggest.build(cs, own={"8.8.8.50"})
-        self.assertEqual([(g["count"], g["samples"]) for g in out], [(1, ["a.example.net"])])
+    def test_registered_domain_is_not_a_token(self):
+        self.assertEqual(suggest.site_tokens("gw.zzq9.example.net"), ["zzq9"])
+        self.assertEqual(suggest.site_tokens("router.abc12.net"), [])
 
-    def test_a_named_record_beats_an_unnamed_one_and_nameless_unknowns_are_dropped(self):
-        out = suggest.build([cand("8.8.8.9", ""), cand("8.8.8.9", "a.example.net"), cand("8.8.4.4", "", 0, "")])
-        self.assertEqual([(g["pattern"], g["count"]) for g in out], [("*.example.net", 1)])
+
+class ThresholdTest(unittest.TestCase):
+    def test_buckets_are_coarse(self):
+        self.assertEqual([suggest.share_bucket(x) for x in (0.5, 0.07, 0.03, 0.015, 0.005, 0.0001)],
+                         ["10%+", "5-10%", "2-5%", "1-2%", "0.1-1%", ""])
+
+    def test_entity_threshold(self):
+        self.assertTrue(suggest.entity_wanted(0.02, 1))
+        self.assertTrue(suggest.entity_wanted(0.0, 10))
+        self.assertFalse(suggest.entity_wanted(0.019, 9))
+
+
+class NameItemsTest(unittest.TestCase):
+    def test_only_unresolved_site_looking_names_ranked_by_traffic(self):
+        hops = [hop("8.8.8.1", "ashburnbk.example.net", weight=10, path="a"),
+                hop("8.8.8.2", "r1.site-12.example.org", weight=500, path="b"),
+                hop("8.8.8.3", "xe-0-1.br1.example.net", weight=9999),              # ordinary name
+                hop("8.8.8.4", "cr1.sttlwa01.example.net", weight=9999),            # a code pewpath knows
+                hop("8.8.8.5", "", weight=9999),                                    # no name
+                hop("8.8.8.1", "ashburnbk.example.net", weight=10, path="c")]
+        out = suggest.name_items(hops)
+        self.assertEqual([(e["name"], e["weight"], len(e["paths"])) for e in out],
+                         [("r1.site-12.example.org", 500, 1), ("ashburnbk.example.net", 20, 2)])
+
+    def test_private_own_local_and_residential_style_names_are_skipped(self):
+        hops = [hop("192.168.1.5", "r1.site-12.example.net"), hop("8.8.8.9", "r1.site-12.example.net"),
+                hop("8.8.4.4", "nas.site-1.local"), hop("8.8.8.6", "8-8-8-6.site-1.example.net")]
+        out = suggest.name_items(hops, own={"8.8.8.9"})
+        self.assertEqual(out, [])
 
     def test_capped(self):
-        cs = [cand("8.8.8.%d" % i, asn=64600 + i, as_name="N%d" % i) for i in range(1, 80)]
-        self.assertEqual(len(suggest.build(cs, limit=suggest.MAX_GROUPS)), suggest.MAX_GROUPS)
+        hops = [hop("8.8.8.%d" % i, "gw.site-%d.example.net" % i) for i in range(1, 60)]
+        self.assertEqual(len(suggest.name_items(hops, limit=suggest.MAX_NAMES)), suggest.MAX_NAMES)
 
-    def test_nothing_private_in_the_output(self):
-        out = json.dumps(suggest.build([cand("8.8.8.9", "8-8-8-9.dyn.example.net")]))
-        self.assertNotIn("8.8.8.9", out)
-        self.assertNotIn("8-8-8-9", out)
-        self.assertEqual(set(suggest.build([cand("8.8.8.9")])[0]), {"asn", "network", "pattern", "count", "samples", "reasons"})
+
+class EntityItemsTest(unittest.TestCase):
+    def test_large_unknown_networks_only(self):
+        hosts = [host("8.8.8.1", 64500, 800), host("8.8.8.2", 64500, 100),           # 90% of traffic, unknown
+                 host("8.8.4.4", 64501, 10),                                          # small
+                 host("9.9.9.1", 64502, 10, name="SMALL")]
+        hosts += [host("1.1.1.%d" % i, 64503, 0) for i in range(1, 11)]               # many hosts, no traffic
+        out = suggest.entity_items(hosts, 1000, now=1e9 + 3 * 86400)
+        self.assertEqual([(e["asn"], e["size"], e["hosts"], e["seen_days"]) for e in out],
+                         [(64500, "10%+", 2, 3), (64503, "", 10, 3)])
+
+    def test_networks_pewpath_knows_are_left_out(self):
+        h = pewpath.hints.Hints()
+        h.provider_asns[64500] = "Example Cloud"
+        out = suggest.entity_items([host("8.8.8.1", 64500, 900), host("8.8.4.4", 64501, 100)], 1000, hints=h)
+        self.assertEqual([e["asn"] for e in out], [64501])
+
+
+class BuildTest(unittest.TestCase):
+    def test_shape_and_no_addresses(self):
+        data = {"total": 1000.0, "hosts": [host("8.8.8.1", 64500, 900)],
+                "hops": [hop("8.8.4.4", "ashburnbk.example.net", weight=500)]}
+        out = suggest.build(data)
+        self.assertEqual(set(out), {"names", "entities"})
+        n, e = out["names"][0], out["entities"][0]
+        self.assertEqual((n["kind"], n["size"], n["tokens"]), ("name", "10%+", ["ashburnbk"]))
+        self.assertEqual((e["kind"], e["asn"], e["size"]), ("entity", 64500, "10%+"))
+        text = repr(out)
+        for ip in ("8.8.8.1", "8.8.4.4"):
+            self.assertNotIn(ip, text)
+        self.assertNotIn("share", repr(n))
+        self.assertNotIn("bytes", text)
 
 
 class GatherTest(unittest.TestCase):
-    def test_gather_reads_hosts_and_saved_traces(self):
+    def test_gather_reads_hosts_and_saved_traces_and_builds_names(self):
         with tempfile.TemporaryDirectory() as d:
             store = Store(os.path.join(d, "s.sqlite"))
             geo = Geo(None, None)
@@ -77,11 +130,12 @@ class GatherTest(unittest.TestCase):
                        "proto": "TLSv1.3", "info": "", "sport": 50000, "dport": 443, "sni": "", "dhcp_name": "",
                        "answers": (), "qname": "", "tr": "tcp"})
             hops = [{"ttl": 1, "ip": "192.168.1.1", "private": True, "name": "gw.lan", "geo": None, "rtt": 1.0},
-                    {"ttl": 2, "ip": "8.8.8.77", "private": False, "name": "core1.example.net", "asn": 64500,
+                    {"ttl": 2, "ip": "8.8.8.77", "private": False, "name": "ashburnbk.example.net", "asn": 64500,
                      "as_name": "EXAMPLE-NET", "geo": {"cc": "US"}, "rtt": 9.0}]
             store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
             lk = Lookups(geo, store, offline=True, shodan=False)
-            ips = {c["ip"] for c in suggest.gather(st, lk, server.place_evidence)}
-            self.assertEqual(ips, {"93.184.216.34", "8.8.8.77"})   # not the LAN host, not the private hop
-            out = suggest.build(suggest.gather(st, lk, server.place_evidence))
-            self.assertIn("*.example.net", [g["pattern"] for g in out])
+            data = suggest.gather(st, lk, server.place_evidence)
+            self.assertEqual([h["ip"] for h in data["hosts"]], ["93.184.216.34"])   # not the LAN host
+            self.assertEqual([h["ip"] for h in data["hops"]], ["8.8.8.77"])         # not the private hop
+            self.assertEqual(data["hops"][0]["weight"], data["total"])
+            self.assertEqual([n["name"] for n in suggest.build(data)["names"]], ["ashburnbk.example.net"])

@@ -1492,8 +1492,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
         if u.path == "/api/suggestions":   # unidentified networks and names to send back by hand: read-only, see suggest.py
             own = set(st.self_ips) | {st.gateway, self.pops.wan_ip() if self.pops else None}
-            return self._json({"groups": suggest.build(suggest.gather(st, lk, place_evidence), st.hints,
-                                                       probable.bundle(self.refresher), own)})
+            return self._json(suggest.build(suggest.gather(st, lk, place_evidence), st.hints, probable.bundle(self.refresher), own))
         if u.path == "/api/infra":
             return self._json(infra.payload(self.refresher))
         if u.path == "/api/providers":
