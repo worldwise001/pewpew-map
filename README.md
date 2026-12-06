@@ -76,6 +76,7 @@ Project:
 
 - [To do](https://github.com/worldwise001/pewpew-map/blob/main/docs/roadmap.md)
 - [Development](https://github.com/worldwise001/pewpew-map/blob/main/docs/development.md) and [notes for AI agents](https://github.com/worldwise001/pewpew-map/blob/main/AGENTS.md)
+- [Frontend files](https://github.com/worldwise001/pewpew-map/blob/main/docs/static-files.md): what each script under `pewpew/static/` owns, and the load order
 
 ## License
 

@@ -20,7 +20,7 @@ node --test                                         # frontend unit tests (tests
 ```bash
 uv run --with 'coverage[toml]' coverage run -m unittest discover -s tests -t . && uv run --with 'coverage[toml]' coverage report
 uvx ruff check .
-for f in pewpew/static/*.js; do node --check "$f"; done
+for f in pewpew/static/*.js pewpew/static/js/*.js; do node --check "$f"; done
 ```
 
 Semgrep, with the same rules as CI:

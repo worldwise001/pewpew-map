@@ -44,7 +44,7 @@ Getting locations right is most of the subtle work; see [docs/locations.md](docs
 ```bash
 python3 -m unittest discover -s tests -t .
 ruff check .
-node --check pewpew/static/*.js
+node --check pewpew/static/*.js pewpew/static/js/*.js
 node --test    # frontend unit tests in tests/js (node:test, no dependencies)
 uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/github-actions --metrics=off --error
 ```
