@@ -3,7 +3,7 @@ import time
 import unittest
 from types import SimpleNamespace
 
-from pewpew import autotrace
+from pewpew import autotrace, lookups
 
 
 class FakeLookups:
@@ -197,7 +197,12 @@ class NextUpTest(unittest.TestCase):
 class DefaultsTest(unittest.TestCase):
     def test_shipped_defaults(self):
         t = autotrace.AutoTracer(FakeLookups(), burst=0)
-        self.assertEqual((t.refresh // 60, t.active_refresh // 60), (60, 10))
+        self.assertEqual((t.refresh // 60, t.active_refresh // 60, t.workers), (60, 10, 12))
+
+    def test_workers_are_bounded(self):
+        self.assertEqual(autotrace.AutoTracer(FakeLookups(), workers=500, burst=0).workers, autotrace.MAX_WORKERS)
+        self.assertEqual(autotrace.AutoTracer(FakeLookups(), workers=-3, burst=0).workers, 1)
+        self.assertLess(autotrace.MAX_WORKERS + 4, lookups.MAX_TRACES)   # the burst's extra workers fit too
 
 
 class EmptyTraceTest(unittest.TestCase):

@@ -38,7 +38,8 @@ REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")
 DAY = 86400
 PING_RE = re.compile(r"=\s*([\d.]+)/([\d.]+)/")   # "round-trip min/avg/max/... = 12.3/12.9/13.4/0.4 ms" (macOS and Linux)
 PING_GAP = 3      # seconds between two active pings, and only one runs at a time
-MAX_TRACES = 16   # traceroutes running at once (each is a process, a pty and a few threads)
+MAX_TRACES = 48   # traceroutes running at once (each is a process, a pty and a thread per hop for its name): room for
+                  # the most --auto-trace workers (autotrace.MAX_WORKERS), the start-up burst and a few by hand
 
 
 def valid_ip(ip):

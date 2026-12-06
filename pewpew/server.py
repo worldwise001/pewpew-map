@@ -1718,9 +1718,9 @@ def main():
     data.add_argument("--sanity-keep", type=parse_duration, default=parse_duration("30d"), metavar="DUR",
                       help="the sanity check deletes traceroutes older than this (default 30d)")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
-    data.add_argument("--auto-trace", type=int, default=4, metavar="N",
+    data.add_argument("--auto-trace", type=int, default=12, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
-                           "per --trace-refresh (default 4; 0 = off; always off with --demo or --offline)")
+                           "per --trace-refresh (default 12, at most 32; 0 = off; always off with --demo or --offline)")
     data.add_argument("--retrace-active", type=int, default=10, metavar="MINUTES",
                       help="trace a host again this often while it has live traffic, so busy paths stay fresh; also set in the "
                            "settings panel (default 10; 0 = only the --trace-refresh interval)")
@@ -1845,7 +1845,7 @@ def main():
         Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst, fine_asns=fine_asns(lookups.hints),
                                              refresh=max(5, args.trace_refresh) * 60, active_refresh=max(0, args.retrace_active) * 60)
         Handler.tracer.start(state)
-        print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per {args.trace_refresh} min"
+        print(f"trace:   auto-tracing remote hosts (unplaced first), {Handler.tracer.workers} at a time, one per /24 per {args.trace_refresh} min"
               + (f"; faster for the first {args.trace_burst // 60} min" if args.trace_burst else ""))
 
     if not args.no_sanity and args.source != "demo":   # a demo's database is throwaway

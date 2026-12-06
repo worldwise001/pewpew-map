@@ -18,6 +18,7 @@ import time
 from pewpath import geohint
 
 DAY = 86400
+MAX_WORKERS = 32    # most traceroutes the background tracer runs at once
 
 
 TIER = 10 ** 15     # outweighs any byte count: a host's need for a trace decides the order, traffic breaks ties
@@ -49,10 +50,11 @@ def prefix_of(ip, fine=False):
 
 
 class AutoTracer:
-    def __init__(self, lookups, workers=4, gap=1.5, refresh=3600, max_queue=5000, wait=120,
+    def __init__(self, lookups, workers=12, gap=1.5, refresh=3600, max_queue=5000, wait=120,
                  burst=600, burst_workers=4, burst_gap=0.5, fine_asns=(), active_refresh=600, active_window=600):
         """burst: for this many seconds after start, `burst_workers` extra workers run and starts are `burst_gap`
         apart, because at launch every host is new and nothing is mapped yet. 0 turns the burst off."""
+        workers = max(1, min(int(workers), MAX_WORKERS))
         self.lookups, self.workers, self.gap, self.refresh = lookups, workers, gap, refresh
         self.burst, self.burst_workers, self.burst_gap, self.started = burst, burst_workers if burst else 0, burst_gap, time.time()
         self.max_queue, self.wait = max_queue, wait
