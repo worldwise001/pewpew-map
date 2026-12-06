@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery } = require('../../pewpew/static/lib.js');
+  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -141,4 +141,13 @@ test('hopDotNote: low if all are low, medium if none is high, nothing otherwise'
   assert.equal(hopDotNote([me, hi]), '');
   assert.equal(hopDotNote([{}]), '');
   assert.equal(hopDotNote([]), '');
+});
+
+test('pingRulesOut: only a place the ping time makes impossible; never a stretch factor', () => {
+  const km = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);   // km straight from [x, y] fake plane
+  assert.equal(pingRulesOut([0, 0], [5000, 0], 20, 20, km), true);    // 20 ms allows 2000 km (+120)
+  assert.equal(pingRulesOut([0, 0], [2200, 0], 20, 20, km), true);    // just past 2000 + 100 slack + 20
+  assert.equal(pingRulesOut([0, 0], [2100, 0], 20, 20, km), false);   // inside the slack
+  assert.equal(pingRulesOut([0, 0], [1500, 0], 20, 20, km), false);   // 75% of the bound: kept
+  assert.equal(pingRulesOut([0, 0], [5000, 0], null, 20, km), false); // no ping: no claim
 });

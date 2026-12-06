@@ -188,6 +188,10 @@ function placeGlobal(h) {
   h.locBy = h.pop ? 'pop' : h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
   // nothing better than "somewhere in this country": not drawn on a fake centroid unless asked
   h.unplaced = vague && !route && !h.edge;
+  // plain GeoIP can be wrong anywhere: a ping time from here that rules the place out unplaces the host
+  h.pingBad = !placedBy && !h.unplaced && !route && !h.pop && !h.edge && !h.anycast && S.homeSet && g.lat != null &&
+    pingRulesOut(S.home, [g.lon, g.lat], h.pingMs, g.radius, (a, b) => d3.geoDistance(a, b) * 6371);
+  if (h.pingBad) h.unplaced = true;
   h.coarse = h.unplaced || g.loc_src === 'registry';  // hollow dot = a guess
   const base = h.pop ? [h.pop.lon, h.pop.lat]
     : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
@@ -761,7 +765,8 @@ function locTag(h) {
     case 'hint': return ['hint', 'pinned by a hints file'];
     case 'asn': return ['ASN', "network's only site (hints file)"];
     case 'country': return ['≈country', 'country only (GeoIP)'];
-    default: return +g.radius >= 500 || g.lat == null ? ['≈country', 'country only (GeoIP)']
+    default: if (h.pingBad) return ['≈ping', `GeoIP says ${g.city || g.country || 'elsewhere'}, but a ${h.pingMs} ms ping from here rules that out`];
+      return +g.radius >= 500 || g.lat == null ? ['≈country', 'country only (GeoIP)']
       : ['GeoIP', `GeoIP${g.radius ? ' ±' + g.radius + ' km' : ''}${geoVotesNote(g.geo_votes, (a, b) => d3.geoDistance(a, b) * 6371) ? ' · ' + geoVotesNote(g.geo_votes, (a, b) => d3.geoDistance(a, b) * 6371) : ''}`];
   }
 }
@@ -1794,6 +1799,21 @@ $('#inbound').classList.toggle('on', S.inboundOnly);
 setFade(S.fade); setApprox(S.approx); setInfra(S.showInfra); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
+// Active ping (opt-in on the server, --ping-hosts): ask about one busy host with a precise plain-GeoIP place at a time.
+// The server probes each host at most once a day and spaces probes out; this only walks the list.
+const pinged = new Set();
+setInterval(async () => {
+  if (!S.caps.ping || !S.homeSet || document.hidden) return;
+  const h = [...S.hosts.values()].filter((x) => isRemote(x) && !pinged.has(x.ip) && x.geo && x.geo.lat != null && +x.geo.radius < 500 &&
+    !x.geo.loc_src && !x.pop && !x.edge && !x.anycast).sort((a, b) => b.act - a.act)[0];
+  if (!h) return;
+  try {
+    const r = await api(`/api/ping?ip=${encodeURIComponent(h.ip)}`);
+    if (r.pending) return;                       // try again next tick
+    pinged.add(h.ip);
+    if (r.rtt != null) { h.pingMs = r.rtt; placeGlobal(h); }
+  } catch { pinged.add(h.ip); }
+}, 4000);
 pollTraceQueue(); setInterval(pollTraceQueue, 5000);
 loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);
 locateHome(false);
