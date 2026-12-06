@@ -60,6 +60,18 @@ class CloudTest(unittest.TestCase):
         off.load()
         self.assertEqual(off.loaded, {})
 
+    def test_load_survives_a_reply_of_the_wrong_shape(self):
+        store = mock.Mock()
+        cached = {"gcp": {"json": ["not", "an", "object"]}, "aws": {"json": AWS}}
+        store.get.side_effect = lambda kind, name, age: cached.get(name)
+        c = cloud.CloudRanges(store)
+        changed = []
+        with mock.patch("urllib.request.urlopen", side_effect=OSError("offline")):
+            c.load(lambda: changed.append(1))   # used to raise AttributeError and end the refresh thread for good
+        self.assertIn("gcp", c.errors)
+        self.assertEqual(c.lookup("3.210.1.1")["region"], "us-east-1")
+        self.assertEqual(changed, [1])
+
     def test_geo_priority(self):
         g = Geo(None, None, cloud=self.ranges())
         self.assertEqual(g.lookup("3.210.1.1")["loc_src"], "cloud")

@@ -247,7 +247,7 @@ class CloudRanges:
         for name in SOURCES:
             try:
                 self.loaded[name] = self.add(self._fetch(name))
-            except (urllib.error.URLError, OSError, ValueError, KeyError) as e:
+            except (urllib.error.URLError, OSError, ValueError, KeyError, TypeError, AttributeError) as e:   # incl. a reply of the wrong shape
                 self.errors[name] = str(getattr(e, "reason", e))
         if on_change:
             on_change()
