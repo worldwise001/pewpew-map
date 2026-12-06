@@ -1255,7 +1255,14 @@ async function refreshPanel() {
   const id = ++panelReq;
   const url = sel.type === 'host' ? `/api/host?ip=${encodeURIComponent(sel.ip)}` : `/api/flow?a=${encodeURIComponent(sel.a)}&b=${encodeURIComponent(sel.b)}`;
   let d;
-  try { d = await (await fetch(url)).json(); } catch { return; }
+  try { d = await (await fetch(url, { signal: AbortSignal.timeout(8000) })).json(); } catch {
+    // keep a panel that already has data; replace a bare "loading…" with why (the 1 s refresh keeps retrying)
+    const empty = $('#panel-body .empty');
+    if (id === panelReq && S.sel === sel && empty && empty.textContent.startsWith('loading')) {
+      empty.textContent = "loading… pewpew isn't answering yet (slow lookups or a flaky connection); retrying";
+    }
+    return;
+  }
   const tr = sel.type === 'host' ? S.traces.get(sel.ip) : null;
   if (tr && tr.status === 'running') { try { S.traces.set(sel.ip, await api(`/api/trace?ip=${encodeURIComponent(sel.ip)}`)); } catch { /* keep last */ } }
   if (id !== panelReq || S.sel !== sel) return;
