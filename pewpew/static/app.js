@@ -346,6 +346,7 @@ const hiddenNow = (e) => !!(S.hidden[S.mode] || []).includes(MODES[S.mode].key(e
 let lastStats = null, statT = performance.now(), inCount = 0;
 function onBatch(msg) {
   for (const m of msg.meta) upsertHost(m);
+  for (const [a, b, n] of msg.fn || []) linkFor(a, b).name = n;  // what the connection was for (SNI / DNS)
   const now = performance.now();
   if (S.devDirty) rebuildDevices();
   const gw = gatewayDev();
@@ -1120,7 +1121,11 @@ cv.addEventListener('mousemove', (e) => {
     const inb = h?.inb ? `<br><span class="scan">${h.inb.toLocaleString()} inbound packets</span>` : '';
     const where = h && isRemote(h) ? `<br><span class="ip">📍 ${esc(locTag(h)[1])}</span>` : '';
     html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${where}${inb}`;
-  } else if (hit.type === 'flow') html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>`;
+  } else if (hit.type === 'flow') {
+    const l = S.links.get(hit.a + '|' + hit.b);
+    html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>` +
+      (l && l.name ? `<br><span class="ip">for ${esc(l.name)}</span>` : '');
+  }
   else if (hit.type === 'hop') {
     const d = S.hopDots.get(hit.key);
     if (d) {
@@ -1421,6 +1426,8 @@ function renderFlow(d) {
   const la = label(d.a), lb = label(d.b);
   $('#panel-body').innerHTML = `
     <h2>${esc(la)} ⇄ ${esc(lb)}</h2><div class="sub">${esc(d.a.ip)} ⇄ ${esc(d.b.ip)}</div>
+    ${d.names && d.names.length ? `<h3>Connection for</h3><dl class="kv">${d.names.map(([n, how]) =>
+      `<dt>${how === 'sni' ? 'TLS/HTTP name' : 'DNS lookup'}</dt><dd>${esc(n)}</dd>`).join('')}</dl>` : ''}
     <h3>Endpoints <span class="empty">(click to jump)</span></h3>
     <div class="chips"><span class="chip" data-switch-host="${esc(d.a.ip)}">${esc(la)}</span><span class="chip" data-switch-host="${esc(d.b.ip)}">${esc(lb)}</span></div>
     <h3>Volume</h3><dl class="kv">
@@ -1521,7 +1528,7 @@ async function loadSnapshot() {
   const snap = await (await fetch('/api/snapshot')).json();
   S.info = snap; S.caps = snap.caps || {};
   for (const m of snap.hosts) upsertHost(m);
-  for (const [a, b] of snap.flows) linkFor(a, b).isNew = false;
+  for (const [a, b, n] of snap.flows) { const l = linkFor(a, b); l.isNew = false; if (n) l.name = n; }
   rebuildDevices();
   const mode = $('#mode');
   const src = snap.source === 'tshark' ? 'live · ' + snap.iface : snap.source === 'flow' || snap.source === 'tzsp' ? `${snap.source} · ${snap.listen}` : snap.source;

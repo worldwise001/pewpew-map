@@ -26,7 +26,8 @@ function describe(r, group) {
   if (group === 'pair') {
     const [a, b] = r.meta || [];
     const n = (x) => (x && (x.label || (x.names || []).slice(-1)[0])) || (x && x.ip) || '?';
-    return { label: `${n(a)} ⇄ ${n(b)}`, sub: r.key, where: '', ip: null };
+    const names = (r.names || []).map(([x, how]) => how === 'sni' ? x : x + ' (dns)');
+    return { label: `${n(a)} ⇄ ${n(b)}`, sub: names.length ? `for ${names.join(', ')} · ${r.key}` : r.key, where: '', ip: null };
   }
   if (group === 'asn') {
     const a = m.asn || {};
