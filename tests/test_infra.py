@@ -99,7 +99,7 @@ class InfraSourceTest(unittest.TestCase):
         r.built["cables"] = infra.compact_cables(RAW)
         r.built["infra"] = infra.compact_peering(RAW)
         p = infra.payload(r)
-        self.assertEqual((len(p["cables"]), len(p["ixps"]), len(p["landings"])), (2, 1, 3))
+        self.assertEqual((len(p["cables"]), len(p["ixps"]), len(p["landings"])), (2, 1, 2))   # the landing no cable end is near is left out
         self.assertEqual(p["partial"], [])
         self.assertIn("cables", p["fetched_at"])
 
@@ -110,7 +110,7 @@ class InfraSourceTest(unittest.TestCase):
         p = infra.payload(r)
         self.assertTrue(p["cable_info"][0]["exact"])
         self.assertIs(infra._merged["out"]["landings"], infra.payload(r) and infra._merged["out"]["landings"])
-        self.assertEqual({x["id"]: x["cables"] for x in p["landings"]}, {"shirley-ny": [0], "cornwall": [], "far-away": [0]})
+        self.assertEqual({x["id"]: x["cables"] for x in p["landings"]}, {"shirley-ny": [0], "far-away": [0]})   # cornwall has no cable: not served
 
 
 DETAIL = {"len": 6605, "rfs": 2018, "planned": False, "owners": "A, B", "landings": ["shirley-ny", "far-away"]}

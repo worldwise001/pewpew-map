@@ -284,7 +284,9 @@ def payload(refresher):
     base = {**_empty(), **(cab or {}), **(peer or {})}
     key = (id(cab), id(peer), id(det))
     if _merged.get("key") != key:
-        _merged.update(key=key, ref=(cab, peer, det), out=merge(base, det))   # ref keeps the objects alive so ids stay unique
+        out = merge(base, det)
+        out["landings"] = [L for L in out["landings"] if L["cables"]]   # a landing area no cable reaches isn't worth drawing
+        _merged.update(key=key, ref=(cab, peer, det), out=out)   # ref keeps the objects alive so ids stay unique
     out = dict(_merged["out"])
     st = {s["name"]: s for s in refresher.status()}
     out["fetched_at"] = {n: st[n]["fetched_at"] for n in (SOURCE_CABLES.name, SOURCE.name, "cable-details") if n in st}
