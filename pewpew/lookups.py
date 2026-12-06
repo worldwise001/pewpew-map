@@ -288,12 +288,13 @@ class Lookups:
 
     def _replace(self, hops):
         """Place saved hops again with today's rules. A hop saved as 'geoip' may have been left there by older
-        rules (a backbone router named tor2 saved in Florida); a decision made from a name or exchange stays."""
+        rules (a backbone router named tor2 saved in Florida); a decision made from a name or exchange stays.
+        Then unplace hops the round-trip times rule out (a 22 ms hop is not in Jakarta)."""
         for h in hops:
             if h.get("geo_src") == "geoip" and h.get("name"):
                 del h["geo_src"]
                 pewpath.refine_hop_geo(h, hints=self.hints)
-        return hops
+        return pewpath.drop_impossible_geo(hops)
 
     def routes(self, max_age=7 * DAY):
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""

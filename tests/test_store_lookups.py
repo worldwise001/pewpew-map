@@ -157,8 +157,18 @@ class LookupsTest(unittest.TestCase):
         path = self.lk.routes()["198.51.100.77"]["path"]
         self.assertAlmostEqual(path[0][1], 43.65, places=1)
 
+    def test_saved_hops_the_round_trip_times_rule_out_are_unplaced(self):
+        tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
+        jkt = {"lat": -6.21, "lon": 106.84, "radius": 20, "cc": "ID", "city": "Jakarta"}
+        hops = [{"ttl": 8, "ip": "198.51.100.8", "rtt": 7.0, "name": "", "geo": tor, "geo_src": "geoip"},
+                {"ttl": 9, "ip": "198.51.100.9", "rtt": 21.9, "name": "", "geo": jkt, "geo_src": "geoip"}]
+        self.store.save_trace({"ip": "198.51.100.78", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+        got = self.lk.trace("198.51.100.78")["hops"]
+        self.assertEqual([h["geo_src"] for h in got], ["geoip", "rtt"])
+        self.assertEqual(len(self.lk.routes()["198.51.100.78"]["path"]), 1)
+
     def test_routes_merge_and_skip_coarse(self):
-        hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 1.0}
+        hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 12.0 if ttl == 5 else 1.0}
         self.store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done",
                                "hops": [hop(1, "10.0.0.1", "", None),
                                         hop(2, "4.0.0.1", "ae1.yyz01.example.net", {"cc": "CA", "radius": 1000,
