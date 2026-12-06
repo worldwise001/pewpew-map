@@ -4,6 +4,7 @@
 - cache:     TTL'd lookup results (ASN/peering, RDAP, rDNS, Shodan, IP->ASN)
 - hits:      traffic rolled up into 1-minute buckets, kept for a retention window
 - host_meta: last known names / ASN / location per IP, so the hits page survives restarts
+- pair_names: names a connection between two IPs was made for (TLS SNI / HTTP Host, or the client's DNS lookup)
 """
 import json
 import os
@@ -49,6 +50,14 @@ CREATE TABLE IF NOT EXISTS host_meta (
     meta      TEXT NOT NULL,         -- JSON: names, mac, vendor, geo, asn
     updated   REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS pair_names (
+    a         TEXT NOT NULL,         -- the pair, sorted: a < b
+    b         TEXT NOT NULL,
+    name      TEXT NOT NULL,
+    how       TEXT NOT NULL,         -- sni | dns
+    last      REAL NOT NULL,
+    PRIMARY KEY (a, b, name)
+) WITHOUT ROWID;
 """
 
 
@@ -147,6 +156,7 @@ class Store:
         with self.lock:
             self.db.execute("DELETE FROM hits WHERE bucket < ?", (cutoff,))
             self.db.execute("DELETE FROM host_meta WHERE updated < ?", (cutoff,))
+            self.db.execute("DELETE FROM pair_names WHERE last < ?", (cutoff,))
             self.db.execute("DELETE FROM cache WHERE fetched < ?", (time.time() - 30 * 86400,))
 
     # ---- host metadata
@@ -157,6 +167,32 @@ class Store:
             self.db.executemany("INSERT OR REPLACE INTO host_meta (ip, kind, meta, updated) VALUES (?, ?, ?, ?)",
                                 [(m["ip"], m.get("kind"), json.dumps(m), now) for m in metas])
             self.db.execute("COMMIT")
+
+    # ---- which names each IP pair was used for
+    def upsert_pair_names(self, rows):
+        """rows: (a, b, name, how, last). An SNI sighting is never downgraded to a DNS one."""
+        with self.lock:
+            self.db.execute("BEGIN")
+            self.db.executemany(
+                "INSERT INTO pair_names (a, b, name, how, last) VALUES (?, ?, ?, ?, ?) "
+                "ON CONFLICT (a, b, name) DO UPDATE SET last = MAX(last, excluded.last), "
+                "how = CASE WHEN how = 'sni' THEN 'sni' ELSE excluded.how END", rows)
+            self.db.execute("COMMIT")
+
+    def get_pair_names(self, pairs, per_pair=6):
+        """{(a, b): [[name, how], ...]}, SNI first, then most recent."""
+        out = {}
+        pairs = list(pairs)
+        with self.lock:
+            for i in range(0, len(pairs), 400):
+                chunk = pairs[i:i + 400]
+                q = ("SELECT a, b, name, how FROM pair_names WHERE " + " OR ".join(["(a = ? AND b = ?)"] * len(chunk)) +
+                     " ORDER BY how = 'sni' DESC, last DESC")
+                for a, b, name, how in self.db.execute(q, [x for p in chunk for x in p]):
+                    lst = out.setdefault((a, b), [])
+                    if len(lst) < per_pair:
+                        lst.append([name, how])
+        return out
 
     def get_meta(self, ips):
         out = {}

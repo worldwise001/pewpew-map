@@ -325,6 +325,9 @@ class State:
         self.clients = []
         self.total_pkts = self.total_bytes = self.excluded = 0
         self.dns_map = {}
+        # (client ip, answer ip) -> (name it looked up, when): ties a connection to the lookup that preceded it
+        self.client_dns = collections.OrderedDict()
+        self.dirty_flow_names, self.persist_pair_names = set(), {}
         self.rdns = None
         self.topo_names = {"ip": {}, "mac": {}, "ip_mac": {}}
         self.lookups = None                       # set by main(); enables registry (RDAP) location hints
@@ -537,6 +540,12 @@ class State:
                 if len(self.dns_map) > 50000:
                     self.dns_map.clear()
                 self.dns_map[ip] = r["qname"]
+                if r["qname"] and not r["qname"].endswith(".local"):  # a response: the client is its destination
+                    cd = self.client_dns
+                    cd[(dst, ip)] = (r["qname"], ts)
+                    cd.move_to_end((dst, ip))
+                    while len(cd) > CLIENT_DNS_MAX:
+                        cd.popitem(last=False)
                 h = self.hosts.get(ip)
                 if h is None:
                     continue
@@ -613,6 +622,14 @@ class State:
             if r["err"]:
                 f["errs"][r["errk"]] += n
             f["recent"].append(pkt)
+            if r["sni"]:
+                self._flow_name(key, f, r["sni"], "sni", ts)
+            elif "names" not in f:
+                for c, srv in ((src, dst), (dst, src)):
+                    hit = self.client_dns.get((c, srv))
+                    if hit and ts - hit[1] < CLIENT_DNS_AGE:
+                        self._flow_name(key, f, hit[0], "dns", ts)
+                        break
             k = (src, dst, r["cat"], r["tr"], r["enc"], r["err"], d, cast)
             e = self.pending[k]
             e[0] += n
@@ -628,6 +645,29 @@ class State:
             if d in ("in", "scan"):
                 rem = hs if not ls else hd
                 self.m_inbound[((rem.geo or {}).get("cc") or "??", port_label(port), d)] += n
+
+    def _flow_name(self, key, f, name, how, ts):
+        """Record a name this connection was made for. SNI (what the client asked the server for) beats
+        a DNS lookup; a DNS name never replaces an SNI one."""
+        names = f.setdefault("names", {})
+        if names.get(name) == "sni" or names.get(name) == how:
+            return
+        names[name] = how
+        while len(names) > 6:
+            names.pop(next(iter(names)))
+        self.dirty_flow_names.add(key)
+        self.persist_pair_names[(key[0], key[1], name)] = (how, ts)
+
+    @staticmethod
+    def flow_name(f):
+        names = f.get("names") or {}
+        return next((n for n, how in reversed(names.items()) if how == "sni"), None) or next(reversed(names), None)
+
+    def flush_flow_names(self):
+        with self.lock:
+            out = [[a, b, self.flow_name(self.flows[(a, b)])] for a, b in self.dirty_flow_names if (a, b) in self.flows]
+            self.dirty_flow_names.clear()
+        return out
 
     def set_names(self, ip, names=(), asn=None):
         with self.lock:
@@ -657,6 +697,10 @@ class State:
             self.hits.clear()
             metas = [self.hosts[ip].meta() for ip in self.persist_meta if ip in self.hosts]
             self.persist_meta.clear()
+            pairs = [(a, b, n, how, ts) for (a, b, n), (how, ts) in self.persist_pair_names.items()]
+            self.persist_pair_names.clear()
+        if pairs:
+            self.store.upsert_pair_names(pairs)
         if rows:
             self.store.add_hits(rows)
         if metas:
@@ -665,7 +709,7 @@ class State:
     def snapshot(self):
         with self.lock:
             return {"hosts": [h.meta() for h in self.hosts.values()],
-                    "flows": [[a, b] for (a, b) in self.flows],
+                    "flows": [[a, b, self.flow_name(f)] for (a, b), f in self.flows.items()],
                     "self": sorted(self.self_ips), "gateway": self.gateway}
 
     def host_detail(self, ip):
@@ -685,13 +729,17 @@ class State:
                 return None
             return {"a": self.hosts[key[0]].meta(), "b": self.hosts[key[1]].meta(), "ab": f["ab"], "ba": f["ba"],
                     "pkts": f["pkts"], "first": f["first"], "last": f["last"], "protos": f["protos"].most_common(10),
-                    "enc": dict(f["enc"]), "errs": f["errs"].most_common(8), "recent": list(f["recent"])[::-1]}
+                    "enc": dict(f["enc"]), "errs": f["errs"].most_common(8), "recent": list(f["recent"])[::-1],
+                    "names": sorted(([n, how] for n, how in (f.get("names") or {}).items()), key=lambda x: x[1] != "sni")}
 
     def prune(self, max_age=1800):
         cutoff = time.time() - max_age
         with self.lock:
             for k in [k for k, f in self.flows.items() if f["last"] < cutoff]:
                 del self.flows[k]
+            cd = self.client_dns
+            while cd and next(iter(cd.values()))[1] < time.time() - CLIENT_DNS_AGE:
+                cd.popitem(last=False)
             live = {ip for k in self.flows for ip in k}
             for ip in [ip for ip, h in self.hosts.items() if h.last < cutoff and h.kind == "remote" and ip not in live]:
                 del self.hosts[ip]
@@ -717,6 +765,7 @@ class State:
                 meta.setdefault(ip, {"ip": ip, "kind": "remote"})["asn"] = a
                 self.set_names(ip, (), a)
 
+        pair_names = self.store.get_pair_names({tuple(sorted((r[0], r[1]))) for r in rows}) if group == "pair" else {}
         groups = {}
         for src, dst, cat, tr, enc, err, d, port, pkts, nbytes, first, last in rows:
             if direction != "all" and not (d == direction or (direction == "in" and d == "scan")):
@@ -786,6 +835,7 @@ class State:
                 g["meta"] = meta.get(ip) or {"ip": ip, "kind": kind(ip)}
             elif group == "pair":
                 g["meta"] = [meta.get(ip) or {"ip": ip, "kind": kind(ip)} for ip in ips_]
+                g["names"] = pair_names.get(tuple(ips_[:2]), [])
             elif group == "asn":
                 g["meta"] = {"asn": next(((meta.get(ip) or {}).get("asn") for ip in ips_ if (meta.get(ip) or {}).get("asn")), None)}
             out.append(g)
@@ -876,6 +926,8 @@ def parse_line(line):
     return r
 
 
+CLIENT_DNS_MAX = 50_000         # (client, answer) pairs remembered for naming connections
+CLIENT_DNS_AGE = 6 * 3600       # a lookup older than this no longer names a new connection
 TSHARK_RESET = 100_000  # packets between tshark session resets
 
 
@@ -1252,8 +1304,9 @@ def broadcaster(state, interval, retention):
         time.sleep(interval)
         n += 1
         ev, meta, stats = state.flush()
-        if ev or meta or n % 10 == 0:
-            msg = "data: " + json.dumps({"ev": ev, "meta": meta, "stats": stats}) + "\n\n"
+        fn = state.flush_flow_names()
+        if ev or meta or fn or n % 10 == 0:
+            msg = "data: " + json.dumps({"ev": ev, "meta": meta, "stats": stats, "fn": fn}) + "\n\n"
             for q in list(state.clients):
                 try:
                     q.put_nowait(msg)

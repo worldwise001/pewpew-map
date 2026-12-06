@@ -91,6 +91,36 @@ class StateTest(unittest.TestCase):
             self.st.ingest(r)
         return self.st.flush()
 
+    def test_connection_names_from_dns_then_sni(self):
+        me, cdn, other = "192.168.1.10", "104.16.1.1", "192.168.1.44"
+        # the resolver answers *me*: github.com -> cdn
+        self.ingest(rec("192.168.1.1", me, 53, 50001, proto="DNS", tr="udp", qname="github.com", answers=[cdn]))
+        self.ingest(rec(me, cdn, 50000, 443, proto="TLSv1.3"))
+        self.assertEqual(self.st.flush_flow_names(), [[cdn, me, "github.com"]])  # pairs are sorted
+        self.assertEqual(self.st.flow_detail(me, cdn)["names"], [["github.com", "dns"]])
+        # someone else talking to the same CDN address didn't look github.com up: no name for that pair
+        self.ingest(rec(other, cdn, 50000, 443, proto="TLSv1.3"))
+        self.assertEqual(self.st.flow_detail(other, cdn)["names"], [])
+        # the TLS name the client actually sent wins over the lookup, and is listed first
+        self.ingest(rec(me, cdn, 50002, 443, proto="TLSv1.3", sni="api.github.com"))
+        self.assertEqual(self.st.flow_detail(me, cdn)["names"], [["api.github.com", "sni"], ["github.com", "dns"]])
+        self.assertEqual(self.st.flush_flow_names(), [[cdn, me, "api.github.com"]])
+        self.assertIn([cdn, me, "api.github.com"], self.st.snapshot()["flows"])
+        # persisted for the hits page's pair view
+        self.st.persist()
+        self.assertEqual(self.store.get_pair_names([(cdn, me)])[(cdn, me)], [["api.github.com", "sni"], ["github.com", "dns"]])
+        rows = self.st.hits_report(3600, "pair")["rows"]
+        self.assertEqual(next(r for r in rows if cdn in r["ips"] and me in r["ips"])["names"][0], ["api.github.com", "sni"])
+
+    def test_stale_or_mdns_lookups_dont_name_connections(self):
+        me, ip = "192.168.1.10", "93.184.216.34"
+        old = time.time() - server.CLIENT_DNS_AGE - 60
+        self.ingest(rec("192.168.1.1", me, 53, 50001, proto="DNS", tr="udp", qname="old.example", answers=[ip], ts=old))
+        self.ingest(rec(me, ip, 50000, 443))
+        self.assertEqual(self.st.flow_detail(me, ip)["names"], [])
+        self.ingest(rec("192.168.1.44", me, 5353, 5353, proto="MDNS", tr="udp", qname="tv.local", answers=["192.168.1.44"]))
+        self.assertNotIn((me, "192.168.1.44"), self.st.client_dns)
+
     def test_outbound_and_kinds(self):
         ev, meta, stats = self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, proto="TLSv1.3", n=3, length=900))
         _s, _d, cat, n, nbytes, tr, enc, _err, direction, cast = ev[0]
