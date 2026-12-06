@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import geohint
+from . import geohint, pathinfer
 
 UA = "pewpew-packet-map"
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
@@ -124,27 +124,6 @@ def rdns(ip):
         return socket.gethostbyaddr(ip)[0]
     except (OSError, UnicodeError):
         return ""
-
-
-def refine_hop_geo(hop):
-    """GeoIP often only knows a router's country (or its owner's HQ). Router names usually say
-    where they are (yto20, sttlwa01, frankfurt): use that when GeoIP has no city."""
-    g = hop.get("geo") or {}
-    if hop.get("geo_src") or not hop.get("name") or not (geohint.is_coarse(g) or g.get("anycast")):
-        hop.setdefault("geo_src", "geoip")
-        return hop
-    # a coarse fix's country is often the registrant's, not the router's: only trust it to
-    # confirm weak (short-code) matches, strong ones (CLLI, numbered IATA, city names) stand alone
-    place, how = geohint.from_hostname(hop["name"])
-    if place is None and g.get("cc"):
-        place, how = geohint.from_hostname(hop["name"], g["cc"])
-    if place:
-        hop["geo"] = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"], cc=place["cc"])
-        hop["geo"].pop("anycast", None)
-        hop["geo_src"] = how
-    else:
-        hop["geo_src"] = "geoip"
-    return hop
 
 
 class Lookups:
@@ -286,6 +265,7 @@ class Lookups:
                     prev = h["asn"]
         try:
             self._annotate_bgp(t)
+            pathinfer.annotate_shared_ixs(t["hops"], self._ix_names)
         except Exception as e:
             t["bgp_error"] = str(e)
         self._finish(t, "done")
@@ -294,24 +274,9 @@ class Lookups:
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
         out = {}
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
-            pts, info = [], []
-            for h in hops:
-                refine_hop_geo(h)  # traces saved before hints existed get them too
-                g = h.get("geo") or {}
-                if g.get("lat") is None or (g.get("radius") or 0) >= 500 or g.get("anycast"):
-                    continue  # country-level fixes are centroids, not router locations
-                p = [round(g["lon"], 3), round(g["lat"], 3)]
-                hop = {"ttl": h.get("ttl"), "ip": h.get("ip"), "name": h.get("name", ""), "rtt": h.get("rtt"),
-                       "asn": h.get("asn"), "as_name": h.get("as_name") or h.get("owner", ""),
-                       "city": g.get("city", ""), "cc": g.get("cc", ""), "geo_src": h.get("geo_src", "geoip"),
-                       "ix": (h.get("ix") or {}).get("name")}
-                if pts and abs(pts[-1][0] - p[0]) < 0.3 and abs(pts[-1][1] - p[1]) < 0.3:
-                    info[-1].append(hop)  # same place as the previous hop: one dot, several routers
-                    continue
-                pts.append(p)
-                info.append([hop])
-            if pts:
-                out[ip] = {"path": pts, "hops": info, "at": started}
+            r = pathinfer.placed_path(hops)
+            if r:
+                out[ip] = dict(r, at=started)
         return out
 
     def traced_recently(self, ip, max_age=DAY):
@@ -342,6 +307,10 @@ class Lookups:
             if prev and asn != prev:
                 h["rel"] = self.relationship(prev, asn)
             prev = asn
+
+    def _ix_names(self, asn):
+        pdb = (self.asn_details(asn) or {}).get("peeringdb") or {}
+        return set(pdb.get("ix_names") or [x["name"] for x in pdb.get("ixs") or []])
 
     def relationship(self, a, b):
         """How BGP sees AS b from AS a: upstream | downstream | neighbour | not adjacent."""
@@ -421,7 +390,7 @@ class Lookups:
         name = self.rdns_cached(hop["ip"])
         with self.lock:
             hop["name"] = name
-            refine_hop_geo(hop)
+            pathinfer.refine_hop_geo(hop)
 
     def rdns_cached(self, ip):
         if self.offline:
@@ -587,6 +556,7 @@ class Lookups:
             "prefixes4": n.get("info_prefixes4"), "prefixes6": n.get("info_prefixes6"),
             "irr_as_set": n.get("irr_as_set"),
             "ixs": sorted(ixs.values(), key=lambda e: -e["speed"])[:40],
+            "ix_names": sorted(ixs),   # every exchange, for matching two networks' shared ones
             "facilities": sorted({f.get("name") for f in n.get("netfac_set") or [] if f.get("name")})[:40],
         }
         info["name"] = info["name"] or n.get("name", "")

@@ -6,7 +6,8 @@ from unittest import mock
 
 from pewpew import lookups
 from pewpew.geo import Geo
-from pewpew.lookups import Lookups, refine_hop_geo, valid_ip
+from pewpew.lookups import Lookups, valid_ip
+from pewpew.pathinfer import refine_hop_geo
 from pewpew.store import Store
 
 
@@ -57,6 +58,7 @@ class LookupsTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(os.path.join(self.tmp.name, "l.sqlite"))
         self.lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False)
+
 
     def test_offline_behaviour(self):
         self.assertFalse(self.lk.capabilities()["online"])
