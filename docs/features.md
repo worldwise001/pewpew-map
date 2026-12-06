@@ -162,6 +162,23 @@ Dots grow with the packets that hit them in a sliding window of about a minute (
 
 Every saved route is traced again once it is older than "refresh every route" (a day by default, or 6 hours or an hour while testing), busy or not. Paths with live traffic are traced again on a timer (every hour by default; `--retrace-active` or the settings panel's "re-trace busy paths" sets it: daily only, 10, 15 or 30 min, hourly, every 2 hours). "Live" means a packet in the last 10 minutes. Quiet hosts keep the daily refresh, and one trace still stands for a whole /24.
 
+## Picking a route
+
+Saved routes (the `r` key, on by default) can be hovered and clicked on the globe and the flat map. Dots, hop dots and infrastructure win over a line under the pointer.
+
+- **Hover** a line to highlight the whole route. The tooltip shows the host, its network, the hop and router counts, inbound or outbound, and when it was traced.
+- **Click** a line that one route uses to open that host's page. Click a line shared by several routes to open the route chooser.
+- **Route chooser.** One row per route: destination name and address, network, hops and routers, in or out, and how long ago it was traced and last seen, most recently seen first. The stretch every listed route has in common is drawn bright. Hover a row to draw its whole route. Click a row to open the host and its trace. A hop dot's panel ends with the same list, titled "Routes through here".
+- **Hosts with no place** are neither drawn nor listed.
+
+### Routes out from home
+
+The Home panel, the panel of your own machine in the globe and flat views (not in the Home view), has a "Routes out from home" tree. It groups saved routes by network and city the way [route bundles](#route-bundles) do, and shows each branch's destinations and packet counts, busiest branch first.
+
+- The arrow folds or opens a branch. Click a branch name to light its routes on the map and open the chooser for them.
+- Packet counts are what this page has seen since it loaded, so they restart on reload.
+- It needs saved traceroutes (`--auto-trace`), so the demo shows an empty tree.
+
 ## Route bundles
 
 `☰ Route bundles` (in the settings panel) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.
