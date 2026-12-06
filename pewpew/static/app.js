@@ -591,27 +591,33 @@ function viaCables(pts) {
   }
   return out;
 }
-function drawInfra(k, gp) {
+// parts: 'base' = faint cables, IXPs, facilities (static for a given view); 'hot' = cables carrying traffic now
+function drawInfra(k, gp, c = ctx, parts = 'base hot') {
   if (!S.showInfra || !S.infra) return;
-  const now = performance.now();
-  ctx.lineWidth = 0.6 / k; ctx.strokeStyle = '#38bdf81f';
-  if (gp) { ctx.beginPath(); gp(cablesGeo); ctx.stroke(); } else if (flatPaths.cables) ctx.stroke(flatPaths.cables);
-  for (const [seg, t] of cableHot) {                            // cables carrying traffic right now
-    if (now - t > 3000) { cableHot.delete(seg); continue; }
-    ctx.lineWidth = 1.6 / k; ctx.strokeStyle = alpha(seg.color || '#38bdf8', 0.75);
-    if (gp) { ctx.beginPath(); gp({ type: 'LineString', coordinates: seg.coords }); ctx.stroke(); }
-    else { ctx.beginPath(); seg.coords.forEach((c, i) => { const p = flat(c); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.stroke(); }
+  if (parts.includes('base')) {
+    c.lineWidth = 0.6 / k; c.strokeStyle = '#38bdf81f';
+    if (gp) { c.beginPath(); gp(cablesGeo); c.stroke(); } else if (flatPaths.cables) c.stroke(flatPaths.cables);
+    const sk = Math.sqrt(k);
+    c.fillStyle = '#a78bfa66';
+    for (const f of S.infra.facilities) {
+      const p = pt([f.lon, f.lat]); if (!p) continue;
+      const r = (1.2 + Math.sqrt(f.nets) * 0.06) / sk;
+      c.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r);
+    }
+    c.strokeStyle = '#fbbf2499'; c.lineWidth = 1 / k;
+    for (const x of S.infra.ixps) {
+      const p = pt([x.lon, x.lat]); if (!p) continue;
+      c.beginPath(); c.arc(p[0], p[1], (1.5 + Math.sqrt(x.nets) * 0.12) / sk, 0, 7); c.stroke();
+    }
   }
-  const sk = Math.sqrt(k);
-  for (const f of S.infra.facilities) {
-    const p = pt([f.lon, f.lat]); if (!p) continue;
-    const r = (1.2 + Math.sqrt(f.nets) * 0.06) / sk;
-    ctx.fillStyle = '#a78bfa66'; ctx.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r);
-  }
-  for (const x of S.infra.ixps) {
-    const p = pt([x.lon, x.lat]); if (!p) continue;
-    ctx.strokeStyle = '#fbbf2499'; ctx.lineWidth = 1 / k;
-    ctx.beginPath(); ctx.arc(p[0], p[1], (1.5 + Math.sqrt(x.nets) * 0.12) / sk, 0, 7); ctx.stroke();
+  if (parts.includes('hot')) {
+    const now = performance.now();
+    for (const [seg, t] of cableHot) {                            // cables carrying traffic right now
+      if (now - t > 3000) { cableHot.delete(seg); continue; }
+      c.lineWidth = 1.6 / k; c.strokeStyle = alpha(seg.color || '#38bdf8', 0.75);
+      if (gp) { c.beginPath(); gp({ type: 'LineString', coordinates: seg.coords }); c.stroke(); }
+      else { c.beginPath(); seg.coords.forEach((x, i) => { const p = flat(x); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.stroke(); }
+    }
   }
 }
 function infraHit(wx, wy, tol) {
@@ -730,22 +736,40 @@ function remoteDotColor(h) {
   return h.geo && h.geo.lat != null ? '#f43f5e' : '#94a3b8';
 }
 
-function drawGlobe(now) {
+// The globe's static layers (sphere, graticule, land, borders, cable/IXP overlay) only change when the
+// view does. Projecting them through d3 every frame allocated ~50 MB/s, so they are drawn once into an
+// offscreen canvas and redrawn only when the rotation, zoom, size or data changes.
+const GRATICULE = d3.geoGraticule10();
+const globeBase = document.createElement('canvas');
+let globeBaseKey = '';
+function globeBaseLayer() {
   const [cx, cy] = ortho.translate(), R = ortho.scale();
-  const glow = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.18);
+  const key = [S.rot[0].toFixed(2), S.rot[1].toFixed(2), R.toFixed(1), cx, cy, W, H, DPR, !!landGeo,
+    S.showInfra && S.infra ? S.infra.cables.length + S.infra.ixps.length : 0].join();
+  if (key === globeBaseKey) return globeBase;
+  globeBaseKey = key;
+  if (globeBase.width !== W * DPR || globeBase.height !== H * DPR) { globeBase.width = W * DPR; globeBase.height = H * DPR; }
+  const c = globeBase.getContext('2d');
+  c.setTransform(DPR, 0, 0, DPR, 0, 0); c.clearRect(0, 0, W, H);
+  const glow = c.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.18);
   glow.addColorStop(0, '#38bdf833'); glow.addColorStop(1, '#38bdf800');
-  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, R * 1.18, 0, 7); ctx.fill();
-  const shade = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
+  c.fillStyle = glow; c.beginPath(); c.arc(cx, cy, R * 1.18, 0, 7); c.fill();
+  const shade = c.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
   shade.addColorStop(0, '#0d1b33'); shade.addColorStop(1, '#050a16');
-  ctx.fillStyle = shade; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
-  const gp = d3.geoPath(ortho, ctx);
-  ctx.beginPath(); gp(d3.geoGraticule10()); ctx.strokeStyle = '#13233f'; ctx.lineWidth = 0.5; ctx.stroke();
+  c.fillStyle = shade; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
+  const gp = d3.geoPath(ortho, c);
+  c.beginPath(); gp(GRATICULE); c.strokeStyle = '#13233f'; c.lineWidth = 0.5; c.stroke();
   if (landGeo) {
-    ctx.beginPath(); gp(landGeo); ctx.fillStyle = '#16294a'; ctx.fill();
-    ctx.beginPath(); gp(bordersGeo); ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 0.5; ctx.stroke();
+    c.beginPath(); gp(landGeo); c.fillStyle = '#16294a'; c.fill();
+    c.beginPath(); gp(bordersGeo); c.strokeStyle = '#2a4a7a'; c.lineWidth = 0.5; c.stroke();
   }
-  drawInfra(1, gp);
-  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 1; ctx.stroke();
+  drawInfra(1, gp, c, 'base');
+  c.beginPath(); c.arc(cx, cy, R, 0, 7); c.strokeStyle = '#2a4a7a'; c.lineWidth = 1; c.stroke();
+  return globeBase;
+}
+function drawGlobe(now) {
+  ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
+  if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawLinksAndDots(now, 1);
 }
 function drawFlat(now, k) {
