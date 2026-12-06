@@ -495,7 +495,7 @@ function routeFor(h) {
   if (!r) return null;
   const pts = [S.home, ...(r.full || r.path)];   // every placed hop, in order: packets follow the traced line
   const last = pts[pts.length - 1];
-  if (d3.geoDistance(last, h.ll) > 0.004) pts.push(h.ll);  // finish at the target's own dot
+  if (!h.unknown && d3.geoDistance(last, h.ll) > 0.004) pts.push(h.ll);  // finish at the target's own dot, unless it has no place
   return pts.length > 2 ? pts : null;
 }
 function makePath(pts) {
@@ -1314,7 +1314,7 @@ function drawProjectiles(now, sk) {
 // a path you found out about does not disappear because its host went quiet. Shared stretches are drawn once.
 function routePts(ip, v) {   // home, the saved path, then the host's own dot when the path stops short of it
   const pts = [S.home, ...(v.full || v.path)], h = S.hosts.get(ip);
-  if (h?.ll && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);
+  if (h?.ll && !h.unknown && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);   // an unplaced host's dot is a placeholder, never a line end
   return pts;
 }
 function drawSavedRoutes(k) {
