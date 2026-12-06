@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, wanSpot, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -786,6 +786,11 @@ test('linkPull: busier links pull closer and harder, in clamped steps', () => {
   }
   assert.deepEqual(linkPull(3), linkPull(3));
   assert.equal(linkPull(0.05).bucket, linkPull(0).bucket);   // a trickle does not move the layout
+});
+
+test('ispLinkAlpha: traffic brightens a link, but the router-WAN backbone is fixed', () => {
+  assert.equal(ispLinkAlpha(0), 0.25); assert.equal(ispLinkAlpha(4), 0.45); assert.equal(ispLinkAlpha(1e6), 0.75); assert.equal(ispLinkAlpha(NaN), 0.25);
+  assert.equal(ispLinkAlpha(0, true), 0.7); assert.equal(ispLinkAlpha(1e6, true), 0.7);
 });
 
 test('wanSpot: a fixed distance from the gateway towards the anchor', () => {
