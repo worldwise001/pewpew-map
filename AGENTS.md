@@ -46,10 +46,14 @@ Getting locations right is most of the subtle work; see [docs/locations.md](docs
 ```bash
 python3 -m unittest discover -s tests -t .
 ruff check .
-node --check pewpew/static/app.js pewpew/static/hits.js
+node --check pewpew/static/*.js
+node --test    # frontend unit tests in tests/js (node:test, no dependencies)
+uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/github-actions --metrics=off --error
 ```
 
-Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/test_pops.py` do. CI enforces a coverage floor; see `pyproject.toml`.
+Pure frontend helpers live in `pewpew/static/lib.js` (loaded by the page before `app.js`) so `tests/js` can `require` them; keep new testable logic there.
+
+Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/test_pops.py` do. CI enforces a coverage floor; see `pyproject.toml`. Every workflow `uses:` stays pinned to a full commit SHA with a `# vX` comment (Dependabot updates them).
 
 ## Untested areas
 
