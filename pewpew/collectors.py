@@ -21,6 +21,7 @@ IE = {1: "bytes", 2: "pkts", 4: "proto", 6: "tcp_flags", 7: "sport", 8: "src4", 
       # post-NAT addresses/ports (MikroTik IPFIX "nat-*" fields): where a DNAT'd inbound flow really went
       225: "nat_src4", 226: "nat_dst4", 227: "nat_sport", 228: "nat_dport"}
 TCP_FLAGS = "FSRPAUEC"
+MAX_TEMPLATE_FIELDS = 256   # real exporters use a few dozen; a huge template makes every record cost a loop over it
 MAX_TEMPLATES = 4096   # exporter x domain x template id: UDP source addresses can be spoofed, so don't trust the count
 
 
@@ -91,7 +92,7 @@ class FlowCollector:
                 return self._v9(data, addr)
             if version == 10:
                 return self._ipfix(data, addr)
-        except (struct.error, IndexError, ValueError):
+        except Exception:   # untrusted bytes: whatever is wrong with this datagram, drop it and keep listening
             self.stats["errors"] += 1
         return []
 
@@ -157,6 +158,8 @@ class FlowCollector:
                     ftype = 0xFFFF
                     off += 4
                 fields.append((ftype, flen))
+            if len(fields) > MAX_TEMPLATE_FIELDS:
+                continue
             tkey = key + (tid,)
             if tkey not in self.templates and len(self.templates) >= MAX_TEMPLATES:
                 del self.templates[next(iter(self.templates))]   # oldest learned goes
@@ -166,8 +169,10 @@ class FlowCollector:
         out = []
         fixed = all(l != 0xFFFF for _, l in tpl)
         min_len = sum(l for _, l in tpl if l != 0xFFFF) or 1
+        if fixed and min_len == 1 and not any(l for _, l in tpl):
+            return []   # a template whose records take no bytes (no fields, or all length 0) would never advance
         while off + min_len <= end:
-            rec = {}
+            start, rec = off, {}
             for ftype, flen in tpl:
                 if flen == 0xFFFF:  # IPFIX variable length
                     flen = data[off]
@@ -195,7 +200,7 @@ class FlowCollector:
             elif "start_s" in rec and "end_s" in rec:
                 rec["duration"] = max(0, rec["end_s"] - rec["start_s"])
             out.append(rec)
-            if not fixed and end - off < min_len:
+            if off <= start or (not fixed and end - off < min_len):
                 break
         return out
 

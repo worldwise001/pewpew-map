@@ -1064,6 +1064,19 @@ def build_bpf(args):
     return " and ".join(parts)
 
 
+_ingest_errors = [0]
+
+
+def safe_ingest(state, r):
+    """One packet we can't digest must not end the capture thread (it would never come back)."""
+    try:
+        state.ingest(r)
+    except Exception as e:
+        _ingest_errors[0] += 1
+        if _ingest_errors[0] <= 5 or _ingest_errors[0] % 1000 == 0:
+            print(f"ingest error #{_ingest_errors[0]}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+
+
 def pump(state, proc, pace=False):
     last = None
     for line in proc.stdout:
@@ -1075,7 +1088,7 @@ def pump(state, proc, pace=False):
                 time.sleep(min((r["ts"] - last) / pace, 1.0))
             last = r["ts"]
             r["ts"] = time.time()
-        state.ingest(r)
+        safe_ingest(state, r)
 
 
 def stderr_logger(proc, prefix):
@@ -1174,7 +1187,7 @@ def run_flow(state, args, info):
                 if rec.get("proto") == 6 and flags & 0x12 == 0x02:
                     r["syn_only_flow"] = True
                 r["tr"] = collectors_tr(rec.get("proto"))
-                state.ingest(r)
+                safe_ingest(state, r)
 
 
 def collectors_tr(proto):

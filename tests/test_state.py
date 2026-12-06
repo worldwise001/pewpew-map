@@ -389,6 +389,25 @@ class CaptureGlueTest(unittest.TestCase):
         self.assertGreater(got[0]["ts"], 1700000000 + 1e6)   # replayed packets are re-stamped to now
 
 
+    def test_pump_survives_a_record_that_cannot_be_ingested(self):
+        import sys
+        from types import SimpleNamespace
+        from unittest import mock
+        vals = dict.fromkeys(server.FIELDS, "")
+        vals.update({"frame.time_epoch": "1700000000", "frame.len": "60", "ip.src": "10.0.0.1", "ip.dst": "10.0.0.2",
+                     "udp.srcport": "1", "udp.dstport": "2"})
+        line = "\t".join(vals[f] for f in server.FIELDS) + "\n"
+        got = []
+
+        def ingest(r):
+            got.append(r)
+            if len(got) == 1:
+                raise KeyError("smac")   # some record shape nobody planned for
+        with mock.patch.object(sys, "stderr"):
+            server.pump(SimpleNamespace(ingest=ingest), SimpleNamespace(stdout=[line, line]))
+        self.assertEqual(len(got), 2)   # the second one still arrived: the capture thread lived
+
+
 class GeoHintStateTest(unittest.TestCase):
     def test_ptr_name_moves_coarse_host(self):
         from unittest import mock

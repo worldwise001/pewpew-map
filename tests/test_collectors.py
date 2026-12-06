@@ -34,6 +34,37 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(fc.decode(helpers.netflow_v9([rec], include_template=False, source_id=8), ("10.0.0.1", 2055)), [])
         self.assertEqual(fc.decode(helpers.netflow_v9([rec], include_template=False), ("10.0.0.2", 2055)), [])
 
+    def test_template_with_zero_length_records_cannot_hang_the_collector(self):
+        import signal
+        fc = collectors.FlowCollector()
+        hdr = struct.pack("!HHIIII", 9, 2, 0, 0, 0, 7)
+        for fields in ([], [(8, 0)], [(8, 0), (12, 0)]):   # records that occupy no bytes: the decode loop never advanced
+            tpl = struct.pack("!HH", 256, len(fields)) + b"".join(struct.pack("!HH", t, n) for t, n in fields)
+            pkt = hdr + struct.pack("!HH", 0, 4 + len(tpl)) + tpl + struct.pack("!HH", 256, 8) + b"\0\0\0\0"
+            signal.alarm(5)   # a regression would spin (and eat memory) here, so fail instead of hanging the run
+            try:
+                self.assertEqual(fc.decode(pkt, ("10.0.0.1", 2055)), [])
+            finally:
+                signal.alarm(0)
+
+    def test_oversized_templates_are_ignored(self):
+        fc = collectors.FlowCollector()
+        fields = [(8, 0)] * (collectors.MAX_TEMPLATE_FIELDS + 1) + [(1, 1)]
+        tpl = struct.pack("!HH", 256, len(fields)) + b"".join(struct.pack("!HH", t, n) for t, n in fields)
+        hdr = struct.pack("!HHIIII", 9, 2, 0, 0, 0, 7)
+        pkt = hdr + struct.pack("!HH", 0, 4 + len(tpl)) + tpl + struct.pack("!HH", 256, 4 + 1000) + b"\1" * 1000
+        self.assertEqual(fc.decode(pkt, ("10.0.0.1", 2055)), [])   # not 1000 records of 257 fields each
+        self.assertEqual(fc.templates, {})
+
+    def test_any_malformed_datagram_is_dropped(self):
+        fc = collectors.FlowCollector()
+        addr = ("10.0.0.1", 2055)
+        good = helpers.netflow_v9([{"src": "10.1.1.1", "dst": "8.8.8.8", "sport": 1, "dport": 2, "proto": 17, "bytes": 80, "pkts": 1}])
+        for cut in range(0, len(good)):   # every truncation, and a few mangled headers
+            self.assertIsInstance(fc.decode(good[:cut], addr), list)
+        for bad in (b"\x00\x09" + b"\xff" * 40, b"\x00\x0a" + b"\xff" * 40, b"\x00\x05" + b"\xff" * 100):
+            self.assertIsInstance(fc.decode(bad, addr), list)
+
     def test_template_table_is_bounded(self):
         fc = collectors.FlowCollector()
         rec = {"src": "10.1.1.1", "dst": "8.8.8.8", "sport": 5353, "dport": 53, "proto": 17, "bytes": 80, "pkts": 1}
