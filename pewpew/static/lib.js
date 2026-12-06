@@ -473,7 +473,35 @@ function routesNear(polys, px, py, tol, eps = tol / 4) {
   const group = hits.filter((h) => h.d - hits[0].d <= eps).sort((a, b) => b.seen - a.seen || a.d - b.d);
   return { best: group[0], group };
 }
+// ---- route chooser. A host is drawable and listable only when it has a place of its own: never a line to an unplaced one.
+const routeHostOk = (h) => !!h && !!h.ll && !h.unknown;
+// Rows for the chooser, one per route ending at a placed host, most recently heard from first. routes: Map ip -> saved
+// route {hops, at}; hosts: Map ip -> host {ll, unknown, seen, inb, outb, asn}. Counts routers (not the destination itself).
+function routeRows(ips, routes, hosts) {
+  const rows = [];
+  for (const ip of ips) {
+    const v = routes.get(ip), h = hosts.get(ip);
+    if (!v || !routeHostOk(h)) continue;
+    const rs = new Set();
+    for (const g of v.hops || []) for (const x of g || []) if (x && x.ip && x.ip !== ip) rs.add(x.ip);
+    rows.push({ ip, hops: (v.hops || []).length, routers: rs.size, inward: h.inb > (h.outb || 0), tracedAt: v.at || 0, seen: h.seen || 0,
+      asn: h.asn && h.asn.asn || null, asName: h.asn && h.asn.name || '' });
+  }
+  return rows.sort((a, b) => b.seen - a.seen || b.tracedAt - a.tracedAt);
+}
+// The segments every one of these point lists (each starting at home) has in common, as [a, b] pairs in route order:
+// the stretch a click on shared line is about.
+function sharedStretch(lists) {
+  if (!lists.length) return [];
+  const keyOf = (a, b) => llKey(a) + '>' + llKey(b), sets = lists.map((pts) => new Set(pts.slice(1).map((b, i) => keyOf(pts[i], b))));
+  const out = [], seen = new Set(), pts = lists[0];
+  for (let i = 1; i < pts.length; i++) {
+    const k = keyOf(pts[i - 1], pts[i]);
+    if (!seen.has(k) && sets.every((st) => st.has(k))) { seen.add(k); out.push([pts[i - 1], pts[i]]); }
+  }
+  return out;
+}
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk };

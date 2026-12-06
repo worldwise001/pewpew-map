@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -523,4 +523,26 @@ test('appChips: worded as a guess, helpers merge, empty gives nothing', () => {
   assert.match(html, /own socket table/);
   assert.match(html, /unconnected UDP/);
   assert.doesNotMatch(appChips([{ name: '<b>', count: 1 }], esc), /<b>/);
+});
+
+test('routeRows: one row per placed destination, most recently heard first, routers exclude the destination', () => {
+  const hop = (ip) => ({ ip }), routes = new Map([
+    ['198.51.100.1', { at: 100, hops: [[hop('192.0.2.1')], [hop('192.0.2.2')], [hop('198.51.100.1')]] }],
+    ['198.51.100.2', { at: 200, hops: [[hop('192.0.2.1')], [hop('198.51.100.2')]] }],
+    ['198.51.100.3', { at: 300, hops: [[hop('198.51.100.3')]] }]]);
+  const hosts = new Map([
+    ['198.51.100.1', { ll: [1, 1], seen: 50, inb: 5, outb: 1, asn: { asn: 64500, name: 'Example Net' } }],
+    ['198.51.100.2', { ll: [2, 2], seen: 90, inb: 0 }],
+    ['198.51.100.3', { ll: null, unknown: true, seen: 99 }]]);
+  const rows = routeRows([...routes.keys(), '203.0.113.9'], routes, hosts);
+  assert.deepEqual(rows.map((r) => r.ip), ['198.51.100.2', '198.51.100.1']);   // unplaced and route-less hosts are not listed
+  assert.equal(rows[1].routers, 2); assert.equal(rows[1].hops, 3); assert.equal(rows[1].inward, true); assert.equal(rows[0].inward, false);
+  assert.equal(rows[1].asn, 64500);
+});
+
+test('sharedStretch: the segments all routes have in common', () => {
+  const H = [0, 0], A = [10, 0], B = [20, 0], C = [20, 10], D = [30, -10];
+  assert.deepEqual(sharedStretch([[H, A, B, C], [H, A, B, D]]), [[H, A], [A, B]]);
+  assert.deepEqual(sharedStretch([[H, A, C], [H, B, D]]), []);
+  assert.deepEqual(sharedStretch([]), []);
 });
