@@ -26,6 +26,7 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 | `pewpew/pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
 | `pewpew/infra.py` | submarine cables, IXPs and facilities for the overlay |
 | `pewpew/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
+| `pewpew/pathinfer.py` | pure inferences over a trace's hops: placing hops, exchanges shared at AS boundaries, the located path (no I/O; keep it that way) |
 | `pewpew/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
 | `pewpew/store.py` | SQLite cache and the per-minute history rollup |
 | `pewpew/static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
