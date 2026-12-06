@@ -7,7 +7,6 @@ from unittest import mock
 from pewpew import lookups
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups, valid_ip
-from pewpew.pewpath import refine_hop_geo
 from pewpew.store import Store
 
 
@@ -82,14 +81,14 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual((t["hops"][2]["ip"], t["hops"][2]["rtt"]), ("4.69.140.1", 9.8))
         self.assertEqual(t["hops"][1]["ip"], "")
 
-    def test_refine_hop_geo(self):
-        h = refine_hop_geo({"name": "po4.yto20-0100-0002-01sw.ntwk.msn.net",
-                            "geo": {"lat": 51.5, "lon": -0.1, "radius": 1000, "cc": "GB"}})
-        self.assertEqual((h["geo"]["city"], h["geo_src"]), ("Toronto", "IATA code"))
-        precise = refine_hop_geo({"name": "lax1.example.net",   # a precise fix that agrees with the name stays
-                                  "geo": {"lat": 34.0, "lon": -118.3, "radius": 10, "city": "Somewhere"}})
-        self.assertEqual(precise["geo_src"], "geoip")
-        self.assertEqual(refine_hop_geo({"name": "", "geo": {}})["geo_src"], "geoip")
+    def test_hop_name_refines_geo_with_pewpath(self):
+        # HE's core3.tor2 router: GeoIP says Florida (HE's registered address), the name says Toronto
+        hop = {"ttl": 3, "ip": "216.66.24.130", "name": "",
+               "geo": {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}}
+        with mock.patch.object(self.lk, "rdns_cached", return_value="hundredgige0-0-0-7.core3.tor2.he.net"):
+            self.lk._hop_name(hop)
+        self.assertEqual(hop["geo"]["city"], "Toronto")
+        self.assertEqual(hop["geo_src"], "hostname")
 
     def test_routes_merge_and_skip_coarse(self):
         hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 1.0}

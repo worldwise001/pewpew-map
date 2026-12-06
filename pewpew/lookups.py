@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import geohint, pewpath
+import pewpath
 
 UA = "pewpew-packet-map"
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
@@ -127,8 +127,9 @@ def rdns(ip):
 
 
 class Lookups:
-    def __init__(self, geo, store, offline=False, shodan=False):
+    def __init__(self, geo, store, offline=False, shodan=False, hints=None):
         self.geo, self.store = geo, store
+        self.hints = hints or pewpath.hints.default()
         self.offline = offline
         self.shodan_enabled = shodan and not offline
         self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
@@ -274,7 +275,7 @@ class Lookups:
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
         out = {}
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
-            r = pewpath.placed_path(hops)
+            r = pewpath.placed_path(hops, hints=self.hints)
             if r:
                 out[ip] = dict(r, at=started)
         return out
@@ -390,7 +391,7 @@ class Lookups:
         name = self.rdns_cached(hop["ip"])
         with self.lock:
             hop["name"] = name
-            pewpath.refine_hop_geo(hop)
+            pewpath.refine_hop_geo(hop, hints=self.hints)
 
     def rdns_cached(self, ip):
         if self.offline:
@@ -432,7 +433,7 @@ class Lookups:
             return None
         adr = rd.get("address") or ""
         for line in adr.replace(",", "\n").splitlines():
-            place = geohint.city_lookup(line.strip(), cc or rd.get("country"))
+            place = pewpath.city_lookup(line.strip(), cc or rd.get("country"))
             if place:
                 return place
         return None

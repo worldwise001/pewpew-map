@@ -10,6 +10,10 @@ import os
 import struct
 import threading
 
+import pewpath
+
+from . import cloud as cloud_mod
+
 META_MARKER = b"\xab\xcd\xefMaxMind.com"
 
 
@@ -214,10 +218,11 @@ def find_dbs(explicit=(), here="."):
 class Geo:
     """IP -> {lat, lon, radius, country, cc, city, asn, as_name}. Cached, thread-safe."""
 
-    def __init__(self, city=None, asn=None, cloud=None):
+    def __init__(self, city=None, asn=None, cloud=None, hints=None):
         self.city, self.asn = city, asn
         self.cloud = cloud               # cloud.CloudRanges: published provider ranges -> region
-        self.hints = None                # hints.Hints: prefix corrections (highest priority)
+        self.hints = hints or pewpath.hints.default()   # pewpath.Hints: its prefix corrections have highest priority
+        self.hint_ranges = cloud_mod.hint_ranges(self.hints) if self.hints.prefixes else None
         self.cache, self.lock = {}, threading.Lock()
 
     def clear_cache(self):
@@ -254,7 +259,7 @@ class Geo:
                     g.update(asn=r["autonomous_system_number"], as_name=r.get("autonomous_system_organization", ""))
         except ValueError:
             pass
-        hint = self.hints.prefix_table().lookup(ip) if self.hints and self.hints.prefixes else None
+        hint = self.hint_ranges.lookup(ip) if self.hint_ranges else None
         cl = self.cloud.lookup(ip) if self.cloud else None
         prov = is_anycast(ip)
         if hint:

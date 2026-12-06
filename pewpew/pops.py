@@ -16,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import geohint
+from pewpath import geohint
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 

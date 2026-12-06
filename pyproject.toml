@@ -16,7 +16,7 @@ classifiers = [
   "Topic :: System :: Networking :: Monitoring",
 ]
 requires-python = ">=3.10"
-dependencies = []  # stdlib only; tshark is optional (not needed for --source flow)
+dependencies = ["pewpath>=0.1.0"]  # trace/hostname location inference; otherwise stdlib only (tshark is optional)
 
 [project.scripts]
 pewpew = "pewpew.server:main"
@@ -34,7 +34,7 @@ build-backend = "setuptools.build_meta"
 packages = ["pewpew"]
 
 [tool.setuptools.package-data]
-pewpew = ["hints.json", "static/*"]
+pewpew = ["static/*"]
 
 [tool.ruff]
 line-length = 150

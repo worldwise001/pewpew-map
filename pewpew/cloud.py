@@ -21,7 +21,7 @@ import time
 import urllib.error
 import urllib.request
 
-from . import geohint
+from pewpath import geohint
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 DAY = 86400
@@ -177,6 +177,14 @@ SOURCES = {
     "digitalocean": ("https://digitalocean.com/geo/google.csv", "csv", lambda t: parse_geofeed(t, "digitalocean")),
     "linode": ("https://geoip.linode.com/", "csv", lambda t: parse_geofeed(t, "linode")),
 }
+
+
+def hint_ranges(hints):
+    """A CloudRanges holding only the prefix corrections of a pewpath.Hints (the library just parses them)."""
+    r = CloudRanges(offline=True)
+    r.add([(c, {"provider": "hint", "service": label, "region": label or c, "cdn": None, "place": p})
+           for c, p, label in hints.prefixes])
+    return r
 
 
 class CloudRanges:
