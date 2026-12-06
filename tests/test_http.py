@@ -108,6 +108,14 @@ class OpenServerTest(HTTPTest):
                 self.assertEqual(code, 200)
                 json.loads(body)
 
+    def test_suggestions_are_read_only_and_carry_no_addresses(self):
+        code, _, body = self.get("/api/suggestions")
+        self.assertEqual(code, 200)
+        out = json.loads(body)
+        self.assertEqual(list(out), ["groups"])
+        self.assertNotIn("93.184.216.34", body.decode())
+        self.assertNotIn("192.168.1", body.decode())
+
     def test_placement_is_pewpaths_verdict(self):
         import urllib.parse
         q = urllib.parse.quote(json.dumps([["93.184.216.34", None, None], ["198.51.100.9", 5, None], ["x", 1, 2], 7]))

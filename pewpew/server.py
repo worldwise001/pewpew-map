@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, frontend, infra, macs, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan
+from . import autotrace, badges, cloud, frontend, infra, macs, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan, suggest
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -1473,6 +1473,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({k: v for k, v in topo.items() if k != "names"})
         if u.path == "/api/routes":
             return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
+        if u.path == "/api/suggestions":   # unidentified networks and names to send back by hand: read-only, see suggest.py
+            own = set(st.self_ips) | {st.gateway, self.pops.wan_ip() if self.pops else None}
+            return self._json({"groups": suggest.build(suggest.gather(st, lk, place_evidence), st.hints,
+                                                       probable.bundle(self.refresher), own)})
         if u.path == "/api/infra":
             return self._json(infra.payload(self.refresher))
         if u.path == "/api/providers":
