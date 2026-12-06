@@ -806,8 +806,8 @@ function linkPull(act, max = 8) {
   return { bucket, scale: 1.3 - 0.6 * (bucket / 4), strength: 1 + 0.5 * (bucket / 4) };
 }
 // Opacity of a link on the way out of the house: it brightens with the traffic behind it (act), except the backbone between
-// the pinned router and WAN, which is a fixed solid line at normal opacity (its width alone follows traffic).
-function ispLinkAlpha(act, backbone = false) { return backbone ? 0.7 : Math.min(0.75, 0.25 + (+act || 0) * 0.05); }
+// the pinned router and WAN, which is a fixed solid line at full opacity (its width alone follows traffic).
+function ispLinkAlpha(act, backbone = false) { return backbone ? 1 : Math.min(0.75, 0.25 + (+act || 0) * 0.05); }
 // Where the WAN node sits: `dist` away from the gateway gw ({x, y}) towards the outward anchor ({x, y}); the gateway's own
 // spot when they coincide.
 function wanSpot(gw, anchor, dist = 95) {

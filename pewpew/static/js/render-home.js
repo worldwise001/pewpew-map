@@ -22,7 +22,7 @@ function drawHome(now, k) {
     l.act = ispActOf(l.dests);
     const backbone = l.a.kind === 'gateway' && l.b.kind === 'wan';   // pinned to pinned: a plain solid line
     ctx.setLineDash([]);
-    ctx.strokeStyle = alpha(l.b === internetNode ? l.a.color : l.b.color, ispLinkAlpha(l.act, backbone));
+    ctx.strokeStyle = alpha(backbone ? '#38bdf8' : l.b === internetNode ? l.a.color : l.b.color, ispLinkAlpha(l.act, backbone));   // bright sky blue: it stands out from the dim hop links
     ctx.lineWidth = (1 + Math.min(3, Math.log2(Math.max(1, l.dests.size))) * 0.7 + Math.min(2, l.act * 0.15)) / zs(k);
     ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
   }

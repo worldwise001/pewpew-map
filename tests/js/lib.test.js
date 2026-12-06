@@ -790,7 +790,7 @@ test('linkPull: busier links pull closer and harder, in clamped steps', () => {
 
 test('ispLinkAlpha: traffic brightens a link, but the router-WAN backbone is fixed', () => {
   assert.equal(ispLinkAlpha(0), 0.25); assert.equal(ispLinkAlpha(4), 0.45); assert.equal(ispLinkAlpha(1e6), 0.75); assert.equal(ispLinkAlpha(NaN), 0.25);
-  assert.equal(ispLinkAlpha(0, true), 0.7); assert.equal(ispLinkAlpha(1e6, true), 0.7);
+  assert.equal(ispLinkAlpha(0, true), 1); assert.equal(ispLinkAlpha(1e6, true), 1);
 });
 
 test('wanSpot: a fixed distance from the gateway towards the anchor', () => {
