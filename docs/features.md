@@ -184,7 +184,15 @@ Every saved traceroute stays on the map as a thin, faint line, whether or not it
 
 Dots grow with the packets that hit them in a sliding window of about a minute (an exponential decay with a 45 s time constant): a host, and a router on the path to busy hosts, swells while traffic flows and shrinks when it stops. Zoomed out they are points; they open up into circles as you zoom in.
 
-Every saved route is traced again once it is older than "refresh every route" (an hour by default, or 6 hours or a day), busy or not. Paths with live traffic are traced again on a timer (every 10 minutes by default; `--retrace-active` or the settings panel's "re-trace busy paths" sets it: refresh only, 10, 15 or 30 min, hourly, every 2 hours). A busy path is never traced less often than the refresh interval says. "Live" means a packet in the last 10 minutes. Quiet hosts keep the refresh interval, and one trace still stands for a whole /24.
+Background traces follow traffic.
+
+- **Busy hosts.** A host is busy when it moved at least 1 MB in the last 10 minutes. It is traced again once its saved route is "re-trace busy paths" old (`--retrace-active`, 15 minutes by default; settings choices are refresh only, 10, 15 or 30 min, hourly, every 2 hours). With "refresh only" (0), busy hosts use the refresh interval too.
+- **Other hosts.** A host is traced again only when it shows traffic again and its saved route is older than "refresh every route" (`--trace-refresh`: an hour by default, or 6 hours or a day). An idle host with a saved route is left alone.
+- **New hosts.** A host that was never traced is traced regardless, unplaced hosts first.
+- **Silent hosts.** A host whose last trace got no answer waits at least a day.
+- One trace still stands for a whole /24.
+
+Right after you open the page, with many traces queued, a dismissible note at the top of the map says "Loading route data… N traces queued; packets will appear as routes resolve". It shows only while the page is under 5 minutes old, no packet has been drawn for 10 seconds and the queue is more than twice the number of workers.
 
 ## Picking a route
 
