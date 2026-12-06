@@ -37,6 +37,7 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 |---|---|
 | `--port N` | port of the web UI (default 8765) |
 | `--bind ADDR` | address of the web UI (default `127.0.0.1`). Use `0.0.0.0` to view from other machines, and set `--auth` |
+| `--cdn` | load d3, topojson and the basemaps from jsDelivr instead of the copies bundled in the package. Same pinned versions, with SRI integrity checks. Off by default, so the page works offline and contacts no third party (see [privacy](privacy.md#what-the-browser-loads)) |
 | `--auth USER:PASS` | HTTP basic auth, also read from `$PEWPEW_AUTH`. pewpew warns when it listens beyond localhost without it |
 
 ### Placing hosts

@@ -34,7 +34,7 @@ uv tool install pewpew-map    # or: pipx install pewpew-map, pip install pewpew-
 pewpew-map --demo
 ```
 
-Open <http://127.0.0.1:8765> to look around with made-up traffic. Stop it with **Ctrl-C**. pewpew needs Python 3.10 or later; [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
+Open <http://127.0.0.1:8765> to look around with made-up traffic. The page loads nothing from the internet (d3 and the maps are bundled), so this works offline. Stop it with **Ctrl-C**. pewpew needs Python 3.10 or later; [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
 
 From a clone, `uv run` does the setup:
 
@@ -80,4 +80,4 @@ Project:
 
 ## License
 
-[MIT](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE)
+[MIT](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE). The package bundles d3, topojson-client and world-atlas (ISC) and Natural Earth lakes (public domain); versions and notices are in [vendor/README.md](https://github.com/worldwise001/pewpew-map/blob/main/pewpew/static/vendor/README.md).

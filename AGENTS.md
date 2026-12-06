@@ -9,7 +9,7 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 - **`hints.json` (shipped in pewpath, not here) holds generic, public facts only:** CDN edge ASNs, naming schemes, single-site networks. Its `prefix` section stays empty (pewpath's tests enforce this). User-specific corrections go in a separate file passed with `--hints`, outside the repo.
 - **Don't bundle third-party datasets.** TeleGeography cable data is CC BY-NC-SA: it is fetched at runtime, cached, and shown with attribution. The same goes for MaxMind databases, cloud IP ranges and PeeringDB.
 - **Screenshots and demos come from `--demo`, with home pinned by URL** (for example `?lat=37.77&lon=-122.42`, San Francisco). Demo mode deliberately fakes the local machine and LAN and skips the CDN PoP probe, so nothing reveals where it runs. Check every image for real hostnames, LAN addresses or locations before committing it.
-- **Stdlib plus pewpath on the server.** The only runtime dependency is [pewpath](https://github.com/worldwise001/pewpath) (itself stdlib only); add no others. The frontend is plain JS with d3 from a CDN; there is no build step.
+- **Stdlib plus pewpath on the server.** The only runtime dependency is [pewpath](https://github.com/worldwise001/pewpath) (itself stdlib only); add no others. The frontend is plain JS with d3, topojson and the basemaps vendored in `pewpew/static/vendor/` (jsDelivr only with `--cdn`); there is no build step.
 - **Commits stay small and focused**: one concern per commit, not a pile of unrelated changes.
 
 ## Layout

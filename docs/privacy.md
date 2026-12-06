@@ -190,11 +190,14 @@ Home stays in your browser. When you set it yourself, the page adds its coordina
 
 ## What the browser loads
 
-The browser loads three things from jsDelivr:
+By default the page loads nothing from a third party. d3, topojson-client, the world map (110m, 50m and 10m) and the lake outlines are bundled in the package and served from `/vendor/`, so pewpew works offline. [vendor/README.md](../pewpew/static/vendor/README.md) lists the versions, sources and checksums.
 
-- d3
-- the world map: the coarse 110m map at once, the 50m map right after, and the 10m map (about 3.6 MB, 760 KB compressed) only when you zoom in. The fine map puts small islands and cable landings on land.
-- lake outlines from Natural Earth (public domain). pewpew draws them over the land, so the Great Lakes don't show as land.
+- The 110m map loads at once, the 50m map right after, and the 10m map (about 3.6 MB, 760 KB compressed) only when you zoom in. The fine map puts small islands and cable landings on land.
+- Lake outlines come from Natural Earth (public domain). pewpew draws them over the land, so the Great Lakes don't show as land.
+
+With `--cdn` the page loads the same pinned versions from jsDelivr (`cdn.jsdelivr.net`) instead. The scripts carry SRI integrity hashes, and so do the map fetches. There is no silent fallback: with the bundled files present, nothing falls back to the CDN.
+
+This is about the page only. The server's own lookups (cable data, RDAP, PeeringDB and the rest, above) are separate and stay as described.
 
 ## Request safety
 

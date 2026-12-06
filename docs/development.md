@@ -86,3 +86,7 @@ How the scheduler behaves:
 - **Long crawls.** A crawl such as the opt-in `cable-details` source saves its own progress and raises `refresh.Partial(message, delay)` after each chunk. The scheduler shows the message as the status and comes back after `delay` seconds, without counting a failure. Any other exception is a failure.
 - **Tests.** Tests never touch the network. Build a `Refresher` with a fake store, clock, rng and sources, then call `tick()` (see `tests/test_refresh.py`). Stub `lookups.PeeringDB.get` for PeeringDB sources.
 - **Status.** `/api/info` reports `sources`: name, ttl, fetched_at, age, stale, ok, error, fails, next_due, note. `stale` is true when the stored copy is older than the source's ttl (default `refresh.DEFAULT_TTL`, 7 days). pewpew keeps serving the stale copy while a refresh is pending or failing.
+
+## Vendored frontend files
+
+d3, topojson-client and the basemaps live in `pewpew/static/vendor/` and reach the wheel through package-data. [vendor/README.md](../pewpew/static/vendor/README.md) has the versions, sources, checksums and the update procedure. The pins for `--cdn` are in `pewpew/frontend.py` (`FILES`), and `tests/test_vendor.py` checks them against the vendored bytes, so update both together.
