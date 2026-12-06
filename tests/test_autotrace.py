@@ -23,7 +23,7 @@ class FakeLookups:
 
 
 def fake_state(hosts):
-    hs = {ip: SimpleNamespace(kind=kind, bytes_in=b, bytes_out=0) for ip, kind, b in hosts}
+    hs = {ip: SimpleNamespace(kind=kind, bytes_in=b, bytes_out=0, geo=rest[0] if rest else None) for ip, kind, b, *rest in hosts}
     return SimpleNamespace(lock=threading.Lock(), hosts=hs)
 
 
@@ -42,6 +42,15 @@ class AutoTraceTest(unittest.TestCase):
         self.assertEqual(t.next_ip(0), "140.82.112.4")  # busiest first
         self.assertEqual(t.next_ip(0), "93.184.216.34")
         self.assertIsNone(t.next_ip(0.01))
+
+    def test_unplaced_then_ambiguous_then_busiest(self):
+        placed = {"lat": 43.6, "lon": -79.4, "city": "Toronto", "radius": 20, "loc_src": "geoip"}
+        split = dict(placed, geo_votes=[{"db": "a", "lat": 43.6, "lon": -79.4}, {"db": "b", "lat": 51.5, "lon": -0.1}])
+        t = autotrace.AutoTracer(FakeLookups(), gap=0)
+        st = fake_state([("1.1.1.1", "remote", 900, placed), ("2.2.2.2", "remote", 5, split),
+                         ("3.3.3.3", "remote", 1, {"cc": "US"}), ("4.4.4.4", "remote", 800, placed)])
+        self.assertEqual(t.sweep(st), 4)
+        self.assertEqual([t.next_ip(0) for _ in range(4)], ["3.3.3.3", "2.2.2.2", "1.1.1.1", "4.4.4.4"])
 
     def test_one_trace_per_prefix(self):
         t = autotrace.AutoTracer(FakeLookups(), gap=0)

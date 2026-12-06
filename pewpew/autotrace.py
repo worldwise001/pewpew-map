@@ -1,6 +1,7 @@
 """Background traceroutes: map as many paths as possible without flooding the network.
 
-Every few seconds the busiest remote hosts without a recent trace are queued (busiest first).
+Every few seconds remote hosts without a recent trace are queued: hosts we can't place (country-level or no
+GeoIP) first, then hosts whose GeoIP databases disagree, then the busiest.
 Workers pop the queue and run one traceroute each, a few at a time with a pause between starts.
 Addresses in the same /24 (IPv4) or /48 (IPv6) almost always share their path, so one trace per
 prefix per day stands for all of them. Results land in SQLite and feed /api/routes and the hop dots.
@@ -12,7 +13,28 @@ import itertools
 import threading
 import time
 
+from pewpath import geohint
+
 DAY = 86400
+
+
+TIER = 10 ** 15     # outweighs any byte count: a host's need for a trace decides the order, traffic breaks ties
+AMBIGUOUS_KM = 300  # GeoIP databases further apart than this don't agree
+
+
+def need(geo):
+    """2 for a host we can't place (country-level or nothing), 1 when its GeoIP databases disagree, else 0."""
+    g = geo or {}
+    if g.get("loc_src") in ("hostname", "hint", "cloud", "asn") and not geohint.is_coarse(g):
+        return 0
+    if geohint.is_coarse(g):
+        return 2
+    v = g.get("geo_votes") or []
+    for i, a in enumerate(v):
+        for b in v[i + 1:]:
+            if geohint.distance_km(a["lat"], a["lon"], b["lat"], b["lon"]) > AMBIGUOUS_KM:
+                return 1
+    return 0
 
 
 def prefix_of(ip):
@@ -35,17 +57,17 @@ class AutoTracer:
 
     # ---- feeding the queue
     def candidates(self, state):
-        """(bytes, ip) for remote, globally routed hosts, busiest first."""
+        """(priority, ip) for remote, globally routed hosts, best first: unplaced, then ambiguous, then busiest."""
         with state.lock:
-            hosts = [(h.bytes_in + h.bytes_out, ip) for ip, h in state.hosts.items() if h.kind == "remote"]
+            hosts = [(h.bytes_in + h.bytes_out, ip, h.geo) for ip, h in state.hosts.items() if h.kind == "remote"]
         out = []
-        for b, ip in sorted(hosts, reverse=True):
+        for b, ip, geo in hosts:
             try:
                 if ipaddress.ip_address(ip).is_global:
-                    out.append((b, ip))
+                    out.append((b + TIER * need(geo), ip))
             except ValueError:
                 continue
-        return out
+        return sorted(out, reverse=True)
 
     def enqueue(self, ip, weight=0):
         """Queue ip unless it (or its prefix) was traced recently. Returns True if queued."""
