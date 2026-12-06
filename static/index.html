@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pewpew — live packet map</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="icon" href="data:,">
+<script src="https://cdn.jsdelivr.net/npm/d3@7.9.0/dist/d3.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/topojson-client@3.1.0/dist/topojson-client.min.js"></script>
+</head>
+<body>
+<canvas id="map"></canvas>
+
+<header id="bar">
+  <div class="brand"><span class="dot"></span>pewpew</div>
+  <div class="seg" role="tablist">
+    <button data-view="home" title="Home network (1)">⌂ Home network</button>
+    <button data-view="global" title="Global (2)">◍ Global</button>
+  </div>
+  <div class="stats">
+    <span><b id="st-pps">0</b> pkt/s</span>
+    <span><b id="st-bps">0 b</b>/s</span>
+    <span><b id="st-hosts">0</b> hosts</span>
+  </div>
+  <div class="right">
+    <span id="mode" class="pill">connecting…</span>
+    <button id="pause" title="Pause (space)">❚❚ Pause</button>
+  </div>
+</header>
+
+<div id="legend"></div>
+<div id="hint"></div>
+<div id="tip"></div>
+
+<aside id="panel" hidden>
+  <button id="close" title="Close (esc)">✕</button>
+  <div id="panel-body"></div>
+</aside>
+
+<script src="app.js"></script>
+</body>
+</html>

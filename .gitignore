@@ -1,0 +1,6 @@
+__pycache__/
+*.pyc
+*.mmdb
+*.pcap
+*.pcapng
+.DS_Store
