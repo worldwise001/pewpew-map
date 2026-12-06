@@ -602,6 +602,28 @@ function viaCables(pts) {
   }
   return out;
 }
+// Major interconnection and cloud hubs: where most CDN PoPs and datacenters cluster. Public, well-known
+// places, drawn as faint diamonds so you can tell "Ashburn" from "somewhere in Virginia" at a glance.
+const HUBS = [
+  ['Ashburn', -77.49, 39.04], ['New York', -74.0, 40.71], ['Chicago', -87.63, 41.88], ['Dallas', -96.8, 32.78],
+  ['Atlanta', -84.39, 33.75], ['Miami', -80.19, 25.76], ['Denver', -104.99, 39.74], ['Los Angeles', -118.24, 34.05],
+  ['San Jose', -121.89, 37.34], ['Seattle', -122.33, 47.61], ['Hillsboro', -122.99, 45.52], ['Columbus', -82.99, 39.96],
+  ['Toronto', -79.38, 43.65], ['São Paulo', -46.63, -23.55], ['London', -0.13, 51.51], ['Amsterdam', 4.9, 52.37],
+  ['Frankfurt', 8.68, 50.11], ['Paris', 2.35, 48.86], ['Marseille', 5.37, 43.3], ['Madrid', -3.7, 40.42],
+  ['Milan', 9.19, 45.46], ['Stockholm', 18.07, 59.33], ['Dublin', -6.26, 53.35], ['Johannesburg', 28.05, -26.2],
+  ['Dubai', 55.27, 25.2], ['Mumbai', 72.88, 19.08], ['Chennai', 80.27, 13.08], ['Singapore', 103.82, 1.35],
+  ['Hong Kong', 114.17, 22.32], ['Tokyo', 139.69, 35.69], ['Osaka', 135.5, 34.69], ['Seoul', 126.98, 37.57],
+  ['Sydney', 151.21, -33.87],
+];
+function drawHubs(k) {
+  const r = 2.6 / zs(k);
+  ctx.strokeStyle = '#94a3b866'; ctx.lineWidth = 0.9 / k; ctx.beginPath();
+  for (const [, lon, lat] of HUBS) {
+    const p = pt([lon, lat]); if (!p) continue;
+    ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r, p[1]); ctx.closePath();
+  }
+  ctx.stroke();
+}
 // parts: 'base' = faint cables, IXPs, facilities (static for a given view); 'hot' = cables carrying traffic now
 function drawInfra(k, gp, c = ctx, parts = 'base hot') {
   if (!S.showInfra || !S.infra) return;
@@ -782,6 +804,7 @@ function globeBaseLayer() {
 function drawGlobe(now) {
   ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
+  drawHubs(1);
   drawLinksAndDots(now, 1);
 }
 function drawFlat(now, k) {
@@ -793,6 +816,7 @@ function drawFlat(now, k) {
   }
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
+  drawHubs(k);
   drawLinksAndDots(now, k);
 }
 // Hosts placed at the same spot (one city, one PoP) share a single dot with a count. Clicking it opens
@@ -887,6 +911,13 @@ function drawGlobalLabels(z) {
     const t = `${label(h)}${more} · ${locTag(h)[0]}`;
     ctx.fillStyle = '#04060cbb'; ctx.fillRect(x - 2, y - 7, ctx.measureText(t).width + 4, 14);
     ctx.fillStyle = selHas(h.ip) ? '#fff' : '#fda4af'; ctx.fillText(t, x, y);
+  }
+  ctx.font = '10px -apple-system, sans-serif'; ctx.fillStyle = '#64748b';   // hub names, wherever they fit
+  for (const [name, lon, lat] of HUBS) {
+    const p = pt([lon, lat]); if (!p) continue;
+    const s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
+    if (x < 0 || y < 0 || x > W || y > H || placed.some(([px, py]) => Math.abs(px - x) < 80 && Math.abs(py - y) < 12)) continue;
+    placed.push([x, y]); ctx.fillText(name, x, y);
   }
 }
 function drawHome(now, k) {
