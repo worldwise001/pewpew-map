@@ -1176,24 +1176,38 @@ function drawGlobalLabels(z) {
     ctx.fillStyle = sel ? '#fff' : '#fda4af'; ctx.fillText(t, spot[0], spot[1]);
     ctx.globalAlpha = 1;
   }
+  // A city that traffic is passing through right now lights up with its airport code: "KORD Chicago", ICAO where there is
+  // one, else IATA. Busy cities always get a label; quiet ones keep the usual crowding rules.
+  const litSpots = hotSpots(), codes = new Map(S.cities.map((c) => [c[0], c[4] || c[3] || '']));
+  const isHot = (lon, lat) => litSpots.some(([hx, hy]) => Math.abs(hx - lon) < 0.7 && Math.abs(hy - lat) < 0.7);
+  const cityText = (name, lit) => (lit && codes.get(name) ? `${codes.get(name)} ${name}` : name);
   ctx.font = '10px -apple-system, sans-serif'; ctx.fillStyle = '#64748b';   // hub names, wherever they fit
   for (const [name, lon, lat] of HUBS) {
     const p = pt([lon, lat]); if (!p) continue;
-    const s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
-    if (x < 0 || y < 0 || x > W || y > H || placed.some(([px, py]) => Math.abs(px - x) < 80 && Math.abs(py - y) < 12)) continue;
-    placed.push([x, y]); ctx.fillText(name, x, y);
+    const lit = isHot(lon, lat), s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
+    if (x < 0 || y < 0 || x > W || y > H || (!lit && placed.some(([px, py]) => Math.abs(px - x) < 80 && Math.abs(py - y) < 12))) continue;
+    placed.push([x, y]); ctx.fillStyle = lit ? '#e2e8f0' : '#64748b'; ctx.fillText(cityText(name, lit), x, y);
   }
   // more city names the closer you look: pewpath's gazetteer, most important first, wherever one fits
   const n = Math.min(S.cities.length, Math.round(40 + 70 * (k - 1)));
   ctx.fillStyle = '#475569';
-  for (let i = 0; i < n; i++) {
+  for (let i = 0; i < S.cities.length; i++) {
     const [name, lon, lat] = S.cities[i];
     if (HUB_NAMES.has(name)) continue;
+    const lit = isHot(lon, lat);
+    if (i >= n && !lit) continue;
     const p = pt([lon, lat]); if (!p) continue;
     const s = toScreen(p, z), x = s[0] + 5, y = s[1] + 7;
-    if (x < 0 || y < 0 || x > W || y > H || placed.some(([px, py]) => Math.abs(px - x) < 70 && Math.abs(py - y) < 11)) continue;
-    placed.push([x, y]); ctx.fillText(name, x, y);
+    if (x < 0 || y < 0 || x > W || y > H || (!lit && placed.some(([px, py]) => Math.abs(px - x) < 70 && Math.abs(py - y) < 11))) continue;
+    placed.push([x, y]); ctx.fillStyle = lit ? '#e2e8f0' : '#475569'; ctx.fillText(cityText(name, lit), x, y);
   }
+}
+// Where traffic is flowing now: hosts that were hit recently and the router dots that busy paths cross, as [lon, lat].
+function hotSpots() {
+  const out = [];
+  for (const h of S.hosts.values()) if (isRemote(h) && h.ll && h.act > 0.05) out.push(h.ll);
+  for (const d of S.hopDots.values()) for (const ip of d.dests) if ((S.hosts.get(ip)?.act || 0) > 0.05) { out.push(d.ll); break; }
+  return out;
 }
 function drawHome(now, k) {
   const selDev = S.sel && S.sel.type === 'host' ? S.sel.dev : null;
