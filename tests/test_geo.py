@@ -80,8 +80,37 @@ class MMDBTest(unittest.TestCase):
         junk = self.path("junk.mmdb")
         open(junk, "wb").close()
         c, a = find_dbs([junk, ap], here=self.dir.name)
-        self.assertEqual(c.path, cp)
+        self.assertEqual([db.path for db in c], [cp])
         self.assertEqual(a.path, ap)
+
+    def test_find_dbs_keeps_every_city_database_once(self):
+        c1 = build_mmdb(self.path("GeoLite2-City.mmdb"), [("1.0.0.0/8", city(1, 2, "AU", "Australia"))])
+        c2 = build_mmdb(self.path("other-city.mmdb"), [("1.0.0.0/8", city(1, 2, "AU", "Australia"))])
+        c, a = find_dbs([c2, c1, c2], here=self.dir.name)   # c1 is also found in `here`
+        self.assertEqual([db.path for db in c], [c2, c1])
+        self.assertIsNone(a)
+
+    def test_several_city_databases_vote(self):
+        def db(name, lat, lon, cc, cty, rad=20):
+            return MMDB(build_mmdb(self.path(name), [("81.2.69.0/24", city(lat, lon, cc, cc, cty, rad))]))
+        one = db("a.mmdb", 51.5, -0.1, "GB", "London")
+        near = db("b.mmdb", 51.9, 0.3, "GB", "Chelmsford")        # ~50 km away: agrees
+        far = db("c.mmdb", 40.7, -74.0, "US", "New York")         # an ocean away: disagrees
+        g = Geo([one, near]).lookup("81.2.69.1")
+        self.assertEqual((g["city"], g["radius"], [v["db"] for v in g["geo_votes"]]), ("London", 20, ["a.mmdb", "b.mmdb"]))
+        g = Geo([one, far]).lookup("81.2.69.1")
+        self.assertEqual(g["city"], "London")                      # the first database still sets the fix...
+        self.assertGreaterEqual(g["radius"], 500)                  # ...but it is no longer precise: country-level
+        self.assertEqual(len(g["geo_votes"]), 2)
+        solo = Geo(one).lookup("81.2.69.1")                        # exactly one database works as before
+        self.assertEqual((solo["radius"], len(solo["geo_votes"])), (20, 1))
+        self.assertEqual(Geo([one, far]).describe().count("GeoLite2-City"), 2)
+
+    def test_a_database_that_does_not_know_the_address_does_not_vote(self):
+        one = MMDB(build_mmdb(self.path("a.mmdb"), [("81.2.69.0/24", city(51.5, -0.1, "GB", "United Kingdom", "London", 20))]))
+        none = MMDB(build_mmdb(self.path("b.mmdb"), [("5.5.5.0/24", city(1, 1, "DE", "Germany", "Berlin", 20))]))
+        g = Geo([none, one]).lookup("81.2.69.1")
+        self.assertEqual((g["city"], len(g["geo_votes"])), ("London", 1))
 
     def test_is_anycast(self):
         self.assertEqual(is_anycast("104.16.132.229"), "cloudflare")

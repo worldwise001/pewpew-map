@@ -11,6 +11,7 @@ import struct
 import threading
 
 import pewpath
+from pewpath.geohint import distance_km
 
 from . import cloud as cloud_mod
 
@@ -190,7 +191,9 @@ class MMDB:
 
 
 def find_dbs(explicit=(), here="."):
-    """Locate City/ASN databases. explicit: paths from --mmdb (any order, any type)."""
+    """Locate City and ASN databases: ([City MMDB, ...], ASN MMDB or None). explicit: paths from --mmdb or
+    PEWPEW_MMDB (any order, any type). Every City database found is kept, in that order: Geo looks an
+    address up in each and uses their agreement as a confidence signal. None is bundled; you supply them."""
     dirs = [here, os.environ.get("PEWPEW_GEOIP_DIR", ""), "/usr/local/share/GeoIP",
             "/opt/homebrew/share/GeoIP", "/usr/share/GeoIP", "/var/lib/GeoIP"]
     paths = [p for p in explicit if p]
@@ -200,8 +203,12 @@ def find_dbs(explicit=(), here="."):
         for name in ("GeoLite2-City.mmdb", "GeoIP2-City.mmdb", "GeoLite2-ASN.mmdb", "GeoIP2-ISP.mmdb"):
             if d and os.path.exists(os.path.join(d, name)):
                 paths.append(os.path.join(d, name))
-    city = asn = None
+    cities, asn, seen = [], None, set()
     for p in paths:
+        real = os.path.realpath(p)
+        if real in seen:
+            continue
+        seen.add(real)
         try:
             db = MMDB(p)
         except (OSError, ValueError) as e:
@@ -210,16 +217,27 @@ def find_dbs(explicit=(), here="."):
         t = db.db_type.lower()
         if ("asn" in t or "isp" in t) and asn is None:
             asn = db
-        elif "city" in t and city is None:
-            city = db
-    return city, asn
+        elif "city" in t:
+            cities.append(db)
+    return cities, asn
+
+
+AGREE_KM = 300   # City databases whose fixes are this close agree
+
+
+def vote_spread_km(votes):
+    """Largest distance between any two City-database fixes (0 for fewer than two)."""
+    return max((distance_km(a["lat"], a["lon"], b["lat"], b["lon"]) for i, a in enumerate(votes) for b in votes[i + 1:]), default=0)
 
 
 class Geo:
-    """IP -> {lat, lon, radius, country, cc, city, asn, as_name}. Cached, thread-safe."""
+    """IP -> {lat, lon, radius, country, cc, city, asn, as_name, geo_votes}. Cached, thread-safe.
+
+    city: one City MMDB, a list of them (each is consulted; see lookup), or None."""
 
     def __init__(self, city=None, asn=None, cloud=None, hints=None):
-        self.city, self.asn = city, asn
+        self.cities = [city] if isinstance(city, MMDB) or (city is not None and not isinstance(city, (list, tuple))) else list(city or [])
+        self.city, self.asn = (self.cities[0] if self.cities else None), asn
         self.cloud = cloud               # cloud.CloudRanges: published provider ranges -> region
         self.hints = hints or pewpath.hints.default()   # pewpath.Hints: its prefix corrections have highest priority
         self.hint_ranges = cloud_mod.hint_ranges(self.hints) if self.hints.prefixes else None
@@ -231,10 +249,10 @@ class Geo:
 
     @property
     def enabled(self):
-        return bool(self.city or self.asn)
+        return bool(self.cities or self.asn)
 
     def describe(self):
-        return ", ".join(f"{db.db_type} ({db.path})" for db in (self.city, self.asn) if db) or "none"
+        return ", ".join(f"{db.db_type} ({db.path})" for db in (*self.cities, self.asn) if db) or "none"
 
     def lookup(self, ip):
         with self.lock:
@@ -242,17 +260,30 @@ class Geo:
                 return self.cache[ip]
         g = {}
         try:
-            if self.city:
-                r = self.city.get(ip) or {}
+            votes = []
+            for db in self.cities:   # the first database that knows the address sets the fix; the rest vote
+                try:
+                    r = db.get(ip) or {}
+                except (ValueError, IndexError, struct.error, RecursionError):
+                    continue   # one corrupt database must not hide the others
                 loc = r.get("location") or {}
-                if "latitude" in loc:
-                    g.update(lat=loc["latitude"], lon=loc["longitude"], radius=loc.get("accuracy_radius", ""))
                 c = r.get("country") or r.get("registered_country") or {}
-                if c:
-                    g.update(cc=c.get("iso_code", ""), country=(c.get("names") or {}).get("en", ""))
                 city = (r.get("city") or {}).get("names", {}).get("en")
-                if city:
+                if "latitude" in loc:
+                    votes.append({"db": os.path.basename(db.path), "lat": loc["latitude"], "lon": loc["longitude"],
+                                  "radius": loc.get("accuracy_radius", ""), "cc": c.get("iso_code", ""), "city": city or ""})
+                if "latitude" in loc and "lat" not in g:
+                    g.update(lat=loc["latitude"], lon=loc["longitude"], radius=loc.get("accuracy_radius", ""))
+                if c and "cc" not in g:
+                    g.update(cc=c.get("iso_code", ""), country=(c.get("names") or {}).get("en", ""))
+                if city and "city" not in g:
                     g["city"] = city
+            if votes:
+                g["geo_votes"] = votes
+                spread = vote_spread_km(votes)
+                if spread > AGREE_KM:
+                    # the databases disagree: do not draw it as precise (a radius of 500 km or more is "country-level")
+                    g["radius"] = max(int(spread), g.get("radius") or 0)
             if self.asn:
                 r = self.asn.get(ip) or {}
                 if r.get("autonomous_system_number"):
@@ -264,22 +295,24 @@ class Geo:
         prov = is_anycast(ip)
         if hint:
             p = hint["place"]
+            g.pop("geo_votes", None)   # a hints rule, not the databases, chose this place
             g.update(lat=p["lat"], lon=p["lon"], radius=25, city=p.get("city", ""), loc_src="hint")
             if p.get("cc"):
                 g["cc"] = p["cc"]
         elif cl and cl.get("cdn"):
             # a CDN edge range (e.g. CloudFront): served from the PoP nearest you
-            for k in ("lat", "lon", "radius", "city"):
+            for k in ("lat", "lon", "radius", "city", "geo_votes"):
                 g.pop(k, None)
             g.update(cdn=cl["cdn"], loc_src="cdn", cloud={"provider": cl["provider"], "service": cl["service"]})
         elif cl and cl.get("place"):
             # the provider says which region this prefix is in: that beats GeoIP
             p = cl["place"]
+            g.pop("geo_votes", None)
             g.update(lat=p["lat"], lon=p["lon"], radius=50, city=p["city"], cc=p["cc"], loc_src="cloud",
                      cloud={"provider": cl["provider"], "region": cl["region"], "service": cl["service"]})
         elif prov:
             # one address, hundreds of PoPs: you reach the one nearest you, not the registry country
-            for k in ("lat", "lon", "radius", "city"):
+            for k in ("lat", "lon", "radius", "city", "geo_votes"):
                 g.pop(k, None)
             g["anycast"] = prov
             g["loc_src"] = "anycast"
