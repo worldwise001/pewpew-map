@@ -97,6 +97,7 @@ const cv = $('#map'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const flat = d3.geoNaturalEarth1();
 const ortho = d3.geoOrthographic().clipAngle(90).precision(0.5);
+let FINE_ASN = new Set();   // datacenter networks: traced address by address, never via a /24 neighbour (from /api/pops)
 let world110 = null, world50 = null, flatPaths = null, lakesGeo = null;
 
 function resize() {
@@ -525,7 +526,7 @@ async function loadCities() {
 async function loadPops() {
   try {
     const r = await (await fetch('/api/pops')).json();
-    S.pops = r.pops || {}; S.popAsn = r.asn || {};
+    S.pops = r.pops || {}; S.popAsn = r.asn || {}; FINE_ASN = new Set(r.fine_asns || []);
     if (r.me && !params.has('lat')) setHome([r.me.lon, r.me.lat], r.me.src, false);
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
   } catch { /* server restarting */ }
