@@ -1442,9 +1442,9 @@ function nodesAt(mx, my) {
       const p = pt(d.ll);
       if (!p || Math.hypot(wx - p[0], wy - p[1]) >= tol) continue;
       // a router was probably hit when a host whose saved route crosses it was heard from: its last-seen is theirs
-      let last = 0;
-      for (const ip of d.dests) last = Math.max(last, S.hosts.get(ip)?.seen || 0);
-      for (const r of d.routers.values()) if (!seen.has(r.ip) && !r.dest) { seen.add(r.ip); out.routers.push({ ...r, lastSeen: last }); }
+      let last = 0, traced = 0;
+      for (const ip of d.dests) { last = Math.max(last, S.hosts.get(ip)?.seen || 0); traced = Math.max(traced, S.routes.get(ip)?.at || 0); }
+      for (const r of d.routers.values()) if (!seen.has(r.ip) && !r.dest) { seen.add(r.ip); out.routers.push({ ...r, lastSeen: last, tracedAt: traced }); }
     }
     out.routers.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0) || (a.ttl || 0) - (b.ttl || 0));
   }
@@ -2166,11 +2166,11 @@ function renderPlace(sel) {
     ${hs.length ? `<h3>Hosts (${hs.length})</h3><table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
-        `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span>` +
+        `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}${h.seen ? ' · seen ' + esc(agoShort((performance.now() - h.seen) / 1000)) : ''}</span>` +
         `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}</td></tr>`;
     }).join('')}</table>` : ''}
     ${rts.length ? `<h3>Routers (${rts.length})</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
-      `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}</span></td></tr>`).join('')}</table>` : ''}
+      `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}${r.tracedAt ? ' · traced ' + esc(agoShort(Date.now() / 1000 - r.tracedAt)) : ''}</span></td></tr>`).join('')}</table>` : ''}
     <div class="note">click one for its details</div>`;
   $('#panel').scrollTop = scroll;
 }

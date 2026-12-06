@@ -485,3 +485,10 @@ test('locSource: a placement sentence boiled down to its source', () => {
   assert.deepEqual(airportCodes(['London', 0, 51, 'LHR', '']), ['LHR']);
   assert.deepEqual(airportCodes(undefined), []);
 });
+
+test('agoShort: seconds, minutes, hours, days', () => {
+  const { agoShort } = require('../../pewpew/static/lib.js');
+  assert.deepEqual([0, 1, 30, 120, 3600, 7200, 200000].map(agoShort), ['just now', 'just now', '30s ago', '2m ago', '60m ago', '2h ago', '2d ago']);
+  assert.equal(agoShort(null), 'just now');
+  assert.equal(agoShort(-5), 'just now');
+});
