@@ -2,8 +2,10 @@
 
 Implements the MaxMind DB format spec (https://maxmind.github.io/MaxMind-DB/):
 binary search tree with 24/28/32-bit records, then a typed data section.
-Used for GeoLite2-City (location) and GeoLite2-ASN (network owner).
+Used for GeoLite2-City (location) and GeoLite2-ASN (network owner), and for IPinfo's MMDB files, whose flat
+records `ipinfo_city` / `ipinfo_asn` turn into the same shape (https://ipinfo.io/developers/database-types).
 """
+import glob
 import ipaddress
 import mmap
 import os
@@ -67,6 +69,48 @@ COUNTRY_CENTER = {
 }
 
 
+def _num(x):
+    try:
+        v = float(x)
+    except (TypeError, ValueError):
+        return None
+    return v if v == v and abs(v) != float("inf") else None
+
+
+def ipinfo_city(rec):
+    """An IPinfo location record as a MaxMind City one. IPinfo's records are flat: latitude/longitude (or lat/lng in
+    its mmcompat layout), country_code (or a two-letter `country`), country or country_name, city, and in the
+    paid bundles `radius` (km); some layouts nest them under `geo`. Keys are matched without regard to case.
+    Fields that are missing or unreadable are left out."""
+    r = {str(k).lower(): v for k, v in (rec or {}).items()}
+    if isinstance(r.get("geo"), dict):
+        r = {**r, **{str(k).lower(): v for k, v in r["geo"].items()}}
+    out = {}
+    lat, lon = _num(r.get("latitude", r.get("lat"))), _num(r.get("longitude", r.get("lng")))
+    if lat is not None and lon is not None and -90 <= lat <= 90 and -180 <= lon <= 180:
+        out["location"] = {"latitude": lat, "longitude": lon}
+        rad = _num(r.get("radius"))
+        if rad is not None and rad >= 0:
+            out["location"]["accuracy_radius"] = int(rad)
+    country = r.get("country")
+    cc = r.get("country_code") or (country if isinstance(country, str) and len(country) == 2 else "")
+    name = r.get("country_name") or (country if isinstance(country, str) and len(country) > 2 else "")
+    if cc or name:
+        out["country"] = {"iso_code": str(cc).upper(), "names": {"en": str(name)}}
+    if r.get("city"):
+        out["city"] = {"names": {"en": str(r["city"])}}
+    return out
+
+
+def ipinfo_asn(rec):
+    """An IPinfo ASN record (asn "AS7552", name, domain) as a MaxMind ASN one."""
+    r = {str(k).lower(): v for k, v in (rec or {}).items()}
+    a = str(r.get("asn") or "").upper().removeprefix("AS")
+    if not a.isdigit():
+        return {}
+    return {"autonomous_system_number": int(a), "autonomous_system_organization": str(r.get("name") or r.get("as_name") or "")}
+
+
 class MMDB:
     def __init__(self, path):
         self.path = path
@@ -84,6 +128,70 @@ class MMDB:
         self.data_base = self.tree_size + 16
         self.db_type = self.meta.get("database_type", "")
         self._v4_start = None
+        self._kind, self._flavour = None, "maxmind"
+
+    @property
+    def kind(self):
+        """What this file holds: "city", "asn", "privacy" or None. IPinfo's database_type strings are not published,
+        so an IPinfo file is recognised by "ipinfo" in its type or file name, else by the shape of its first record;
+        MaxMind files by the words in their type. Set `flavour` ("ipinfo" or "maxmind") as a side effect."""
+        return self._classified()[0]
+
+    @property
+    def flavour(self):
+        return self._classified()[1]
+
+    def _classified(self):
+        if self._kind is None:
+            self._kind = (self._classify(), self._flavour)
+        return self._kind
+
+    def _classify(self):
+        t, name = self.db_type.lower(), os.path.basename(self.path).lower()
+        self._flavour = "maxmind"
+        if "ipinfo" in t or "ipinfo" in name:
+            self._flavour = "ipinfo"
+            if "privacy" in t or "privacy" in name or "anonym" in t:
+                return "privacy"
+            return "asn" if "asn" in t or "asn" in name else "city"
+        if "asn" in t or "isp" in t:
+            return "asn"
+        if "city" in t:
+            return "city"
+        if any(w in t for w in ("country", "anonymous", "connection", "domain")):
+            return None
+        rec = {str(k).lower() for k in (self._sample() or {})}   # an unfamiliar type: look at a record
+        if rec & {"latitude", "lat"} and "location" not in rec:
+            self._flavour = "ipinfo"
+            return "city"
+        if "asn" in rec and "autonomous_system_number" not in rec:
+            self._flavour = "ipinfo"
+            return "asn"
+        return None
+
+    def _sample(self, limit=20000):
+        """The first data record found walking the tree depth first, or None."""
+        stack, seen = [0], 0
+        while stack and seen < limit:
+            node = stack.pop()
+            seen += 1
+            for bit in (1, 0):
+                n = self._read_node(node, bit)
+                if n > self.node_count:
+                    try:
+                        return self._decode(n - self.node_count - 16 + self.data_base, base=self.data_base)[0]
+                    except (ValueError, IndexError, struct.error, RecursionError):
+                        return None
+                if n < self.node_count:
+                    stack.append(n)
+        return None
+
+    def get(self, ip):
+        """The record for ip, or None; an IPinfo record comes back in the MaxMind shape Geo reads. `raw` is the file's own."""
+        r = self.raw(ip)
+        if r and self.flavour == "ipinfo":
+            return (ipinfo_asn if self.kind == "asn" else ipinfo_city)(r)
+        return r
 
     # ---- search tree
     def _read_node(self, node, bit):
@@ -111,7 +219,7 @@ class MMDB:
             self._v4_start = node
         return self._v4_start
 
-    def get(self, ip):
+    def raw(self, ip):
         a = ipaddress.ip_address(ip)
         if a.version == 6 and self.ip_version == 4:
             return None
@@ -190,19 +298,24 @@ class MMDB:
         return None, off  # 12 container / 13 end marker: not used in GeoLite2
 
 
-def find_dbs(explicit=(), here="."):
+def find_dbs(explicit=(), here=".", ipinfo_first=True):
     """Locate City and ASN databases: ([City MMDB, ...], ASN MMDB or None). explicit: paths from --mmdb or
     PEWPEW_MMDB (any order, any type). Every City database found is kept, in that order: Geo looks an
-    address up in each and uses their agreement as a confidence signal. None is bundled; you supply them."""
+    address up in each and uses their agreement as a confidence signal. None is bundled; you supply them.
+    The first City database that knows an address sets its place and the rest only vote, so IPinfo's (a paid,
+    more precise source) go first unless `ipinfo_first` is False; the order within each make is as given."""
     dirs = [here, os.environ.get("PEWPEW_GEOIP_DIR", ""), "/usr/local/share/GeoIP",
             "/opt/homebrew/share/GeoIP", "/usr/share/GeoIP", "/var/lib/GeoIP"]
     paths = [p for p in explicit if p]
     if os.environ.get("PEWPEW_MMDB"):
         paths += os.environ["PEWPEW_MMDB"].split(os.pathsep)
     for d in dirs:
-        for name in ("GeoLite2-City.mmdb", "GeoIP2-City.mmdb", "GeoLite2-ASN.mmdb", "GeoIP2-ISP.mmdb"):
+        for name in ("GeoLite2-City.mmdb", "GeoIP2-City.mmdb", "GeoLite2-ASN.mmdb", "GeoIP2-ISP.mmdb",
+                     "ipinfo_location.mmdb", "ipinfo_asn.mmdb"):
             if d and os.path.exists(os.path.join(d, name)):
                 paths.append(os.path.join(d, name))
+        if d and os.path.isdir(d):
+            paths += sorted(glob.glob(os.path.join(glob.escape(d), "ipinfo*.mmdb")))
     cities, asn, seen = [], None, set()
     for p in paths:
         real = os.path.realpath(p)
@@ -214,11 +327,13 @@ def find_dbs(explicit=(), here="."):
         except (OSError, ValueError) as e:
             print(f"geo: skipping {p}: {e}")
             continue
-        t = db.db_type.lower()
-        if ("asn" in t or "isp" in t) and asn is None:
-            asn = db
-        elif "city" in t:
+        if db.kind == "asn":
+            if asn is None:
+                asn = db
+        elif db.kind == "city":
             cities.append(db)
+    if ipinfo_first:
+        cities.sort(key=lambda d: d.flavour != "ipinfo")   # stable: the given order is kept within each make
     return cities, asn
 
 

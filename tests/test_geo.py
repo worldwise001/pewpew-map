@@ -112,6 +112,74 @@ class MMDBTest(unittest.TestCase):
         g = Geo([none, one]).lookup("81.2.69.1")
         self.assertEqual((g["city"], len(g["geo_votes"])), ("London", 1))
 
+    # ---- IPinfo MMDB files: flat records, mapped to the MaxMind shape
+    def ipinfo(self, name, rec, db_type="ipinfo_location", net="203.0.113.0/24"):
+        return build_mmdb(self.path(name), [(net, rec)], db_type=db_type)
+
+    FLAT = {"network": "203.0.113.0/24", "city": "Springfield", "region": "Exampleshire", "region_code": "EX",
+            "country": "Exampleland", "country_code": "xl", "continent": "Europe", "continent_code": "EU",
+            "latitude": 50.25, "longitude": 8.5, "timezone": "Etc/UTC", "postal_code": "00000", "radius": 25}
+
+    def test_ipinfo_location_maps_to_a_city_fix_with_its_radius(self):
+        path = self.ipinfo("ipinfo_location.mmdb", self.FLAT)
+        (db,), asn = find_dbs([path], here=self.dir.name)
+        self.assertEqual((db.flavour, db.kind, asn), ("ipinfo", "city", None))
+        g = Geo(db).lookup("203.0.113.9")
+        self.assertEqual((g["lat"], g["lon"], g["radius"], g["city"], g["cc"], g["country"]),
+                         (50.25, 8.5, 25, "Springfield", "XL", "Exampleland"))
+        self.assertEqual(g["geo_votes"][0]["db"], "ipinfo_location.mmdb")
+
+    def test_ipinfo_layouts_and_odd_values(self):
+        compat = {"Lat": 1.5, "Lng": "2.5", "Country": "XL", "Country_name": "Exampleland", "City": "Town", "Geoname_id": "1"}
+        g = Geo(MMDB(self.ipinfo("ipinfo_compat.mmdb", compat))).lookup("203.0.113.1")
+        self.assertEqual((g["lat"], g["lon"], g["cc"], g["country"], g["city"]), (1.5, 2.5, "XL", "Exampleland", "Town"))
+        self.assertEqual(g["radius"], "")                                  # no radius field: nothing invented
+        nested = {"geo": {"latitude": 3.0, "longitude": 4.0, "country_code": "XL", "radius": 7}}
+        g = Geo(MMDB(self.ipinfo("ipinfo_nested.mmdb", nested))).lookup("203.0.113.1")
+        self.assertEqual((g["lat"], g["radius"]), (3.0, 7))
+        for bad in ({"latitude": "n/a", "longitude": 1, "country_code": "XL"}, {"latitude": 95, "longitude": 1, "country_code": "XL"}):
+            g = Geo(MMDB(self.ipinfo("ipinfo_bad.mmdb", bad))).lookup("203.0.113.1")
+            self.assertNotEqual(g.get("lat"), bad["latitude"])             # an unreadable fix is dropped, the country kept
+            self.assertEqual(g["cc"], "XL")
+
+    def test_ipinfo_is_recognised_by_name_type_or_record_shape(self):
+        by_name = MMDB(self.ipinfo("ipinfo_whatever.mmdb", self.FLAT, db_type="mystery"))
+        by_type = MMDB(self.ipinfo("plain.mmdb", self.FLAT, db_type="IPinfo Location"))
+        by_shape = MMDB(self.ipinfo("plain2.mmdb", self.FLAT, db_type="mystery"))
+        for db in (by_name, by_type, by_shape):
+            self.assertEqual((db.flavour, db.kind), ("ipinfo", "city"), db.path)
+        plain = MMDB(self.ipinfo("country.mmdb", {"country": {"iso_code": "XL"}}, db_type="GeoIP2-Country"))
+        self.assertEqual((plain.flavour, plain.kind), ("maxmind", None))
+        unknown = MMDB(self.ipinfo("odd.mmdb", {"foo": 1}, db_type="mystery"))
+        self.assertIsNone(unknown.kind)
+
+    def test_ipinfo_asn_fills_the_asn_slot_and_privacy_is_ignored(self):
+        a = self.ipinfo("ipinfo_asn.mmdb", {"network": "203.0.113.0/24", "asn": "AS64500", "name": "Example Net",
+                                            "domain": "example.net", "type": "isp", "country": "XL"}, db_type="ipinfo_asn")
+        priv = self.ipinfo("ipinfo_privacy.mmdb", {"hosting": True, "vpn": False}, db_type="ipinfo_privacy")
+        c, asn = find_dbs([priv, a], here=self.dir.name)
+        self.assertEqual((c, asn.path), ([], a))
+        g = Geo(None, asn).lookup("203.0.113.5")
+        self.assertEqual((g["asn"], g["as_name"]), (64500, "Example Net"))
+        self.assertEqual(Geo(None, asn).lookup("198.51.100.1"), {})
+        junk = MMDB(self.ipinfo("ipinfo_asn2.mmdb", {"asn": "not a number"}, db_type="ipinfo_asn"))
+        self.assertEqual(Geo(None, junk).lookup("203.0.113.5"), {})
+
+    def test_ipinfo_is_found_in_the_geoip_folder(self):
+        self.ipinfo("ipinfo_location.mmdb", self.FLAT)
+        self.ipinfo("ipinfo_extra.mmdb", self.FLAT)
+        c, _ = find_dbs([], here=self.dir.name)
+        self.assertEqual(sorted(os.path.basename(d.path) for d in c), ["ipinfo_extra.mmdb", "ipinfo_location.mmdb"])
+
+    def test_ipinfo_sets_the_fix_and_geolite_votes_unless_told_otherwise(self):
+        mm = build_mmdb(self.path("GeoLite2-City.mmdb"), [("203.0.113.0/24", city(50.0, 8.0, "XL", "Exampleland", "Oldtown", 100))])
+        ip = self.ipinfo("ipinfo_location.mmdb", self.FLAT)
+        c, _ = find_dbs([mm, ip], here=self.dir.name)
+        g = Geo(c).lookup("203.0.113.5")
+        self.assertEqual((g["city"], g["radius"], len(g["geo_votes"])), ("Springfield", 25, 2))   # IPinfo first, GeoLite2 votes
+        c, _ = find_dbs([mm, ip], here=self.dir.name, ipinfo_first=False)
+        self.assertEqual(Geo(c).lookup("203.0.113.5")["city"], "Oldtown")
+
     def test_is_anycast(self):
         self.assertEqual(is_anycast("104.16.132.229"), "cloudflare")
         self.assertEqual(is_anycast("2606:4700::1111"), "cloudflare")
