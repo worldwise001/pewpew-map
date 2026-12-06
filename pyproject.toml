@@ -1,0 +1,37 @@
+[project]
+name = "pewpew"
+version = "0.1.0"
+description = "Live 'pew pew' network map from pcap, NetFlow/IPFIX or TZSP (experimental)"
+readme = "README.md"
+license = "MIT"
+requires-python = ">=3.10"
+dependencies = []  # stdlib only; tshark is optional (not needed for --source flow)
+
+[tool.ruff]
+line-length = 150
+target-version = "py310"
+
+[tool.ruff.lint]
+select = ["E", "F", "W", "B", "UP", "I", "RUF"]
+ignore = [
+  "E731",    # small lambdas in tests are fine
+  "RUF001",  # we deliberately use ⇄ → – in UI strings
+  "RUF003",
+  "UP031",   # %-formatting is fine
+  "E741",    # `l` for a length in tight parsing loops
+  "RUF012",  # Handler class attributes are set once at startup
+  "RUF005",
+]
+
+[tool.ruff.lint.isort]
+known-first-party = ["collectors", "geo", "geohint", "lookups", "mikrotik", "pops", "server", "store", "tests"]
+
+[tool.coverage.run]
+source = ["."]
+omit = ["tests/*"]
+branch = true
+
+[tool.coverage.report]
+fail_under = 65
+show_missing = true
+skip_covered = true

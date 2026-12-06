@@ -1,0 +1,572 @@
+"""On-demand path and network lookups for pewpew (stdlib only).
+
+- traceroute: runs the system traceroute against one IP, records every hop with RTT,
+  geolocation, ASN and reverse DNS as it lands, and saves the result to SQLite.
+- IP -> ASN: offline GeoLite2-ASN DB when present, else Team Cymru bulk whois.
+- ASN -> peering: PeeringDB (IXPs, facilities, policy) + RIPEstat (BGP neighbours).
+- IP -> owner: RDAP via rdap.org (network name, org, CIDR, country, abuse contact).
+- IP -> exposure: Shodan (optional, off by default). With SHODAN_API_KEY it uses the
+  host API; without a key it uses the keyless InternetDB.
+
+Everything that leaves the machine runs only when the UI asks for it, results are
+cached in SQLite, and nothing at all goes out with --offline.
+"""
+import ipaddress
+import json
+import os
+import pty
+import re
+import shutil
+import socket
+import subprocess
+import threading
+import time
+import urllib.error
+import urllib.parse
+import urllib.request
+from concurrent.futures import ThreadPoolExecutor
+
+import geohint
+
+UA = "pewpew-packet-map"
+HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
+REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")
+DAY = 86400
+
+
+def valid_ip(ip):
+    try:
+        return ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+
+
+class LookupError_(Exception):
+    pass
+
+
+def _http_json(url, timeout=8, redact=None):
+    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json, application/rdap+json"})
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as r:
+            return json.loads(r.read().decode("utf-8", "replace"))
+    except urllib.error.HTTPError as e:
+        if e.code == 404:
+            return None
+        msg = f"HTTP {e.code} {e.reason}"
+    except (urllib.error.URLError, OSError, ValueError) as e:
+        msg = str(getattr(e, "reason", e))
+    if redact:
+        msg = msg.replace(redact, "***")
+    raise LookupError_(msg)
+
+
+def cymru_bulk(queries, timeout=8):
+    """Team Cymru bulk whois; queries are IPs or 'AS123'. Returns rows of '|'-split fields."""
+    if not queries:
+        return []
+    body = "begin\nverbose\n" + "\n".join(queries) + "\nend\n"
+    out = b""
+    with socket.create_connection(("whois.cymru.com", 43), timeout=timeout) as s:
+        s.sendall(body.encode())
+        while True:
+            chunk = s.recv(65536)
+            if not chunk:
+                break
+            out += chunk
+    rows = []
+    for line in out.decode("utf-8", "replace").splitlines():
+        cols = [c.strip() for c in line.split("|")]
+        if len(cols) >= 3 and cols[0].isdigit():
+            rows.append(cols)
+    return rows
+
+
+def rdns(ip):
+    try:
+        return socket.gethostbyaddr(ip)[0]
+    except (OSError, UnicodeError):
+        return ""
+
+
+def refine_hop_geo(hop):
+    """GeoIP often only knows a router's country (or its owner's HQ). Router names usually say
+    where they are (yto20, sttlwa01, frankfurt): use that when GeoIP has no city."""
+    g = hop.get("geo") or {}
+    if hop.get("geo_src") or not hop.get("name") or not (geohint.is_coarse(g) or g.get("anycast")):
+        hop.setdefault("geo_src", "geoip")
+        return hop
+    # a coarse fix's country is often the registrant's, not the router's: only trust it to
+    # confirm weak (short-code) matches, strong ones (CLLI, numbered IATA, city names) stand alone
+    place, how = geohint.from_hostname(hop["name"])
+    if place is None and g.get("cc"):
+        place, how = geohint.from_hostname(hop["name"], g["cc"])
+    if place:
+        hop["geo"] = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"], cc=place["cc"])
+        hop["geo"].pop("anycast", None)
+        hop["geo_src"] = how
+    else:
+        hop["geo_src"] = "geoip"
+    return hop
+
+
+class Lookups:
+    def __init__(self, geo, store, offline=False, shodan=False):
+        self.geo, self.store = geo, store
+        self.offline = offline
+        self.shodan_enabled = shodan and not offline
+        self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
+        self.lock = threading.Lock()
+        self.running = {}      # ip -> live trace dict
+        self.as_names = {}
+        self.tool4 = shutil.which("traceroute") or "/usr/sbin/traceroute"
+        self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
+
+    def capabilities(self):
+        return {"online": not self.offline, "shodan": self.shodan_enabled,
+                "shodan_mode": ("api" if self.shodan_key else "internetdb") if self.shodan_enabled else None,
+                "trace": not self.offline and (os.path.exists(self.tool4) or bool(shutil.which("traceroute")))}
+
+    def _cached(self, kind, key, max_age, fetch):
+        hit = self.store.get(kind, key, max_age)
+        if hit is not None:
+            return hit
+        val = fetch()
+        if val is not None:
+            self.store.put(kind, key, val)
+            if isinstance(val, dict):
+                val["_fetched"] = time.time()
+        return val
+
+    # ------------------------------------------------------------ IP -> ASN
+    def asn_for(self, ips):
+        """{ip: {asn, name, prefix, cc}} from the offline DB, the cache, then Cymru."""
+        res, missing = {}, []
+        for ip in dict.fromkeys(ips):
+            a = valid_ip(ip)
+            if a is None or not a.is_global:
+                continue
+            g = self.geo.lookup(ip)
+            if g.get("asn"):
+                res[ip] = {"asn": g["asn"], "name": g.get("as_name", ""), "prefix": "", "cc": g.get("cc", "")}
+                continue
+            hit = self.store.get("ipasn", ip, 7 * DAY)
+            if hit:
+                res[ip] = hit
+            else:
+                missing.append(ip)
+        if missing and not self.offline:
+            try:
+                for cols in cymru_bulk(missing):  # AS | IP | Prefix | CC | Registry | Allocated | Name
+                    if len(cols) >= 7:
+                        v = {"asn": int(cols[0]), "prefix": cols[2], "cc": cols[3], "registry": cols[4], "name": cols[6]}
+                        res[cols[1]] = v
+                        self.store.put("ipasn", cols[1], v)
+            except OSError:
+                pass
+        for v in res.values():
+            if v.get("name"):
+                self.as_names.setdefault(v["asn"], v["name"])
+        return res
+
+    # ------------------------------------------------------------ traceroute
+    def trace(self, ip):
+        with self.lock:
+            t = self.running.get(ip)
+            if t:
+                return {**t, "hops": [dict(h) for h in t["hops"]]}
+        t = self.store.last_trace(ip)
+        if t:
+            t["history"] = self.store.trace_history(ip)
+            return t
+        return {"status": "none", "hops": []}
+
+    def start_trace(self, ip, max_hops=30):
+        a = valid_ip(ip)
+        if a is None:
+            return {"error": "bad ip"}
+        if self.offline:
+            return {"error": "traceroute disabled (--offline)"}
+        with self.lock:
+            if ip in self.running:
+                return {"ok": True}
+            t = self.running[ip] = {"ip": ip, "status": "running", "hops": [], "started": time.time(),
+                                    "finished": None, "error": ""}
+        threading.Thread(target=self._run_trace, args=(t, a.version, max_hops), daemon=True).start()
+        return {"ok": True}
+
+    def _run_trace(self, t, version, max_hops):
+        tool = self.tool6 if version == 6 else self.tool4
+        cmd = [tool, "-n", "-q", "1", "-w", "1", "-m", str(max_hops), t["ip"]]
+        # traceroute block-buffers when piped; a pty makes it emit each hop as it lands.
+        master, slave = pty.openpty()
+        try:
+            p = subprocess.Popen(cmd, stdout=slave, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
+        except OSError as e:
+            os.close(master)
+            os.close(slave)
+            self._finish(t, "error", str(e))
+            return
+        os.close(slave)
+        buf, deadline = b"", time.time() + 90
+        try:
+            while time.time() < deadline:
+                try:
+                    chunk = os.read(master, 4096)
+                except OSError:
+                    break
+                if not chunk:
+                    break
+                buf += chunk
+                while b"\n" in buf:
+                    line, buf = buf.split(b"\n", 1)
+                    self._hop_line(t, line.decode("utf-8", "replace"))
+        finally:
+            os.close(master)
+            if p.poll() is None:
+                p.kill()
+            p.wait()
+        asn = self.asn_for([h["ip"] for h in t["hops"] if h["ip"]])
+        # Infrastructure links are often not announced in BGP (no origin ASN):
+        # fall back to the RDAP registrant so every hop still says whose network it is.
+        no_asn = [h for h in t["hops"] if h["ip"] and not h["private"] and h["ip"] not in asn]
+        if no_asn:
+            with ThreadPoolExecutor(max_workers=4) as pool:
+                owners = dict(zip([h["ip"] for h in no_asn], pool.map(self._owner, [h["ip"] for h in no_asn]), strict=False))
+        else:
+            owners = {}
+        with self.lock:
+            prev = None
+            for h in t["hops"]:
+                a = asn.get(h["ip"]) if h["ip"] else None
+                if a:
+                    h.update(asn=a["asn"], as_name=a.get("name", ""), prefix=a.get("prefix", ""))
+                elif owners.get(h["ip"]):
+                    h["owner"] = owners[h["ip"]]
+                if h.get("asn"):  # registrant handles vary within one org, so only ASNs mark boundaries
+                    h["as_change"] = prev is not None and h["asn"] != prev
+                    prev = h["asn"]
+        try:
+            self._annotate_bgp(t)
+        except Exception as e:
+            t["bgp_error"] = str(e)
+        self._finish(t, "done")
+
+    def routes(self, max_age=7 * DAY):
+        """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
+        out = {}
+        for ip, started, hops in self.store.latest_traces(time.time() - max_age):
+            pts, info = [], []
+            for h in hops:
+                refine_hop_geo(h)  # traces saved before hints existed get them too
+                g = h.get("geo") or {}
+                if g.get("lat") is None or (g.get("radius") or 0) >= 500 or g.get("anycast"):
+                    continue  # country-level fixes are centroids, not router locations
+                p = [round(g["lon"], 3), round(g["lat"], 3)]
+                hop = {"ttl": h.get("ttl"), "ip": h.get("ip"), "name": h.get("name", ""), "rtt": h.get("rtt"),
+                       "asn": h.get("asn"), "as_name": h.get("as_name") or h.get("owner", ""),
+                       "city": g.get("city", ""), "cc": g.get("cc", ""), "geo_src": h.get("geo_src", "geoip"),
+                       "ix": (h.get("ix") or {}).get("name")}
+                if pts and abs(pts[-1][0] - p[0]) < 0.3 and abs(pts[-1][1] - p[1]) < 0.3:
+                    info[-1].append(hop)  # same place as the previous hop: one dot, several routers
+                    continue
+                pts.append(p)
+                info.append([hop])
+            if pts:
+                out[ip] = {"path": pts, "hops": info, "at": started}
+        return out
+
+    def traced_recently(self, ip, max_age=DAY):
+        with self.lock:
+            if ip in self.running:
+                return True
+        t = self.store.last_trace(ip)
+        return bool(t and time.time() - t["started"] < max_age)
+
+    # ------------------------------------------------------------ BGP / peering informed path
+    def _annotate_bgp(self, t):
+        """Tag hops sitting on an IXP peering LAN, and label each AS boundary with the
+        BGP relationship RIPEstat sees between the two networks."""
+        ixs = self.ix_prefixes()
+        for h in t["hops"]:
+            a = valid_ip(h["ip"]) if h["ip"] else None
+            if a is None:
+                continue
+            for net, info in ixs.get(a.version, ()):
+                if a in net:
+                    h["ix"] = info
+                    break
+        prev = None
+        for h in t["hops"]:
+            asn = h.get("asn")
+            if not asn:
+                continue
+            if prev and asn != prev:
+                h["rel"] = self.relationship(prev, asn)
+            prev = asn
+
+    def relationship(self, a, b):
+        """How BGP sees AS b from AS a: upstream | downstream | neighbour | not adjacent."""
+        info = self.asn_details(a)
+        adj = (info.get("neighbours") or {}).get("all") or {}
+        typ = adj.get(str(b))
+        return {"left": "upstream", "right": "downstream", "uncertain": "neighbour"}.get(typ, typ or "not adjacent")
+
+    def ix_prefixes(self):
+        """{4: [(ip_network, {name, city, country})], 6: [...]} for every IXP peering LAN (PeeringDB)."""
+        if getattr(self, "_ix", None) is not None and time.time() - self._ix_at < DAY:
+            return self._ix
+        raw = self.store.get("ixdb", "all", DAY)
+        if raw is None and not self.offline:
+            try:
+                ix = {x["id"]: x for x in (_http_json("https://www.peeringdb.com/api/ix?fields=id,name,city,country", 30) or {}).get("data", [])}
+                lans = {x["id"]: x["ix_id"] for x in (_http_json("https://www.peeringdb.com/api/ixlan?fields=id,ix_id", 30) or {}).get("data", [])}
+                pfx = (_http_json("https://www.peeringdb.com/api/ixpfx?fields=prefix,ixlan_id", 30) or {}).get("data", [])
+                raw = []
+                for p in pfx:
+                    x = ix.get(lans.get(p.get("ixlan_id")))
+                    if x and p.get("prefix"):
+                        raw.append([p["prefix"], x.get("name", ""), x.get("city", ""), x.get("country", "")])
+                self.store.put("ixdb", "all", raw)
+            except LookupError_:
+                raw = None
+        out = {4: [], 6: []}
+        for prefix, name, city, country in raw or []:
+            try:
+                n = ipaddress.ip_network(prefix, strict=False)
+            except ValueError:
+                continue
+            out[n.version].append((n, {"name": name, "city": city, "country": country}))
+        self._ix, self._ix_at = out, time.time()
+        return out
+
+    def _owner(self, ip):
+        try:
+            r = self._cached("rdap", ip, 7 * DAY, lambda: self._rdap(ip)) or {}
+        except LookupError_:
+            return ""
+        return r.get("name") or (r.get("orgs") or [""])[0] if r.get("found") else ""
+
+    def _finish(self, t, status, error=""):
+        with self.lock:
+            t.update(status=status, error=error, finished=time.time())
+        t["id"] = self.store.save_trace(t)
+        with self.lock:
+            self.running.pop(t["ip"], None)
+
+    def _hop_line(self, t, line):
+        m = HOP_RE.match(line)
+        if not m:
+            return
+        hop = {"ttl": int(m.group(1)), "ip": "", "rtt": None, "geo": None, "name": "", "private": False}
+        r = REPLY_RE.search(m.group(2))
+        a = valid_ip(r.group(1)) if r else None
+        if a is not None:
+            hop.update(ip=r.group(1), rtt=float(r.group(2)), private=not a.is_global)
+            if a.is_global:
+                hop["geo"] = self.geo.lookup(hop["ip"])
+            threading.Thread(target=self._hop_name, args=(hop,), daemon=True).start()
+        with self.lock:
+            t["hops"].append(hop)
+
+    def _hop_name(self, hop):
+        name = self.rdns_cached(hop["ip"])
+        with self.lock:
+            hop["name"] = name
+            refine_hop_geo(hop)
+
+    def rdns_cached(self, ip):
+        if self.offline:
+            return ""
+        hit = self.store.get("rdns", ip, DAY)
+        if hit is not None:
+            return hit.get("name", "")
+        name = rdns(ip)
+        self.store.put("rdns", ip, {"name": name})
+        return name
+
+    # ------------------------------------------------------------ IP -> owner (RDAP) + rDNS
+    def ip_info(self, ip):
+        a = valid_ip(ip)
+        if a is None:
+            return {"error": "bad ip"}
+        out = {"ip": ip, "geo": self.geo.lookup(ip), "global": a.is_global}
+        if not a.is_global:
+            out["note"] = "private / non-routable address"
+            return out
+        out["asn"] = self.asn_for([ip]).get(ip)
+        if self.offline:
+            return out
+        out["rdns"] = self.rdns_cached(ip)
+        try:
+            out["rdap"] = self._cached("rdap2", ip, 7 * DAY, lambda: self._rdap(ip))
+        except LookupError_ as e:
+            out["rdap_error"] = str(e)
+        return out
+
+    def registry_place(self, ip, cc=None):
+        """Registrant postal address (ARIN/RIPE/...) -> gazetteer city. Weak: it's where the
+        org that holds the block is, not necessarily where the server is."""
+        if self.offline:
+            return None
+        try:
+            rd = self._cached("rdap2", ip, 30 * DAY, lambda: self._rdap(ip))
+        except LookupError_:
+            return None
+        adr = rd.get("address") or ""
+        for line in adr.replace(",", "\n").splitlines():
+            place = geohint.city_lookup(line.strip(), cc or rd.get("country"))
+            if place:
+                return place
+        return None
+
+    def _rdap(self, ip):
+        d = _http_json(f"https://rdap.org/ip/{urllib.parse.quote(ip)}", timeout=10)
+        if not d:
+            return {"found": False}
+        out = {"found": True, "handle": d.get("handle"), "name": d.get("name"), "type": d.get("type"),
+               "country": d.get("country"), "parent": d.get("parentHandle"),
+               "range": f"{d.get('startAddress', '')} – {d.get('endAddress', '')}",
+               "cidr": [f"{c.get('v4prefix') or c.get('v6prefix')}/{c.get('length')}"
+                        for c in d.get("cidr0_cidrs") or []],
+               "orgs": [], "abuse": [], "port43": d.get("port43")}
+        for ev in d.get("events") or []:
+            if ev.get("eventAction") in ("registration", "last changed"):
+                out[ev["eventAction"].replace(" ", "_")] = (ev.get("eventDate") or "")[:10]
+        for ent in self._entities(d):
+            roles, card = ent.get("roles") or [], self._vcard(ent)
+            if "abuse" in roles and card.get("email"):
+                out["abuse"].append(card["email"])
+            if {"registrant", "administrative"} & set(roles) and card.get("fn"):
+                out["orgs"].append(card["fn"])
+            if "registrant" in roles and card.get("adr") and not out.get("address"):
+                out["address"] = card["adr"]
+        out["orgs"] = list(dict.fromkeys(out["orgs"]))[:4]
+        out["abuse"] = list(dict.fromkeys(out["abuse"]))[:3]
+        return out
+
+    def _entities(self, d, depth=0):
+        for ent in d.get("entities") or []:
+            yield ent
+            if depth < 2:
+                yield from self._entities(ent, depth + 1)
+
+    @staticmethod
+    def _vcard(ent):
+        out = {}
+        arr = ent.get("vcardArray")
+        if isinstance(arr, list) and len(arr) > 1:
+            for item in arr[1]:
+                if isinstance(item, list) and len(item) >= 4 and item[0] in ("fn", "email"):
+                    out.setdefault(item[0], item[3])
+                elif isinstance(item, list) and len(item) >= 4 and item[0] == "adr":
+                    # ARIN puts the postal address in the "label" parameter; others fill the value array
+                    label = (item[1] or {}).get("label", "") if isinstance(item[1], dict) else ""
+                    val = item[3] if isinstance(item[3], list) else [item[3]]
+                    parts = [x for x in val if isinstance(x, str)] + [label]
+                    out.setdefault("adr", "\n".join(x for x in parts if x))
+        return out
+
+    # ------------------------------------------------------------ Shodan (optional)
+    def shodan(self, ip):
+        if not self.shodan_enabled:
+            return {"error": "Shodan is disabled (start with --shodan)"}
+        a = valid_ip(ip)
+        if a is None or not a.is_global:
+            return {"error": "Shodan only covers public IPs"}
+        mode = "api" if self.shodan_key else "internetdb"
+        try:
+            return self._cached(f"shodan-{mode}", ip, DAY, lambda: self._shodan_fetch(ip, mode))
+        except LookupError_ as e:
+            return {"error": f"Shodan: {e}"}
+
+    def _shodan_fetch(self, ip, mode):
+        if mode == "internetdb":
+            d = _http_json(f"https://internetdb.shodan.io/{urllib.parse.quote(ip)}")
+            if not d:
+                return {"found": False, "mode": mode}
+            return {"found": True, "mode": mode, "ports": d.get("ports") or [], "hostnames": d.get("hostnames") or [],
+                    "tags": d.get("tags") or [], "cpes": d.get("cpes") or [], "vulns": d.get("vulns") or []}
+        q = urllib.parse.urlencode({"key": self.shodan_key, "minify": "true"})
+        d = _http_json(f"https://api.shodan.io/shodan/host/{urllib.parse.quote(ip)}?{q}", redact=self.shodan_key)
+        if not d:
+            return {"found": False, "mode": mode}
+        return {"found": True, "mode": mode, "ports": d.get("ports") or [], "hostnames": d.get("hostnames") or [],
+                "tags": d.get("tags") or [], "vulns": sorted(d.get("vulns") or [])[:50], "org": d.get("org"),
+                "isp": d.get("isp"), "os": d.get("os"), "asn": d.get("asn"),
+                "last_update": (d.get("last_update") or "")[:10], "country": d.get("country_name"),
+                "city": d.get("city")}
+
+    # ------------------------------------------------------------ ASN -> peering
+    def asn_details(self, asn):
+        if self.offline:
+            return {"error": "network lookups disabled (--offline)"}
+        hit = self.store.get("asn", asn, DAY)
+        if hit:
+            return hit
+        info = {"asn": asn, "name": self.as_names.get(asn, ""), "peeringdb": None, "neighbours": None, "errors": []}
+        threads = [threading.Thread(target=self._pdb, args=(asn, info)),
+                   threading.Thread(target=self._ripe, args=(asn, info))]
+        for th in threads:
+            th.start()
+        for th in threads:
+            th.join(15)
+        if not info["errors"]:
+            self.store.put("asn", asn, info)
+        return info
+
+    def _pdb(self, asn, info):
+        try:
+            d = _http_json(f"https://www.peeringdb.com/api/net?asn={int(asn)}&depth=2")
+        except LookupError_ as e:
+            info["errors"].append(f"PeeringDB: {e}")
+            return
+        nets = (d or {}).get("data") or []
+        if not nets:
+            info["peeringdb"] = {"found": False}
+            return
+        n = nets[0]
+        ixs = {}
+        for x in n.get("netixlan_set") or []:
+            name = x.get("name") or f"IX {x.get('ix_id')}"
+            e = ixs.setdefault(name, {"name": name, "speed": 0, "ports": 0})
+            e["speed"] += x.get("speed") or 0
+            e["ports"] += 1
+        info["peeringdb"] = {
+            "found": True, "id": n.get("id"), "name": n.get("name"), "aka": n.get("aka"),
+            "website": n.get("website"), "type": n.get("info_type"), "scope": n.get("info_scope"),
+            "traffic": n.get("info_traffic"), "ratio": n.get("info_ratio"), "policy": n.get("policy_general"),
+            "prefixes4": n.get("info_prefixes4"), "prefixes6": n.get("info_prefixes6"),
+            "irr_as_set": n.get("irr_as_set"),
+            "ixs": sorted(ixs.values(), key=lambda e: -e["speed"])[:40],
+            "facilities": sorted({f.get("name") for f in n.get("netfac_set") or [] if f.get("name")})[:40],
+        }
+        info["name"] = info["name"] or n.get("name", "")
+
+    def _ripe(self, asn, info):
+        q = urllib.parse.urlencode({"resource": f"AS{int(asn)}", "sourceapp": "pewpew"})
+        try:
+            d = _http_json(f"https://stat.ripe.net/data/asn-neighbours/data.json?{q}", timeout=12)
+        except LookupError_ as e:
+            info["errors"].append(f"RIPEstat: {e}")
+            return
+        ns = ((d or {}).get("data") or {}).get("neighbours") or []
+        ns.sort(key=lambda n: -(n.get("power") or 0))
+        top = ns[:30]
+        want = [n["asn"] for n in top if n["asn"] not in self.as_names] + ([asn] if asn not in self.as_names else [])
+        if want:
+            try:
+                for cols in cymru_bulk([f"AS{a}" for a in want]):  # AS | CC | Registry | Allocated | Name
+                    if len(cols) >= 5:
+                        self.as_names[int(cols[0])] = cols[4]
+            except OSError:
+                pass
+        info["name"] = info["name"] or self.as_names.get(asn, "")
+        info["neighbours"] = {
+            "all": {str(n["asn"]): n.get("type") for n in ns},
+            "total": len(ns),
+            "left": sum(1 for n in ns if n.get("type") == "left"),
+            "right": sum(1 for n in ns if n.get("type") == "right"),
+            "top": [{"asn": n["asn"], "type": n.get("type"), "power": n.get("power"),
+                     "name": self.as_names.get(n["asn"], "")} for n in top],
+        }

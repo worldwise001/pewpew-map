@@ -1,0 +1,41 @@
+# pewpew as a service on a Linux VM, e.g. receiving IPFIX from MikroTik.
+#   sudo useradd --system --home /var/lib/pewpew --create-home pewpew
+#   sudo cp -r . /opt/pewpew && sudo cp contrib/systemd/pewpew.service /etc/systemd/system/
+#   sudo install -m 600 -o root /dev/null /etc/pewpew.env   # then add secrets, see below
+#   sudo systemctl daemon-reload && sudo systemctl enable --now pewpew
+#
+# /etc/pewpew.env (mode 600), all optional:
+#   PEWPEW_AUTH=viewer:change-me
+#   PEWPEW_MIKROTIK=https://pewpew@192.0.2.1,https://pewpew@192.0.2.2
+#   PEWPEW_MIKROTIK_PASSWORD=...
+#   SHODAN_API_KEY=...
+[Unit]
+Description=pewpew live network map
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+User=pewpew
+EnvironmentFile=-/etc/pewpew.env
+WorkingDirectory=/opt/pewpew
+ExecStart=/usr/bin/python3 /opt/pewpew/server.py \
+    --source flow --listen-port 2055 \
+    --bind 0.0.0.0 --port 8765 \
+    --mmdb /var/lib/GeoIP/GeoLite2-City.mmdb --mmdb /var/lib/GeoIP/GeoLite2-ASN.mmdb \
+    --db /var/lib/pewpew/pewpew.sqlite --retention 7d
+Restart=on-failure
+RestartSec=5
+
+# hardening: flow mode needs no capture privileges at all
+NoNewPrivileges=yes
+ProtectSystem=strict
+ProtectHome=yes
+PrivateTmp=yes
+ReadWritePaths=/var/lib/pewpew
+ProtectKernelTunables=yes
+ProtectControlGroups=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+
+[Install]
+WantedBy=multi-user.target

@@ -1,0 +1,255 @@
+import ipaddress
+import os
+import tempfile
+import time
+import unittest
+
+import server
+from geo import Geo
+from store import Store
+
+
+def rec(src, dst, sport=0, dport=0, proto="TCP", tr="tcp", n=1, length=100, **kw):
+    r = {"ts": time.time(), "len": length, "n": n, "src": src, "dst": dst, "smac": "", "vendor": "", "proto": proto,
+         "info": "", "sport": sport, "dport": dport, "sni": "", "dhcp_name": "", "answers": (), "qname": "", "tr": tr}
+    r.update(kw)
+    return r
+
+
+class ClassifyTest(unittest.TestCase):
+    def c(self, **kw):
+        base = {"proto": "TCP", "sport": 50000, "dport": 443, "info": ""}
+        base.update(kw)
+        return server.classify(base)
+
+    def test_categories_and_encryption(self):
+        self.assertEqual((self.c()["cat"], self.c()["enc"]), ("tls", "enc"))
+        self.assertEqual(self.c(proto="HTTP", dport=80)["enc"], "plain")
+        self.assertEqual(self.c(proto="DNS", dport=53, tr="udp")["cat"], "dns")
+        self.assertEqual(self.c(proto="QUIC", tr="udp")["cat"], "quic")
+        self.assertEqual(self.c(proto="SSH", dport=22)["cat"], "ssh")
+        self.assertEqual(self.c(proto="ARP", sport=0, dport=0)["tr"], "l2")
+        self.assertEqual(self.c(proto="ICMP", sport=0, dport=0, ipproto=1)["enc"], "ctl")
+
+    def test_errors(self):
+        self.assertEqual(self.c(rst=True)["errk"], "TCP reset")
+        self.assertEqual(self.c(proto="ICMP", icmp_type=3)["err"], 2)
+        self.assertEqual(self.c(proto="ICMP", icmp_type=11)["err"], 1)
+        self.assertEqual(self.c(proto="ICMPv6", icmp_type=1, icmp6=True)["errk"], "ICMP unreachable")
+        self.assertEqual(self.c(proto="DNS", rcode=3)["errk"], "DNS NXDOMAIN")
+        self.assertEqual(self.c(info="[Malformed Packet]")["errk"], "malformed")
+        self.assertEqual(self.c(info="[TCP Retransmission] x")["err"], 1)
+        self.assertEqual(self.c()["err"], 0)
+
+    def test_helpers(self):
+        self.assertEqual(server.cast_of("10.0.0.255"), "b")
+        self.assertEqual(server.cast_of("10.0.0.5", "ff:ff:ff:ff:ff:ff"), "b")
+        self.assertEqual(server.cast_of("224.0.0.251"), "m")
+        self.assertEqual(server.cast_of("10.0.0.5", "01:00:5e:00:00:fb"), "m")
+        self.assertEqual(server.cast_of("10.0.0.5"), "u")
+        self.assertEqual(server.ip_kind("192.168.1.5"), "local")
+        self.assertEqual(server.ip_kind("239.255.255.250"), "multicast")
+        self.assertEqual(server.ip_kind("1.1.1.1"), "remote")
+        self.assertTrue(server.server_is_dst(50000, 443))
+        self.assertFalse(server.server_is_dst(22, 50000))
+        self.assertEqual(server.port_label(443), "443")
+        self.assertEqual(server.port_label(40000), "other")
+        self.assertEqual(server.parse_duration("7d"), 7 * 86400)
+        self.assertEqual(server.parse_duration("90m"), 5400)
+        with self.assertRaises(server.argparse.ArgumentTypeError):
+            server.parse_duration("soon")
+
+    def test_parse_line(self):
+        vals = dict.fromkeys(server.FIELDS, "")
+        vals.update({"frame.time_epoch": "1700000000.5", "frame.len": "120", "ip.src": "192.168.1.10",
+                     "ip.dst": "93.184.216.34", "tcp.srcport": "50000", "tcp.dstport": "443", "ip.proto": "6",
+                     "_ws.col.protocol": "TLSv1.3", "tls.handshake.extensions_server_name": "example.com",
+                     "tcp.flags.syn": "1", "tcp.flags.ack": "0", "eth.src": "02:00:00:00:00:01"})
+        r = server.parse_line("\t".join(vals[f] for f in server.FIELDS))
+        self.assertEqual((r["src"], r["dport"], r["tr"], r["sni"], r["syn"], r["ack"]),
+                         ("192.168.1.10", 443, "tcp", "example.com", True, False))
+        self.assertIsNone(server.parse_line("\t" * 5))
+        dns = dict.fromkeys(server.FIELDS, "")
+        dns.update({"ip.src": "192.168.1.1", "ip.dst": "192.168.1.10", "udp.srcport": "53", "udp.dstport": "5000",
+                    "dns.flags.response": "1", "dns.qry.name": "example.com", "dns.a": "93.184.216.34",
+                    "icmp.type": "", "frame.time_epoch": "x"})
+        r = server.parse_line("\t".join(dns[f] for f in server.FIELDS))
+        self.assertEqual((r["qname"], list(r["answers"]), r["tr"]), ("example.com", ["93.184.216.34"], "udp"))
+
+
+class StateTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(os.path.join(self.tmp.name, "t.sqlite"))
+        self.st = server.State(Geo(None, None), self.store, {"192.168.1.10"}, "192.168.1.1",
+                               {"udp": {2055}, "tcp_self": {8765}},
+                               [(ipaddress.ip_network("203.0.113.10/32"), "web-vm")])
+
+    def ingest(self, *recs):
+        for r in recs:
+            self.st.ingest(r)
+        return self.st.flush()
+
+    def test_outbound_and_kinds(self):
+        ev, meta, stats = self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, proto="TLSv1.3", n=3, length=900))
+        _s, _d, cat, n, nbytes, tr, enc, _err, direction, cast = ev[0]
+        self.assertEqual((cat, n, nbytes, tr, enc, direction, cast), ("tls", 3, 900, "tcp", "enc", "out", "u"))
+        kinds = {m["ip"]: m["kind"] for m in meta}
+        self.assertEqual(kinds, {"192.168.1.10": "self", "93.184.216.34": "remote"})
+        self.assertEqual(stats["pkts"], 3)
+
+    def test_watch_inbound_scan_and_service(self):
+        ev, meta, _ = self.ingest(rec("45.33.32.7", "203.0.113.10", 40000, 22, syn=True, ack=False))
+        self.assertEqual(ev[0][8], "scan")
+        owned = next(m for m in meta if m["ip"] == "203.0.113.10")
+        self.assertEqual((owned["kind"], owned["label"]), ("owned", "web-vm"))
+        ev, _, _ = self.ingest(rec("45.33.32.8", "203.0.113.10", 40001, 443, syn=True, ack=True))
+        self.assertEqual(ev[0][8], "in")
+        ev, _, _ = self.ingest(rec("45.33.32.9", "203.0.113.10", 40002, 22, syn_only_flow=True))
+        self.assertEqual(ev[0][8], "scan")
+        report = self.st.hits_report(3600, "service", "in")
+        keys = {r["key"] for r in report["rows"]}
+        self.assertIn("203.0.113.10:22/tcp", keys)
+        self.assertIn("203.0.113.10:443/tcp", keys)
+
+    def test_exclusions(self):
+        self.ingest(rec("192.168.1.1", "192.168.1.10", 40000, 2055, proto="UDP", tr="udp"),     # flow feed
+                    rec("192.168.1.20", "192.168.1.10", 50000, 8765))                            # our own UI
+        ev, _, stats = self.st.flush()
+        self.assertEqual((ev, stats["excluded"]), ([], 2))
+        ev, _, _ = self.ingest(rec("192.168.1.20", "192.168.1.30", 50000, 8765))  # UI port between others: kept
+        self.assertEqual(len(ev), 1)
+
+    def test_lan_broadcast_transit(self):
+        ev, _, _ = self.ingest(rec("192.168.1.20", "192.168.1.255", 137, 137, proto="NBNS", tr="udp"))
+        self.assertEqual((ev[0][8], ev[0][9]), ("lan", "b"))
+        ev, _, _ = self.ingest(rec("1.2.3.4", "5.6.7.8", 1000, 80))
+        self.assertEqual(ev[0][8], "transit")
+
+    def test_names_detail_and_snapshot(self):
+        self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, sni="example.com"),
+                    rec("192.168.1.20", "192.168.1.255", 68, 67, proto="DHCP", tr="udp", dhcp_name="printer",
+                        smac="02:00:00:00:00:20"),
+                    rec("192.168.1.1", "192.168.1.10", 53, 5000, proto="DNS", tr="udp", qname="cdn.example.net",
+                        answers=["93.184.216.40"]))
+        self.ingest(rec("192.168.1.10", "93.184.216.40", 50001, 443))
+        snap = self.st.snapshot()
+        by = {h["ip"]: h for h in snap["hosts"]}
+        self.assertIn("example.com", by["93.184.216.34"]["names"])
+        self.assertIn("cdn.example.net", by["93.184.216.40"]["names"])
+        self.assertEqual(by["192.168.1.20"]["hostname"], "printer")
+        self.assertEqual(by["192.168.1.20"]["mac"], "02:00:00:00:00:20")
+        self.assertEqual(by["192.168.1.1"]["kind"], "gateway")
+        self.assertIsNotNone(self.st.host_detail("93.184.216.34"))
+        self.assertIsNone(self.st.host_detail("9.9.9.9"))
+        self.assertIsNotNone(self.st.flow_detail("93.184.216.34", "192.168.1.10"))
+        self.assertIsNone(self.st.flow_detail("1.1.1.1", "2.2.2.2"))
+
+    def test_hostname_priority_and_topology(self):
+        self.ingest(rec("192.168.1.30", "192.168.1.10", 5000, 22, smac="02:00:00:00:00:30"))
+        self.st.set_hostname("192.168.1.30", "from-dhcp", 2)
+        self.st.set_hostname("192.168.1.30", "from-rdns", 1)          # weaker: ignored
+        self.assertEqual(self.st.host_meta(["192.168.1.30"])["192.168.1.30"]["hostname"], "from-dhcp")
+        self.st.apply_topology({"names": {"02:00:00:00:00:30": "nas"}, "ip_mac": {}, "switches": [], "attach": {}})
+        self.assertEqual(self.st.host_meta(["192.168.1.30"])["192.168.1.30"]["hostname"], "nas")
+
+    def test_hits_groups_persist_and_metrics(self):
+        self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, n=2, length=500),
+                    rec("45.33.32.7", "203.0.113.10", 40000, 22, syn=True, ack=False))
+        for g in server.State.HIT_GROUPS:
+            with self.subTest(group=g):
+                rep = self.st.hits_report(3600, g)
+                self.assertGreater(rep["total_rows"], 0)
+        self.assertEqual(self.st.hits_report(3600, "host", "scan")["rows"][0]["key"], "45.33.32.7")
+        info = {"source": "test", "exporters": {"10.0.0.1": {"packets": 3, "records": 9, "last": 0}}}
+        m = self.st.metrics(info)
+        self.assertIn("pewpew_packets_total", m)
+        self.assertIn("pewpew_inbound_packets_total", m)
+        self.st.prune(max_age=-1)
+        self.assertNotIn("93.184.216.34", {h["ip"] for h in self.st.snapshot()["hosts"]})
+
+
+class FlowSourceTest(unittest.TestCase):
+    def test_flow_end_to_end(self):
+        import socket
+        import threading
+        from types import SimpleNamespace
+
+        from tests import helpers
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        st = server.State(Geo(None, None), Store(os.path.join(tmp.name, "f.sqlite")), set(), None,
+                          {"udp": {2055}, "tcp_self": set()})
+        probe = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        probe.bind(("127.0.0.1", 0))
+        port = probe.getsockname()[1]
+        probe.close()
+        args = SimpleNamespace(listen="127.0.0.1", listen_port=port, allow_exporter=[])
+        threading.Thread(target=server.run_flow, args=(st, args, {"exporters": {}}), daemon=True).start()
+        out = socket.socket(socket.AF_INET, socket.SOCK_DGRAM)
+        self.addCleanup(out.close)
+        pkt = helpers.netflow_v5([{"src": "45.33.32.7", "dst": "192.168.1.10", "sport": 40000, "dport": 22,
+                                   "flags": 0x02, "pkts": 3},
+                                  {"src": "192.168.1.10", "dst": "192.168.1.1", "sport": 40000, "dport": 2055,
+                                   "proto": 17}])
+        deadline = time.time() + 3
+        ev = []
+        while time.time() < deadline and not ev:
+            out.sendto(pkt, ("127.0.0.1", port))
+            time.sleep(0.1)
+            ev = st.flush()[0]
+        self.assertTrue(ev, "no flow events arrived")
+        self.assertEqual(ev[0][8], "scan")
+        self.assertTrue(all(e[1] != "192.168.1.1" for e in ev))  # the collector feed itself is excluded
+
+
+if __name__ == "__main__":
+    unittest.main()
+
+
+class CaptureGlueTest(unittest.TestCase):
+    def test_bpf_and_tshark_cmd(self):
+        from types import SimpleNamespace
+        from unittest import mock
+        a = SimpleNamespace(filter="not port 22", no_exclude=False, exclude_udp={2055, 4739}, pcap=None)
+        self.assertEqual(server.build_bpf(a), "(not port 22) and not (udp port 2055 or udp port 4739)")
+        self.assertEqual(server.build_bpf(SimpleNamespace(filter="", no_exclude=True, exclude_udp={1})), "")
+        with mock.patch.object(server, "find_tool", return_value="/usr/bin/tshark"):
+            cmd = server.tshark_cmd(a, "en0")
+            self.assertEqual(cmd[0], "/usr/bin/tshark")
+            self.assertIn("-f", cmd)
+            self.assertEqual(cmd[cmd.index("-i") + 1], "en0")
+            self.assertEqual(server.tshark_cmd(a, stdin=True)[-2:], ["-i", "-"])
+            a.pcap = "x.pcapng"
+            self.assertEqual(server.tshark_cmd(a)[-2:], ["-r", "x.pcapng"])
+        with mock.patch.object(server, "find_tool", return_value=None), self.assertRaises(SystemExit):
+            server.tshark_cmd(a)
+
+    def test_pump_paces_replay(self):
+        from types import SimpleNamespace
+        vals = dict.fromkeys(server.FIELDS, "")
+        vals.update({"frame.time_epoch": "1700000000", "frame.len": "60", "ip.src": "10.0.0.1", "ip.dst": "10.0.0.2",
+                     "udp.srcport": "1", "udp.dstport": "2"})
+        line = "\t".join(vals[f] for f in server.FIELDS) + "\n"
+        got = []
+        server.pump(SimpleNamespace(ingest=got.append), SimpleNamespace(stdout=[line, "junk\n", line]), pace=100)
+        self.assertEqual(len(got), 2)
+        self.assertGreater(got[0]["ts"], 1700000000 + 1e6)   # replayed packets are re-stamped to now
+
+
+class GeoHintStateTest(unittest.TestCase):
+    def test_ptr_name_moves_coarse_host(self):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        geo = mock.Mock()
+        geo.lookup.return_value = {"lat": 37.751, "lon": -97.822, "radius": 1000, "cc": "US", "country": "United States"}
+        st = server.State(geo, Store(os.path.join(tmp.name, "g.sqlite")), {"192.168.1.10"}, None,
+                          {"udp": set(), "tcp_self": set()})
+        st.ingest(rec("192.168.1.10", "52.84.150.11", 50000, 443))
+        with mock.patch("socket.gethostbyaddr", return_value=("server-52-84-150-11.yto50.r.cloudfront.net", [], [])):
+            st._ptr("52.84.150.11")
+        g = st.host_meta(["52.84.150.11"])["52.84.150.11"]["geo"]
+        self.assertEqual((g["city"], g["loc_src"]), ("Toronto", "hostname"))
+        self.assertEqual(geo.lookup.return_value["radius"], 1000)   # the shared GeoIP cache entry is untouched

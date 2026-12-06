@@ -1,0 +1,114 @@
+import base64
+import json
+import os
+import tempfile
+import threading
+import unittest
+import urllib.error
+import urllib.request
+from http.server import ThreadingHTTPServer
+
+import server
+from geo import Geo
+from lookups import Lookups
+from store import Store
+
+
+class HTTPTest(unittest.TestCase):
+    auth = None
+
+    @classmethod
+    def setUpClass(cls):
+        cls.tmp = tempfile.TemporaryDirectory()
+        store = Store(os.path.join(cls.tmp.name, "h.sqlite"))
+        cls.state = server.State(Geo(None, None), store, {"192.168.1.10"}, "192.168.1.1",
+                                 {"udp": set(), "tcp_self": set()})
+        cls.state.ingest({"ts": 1e9, "len": 100, "src": "192.168.1.10", "dst": "93.184.216.34", "smac": "",
+                          "vendor": "", "proto": "TLSv1.3", "info": "", "sport": 50000, "dport": 443, "sni": "",
+                          "dhcp_name": "", "answers": (), "qname": "", "tr": "tcp"})
+
+        class H(server.Handler):
+            pass
+        H.state, H.lookups, H.auth = cls.state, Lookups(Geo(None, None), store, offline=True, shodan=False), cls.auth
+        H.info = {"source": "test", "mode": "test", "retention": 86400, "exporters": {}}
+        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
+        cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
+
+    @classmethod
+    def tearDownClass(cls):
+        cls.httpd.shutdown()
+        cls.httpd.server_close()
+        cls.tmp.cleanup()
+
+    def get(self, path, headers=None):
+        req = urllib.request.Request(self.base + path, headers=headers or {})
+        try:
+            with urllib.request.urlopen(req, timeout=5) as r:
+                return r.status, r.headers, r.read()
+        except urllib.error.HTTPError as e:
+            with e:
+                return e.code, e.headers, e.read()
+
+
+class OpenServerTest(HTTPTest):
+    def test_snapshot_and_host(self):
+        code, _, body = self.get("/api/snapshot")
+        snap = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertIn("93.184.216.34", {h["ip"] for h in snap["hosts"]})
+        self.assertFalse(snap["caps"]["online"])
+        self.assertEqual(self.get("/api/host?ip=93.184.216.34")[0], 200)
+        self.assertEqual(self.get("/api/host?ip=9.9.9.9")[0], 404)
+        self.assertEqual(self.get("/api/flow?a=192.168.1.10&b=93.184.216.34")[0], 200)
+
+    def test_action_endpoints_need_header(self):
+        for path in ("/api/ipinfo?ip=1.1.1.1", "/api/asn?asn=13335", "/api/trace?ip=1.1.1.1&start=1"):
+            with self.subTest(path=path):
+                self.assertEqual(self.get(path)[0], 403)
+        code, _, body = self.get("/api/ipinfo?ip=10.0.0.1", {"X-Pewpew": "1"})
+        self.assertEqual(code, 200)
+        self.assertIn("private", json.loads(body)["note"])
+
+    def test_read_only_endpoints(self):
+        for path in ("/api/routes", "/api/topology", "/api/pops", "/api/hits?window=3600&group=asn",
+                     "/api/hits?group=bogus&dir=bogus&window=x", "/api/trace?ip=1.1.1.1"):
+            with self.subTest(path=path):
+                code, _, body = self.get(path)
+                self.assertEqual(code, 200)
+                json.loads(body)
+
+    def test_metrics(self):
+        code, headers, body = self.get("/metrics")
+        self.assertEqual(code, 200)
+        self.assertIn(b"pewpew_packets_total", body)
+        self.assertTrue(headers["Content-Type"].startswith("text/plain"))
+
+    def test_static_and_traversal(self):
+        code, headers, body = self.get("/")
+        self.assertEqual(code, 200)
+        self.assertIn(b"pewpew", body)
+        self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
+        self.assertEqual(self.get("/hits")[0], 200)
+        self.assertEqual(self.get("/app.js")[0], 200)
+        for evil in ("/../server.py", "/%2e%2e/server.py", "/static/../../etc/passwd", "/nope.txt"):
+            with self.subTest(path=evil):
+                self.assertEqual(self.get(evil)[0], 404)
+
+
+class AuthServerTest(HTTPTest):
+    auth = "admin:hunter2"
+
+    def test_requires_basic_auth(self):
+        code, headers, _ = self.get("/api/snapshot")
+        self.assertEqual(code, 401)
+        self.assertIn("Basic", headers["WWW-Authenticate"])
+        bad = "Basic " + base64.b64encode(b"admin:wrong").decode()
+        self.assertEqual(self.get("/api/snapshot", {"Authorization": bad})[0], 401)
+        self.assertEqual(self.get("/api/snapshot", {"Authorization": "Basic !!!"})[0], 401)
+        good = "Basic " + base64.b64encode(self.auth.encode()).decode()
+        self.assertEqual(self.get("/api/snapshot", {"Authorization": good})[0], 200)
+
+
+if __name__ == "__main__":
+    unittest.main()

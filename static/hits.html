@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>pewpew — what's been hit</title>
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="hits.css">
+<link rel="icon" href="data:,">
+</head>
+<body class="page">
+<header class="hbar">
+  <a href="/" class="brand"><span class="dot"></span>pewpew</a>
+  <h1>What's been hit</h1>
+  <label class="sel">window
+    <select id="window">
+      <option value="900">15 min</option><option value="3600" selected>1 hour</option>
+      <option value="21600">6 hours</option><option value="86400">24 hours</option>
+      <option value="259200">3 days</option><option value="604800">7 days</option>
+    </select></label>
+  <label class="sel">group by
+    <select id="group">
+      <option value="host">remote host</option><option value="asn">network (ASN)</option>
+      <option value="country">country</option><option value="device">local device</option>
+      <option value="service">targeted service (inbound)</option><option value="pair">conversation</option>
+    </select></label>
+  <label class="sel">direction
+    <select id="dir">
+      <option value="all">all</option><option value="in">inbound + scans</option><option value="scan">scans only</option>
+      <option value="out">outbound</option><option value="lan">LAN</option>
+    </select></label>
+  <input id="q" type="search" placeholder="filter: name, IP, ASN, country, port…">
+  <label class="sel"><input type="checkbox" id="auto" checked> live</label>
+  <a href="/" class="btn">◍ map</a>
+</header>
+<div id="summary" class="summary"></div>
+<table id="t" class="hits">
+  <thead><tr>
+    <th data-k="label">target</th><th data-k="where">where / network</th><th data-k="bytes" class="num">bytes</th>
+    <th data-k="pkts" class="num">packets</th><th>direction</th><th>encryption</th><th data-k="errs" class="num">errors</th>
+    <th>top ports</th><th data-k="peer_count" class="num">peers</th><th data-k="last" class="num">last seen</th>
+  </tr></thead>
+  <tbody></tbody>
+</table>
+<script src="hits.js"></script>
+</body>
+</html>

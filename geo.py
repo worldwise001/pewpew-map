@@ -1,0 +1,269 @@
+"""Minimal pure-Python MaxMind DB (.mmdb) reader + pewpew's Geo resolver (stdlib only).
+
+Implements the MaxMind DB format spec (https://maxmind.github.io/MaxMind-DB/):
+binary search tree with 24/28/32-bit records, then a typed data section.
+Used for GeoLite2-City (location) and GeoLite2-ASN (network owner).
+"""
+import ipaddress
+import mmap
+import os
+import struct
+import threading
+
+META_MARKER = b"\xab\xcd\xefMaxMind.com"
+
+
+# Well-known anycast ranges (public resolvers and big CDN edges). GeoIP has no city for
+# these, only the registry's country, which says nothing about which PoP answers you.
+ANYCAST = {
+    "cloudflare": ("1.1.1.0/24", "1.0.0.0/24", "104.16.0.0/13", "104.24.0.0/14", "172.64.0.0/13",
+                   "162.158.0.0/15", "188.114.96.0/20", "141.101.64.0/18", "108.162.192.0/18",
+                   "173.245.48.0/20", "198.41.128.0/17", "190.93.240.0/20", "197.234.240.0/22",
+                   "103.21.244.0/22", "103.22.200.0/22", "103.31.4.0/22", "131.0.72.0/22", "2606:4700::/32",
+                   "2803:f800::/32", "2405:b500::/32", "2405:8100::/32", "2a06:98c0::/29", "2c0f:f248::/32"),
+    "google-dns": ("8.8.8.0/24", "8.8.4.0/24", "2001:4860:4860::/48"),
+    "quad9": ("9.9.9.0/24", "149.112.112.0/24", "2620:fe::/48"),
+    "opendns": ("208.67.222.0/24", "208.67.220.0/24"),
+    "fastly": ("151.101.0.0/16", "199.232.0.0/16", "2a04:4e40::/32"),
+    "root-dns": ("192.5.5.0/24", "199.7.83.0/24", "192.33.4.0/24", "198.41.0.0/24"),
+}
+ANYCAST_NETS = [(ipaddress.ip_network(n), prov) for prov, nets in ANYCAST.items() for n in nets]
+
+
+def is_anycast(ip):
+    """Provider name if ip is in a well-known anycast range, else None."""
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return None
+    for n, prov in ANYCAST_NETS:
+        if n.version == a.version and a in n:
+            return prov
+    return None
+
+
+# Rough population-weighted centres, used only when GeoIP knows the country but not where in
+# it (better than an ocean placeholder; drawn as a hollow "uncertain" dot by the UI).
+COUNTRY_CENTER = {
+    "US": (39.5, -98.4), "CA": (45.6, -76.0), "MX": (20.5, -100.5), "BR": (-20.0, -46.0), "AR": (-34.0, -60.0),
+    "CL": (-34.0, -71.0), "CO": (5.0, -74.5), "PE": (-11.0, -76.5), "GB": (52.5, -1.5), "IE": (53.3, -7.0),
+    "FR": (47.0, 2.5), "DE": (51.0, 10.0), "NL": (52.2, 5.3), "BE": (50.7, 4.5), "LU": (49.7, 6.1),
+    "CH": (47.0, 8.0), "AT": (47.8, 14.5), "IT": (43.0, 12.0), "ES": (40.2, -3.7), "PT": (39.5, -8.5),
+    "DK": (55.8, 11.0), "SE": (59.0, 16.0), "NO": (60.5, 9.0), "FI": (61.5, 25.0), "IS": (64.1, -21.9),
+    "PL": (52.0, 19.5), "CZ": (49.8, 15.5), "SK": (48.7, 19.5), "HU": (47.3, 19.3), "RO": (45.5, 25.0),
+    "BG": (42.7, 25.0), "GR": (38.5, 23.0), "TR": (40.0, 31.0), "UA": (49.5, 31.0), "RU": (55.5, 40.0),
+    "BY": (53.7, 27.9), "LT": (55.2, 24.0), "LV": (56.9, 24.6), "EE": (59.0, 25.0), "RS": (44.3, 20.7),
+    "HR": (45.5, 16.0), "SI": (46.1, 14.8), "IL": (32.0, 34.9), "AE": (24.8, 55.0), "SA": (24.0, 45.0),
+    "QA": (25.3, 51.2), "IR": (34.0, 52.0), "IN": (22.0, 78.0), "PK": (30.0, 70.0), "BD": (23.7, 90.4),
+    "SG": (1.35, 103.82), "MY": (3.5, 102.0), "ID": (-6.5, 107.0), "TH": (14.5, 100.8), "VN": (16.0, 106.0),
+    "PH": (14.0, 121.0), "HK": (22.32, 114.17), "TW": (24.0, 121.0), "CN": (32.0, 114.0), "JP": (35.5, 137.0),
+    "KR": (36.8, 127.6), "AU": (-33.0, 147.0), "NZ": (-38.5, 175.5), "ZA": (-27.5, 27.5), "NG": (8.0, 6.0),
+    "KE": (-0.5, 37.0), "EG": (29.5, 31.0), "MA": (33.0, -6.5), "SC": (-4.68, 55.49), "PA": (8.98, -79.52),
+}
+
+
+class MMDB:
+    def __init__(self, path):
+        self.path = path
+        with open(path, "rb") as fh:
+            self.buf = mmap.mmap(fh.fileno(), 0, access=mmap.ACCESS_READ)
+        m = self.buf.rfind(META_MARKER, max(0, len(self.buf) - 128 * 1024))
+        if m < 0:
+            raise ValueError(f"{path}: not a MaxMind DB")
+        self.meta, _ = self._decode(m + len(META_MARKER), base=0)
+        self.node_count = self.meta["node_count"]
+        self.record_size = self.meta["record_size"]
+        self.ip_version = self.meta["ip_version"]
+        self.node_bytes = self.record_size * 2 // 8
+        self.tree_size = self.node_bytes * self.node_count
+        self.data_base = self.tree_size + 16
+        self.db_type = self.meta.get("database_type", "")
+        self._v4_start = None
+
+    # ---- search tree
+    def _read_node(self, node, bit):
+        o = node * self.node_bytes
+        b = self.buf
+        if self.record_size == 24:
+            o += bit * 3
+            return (b[o] << 16) | (b[o + 1] << 8) | b[o + 2]
+        if self.record_size == 28:
+            if bit == 0:
+                return ((b[o + 3] & 0xF0) << 20) | (b[o] << 16) | (b[o + 1] << 8) | b[o + 2]
+            return ((b[o + 3] & 0x0F) << 24) | (b[o + 4] << 16) | (b[o + 5] << 8) | b[o + 6]
+        if self.record_size == 32:
+            return struct.unpack_from("!I", b, o + bit * 4)[0]
+        raise ValueError(f"unsupported record size {self.record_size}")
+
+    def _ipv4_start(self):
+        if self._v4_start is None:
+            node = 0
+            if self.ip_version == 6:
+                for _ in range(96):
+                    if node >= self.node_count:
+                        break
+                    node = self._read_node(node, 0)
+            self._v4_start = node
+        return self._v4_start
+
+    def get(self, ip):
+        a = ipaddress.ip_address(ip)
+        if a.version == 6 and self.ip_version == 4:
+            return None
+        packed, bits = a.packed, a.max_prefixlen
+        node = self._ipv4_start() if a.version == 4 else 0
+        for i in range(bits):
+            if node >= self.node_count:
+                break
+            node = self._read_node(node, (packed[i >> 3] >> (7 - (i & 7))) & 1)
+        if node <= self.node_count:  # == node_count means "no data"
+            return None
+        off = node - self.node_count - 16 + self.data_base
+        return self._decode(off, base=self.data_base)[0]
+
+    # ---- data section decoder
+    def _decode(self, off, base):
+        b = self.buf
+        ctrl = b[off]
+        off += 1
+        typ = ctrl >> 5
+        if typ == 1:  # pointer
+            ss, vvv = (ctrl >> 3) & 3, ctrl & 7
+            if ss == 0:
+                p = (vvv << 8) | b[off]
+                off += 1
+            elif ss == 1:
+                p = ((vvv << 16) | (b[off] << 8) | b[off + 1]) + 2048
+                off += 2
+            elif ss == 2:
+                p = ((vvv << 24) | (b[off] << 16) | (b[off + 1] << 8) | b[off + 2]) + 526336
+                off += 3
+            else:
+                p = struct.unpack_from("!I", b, off)[0]
+                off += 4
+            return self._decode(base + p, base)[0], off
+        if typ == 0:  # extended type
+            typ = 7 + b[off]
+            off += 1
+        size = ctrl & 0x1F
+        if size == 29:
+            size = 29 + b[off]
+            off += 1
+        elif size == 30:
+            size = 285 + ((b[off] << 8) | b[off + 1])
+            off += 2
+        elif size == 31:
+            size = 65821 + ((b[off] << 16) | (b[off + 1] << 8) | b[off + 2])
+            off += 3
+        if typ == 2:
+            return b[off:off + size].decode("utf-8", "replace"), off + size
+        if typ == 7:
+            d = {}
+            for _ in range(size):
+                k, off = self._decode(off, base)
+                v, off = self._decode(off, base)
+                d[k] = v
+            return d, off
+        if typ == 11:
+            arr = []
+            for _ in range(size):
+                v, off = self._decode(off, base)
+                arr.append(v)
+            return arr, off
+        if typ in (5, 6, 9, 10):
+            return int.from_bytes(b[off:off + size], "big"), off + size
+        if typ == 8:
+            return int.from_bytes(b[off:off + size].rjust(4, b"\0"), "big", signed=True), off + size
+        if typ == 3:
+            return struct.unpack_from("!d", b, off)[0], off + 8
+        if typ == 15:
+            return struct.unpack_from("!f", b, off)[0], off + 4
+        if typ == 14:
+            return bool(size), off
+        if typ == 4:
+            return bytes(b[off:off + size]), off + size
+        return None, off  # 12 container / 13 end marker: not used in GeoLite2
+
+
+def find_dbs(explicit=(), here="."):
+    """Locate City/ASN databases. explicit: paths from --mmdb (any order, any type)."""
+    dirs = [here, os.environ.get("PEWPEW_GEOIP_DIR", ""), "/usr/local/share/GeoIP",
+            "/opt/homebrew/share/GeoIP", "/usr/share/GeoIP", "/var/lib/GeoIP"]
+    paths = [p for p in explicit if p]
+    if os.environ.get("PEWPEW_MMDB"):
+        paths += os.environ["PEWPEW_MMDB"].split(os.pathsep)
+    for d in dirs:
+        for name in ("GeoLite2-City.mmdb", "GeoIP2-City.mmdb", "GeoLite2-ASN.mmdb", "GeoIP2-ISP.mmdb"):
+            if d and os.path.exists(os.path.join(d, name)):
+                paths.append(os.path.join(d, name))
+    city = asn = None
+    for p in paths:
+        try:
+            db = MMDB(p)
+        except (OSError, ValueError) as e:
+            print(f"geo: skipping {p}: {e}")
+            continue
+        t = db.db_type.lower()
+        if ("asn" in t or "isp" in t) and asn is None:
+            asn = db
+        elif "city" in t and city is None:
+            city = db
+    return city, asn
+
+
+class Geo:
+    """IP -> {lat, lon, radius, country, cc, city, asn, as_name}. Cached, thread-safe."""
+
+    def __init__(self, city=None, asn=None):
+        self.city, self.asn = city, asn
+        self.cache, self.lock = {}, threading.Lock()
+
+    @property
+    def enabled(self):
+        return bool(self.city or self.asn)
+
+    def describe(self):
+        return ", ".join(f"{db.db_type} ({db.path})" for db in (self.city, self.asn) if db) or "none"
+
+    def lookup(self, ip):
+        with self.lock:
+            if ip in self.cache:
+                return self.cache[ip]
+        g = {}
+        try:
+            if self.city:
+                r = self.city.get(ip) or {}
+                loc = r.get("location") or {}
+                if "latitude" in loc:
+                    g.update(lat=loc["latitude"], lon=loc["longitude"], radius=loc.get("accuracy_radius", ""))
+                c = r.get("country") or r.get("registered_country") or {}
+                if c:
+                    g.update(cc=c.get("iso_code", ""), country=(c.get("names") or {}).get("en", ""))
+                city = (r.get("city") or {}).get("names", {}).get("en")
+                if city:
+                    g["city"] = city
+            if self.asn:
+                r = self.asn.get(ip) or {}
+                if r.get("autonomous_system_number"):
+                    g.update(asn=r["autonomous_system_number"], as_name=r.get("autonomous_system_organization", ""))
+        except ValueError:
+            pass
+        prov = is_anycast(ip)
+        if prov:
+            # one address, hundreds of PoPs: you reach the one nearest you, not the registry country
+            for k in ("lat", "lon", "radius", "city"):
+                g.pop(k, None)
+            g["anycast"] = prov
+            g["loc_src"] = "anycast"
+        elif g.get("lat") is None:
+            if g.get("cc") in COUNTRY_CENTER:
+                g["lat"], g["lon"] = COUNTRY_CENTER[g["cc"]]
+                g["radius"] = 1000
+                g["loc_src"] = "country"
+        with self.lock:
+            if len(self.cache) > 200000:
+                self.cache.clear()
+            self.cache[ip] = g
+        return g
+
+    lookup_wait = lookup  # synchronous now; kept for callers that wait on results

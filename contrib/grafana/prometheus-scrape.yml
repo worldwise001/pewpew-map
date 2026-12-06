@@ -1,0 +1,9 @@
+# Add to prometheus.yml -> scrape_configs:
+- job_name: pewpew
+  scrape_interval: 15s
+  static_configs:
+    - targets: ["pewpew.lan:8765"]
+  # if pewpew runs with --auth user:pass
+  # basic_auth:
+  #   username: viewer
+  #   password_file: /etc/prometheus/pewpew.pass
