@@ -31,6 +31,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
     <button data-view="home" title="Home network (1)">⌂ Home</button>
     <button data-view="global" title="Internet (2)">◍ Internet</button>
   </div>
+  <div id="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search DNS name, IP, route, ASN   /" aria-label="Search hosts, networks and routes" aria-controls="q-results"><div id="q-results" role="listbox" hidden></div></div>
   <button id="gohome" class="tog" title="Centre the map on home and show its panel">🏠</button>
   <button id="traceq" class="tog" hidden title="Background traceroutes: running now · queued. Click for the queue."></button>
   <button id="approx" class="tog" hidden>◌ 0 unplaced</button>
@@ -123,6 +124,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
 <script src="js/panel-spot.js"></script>
 <script src="js/panel-queue.js"></script>
 <script src="js/panel-suggest.js"></script>
+<script src="js/search.js"></script>
 <script src="js/routes.js"></script>
 <script src="js/boot.js"></script>
 </body>

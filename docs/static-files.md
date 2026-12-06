@@ -28,6 +28,7 @@
 | `js/panel-spot.js` | routes-out, stretch, spot (stacked) panel |
 | `js/panel-queue.js` | trace queue, loading banner, switch, topology, `selectIp` |
 | `js/panel-suggest.js` | Suggestions pane |
+| `js/search.js` | top-bar search box (DNS name, IP/prefix/CIDR, ASN, route); matching helpers are in `lib.js` |
 | `js/routes.js` | observed backbone routes |
 | `js/boot.js` | startup and timers |
 
