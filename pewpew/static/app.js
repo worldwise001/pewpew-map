@@ -549,7 +549,7 @@ async function loadPops() {
 async function loadRoutes() {
   try {
     const r = await (await fetch('/api/routes?' + homeQuery(S.homeSet, S.home).slice(1))).json();
-    S.routes.clear(); S.routes24.clear(); S.hopDots.clear();
+    S.routes.clear(); S.routes24.clear(); S.hopDots.clear(); S.routesGen = (S.routesGen || 0) + 1;
     for (const [ip, v] of Object.entries(r)) {
       S.routes.set(ip, v);
       // one clickable dot per traceroute location, shared by every route that passes it
@@ -1461,15 +1461,30 @@ function nodesAt(mx, my) {
   return out;
 }
 // The saved traceroute under a world point, same sampling as the drawing; routes sharing the stretch come back as `group`.
-function routeHit(wx, wy, tol) {
-  if (!S.follow || !S.routes.size) return null;
+// The projected samples of every route are kept until the routes, the places or the view change: rebuilding ~700
+// polylines on every mousemove cost several ms and a pile of garbage each time.
+let hitPolys = null, hitSig = '', hitAt = 0;
+function routePolys() {
+  let ok = 0;
+  for (const [ip] of S.routes) if (!S.hosts.has(ip) || routeHostOk(S.hosts.get(ip))) ok++;
+  const a = S.globe ? ortho([10, 20]) : flat([10, 20]), b = S.globe ? ortho([-80, 40]) : flat([-80, 40]);
+  const sig = [S.routesGen, ok, S.hosts.size, S.globe, S.rot[0], S.rot[1], a[0], a[1], b[0], b[1], S.home[0], S.home[1]].join('|');
+  const now = performance.now();
+  if (hitPolys && sig === hitSig && now - hitAt < 3000) return hitPolys;   // 3 s at most: a host's dot may have moved
   const polys = [];
   for (const [ip, v] of S.routes) {
-    if (S.hosts.has(ip) && !routeHostOk(S.hosts.get(ip))) continue;
+    const h = S.hosts.get(ip);
+    if (h && !routeHostOk(h)) continue;
     const pts = routePts(ip, v), out = [];
     for (let i = 1; i < pts.length; i++) for (let j = i === 1 ? 0 : 1; j <= 6; j++) out.push(arcPoint(pts[i - 1], pts[i], j / 6));
-    polys.push({ ip, pts: out, seen: S.hosts.get(ip)?.seen || 0 });
+    polys.push({ ip, pts: out, seen: 0 });
   }
+  hitSig = sig; hitAt = now; return (hitPolys = polys);
+}
+function routeHit(wx, wy, tol) {
+  if (!S.follow || !S.routes.size) return null;
+  const polys = routePolys();
+  for (const p of polys) p.seen = S.hosts.get(p.ip)?.seen || 0;
   const r = routesNear(polys, wx, wy, tol, tol / 4);
   if (!r) return null;
   const live = r.group.map((h) => h.ip).filter((ip) => S.hosts.has(ip));   // a host that aged out has nothing to list or select
