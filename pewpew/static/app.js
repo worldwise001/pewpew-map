@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  routes: new Map(), routes24: new Map(), hopDots: new Map(), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  routes: new Map(), routes24: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -442,6 +442,7 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
     if (S.view === 'global') {
       const rs = isRemote(hs), rd = isRemote(hd);
       if (rs === rd || !shown(rs ? hs : hd)) return;
+      if (S.follow && !savedRoute(rs ? hs : hd)) return;   // no packets travel until the route is known: they would cut straight across
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
       const route = viaCables(routeFor(rs ? hs : hd) || [S.home, (rs ? hs : hd).ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
@@ -477,15 +478,21 @@ function fanOut(e, ds, gw, now) {
 }
 
 // ------------------------------------------------------------------ traceroute-following paths
-function routeFor(h) {
-  if (!S.follow || !h) return null;
+// The saved traceroute that stands for a host: its own, or a /24 neighbour's of the same network.
+function savedRoute(h) {
+  if (!h) return null;
   let r = S.routes.get(h.ip);
   if (!r && !isV6(h.ip) && !FINE_ASN.has(h.asn?.asn)) {   // a /24 neighbour's trace, unless this is a datacenter network
     const n = S.routes24.get(h.ip.split('.').slice(0, 3).join('.'));
     if (n && (n.dasn == null || n.dasn === h.asn?.asn)) r = n;   // and only when it belongs to the same network
   }
+  return r || null;
+}
+function routeFor(h) {
+  if (!S.follow || !h) return null;
+  const r = savedRoute(h);
   if (!r) return null;
-  const pts = [S.home, ...r.path];
+  const pts = [S.home, ...(r.full || r.path)];   // every placed hop, in order: packets follow the traced line
   const last = pts[pts.length - 1];
   if (d3.geoDistance(last, h.ll) > 0.004) pts.push(h.ll);  // finish at the target's own dot
   return pts.length > 2 ? pts : null;
@@ -1301,7 +1308,7 @@ function drawSavedRoutes(k) {
   ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = 0.17;
   for (const [ip, v] of S.routes) {
     if (ip === selIp) continue;   // the selected host has its own, brighter trace
-    const pts = [S.home, ...v.path], h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
+    const pts = [S.home, ...(v.full || v.path)], h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
     if (h?.ll && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);
     for (let i = 1; i < pts.length; i++) {
       const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]), akey = key + (inward ? 'i' : 'o');
@@ -1335,7 +1342,23 @@ function tracePoints(tr) {
   if (tgt && tgt.ll && (!pts.length || pts[pts.length - 1].hop?.ip !== tr.ip)) pts.push({ ll: tgt.ll, hop: { ip: tr.ip, ttl: '★' } });
   return pts;
 }
+function drawKeptTraces(k) {
+  const sel = S.sel?.type === 'host' ? S.sel.ip : null;
+  for (const ip of S.keep) {
+    const tr = S.traces.get(ip);
+    if (ip === sel || !tr || !tr.hops || !tr.hops.length) continue;
+    const pts = tracePoints(tr);
+    ctx.lineWidth = 1 / k;
+    for (let i = 1; i < pts.length; i++) {
+      const asn = pts[i].hop?.asn, st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);
+      ctx.strokeStyle = asn ? hashHue(asn) : '#e2e8f0';
+      ctx.globalAlpha = st.alpha * 0.55; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
+    }
+    ctx.globalAlpha = 1;
+  }
+}
 function drawTrace(now, k) {
+  drawKeptTraces(k);
   if (!S.sel || S.sel.type !== 'host') return;
   const tr = S.traces.get(S.sel.ip);
   if (!tr || !tr.hops || !tr.hops.length) return;
@@ -1712,6 +1735,18 @@ function loadExtras(ip) {
     api(`/api/ipinfo?ip=${encodeURIComponent(ip)}`).then((d) => S.ipinfo.set(ip, d)).catch(() => S.ipinfo.delete(ip));
   }
   if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}${homeQuery(S.homeSet, S.home)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); });
+  keepTrace(ip);
+}
+// A trace you looked at stays drawn, faintly, after you click away. The last KEEP_TRACES hosts are remembered (and
+// their traces fetched again after a reload).
+const KEEP_TRACES = 40;
+function keepTrace(ip) {
+  if (!isRemote(S.hosts.get(ip) || { kind: 'remote' })) return;
+  S.keep = [ip, ...S.keep.filter((x) => x !== ip)].slice(0, KEEP_TRACES);
+  save('keep', S.keep);
+}
+function loadKept() {
+  for (const ip of S.keep) if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}${homeQuery(S.homeSet, S.home)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); }).catch(() => {});
 }
 async function refreshPanel() {
   const sel = S.sel; if (!sel) return;
@@ -2413,7 +2448,7 @@ $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ?
 $('#inbound').classList.toggle('on', S.inboundOnly);
 setFade(S.fade); setInfra(S.showInfra); setBackbone(S.showBackbone); setTrunks(S.showTrunks); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
-loadRoutes(); setInterval(loadRoutes, 20000);
+loadRoutes(); setInterval(loadRoutes, 20000); loadKept();
 // Active ping (opt-in on the server, --ping-hosts): ask about one busy host with a precise plain-GeoIP place at a time.
 // The server probes each host at most once a day and spaces probes out; this only walks the list.
 const pinged = new Set();

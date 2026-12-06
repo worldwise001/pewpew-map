@@ -118,6 +118,8 @@ Click an edge to centre the map on it and open its panel. The panel shows the ne
 
 ## Saved routes
 
+Packets only travel once a host's traceroute is saved: until then nothing animates for it, rather than cutting straight across the map. They follow the traced line leg by leg, through every placed hop, not just one dot per city.
+
 Every saved traceroute stays on the map as a thin, faint line, whether or not its host has traffic now or is selected. Shared stretches are drawn once. Once you zoom in, small arrowheads show who started the connection: away from home for hosts you connected out to, toward home for hosts that connected in (it follows which direction has more packets).
 
 ## Route bundles

@@ -395,8 +395,22 @@ class Lookups:
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
             r = self._replace(hops, origin)["path"]
             if r:
-                out[ip] = dict(r, at=started)
+                out[ip] = dict(r, at=started, full=self.full_path(hops))
         return out
+
+    @staticmethod
+    def full_path(hops):
+        """[[lon, lat], ...] of every placed hop in order. `path` merges hops within 0.3 degrees into one dot; this is
+        the line the packets actually travelled, so the map can draw and follow it leg by leg."""
+        pts = []
+        for h in hops:
+            g = h.get("geo") or {}
+            if g.get("lat") is None or (g.get("radius") or 0) >= 500 or g.get("anycast"):
+                continue
+            p = [round(g["lon"], 3), round(g["lat"], 3)]
+            if not pts or abs(pts[-1][0] - p[0]) >= 0.01 or abs(pts[-1][1] - p[1]) >= 0.01:
+                pts.append(p)
+        return pts
 
     def traced_recently(self, ip, max_age=DAY):
         with self.lock:

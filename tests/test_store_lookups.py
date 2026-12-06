@@ -209,6 +209,17 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual([h["geo_src"] for h in got], ["geoip", "rtt"])
         self.assertEqual(len(self.lk.routes()["198.51.100.78"]["path"]), 1)
 
+    def test_full_path_keeps_every_hop_that_the_dot_path_merges(self):
+        near = lambda lat, lon: {"lat": lat, "lon": lon, "radius": 20, "cc": "US", "city": "X"}
+        hops = [{"ttl": 12, "ip": "198.51.100.12", "rtt": 5.0, "name": "", "geo": near(37.55, -121.99), "geo_src": "geoip"},
+                {"ttl": 13, "ip": "198.51.100.13", "rtt": 5.5, "name": "", "geo": near(37.79, -122.24), "geo_src": "geoip"},
+                {"ttl": 14, "ip": "198.51.100.14", "rtt": 6.0, "name": "", "geo": near(37.35, -121.96), "geo_src": "geoip"}]
+        self.store.save_trace({"ip": "198.51.100.81", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+        r = self.lk.routes()["198.51.100.81"]
+        self.assertEqual(len(r["path"]), 1)           # one dot, three routers
+        self.assertEqual(len(r["full"]), 3)           # but the line goes through all three, in order
+        self.assertEqual([p[1] for p in r["full"]], [37.55, 37.79, 37.35])
+
     def test_saved_hops_carry_a_confidence_and_routes_pass_it_on(self):
         tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
         hops = [{"ttl": 1, "ip": "198.51.100.1", "rtt": 1.0, "name": "", "geo": dict(tor), "geo_src": "geoip"},
