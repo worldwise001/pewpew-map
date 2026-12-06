@@ -142,3 +142,4 @@ details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color
 #reload { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 6px 14px; border-radius: 16px;
   background: #12305a; border: 1px solid #2e5a9a; color: #fff; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
 #reload[hidden] { display: none; }
+.app { white-space: nowrap; font-size: 11px; color: #93c5fd; cursor: help; }

@@ -1392,12 +1392,6 @@ function drawTrace(now, k) {
     const st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);   // a hop that is only a GeoIP guess draws dim
     ctx.globalAlpha = st.alpha; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
-  // marching packet
-  const seg = (now / 650) % Math.max(1, pts.length - 1), i = Math.floor(seg);
-  if (pts[i + 1]) {
-    const p = arcPoint(pts[i].ll, pts[i + 1].ll, seg - i);
-    if (p[2]) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 3.5 / zs(k), 0, 7); ctx.fill(); }
-  }
   ctx.font = `${10 / k}px -apple-system, sans-serif`; ctx.textBaseline = 'middle';
   for (const p of pts) {
     if (!p.hop) continue;
@@ -2053,6 +2047,7 @@ function renderHost(d, sel) {
     <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
     ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
     <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
+    ${d.apps?.length ? `<h3>Likely app</h3><div>${appChips(d.apps, esc)}</div>` : ''}
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
     <h3>Talking to <span class="empty">(click to jump)</span></h3>
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
@@ -2172,7 +2167,7 @@ function routerSections(ip, dests) {
     { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it', 'ports'], rows: rows.map((x) => ({
       cls: 'go', attrs: ` data-node="${esc(x.ip)}"`,
       cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…',
-        portChips(x.t?.ports, esc, (p) => PORTS[p] || '', 3)] })) } },
+        portChips(x.t?.ports, esc, (p) => PORTS[p] || '', 3) + (x.t?.apps?.length ? ` ${appChips(x.t.apps, esc, 2)}` : '')] })) } },
     peers.length ? { h: `Routing peers seen in traceroutes (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
       cls: 'go', attrs: ` data-node="${esc(e.hop.ip)}"`,
       cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
@@ -2190,7 +2185,7 @@ function loadPorts(sel) {
   if (!stale.length || sel.portsAsked && Date.now() - sel.portsAsked < 3000) return;
   sel.portsAsked = Date.now();
   api('/api/through?ips=' + stale.map(encodeURIComponent).join(',')).then((t) => {
-    for (const ip of stale) S.portsOf.set(ip, { at: Date.now(), ports: (t[ip] || {}).ports || [] });
+    for (const ip of stale) S.portsOf.set(ip, { at: Date.now(), ports: (t[ip] || {}).ports || [], apps: (t[ip] || {}).apps || [] });
     renderPlace(sel);
   }).catch(() => {});
 }
@@ -2213,7 +2208,8 @@ function renderPlace(sel) {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
         `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}${h.seen ? ' · seen ' + esc(agoShort((performance.now() - h.seen) / 1000)) : ''}</span>` +
-        `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}</td></tr>`;
+        `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}` +
+        `${S.portsOf.get(h.ip)?.apps?.length ? `<br>${appChips(S.portsOf.get(h.ip).apps, esc)}` : ''}</td></tr>`;
     }).join('')}</table>` : ''}
     ${rts.length ? `<h3>Routers (${rts.length})</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
       `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}${r.tracedAt ? ' · traced ' + esc(agoShort(Date.now() / 1000 - r.tracedAt)) : ''}</span></td></tr>`).join('')}</table>` : ''}
