@@ -212,8 +212,13 @@ function upsertHost(m) {
 function rebuildDevices() {
   S.devDirty = false;
   const macOwner = new Map();
+  // A MAC identifies one device, except the router's (it fronts routed traffic from other subnets) and any
+  // MAC seen on several IPv4 addresses (repeaters, proxies): those never merge hosts.
+  const macN = new Map();
+  for (const h of S.hosts.values()) if (!isRemote(h) && !isV6(h.ip) && h.mac) macN.set(h.mac, (macN.get(h.mac) || 0) + 1);
+  for (const h of S.hosts.values()) if (h.kind === 'gateway' && h.mac && !isV6(h.ip)) macOwner.set(h.mac, h.ip);
   for (const h of S.hosts.values())
-    if (!isRemote(h) && h.kind !== 'self' && !isV6(h.ip) && h.mac && !macOwner.has(h.mac)) macOwner.set(h.mac, h.ip);
+    if (!isRemote(h) && h.kind !== 'self' && !isV6(h.ip) && h.mac && !macOwner.has(h.mac) && macN.get(h.mac) === 1) macOwner.set(h.mac, h.ip);
   const keyOf = (h) => {
     if (isRemote(h)) return 'internet';
     if (h.kind === 'self') return 'self';
@@ -261,7 +266,7 @@ function rebuildDevices() {
     else if (d.kind === 'self') d.label = 'This machine';
     else if (d.kind === 'gateway') d.label = 'Router';
     else d.label = v4.vendor ? v4.vendor + ' device' : d.primary;
-    d.sub = [d.label.includes(d.primary) ? '' : d.primary, named && v4.vendor ? v4.vendor : '', d.port && d.port !== 'self' ? '⇄ ' + d.port : '']
+    d.sub = [d.label.includes(d.primary) ? '' : d.primary, (named || d.kind === 'gateway') && v4.vendor ? v4.vendor : '', d.port && d.port !== 'self' ? '⇄ ' + d.port : '']
       .filter(Boolean).join(' · ');
     if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); } else { d.fx = d.fy = null; }
   }
