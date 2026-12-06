@@ -51,6 +51,10 @@ class RouterOSTest(unittest.TestCase):
         r2 = mikrotik.RouterOS("10.0.0.3", password="pw", insecure=True)
         self.assertEqual((r2.base, r2.user, r2.password), ("https://10.0.0.3/rest", "admin", "pw"))
 
+    def test_ipv6_literal_keeps_its_brackets(self):
+        self.assertEqual(mikrotik.RouterOS("https://pewpew@[2001:db8::2]:8443").base, "https://[2001:db8::2]:8443/rest")
+        self.assertEqual(mikrotik.RouterOS("[2001:db8::2]").base, "https://[2001:db8::2]/rest")
+
     def test_poller_collects_errors(self):
         p = mikrotik.TopologyPoller(["https://u@10.0.0.9"])
         with mock.patch.object(mikrotik.RouterOS, "get", side_effect=RuntimeError("10.0.0.9/x: timed out")):

@@ -28,8 +28,9 @@ import urllib.request
 class RouterOS:
     def __init__(self, url, password=None, insecure=False, timeout=8):
         u = urllib.parse.urlsplit(url if "://" in url else "https://" + url)
-        self.base = f"{u.scheme}://{u.hostname}{':' + str(u.port) if u.port else ''}/rest"
         self.host = u.hostname
+        netloc = f"[{u.hostname}]" if u.hostname and ":" in u.hostname else u.hostname   # urlsplit drops an IPv6 literal's brackets
+        self.base = f"{u.scheme}://{netloc}{':' + str(u.port) if u.port else ''}/rest"
         self.user = urllib.parse.unquote(u.username or "admin")
         self.password = urllib.parse.unquote(u.password) if u.password else (password or "")
         self.timeout = timeout
