@@ -326,7 +326,7 @@ class State:
         self.hits = collections.defaultdict(lambda: [0, 0])
         self.dirty_meta, self.persist_meta = set(), set()
         self.clients = []
-        self.total_pkts = self.total_bytes = self.excluded = 0
+        self.total_pkts = self.total_bytes = self.excluded = self.evicted = 0
         self.dns_map = {}
         # (client ip, answer ip) -> (name it looked up, when): ties a connection to the lookup that preceded it
         self.client_dns = collections.OrderedDict()
@@ -337,6 +337,7 @@ class State:
         self.topo_names = {"ip": {}, "mac": {}, "ip_mac": {}}
         self.lookups = None                       # set by main(); enables registry (RDAP) location hints
         self.geo_queue = queue.Queue(maxsize=2000)
+        self.ptr_pending, self.ptr_lock = 0, threading.Lock()   # reverse lookups submitted and not finished
 
     # Hostname sources, weakest first: rDNS 1, DHCP option 2, mDNS 3, router lease/MNDP 4, explicit label 5.
     def _set_hostname(self, h, name, prio):
@@ -351,6 +352,13 @@ class State:
             h = self.hosts.get(ip)
             if h is not None:
                 self._set_hostname(h, name, prio)
+
+    def _ptr_job(self, ip):
+        try:
+            self._ptr(ip)
+        finally:
+            with self.ptr_lock:
+                self.ptr_pending -= 1
 
     def _ptr(self, ip):
         try:
@@ -530,14 +538,30 @@ class State:
             if kind != "multicast":
                 self._apply_topo_names(h)
                 coarse = kind == "remote" and geohint.is_coarse(h.geo) and not (h.geo or {}).get("anycast")
-                if self.rdns and ((not h.names and h.hn_prio < 3) or coarse):
-                    self.rdns.submit(self._ptr, ip)  # a coarse host wants its PTR for location hints
+                want_ptr = self.rdns and ((not h.names and h.hn_prio < 3) or coarse)
+                if want_ptr:
+                    with self.ptr_lock:   # resolvers can be slow: a flood of new hosts must not queue without limit
+                        want_ptr = self.ptr_pending < PTR_BACKLOG_MAX
+                        self.ptr_pending += want_ptr
+                if want_ptr:
+                    self.rdns.submit(self._ptr_job, ip)  # a coarse host wants its PTR for location hints
                 elif coarse:
                     self._refine_geo(h)
             self.hosts[ip] = h
             self.dirty_meta.add(ip)
             self.persist_meta.add(ip)
         return h
+
+    def _evict_hosts(self):
+        """Over HOSTS_MAX: forget the least recently seen tenth (never this machine, the gateway or watched
+        addresses), along with their connections. Caller holds the lock."""
+        old = sorted((h.last, ip) for ip, h in self.hosts.items() if h.kind not in ("self", "gateway", "owned"))
+        gone = {ip for _, ip in old[:max(1, HOSTS_MAX // 10)]}
+        for ip in gone:
+            del self.hosts[ip]
+        for k in [k for k in self.flows if k[0] in gone or k[1] in gone]:
+            del self.flows[k]
+        self.evicted += len(gone)
 
     def is_own_trace(self, r):
         """Packets of pewpew's own traceroutes: the probes (UDP to the 33434+ range, or echo requests) and
@@ -612,6 +636,8 @@ class State:
                 elif h.add_name(r["qname"]):
                     self.dirty_meta.add(ip)
                     self.persist_meta.add(ip)
+            if len(self.hosts) >= HOSTS_MAX:
+                self._evict_hosts()
             hs, hd = self._host(src, ts), self._host(dst, ts)
             gw = self.hosts.get(self.gateway)
             # The router's MAC fronts every routed packet, including hosts on other subnets, so neither the
@@ -999,6 +1025,9 @@ def parse_line(line):
 
 
 UNSPECIFIED = {"0.0.0.0", "::"}
+HOSTS_MAX = 50_000              # tracked hosts (each carries counters and packet rings): a scan or spoofed flood must not exhaust memory
+PTR_BACKLOG_MAX = 1000          # reverse-DNS lookups queued or running
+MAC_TABLE_MAX = 20_000          # MAC -> address ownership, learned from packets (forgeable)
 GEO_BACKLOG_MAX = 2000         # addresses waiting for a registry (RDAP) lookup: one per 1.5 s, so a flood must not pile up
 CLIENT_DNS_MAX = 50_000         # (client, answer) pairs remembered for naming connections
 CLIENT_DNS_AGE = 6 * 3600       # a lookup older than this no longer names a new connection

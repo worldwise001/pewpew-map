@@ -91,6 +91,38 @@ class StateTest(unittest.TestCase):
             self.st.ingest(r)
         return self.st.flush()
 
+    def test_host_table_is_bounded_and_keeps_the_important_hosts(self):
+        from unittest import mock
+        with mock.patch.object(server, "HOSTS_MAX", 50):
+            self.ingest(rec("192.168.1.10", "192.168.1.1", 50000, 443))   # this machine and the gateway
+            for i in range(200):   # a scan from many addresses
+                self.ingest(rec(f"198.51.100.{i}", "203.0.113.10", 40000, 22, ts=1000.0 + i))
+        self.assertLessEqual(len(self.st.hosts), 50)
+        self.assertIn("192.168.1.10", self.st.hosts)
+        self.assertIn("192.168.1.1", self.st.hosts)
+        self.assertIn("203.0.113.10", self.st.hosts)           # the watched address
+        self.assertIn("198.51.100.199", self.st.hosts)         # newest stays, oldest goes
+        self.assertNotIn("198.51.100.0", self.st.hosts)
+        self.assertTrue(all(k[0] in self.st.hosts and k[1] in self.st.hosts for k in self.st.flows))
+        self.assertIsNone(self.st.flow_detail("198.51.100.0", "203.0.113.10"))
+
+    def test_reverse_lookups_are_capped(self):
+        from unittest import mock
+        submitted = []
+
+        class Pool:
+            def submit(self, fn, ip):
+                submitted.append((fn, ip))
+        self.st.rdns = Pool()
+        with mock.patch.object(server, "PTR_BACKLOG_MAX", 5):
+            for i in range(20):
+                self.ingest(rec("192.168.1.10", f"198.51.100.{i}", 50000, 443))
+        self.assertEqual(len(submitted), 5)
+        fn, ip = submitted[0]
+        with mock.patch("socket.gethostbyaddr", side_effect=OSError):
+            fn(ip)   # finishing a lookup frees its slot
+        self.assertEqual(self.st.ptr_pending, 4)
+
     def test_connection_names_from_dns_then_sni(self):
         me, cdn, other = "192.168.1.10", "104.16.1.1", "192.168.1.44"
         # the resolver answers *me*: github.com -> cdn
