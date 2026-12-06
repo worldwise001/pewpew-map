@@ -1410,6 +1410,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
                                "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(lk.hints.anycast_asns),
+                               "own_datacenter_asns": sorted(getattr(lk.hints, "own_datacenter_asns", ())),
                                "me": self.pops.whereami() if self.pops else None})
         if u.path == "/api/ipinfo":
             if not self._action_ok():
