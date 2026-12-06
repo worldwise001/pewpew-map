@@ -615,37 +615,96 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
   for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
   return { trunk: sortTree(trunk), handoffs, outside, inside, direct, exits };
 }
-// The ISP as a small graph for the home view: gateway -> the ISP's own networks (a tree, deeper levels hidden behind one
-// "n more" node until opened) -> the handoff groups -> the Internet. r: ispRoutes(); open: Set of trunk node ids that are
-// expanded. Nodes {id, kind: 'isp'|'more'|'handoff', col, row, label, sub, dests, ...}; links {a, b, dests}, 'gw' and 'internet'
-// being the two ends the home graph already draws. Columns run away from the gateway; rows are busiest first.
-function ispGraph(r, open = new Set(), maxRows = 6) {
-  const nodes = [], links = new Map(), rows = new Map(), visible = new Map();
-  const add = (n) => { n.row = rows.get(n.col) || 0; rows.set(n.col, n.row + 1); nodes.push(n); return n; };
-  const link = (a, b, dests) => { const k = a + '>' + b; let l = links.get(k); if (!l) { l = { a, b, dests: new Set() }; links.set(k, l); } dests.forEach((d) => l.dests.add(d)); };
-  const count = (n) => n.children.reduce((t, c) => t + 1 + count(c), 0);
-  const walk = (node, parent) => {
-    for (const c of node.children.slice(0, maxRows)) {
-      const id = 'i:' + c.id;
-      add({ id, kind: 'isp', col: c.depth, label: `AS${c.asn} ${(c.as_name || '').split(' - ').pop().replace(/,.*$/, '')}`, sub: c.city, asn: c.asn, trunkId: c.id, dests: c.dests });
-      visible.set(c.id, true); link(parent, id, c.dests);
-      if (!c.children.length) continue;
-      if (open.has(c.id)) walk(c, id);
-      else { const m = 'm:' + c.id, n = count(c); add({ id: m, kind: 'more', col: c.depth + 1, label: `+${n} more`, sub: 'click to expand', trunkId: c.id, dests: c.dests }); link(id, m, c.dests); }
+// The way out of the house as the routers actually seen, for the home view's force graph. One node per router (by IP; one
+// per network and city when a hop has no address), linked as consecutive hops were seen, so it is the observed tree of
+// paths out. The ISP's routers (first public hops of its ASN) come first; the first router after them is where traffic
+// left, and becomes a handoff node by kind, which links on to 'internet'. Nothing is invented: a skipped TTL is just
+// bridged by the link between its neighbours. Runs of `minRun`+ routers that no route enters, leaves or ends inside
+// except at their two ends collapse into one 'run' node ("n routers") unless their first router's id is in `open`.
+// Returns {nodes, links: [{a, b, dests}], maxDepth}; nodes {id, kind: 'router'|'run'|'handoff', depth, ip, name, asn,
+// as_name, city, cc, ttls: sorted, dests: Set, pk, label, sub, ids (run), handoff}; link ends 'gw' and 'internet' are the
+// graph's own nodes. Routes to hosts with no known place are left out (routeHostOk).
+function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3) {
+  const nodes = new Map(), links = new Map();
+  const node = (id, init) => {
+    let n = nodes.get(id);
+    if (!n) { n = { id, dests: new Set(), pk: 0, ttls: new Set(), ...init }; nodes.set(id, n); }
+    return n;
+  };
+  const touch = (n, dest, w, ttls, depth) => {
+    if (!n.dests.has(dest)) { n.dests.add(dest); n.pk += w; }
+    for (const t of ttls) if (t != null) n.ttls.add(t);
+    if (depth != null) n.depth = Math.min(n.depth ?? depth, depth);
+  };
+  const link = (a, b, dest) => {
+    const k = a + '>' + b;
+    let l = links.get(k);
+    if (!l) { l = { a, b, dests: new Set() }; links.set(k, l); }
+    l.dests.add(dest);
+  };
+  for (const [dest, v] of routes) {
+    if (!routeHostOk(hosts.get(dest))) continue;
+    const w = weightOf(dest) || 0, hs = [];
+    for (const g of (v && v.hops) || []) for (const h of g || []) {
+      if (!h || h.private || h.ip === dest || (!h.ip && !(h.asn && h.city))) continue;
+      const key = h.ip || `${h.asn}|${h.city}`, last = hs[hs.length - 1];
+      if (last && last.key === key) last.ttls.push(h.ttl); else hs.push({ key, h, ttls: [h.ttl] });
     }
+    let prev = 'gw', i = 0;
+    while (i < hs.length && String(hs[i].h.asn) === String(isp)) {
+      const { key, h, ttls } = hs[i];
+      const n = node('r:' + key, { kind: 'router', ip: h.ip || '', name: h.name || '', asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '' });
+      touch(n, dest, w, ttls, i + 1);
+      link(prev, n.id, dest); prev = n.id; i++;
+    }
+    const next = hs[i];
+    if (!next) continue;   // never left the ISP's own routers
+    const kind = handoffKind(next.h);
+    const hn = node('h:' + kind, { kind: 'handoff', handoff: kind, label: kind });
+    touch(hn, dest, w, []);
+    link(prev, hn.id, dest); link(hn.id, 'internet', dest);
+  }
+  let maxDepth = 0;
+  for (const n of nodes.values()) if (n.kind === 'router') maxDepth = Math.max(maxDepth, n.depth);
+  for (const n of nodes.values()) {
+    if (n.kind === 'handoff') { n.depth = maxDepth + 1; n.sub = `${n.dests.size} dest`; }
+    else { n.label = n.name || n.ip || `AS${n.asn}`; n.sub = [n.city, n.asn ? 'AS' + n.asn : ''].filter(Boolean).join(' · '); }
+    n.ttls = [...n.ttls].sort((x, y) => x - y);
+  }
+  const outs = new Map(), ins = new Map();
+  for (const l of links.values()) {
+    if (!outs.has(l.a)) outs.set(l.a, []); outs.get(l.a).push(l);
+    if (!ins.has(l.b)) ins.set(l.b, []); ins.get(l.b).push(l);
+  }
+  const chain = (n) => {
+    const i = ins.get(n.id), o = outs.get(n.id);
+    return n.kind === 'router' && i && o && i.length === 1 && o.length === 1 && i[0].dests.size === n.dests.size && o[0].dests.size === n.dests.size;
   };
-  walk(r.trunk, 'gw');
-  const col = nodes.reduce((m, n) => Math.max(m, n.col + 1), 0);
-  const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
-  for (const k of kinds) add({ id: 'h:' + k, kind: 'handoff', col, label: k, sub: `${r.handoffs.get(k).dests.size} dest`, handoff: k, dests: r.handoffs.get(k).dests });
-  const from = (id) => {   // the nearest node of the graph this exit hangs from
-    let cur = id;
-    while (cur) { if (visible.has(cur)) return (cur === id || !nodes.some((n) => n.id === 'm:' + cur) ? 'i:' : 'm:') + cur; cur = cur.includes('>') ? cur.slice(0, cur.lastIndexOf('>')) : ''; }
-    return 'gw';
-  };
-  for (const e of r.exits || []) link(from(e.from), 'h:' + e.kind, [e.dest]);
-  for (const k of kinds) link('h:' + k, 'internet', r.handoffs.get(k).dests);
-  return { nodes, links: [...links.values()], cols: col + 1 };
+  const alias = new Map(), seen = new Set();
+  const byDepth = [...nodes.values()].filter((n) => n.kind === 'router').sort((x, y) => x.depth - y.depth);
+  for (const n of byDepth) {
+    if (seen.has(n.id) || !chain(n)) continue;
+    const pred = nodes.get(ins.get(n.id)[0].a);
+    if (pred && chain(pred)) continue;   // not the start of a run
+    const run = [];
+    for (let c = n; c && chain(c) && !seen.has(c.id); c = nodes.get(outs.get(c.id)[0].b)) { run.push(c); seen.add(c.id); }
+    if (run.length < minRun || open.has(run[0].id)) continue;
+    const id = 'c:' + run[0].id, ttls = [...new Set(run.flatMap((r) => r.ttls))].sort((x, y) => x - y);
+    const cities = [...new Set(run.map((r) => r.city).filter(Boolean))];
+    nodes.set(id, { id, kind: 'run', depth: run[0].depth, ids: run.map((r) => r.id), n: run.length, ttls, dests: run[0].dests, pk: run[0].pk, asn: run[0].asn, as_name: run[0].as_name,
+      label: `${run.length} routers`, sub: cities.length > 2 ? `${cities[0]} … ${cities[cities.length - 1]}` : cities.join(' → '), cities });
+    for (const r of run) { nodes.delete(r.id); alias.set(r.id, id); }
+  }
+  const out = new Map();
+  for (const l of links.values()) {
+    const a = alias.get(l.a) || l.a, b = alias.get(l.b) || l.b;
+    if (a === b) continue;
+    const k = a + '>' + b;
+    let o = out.get(k);
+    if (!o) { o = { a, b, dests: new Set() }; out.set(k, o); }
+    l.dests.forEach((d) => o.dests.add(d));
+  }
+  return { nodes: [...nodes.values()], links: [...out.values()], maxDepth };
 }
 // A node of that tree by its id, or null.
 function treeFind(root, id) {
@@ -685,4 +744,4 @@ function stretchFacts(stretch, group, routes, km) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispGraph, HANDOFF_KINDS };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, HANDOFF_KINDS };
