@@ -546,9 +546,16 @@ async function loadPops() {
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
   } catch { /* server restarting */ }
 }
+let lastRoutesTxt = '';
 async function loadRoutes() {
   try {
-    const r = await (await fetch('/api/routes?' + homeQuery(S.homeSet, S.home).slice(1))).json();
+    const txt = await (await fetch('/api/routes?' + homeQuery(S.homeSet, S.home).slice(1))).text();
+    if (txt === lastRoutesTxt && S.routes.size) {   // nothing new: keep the parsed routes, their dots and cached geometry (600 KB of JSON every 20 s was most of the garbage)
+      for (const [ip, v] of S.routes) v.dasn = S.hosts.get(ip)?.asn?.asn;
+      return;
+    }
+    lastRoutesTxt = txt;
+    const r = JSON.parse(txt);
     S.routes.clear(); S.routes24.clear(); S.hopDots.clear(); S.routesGen = (S.routesGen || 0) + 1;
     for (const [ip, v] of Object.entries(r)) {
       S.routes.set(ip, v);
