@@ -2,8 +2,8 @@ import os
 import tempfile
 import unittest
 
-import geo
-from geo import MMDB, Geo, find_dbs, is_anycast
+from pewpew import geo
+from pewpew.geo import MMDB, Geo, find_dbs, is_anycast
 from tests.helpers import build_mmdb, city
 
 

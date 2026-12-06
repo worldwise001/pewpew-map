@@ -4,10 +4,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-import cloud
-import geohint
-import hints
-from geo import Geo
+from pewpew import cloud, geohint, hints
+from pewpew.geo import Geo
 
 AWS = {"prefixes": [
     {"ip_prefix": "3.208.0.0/12", "region": "us-east-1", "service": "AMAZON"},

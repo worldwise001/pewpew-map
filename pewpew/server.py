@@ -34,19 +34,14 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-import cloud
-import collectors
-import geohint
-import hints
-import infra
-import mikrotik
-import pops
-from geo import Geo, find_dbs
-from lookups import Lookups
-from store import Store, default_path
+from . import cloud, collectors, geohint, hints, infra, mikrotik, pops
+from .geo import Geo, find_dbs
+from .lookups import Lookups
+from .store import Store, default_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
+ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 MAC_WS_BIN = "/Applications/Wireshark.app/Contents/MacOS"
 COLLECTOR_UDP_PORTS = {2055, 4739, 9995, 9996, 6343, 37008}  # NetFlow, IPFIX, sFlow, TZSP
 
@@ -1304,7 +1299,7 @@ def parse_duration(s):
 
 
 def main():
-    ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="pewpew", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_argument_group("source")
     src.add_argument("--source", choices=sorted(SOURCES), help="traffic source (default: tshark, or pcap with -r)")
     src.add_argument("-i", "--iface", help="capture interface for --source tshark (default: default-route iface)")
@@ -1371,7 +1366,7 @@ def main():
         self_ips, gw = {"192.168.1.23"}, "192.168.1.1"
     else:
         self_ips, gw = local_addrs(args.iface)
-    city, asn = find_dbs(args.mmdb, HERE)
+    city, asn = find_dbs(args.mmdb, ROOT)
     geo = Geo(city, asn)
     global HINTS
     HINTS = hints.load(args.hints)

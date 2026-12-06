@@ -4,9 +4,9 @@ import tempfile
 import time
 import unittest
 
-import server
-from geo import Geo
-from store import Store
+from pewpew import server
+from pewpew.geo import Geo
+from pewpew.store import Store
 
 
 def rec(src, dst, sport=0, dport=0, proto="TCP", tr="tcp", n=1, length=100, **kw):

@@ -19,7 +19,7 @@ import json
 import os
 import re
 
-import geohint
+from . import geohint
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_FILES = [os.path.join(HERE, "hints.json")]
@@ -101,7 +101,7 @@ class Hints:
 
     def prefix_table(self):
         if self.ranges is None:
-            import cloud
+            from . import cloud
             self.ranges = cloud.CloudRanges(offline=True)
             self.ranges.add([(c, {"provider": "hint", "service": label, "region": label or c, "cdn": None, "place": p})
                              for c, p, label in self.prefixes])

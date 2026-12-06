@@ -16,7 +16,7 @@ import time
 import urllib.error
 import urllib.request
 
-import lookups
+from . import lookups
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew)"
 WEEK = 7 * 86400

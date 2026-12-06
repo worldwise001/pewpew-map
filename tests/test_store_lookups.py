@@ -4,10 +4,10 @@ import time
 import unittest
 from unittest import mock
 
-import lookups
-from geo import Geo
-from lookups import Lookups, refine_hop_geo, valid_ip
-from store import Store
+from pewpew import lookups
+from pewpew.geo import Geo
+from pewpew.lookups import Lookups, refine_hop_geo, valid_ip
+from pewpew.store import Store
 
 
 class StoreTest(unittest.TestCase):

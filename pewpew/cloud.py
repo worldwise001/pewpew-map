@@ -21,7 +21,7 @@ import time
 import urllib.error
 import urllib.request
 
-import geohint
+from . import geohint
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew)"
 DAY = 86400
