@@ -122,6 +122,8 @@ Packets only travel once a host's traceroute is saved: until then nothing animat
 
 Every saved traceroute stays on the map as a thin, faint line, whether or not its host has traffic now or is selected. Shared stretches are drawn once. Once you zoom in, small arrowheads show who started the connection: away from home for hosts you connected out to, toward home for hosts that connected in (it follows which direction has more packets).
 
+Dots grow with the packets that hit them in a sliding window of about a minute (an exponential decay with a 45 s time constant): a host, and a router on the path to busy hosts, swells while traffic flows and shrinks when it stops. Zoomed out they are points; they open up into circles as you zoom in.
+
 ## Route bundles
 
 `☰ Route bundles` (in the settings panel) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.

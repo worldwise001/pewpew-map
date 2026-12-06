@@ -9,6 +9,9 @@ function dotPx(k, full) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1
 // Click radius in screen px: generous when zoomed out, where dots are points and crowd together (a click then lists
 // everything under it), settling to 9 px by k = 10. The markers keep the positions they were reported at.
 function hitPx(k) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, k)) / Math.log2(10))); return 20 - 11 * t; }
+// Extra marker radius in px for `packets` seen in the sliding window (decayed, see WIN_TAU in app.js): 20 packets ~ +0.7,
+// 200 ~ +2.3, 20 000 ~ +6.6, never more than 7.
+const winSize = (packets) => Math.min(7, Math.log10(1 + (packets || 0) / 20) * 2.2);
 function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
 
 // Label and sub-line for a home-view device. `hs` are its hosts, `label` is the host-label function.
@@ -394,4 +397,4 @@ function peerNetworks(side) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, dotPx, hitPx, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };

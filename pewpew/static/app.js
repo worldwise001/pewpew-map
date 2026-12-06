@@ -408,7 +408,7 @@ function onBatch(msg) {
     else if (dir === 'out') { const r = isRemote(hs) ? hs : isRemote(hd) ? hd : null; if (r) r.outb = (r.outb || 0) + n; }
     const bump = Math.min(3, 0.4 + Math.log10(1 + bytes) * 0.35);
     hs.act += bump; hd.act += bump; hs.seen = hd.seen = now;
-    hs.win = (hs.win || 0) + bytes; hd.win = (hd.win || 0) + bytes;   // bytes in the last minute or so (decays: see WIN_TAU)
+    hs.win = (hs.win || 0) + n; hd.win = (hd.win || 0) + n;   // packets in the last minute or so (decays: see WIN_TAU)
     const l = linkFor(s, d);
     l.act += bump; l.last = now; l.e = e; if (err) l.errAct = Math.max(l.errAct, err); if (inbound) l.inb = true;
     const dl = devLinksFor(l, gw);
@@ -903,8 +903,7 @@ function locTag(h) {
 
 // ------------------------------------------------------------------ render loop
 // Dots grow with the traffic through them over a window of about a minute (a decayed byte count), not the last packet.
-const WIN_TAU = 45;   // seconds: bytes count for roughly this long
-const winSize = (bytes) => Math.min(7, Math.log10(1 + (bytes || 0) / 2000) * 2.2);   // extra radius in px: 2 KB ~ +0.7, 20 KB ~ +2.3, 2 MB ~ +6.6
+const WIN_TAU = 45;   // seconds: a packet counts for roughly this long (winSize is in lib.js)
 let lastFrame = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;

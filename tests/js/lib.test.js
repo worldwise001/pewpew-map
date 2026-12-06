@@ -436,3 +436,11 @@ test('hitPx: a wide click radius zoomed out, 9 px from k = 10', () => {
   assert.equal(hitPx(80), 9);
   assert.ok(hitPx(3) < 20 && hitPx(3) > 9);
 });
+
+test('winSize: grows with the packets in the window, capped at 7 px', () => {
+  const { winSize } = require('../../pewpew/static/lib.js');
+  assert.equal(winSize(0), 0);
+  assert.equal(winSize(undefined), 0);
+  assert.ok(winSize(200) > winSize(20) && winSize(20) > 0);
+  assert.equal(winSize(1e12), 7);
+});
