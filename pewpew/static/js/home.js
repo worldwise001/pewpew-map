@@ -61,6 +61,11 @@ function rebuildDevices() {
 // The far end of the way out (where Other settles, and the direction the WAN node and the ISP hops lie in), and the WAN node's
 // own spot: pinned a fixed distance beyond the router, so that pair holds the whole graph in place.
 const homeAnchor = () => [W / 2, EMBED ? 60 : 100];
+// The ISP tree: level spacing along +x, sibling spacing along y, from the WAN node's current spot.
+const TREE_DX = 72, TREE_DY = 28;
+// Sideways it is centred on the middle of the view, not on WAN, so a wide tree uses the room above and below it.
+// The spacings shrink (to a floor) so a wide or deep tree still fits the view; they are set with each rebuild.
+const treeX = (d) => (S.ispByKey.get('wan')?.x ?? 0) + d.lv * (S.treeDx || TREE_DX), treeY = (d) => H / 2 + (d.off - (S.treeMid || 0)) * (S.treeDy || TREE_DY);
 function wanPos(gw) { const [ax, ay] = homeAnchor(); return wanSpot({ x: gw.fx, y: gw.fy }, { x: ax, y: ay }); }
 // Let go of a node: back to floating, or for the gateway and the WAN node back to their pinned spots.
 function unpinNode(d) {
@@ -151,13 +156,21 @@ function rebuildIspNodes() {
   const [ax, ay] = homeAnchor(), span = g.maxDepth + 2;
   [internetNode.tx, internetNode.ty] = [ax, ay];
   if (internetNode.x == null) [internetNode.x, internetNode.y] = [ax, ay];   // depths 1..maxDepth are routers, then the exits
+  const tree = ispTree(g), wanAt = wanPos(gw);
+  const offs = [...tree.values()].map((t) => t.off);
+  S.treeMid = offs.length ? (Math.min(...offs) + Math.max(...offs)) / 2 : 0;
+  const lvMax = Math.max(1, ...[...tree.values()].map((t) => t.level));
+  S.treeDy = Math.max(16, Math.min(TREE_DY, (H * 0.85) / Math.max(1, Math.max(...offs, 0) - Math.min(...offs, 0) + 1)));
+  S.treeBox = offs.length ? [H / 2 + (Math.min(...offs) - S.treeMid) * S.treeDy, H / 2 + (Math.max(...offs) - S.treeMid) * S.treeDy] : null;
+  S.treeDx = Math.max(44, Math.min(TREE_DX, (W - wanAt[0] - 170) / lvMax));   // the ISP side is laid out as a tree growing right from WAN
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
     const t = Math.min(1, (n.depth + (n.kind === 'wan' ? 0.5 : 0)) / span), old = prev.get(n.id), nb = near.get(n.id);
-    const o = { ...n, key: n.id, isp: true, depthT: n.depth,
+    const tn = n.kind === 'wan' ? null : tree.get(n.id);
+    const o = { ...n, key: n.id, isp: true, depthT: n.depth, tree: !!tn, lv: tn ? tn.level : 0, off: tn ? tn.off : 0,
       tx: gw.fx + (ax - gw.fx) * t + 70, ty: gw.fy + (ay - gw.fy) * t,
-      x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
+      x: old ? old.x : tn ? wanAt[0] + tn.level * S.treeDx : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : tn ? H / 2 + (tn.off - S.treeMid) * S.treeDy : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
       vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
     if (old) { o.fx = old.fx; o.fy = old.fy; o.pinned = old.pinned; }   // keeps a drag pin
     if (n.kind === 'wan' && !o.pinned) { [o.fx, o.fy] = wanPos(gw); o.x = o.fx; o.y = o.fy; }   // pinned beyond the router
@@ -211,9 +224,9 @@ function devLinksFor(l, gw) {
   return out;
 }
 // Link length and strength: a base per kind of link, scaled by how busy the link is (linkPull): busy links sit closer.
-const linkDist = (l) => (l.isp ? (l.target === internetNode ? 150 : l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0)))
+const linkDist = (l) => (l.isp ? (l.target === internetNode ? 150 : l.target.tree ? S.treeDx || TREE_DX : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0)))
   : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130) * linkPull(l.act).scale;
-const linkStrength = (l) => (l.isp ? (l.target === internetNode ? 0.15 : 0.3) : l.structural ? 0.35 : 0.12) * linkPull(l.act).strength;
+const linkStrength = (l) => (l.isp ? (l.target === internetNode ? 0.15 : l.target.tree ? 0.08 : 0.3) : l.structural ? 0.35 : 0.12) * linkPull(l.act).strength;
 // Every couple of seconds, see whether any link has crossed into another traffic bucket; only then reshape (gently).
 setInterval(() => {
   if (S.view !== 'home' || S.paused) return;
@@ -227,11 +240,21 @@ setInterval(() => {
   f.distance(linkDist); f.strength(linkStrength);   // re-evaluates every link
   sim.alpha(Math.max(sim.alpha(), 0.08));
 }, 2000);
+// The LAN side keeps out of the tree's band: devices level with the tree are pushed back to the left of the WAN column.
+function keepClear(alpha) {
+  const w = S.ispByKey.get('wan'), box = S.treeBox;
+  if (!w || !box || w.x == null) return;
+  for (const d of sim.nodes()) {
+    if (d.tree || d.isp || d.fx != null || d.x == null) continue;
+    if (d.y > box[0] - 50 && d.y < box[1] + 50 && d.x > w.x - 30) d.vx -= (d.x - (w.x - 30)) * 0.2 * alpha * 4;
+  }
+}
 const sim = d3.forceSimulation([])
   .force('link', d3.forceLink([]).id((d) => d.key).distance(linkDist).strength(linkStrength))
-  .force('ispx', d3.forceX((d) => d.tx ?? 0).strength((d) => (d.tx == null ? 0 : 0.05)))   // a gentle pull of the ISP nodes outward from the gateway, in columns
-  .force('ispy', d3.forceY((d) => d.ty ?? 0).strength((d) => (d.ty == null ? 0 : 0.12)))
-  .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))
-  .force('collide', d3.forceCollide((d) => (d.tx != null ? (d.kind === 'exit' ? 34 : 14) + (d.r || 8) : 48)))
+  .force('ispx', d3.forceX((d) => (d.tree ? treeX(d) : d.tx ?? 0)).strength((d) => (d.tree ? 0.45 : d.tx == null ? 0 : 0.05)))   // tree nodes are held at their tree spot; the lone cloud only drifts to its anchor
+  .force('ispy', d3.forceY((d) => (d.tree ? treeY(d) : d.ty ?? 0)).strength((d) => (d.tree ? 0.45 : d.ty == null ? 0 : 0.12)))
+  .force('clear', keepClear)
+  .force('charge', d3.forceManyBody().strength((d) => (d.tree ? -20 : -700)).distanceMax(600))   // tree nodes hold their spot: they barely repel
+  .force('collide', d3.forceCollide((d) => (d.tree ? 12 : d.tx != null ? 14 + (d.r || 8) : 48)))
   .alphaDecay(0.02).velocityDecay(0.35).stop();
 

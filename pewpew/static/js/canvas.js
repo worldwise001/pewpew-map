@@ -31,7 +31,7 @@ function resize() {
   for (const h of S.hosts.values()) placeGlobal(h);
   if (!internetNode.pinned) { internetNode.fx = internetNode.fy = null; }   // Other floats; its soft target is set with the graph
   [internetNode.tx, internetNode.ty] = homeAnchor();
-  sim.force('x', d3.forceX(W / 2).strength(0.03)).force('y', d3.forceY(H / 2 + 40).strength(0.05));
+  sim.force('x', d3.forceX(W / 2).strength((d) => (d.tree ? 0 : 0.03))).force('y', d3.forceY(H / 2 + 40).strength((d) => (d.tree ? 0 : 0.05)));   // the ISP tree has its own targets
   S.devDirty = true;
 }
 const globeR = () => Math.min(W, H - (EMBED ? 20 : 100)) * 0.43 * S.gz;

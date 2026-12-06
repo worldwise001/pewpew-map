@@ -808,6 +808,38 @@ function linkPull(act, max = 8) {
 // Opacity of a link on the way out of the house: it brightens with the traffic behind it (act), except the backbone between
 // the pinned router and WAN, which is a fixed solid line at full opacity (its width alone follows traffic).
 function ispLinkAlpha(act, backbone = false) { return backbone ? 1 : Math.min(0.75, 0.25 + (+act || 0) * 0.05); }
+// A tidy tree over the way-out graph, rooted at the WAN node: each node hangs from its busiest incoming link (most
+// destinations, then the smaller id), siblings run busiest first (then by id), so the order only changes when the routes do.
+// Leaves take consecutive slots and a parent sits at the middle of its children, so no two nodes of one level are closer than
+// one unit. Returns Map id -> {level, off, parent}: level counts outward from the root (0), off is the sideways position in
+// units, the root at 0. Nodes the root cannot reach are left out.
+function ispTree(g, root = 'wan') {
+  const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  if (!byId.has(root)) return new Map();
+  const parent = new Map(), w = new Map();
+  for (const l of g.links) {
+    if (l.b === root || !byId.has(l.a) || !byId.has(l.b)) continue;
+    const n = l.dests.size, cur = w.get(l.b);
+    if (!cur || n > cur.n || (n === cur.n && l.a < cur.a)) { w.set(l.b, { a: l.a, n }); parent.set(l.b, l.a); }
+  }
+  const kids = new Map();
+  for (const [c, p] of parent) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(c); }
+  const size = (id) => byId.get(id).dests.size;
+  for (const ks of kids.values()) ks.sort((a, b) => size(b) - size(a) || (a < b ? -1 : 1));
+  const out = new Map(), seen = new Set([root]);
+  let slot = 0;
+  const place = (id, level) => {
+    const ks = (kids.get(id) || []).filter((k) => !seen.has(k));
+    ks.forEach((k) => seen.add(k));
+    if (!ks.length) { out.set(id, { level, off: slot++, parent: parent.get(id) || null }); return; }
+    ks.forEach((k) => place(k, level + 1));
+    out.set(id, { level, off: (out.get(ks[0]).off + out.get(ks[ks.length - 1]).off) / 2, parent: parent.get(id) || null });
+  };
+  place(root, 0);
+  const mid = out.get(root).off;
+  for (const v of out.values()) v.off -= mid;
+  return out;
+}
 // Where the WAN node sits: `dist` away from the gateway gw ({x, y}) towards the outward anchor ({x, y}); the gateway's own
 // spot when they coincide.
 function wanSpot(gw, anchor, dist = 95) {
@@ -948,4 +980,4 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
 if (typeof module !== 'undefined') module.exports = { stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

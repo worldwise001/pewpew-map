@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -791,6 +791,29 @@ test('linkPull: busier links pull closer and harder, in clamped steps', () => {
 test('ispLinkAlpha: traffic brightens a link, but the router-WAN backbone is fixed', () => {
   assert.equal(ispLinkAlpha(0), 0.25); assert.equal(ispLinkAlpha(4), 0.45); assert.equal(ispLinkAlpha(1e6), 0.75); assert.equal(ispLinkAlpha(NaN), 0.25);
   assert.equal(ispLinkAlpha(0, true), 1); assert.equal(ispLinkAlpha(1e6, true), 1);
+});
+
+test('ispTree: WAN at the root, hops in order outward, clouds as leaves, no overlaps, a stable order', () => {
+  const R = (ip, ttl, asn, as_name) => [{ ip, ttl, asn, as_name, city: 'Metro', cc: 'XX' }];
+  const mk = (dest, path) => [dest, { hops: [...path, [{ ip: dest, asn: 64999 }]] }];
+  const a = R('192.0.2.1', 2, 64500, 'ISP-A'), b = R('192.0.2.2', 3, 64500, 'ISP-B'), c = R('192.0.2.3', 4, 64500, 'ISP-C');
+  const T = (n, asn) => R('192.0.2.' + n, 5, asn, 'NET' + asn + ' - Net ' + asn);
+  const routes = new Map([mk('198.51.100.1', [a, b, T(50, 64501)]), mk('198.51.100.2', [a, b, T(50, 64501)]), mk('198.51.100.3', [a, b, c, T(60, 64502)]),
+    mk('198.51.100.4', [a, T(70, 64503)]), mk('198.51.100.5', [T(80, 64504)]), mk('198.51.100.6', [a, b, c])]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const g = addWan(ispRouterGraph(routes, hosts, 64500, () => 0, new Set(['r:192.0.2.1']), 99));
+  const t = ispTree(g);
+  assert.deepEqual([t.get('wan').level, t.get('wan').off, t.get('wan').parent], [0, 0, null]);
+  assert.deepEqual(['r:192.0.2.1', 'r:192.0.2.2', 'r:192.0.2.3'].map((k) => t.get(k).level), [1, 2, 3]);   // TTL order outward
+  assert.equal(t.get('x:AS64501').parent, 'r:192.0.2.2'); assert.equal(t.get('x:AS64501').level, 3);   // a cloud is a leaf under its last hop
+  assert.equal(t.get('x:other').parent, 'wan');
+  for (const n of g.nodes) assert.ok(t.has(n.id), n.id);   // everything is reached
+  const byLevel = new Map();
+  for (const [id, v] of t) { if (!byLevel.has(v.level)) byLevel.set(v.level, []); byLevel.get(v.level).push(v.off); }
+  for (const offs of byLevel.values()) { offs.sort((x, y) => x - y); for (let i = 1; i < offs.length; i++) assert.ok(offs[i] - offs[i - 1] >= 1 - 1e-9, 'overlap'); }
+  const shuffled = { ...g, links: [...g.links].reverse(), nodes: [...g.nodes].reverse() };
+  assert.deepEqual([...ispTree(shuffled)].sort(), [...t].sort());   // input order does not matter
+  assert.equal(ispTree({ nodes: [], links: [] }).size, 0);
 });
 
 test('wanSpot: a fixed distance from the gateway towards the anchor', () => {
