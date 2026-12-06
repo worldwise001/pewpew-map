@@ -281,17 +281,22 @@ function appName(name) {
 }
 // The "likely app" guess for a host, worded as a guess. apps: [{name, count, last}], busiest first. Helpers of one app merge.
 // Only this machine's own connections can be attributed, and short-lived ones are missed: the tooltip says so.
-function appChips(apps, esc, max = 3) {
+function appChips(apps, esc, max = 3, now = Date.now() / 1000) {
   const merged = new Map();
   for (const a of apps || []) {
     const n = appName(a.name);
-    if (n) merged.set(n, (merged.get(n) || 0) + (a.count || 0));
+    if (!n) continue;
+    const m = merged.get(n) || { n, count: 0, last: 0 };
+    m.count += a.count || 0;
+    m.last = Math.max(m.last, a.last || 0);
+    merged.set(n, m);
   }
-  const names = [...merged].sort((a, b) => b[1] - a[1]).map(([n]) => n);
-  if (!names.length) return '';
-  const rest = names.slice(1, max), more = names.length - 1 - rest.length;
-  const text = `probably ${names[0]}${rest.length ? ` (also ${rest.join(', ')}${more > 0 ? ` +${more}` : ''})` : ''}`;
-  const tip = "A guess from this machine's own socket table, matched to this host's address and ports. Only this machine's connections can be attributed; short-lived connections and unconnected UDP are missed. Kept in memory only.";
+  const list = [...merged.values()].sort((a, b) => b.count - a.count);
+  if (!list.length) return '';
+  const rest = list.slice(1, max), more = list.length - 1 - rest.length;
+  const text = `probably ${list[0].n}${rest.length ? ` (also ${rest.map((x) => x.n).join(', ')}${more > 0 ? ` +${more}` : ''})` : ''}`;
+  const seen = list.map((x) => `${x.n}: ${x.count.toLocaleString('en-US')} packets${x.last ? `, last ${agoShort(now - x.last)}` : ''}`).join('\n');
+  const tip = `${seen}\nA guess from this machine's own socket table, matched to this host's address and ports. Only this machine's connections can be attributed; short-lived connections and unconnected UDP are missed. Kept in memory only.`;
   return `<span class="app" title="${esc(tip)}">${esc(text)}</span>`;
 }
 // How long ago, short: seconds → "5s ago", "12m ago", "3h ago", "2d ago". Null or a future time gives "just now".

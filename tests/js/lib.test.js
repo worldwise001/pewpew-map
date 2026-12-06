@@ -643,3 +643,11 @@ test('makerHtml: the lock explains itself in a tooltip, escaped; nothing for a k
   assert.equal(makerHtml('a4:83:e7:00:00:01', '', esc), 'a4:83:e7');
   assert.equal(makerHtml('a4:83:e7:00:00:01', 'Acme', esc), '');
 });
+
+test('appChips: the tooltip gives packet counts and when each app was last seen', () => {
+  const { appChips } = require('../../pewpew/static/lib.js');
+  const esc = (x) => String(x);
+  const html = appChips([{ name: 'Slack', count: 1200, last: 990 }, { name: 'Slack Helper', count: 3, last: 995 }, { name: 'curl', count: 2, last: 100 }], esc, 3, 1000);
+  assert.match(html, /Slack: 1,203 packets, last 5s ago/);
+  assert.match(html, /curl: 2 packets, last 15m ago/);
+});
