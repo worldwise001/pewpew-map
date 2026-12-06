@@ -827,15 +827,15 @@ function showInfraItem(hit) {
   const cabs = cablesNear(x.lon, x.lat);
   S.hi = { ix: hit.type === 'ix' ? hit.i : undefined, cables: new Set(cabs.map((c) => c[0])) };
   $('#panel').hidden = false;
-  $('#panel-body').innerHTML = `<h2>${esc(x.name)}<span class="tag">${hit.type === 'ix' ? 'IXP' : 'facility'}</span></h2>
-    <div class="sub">${esc([x.city, x.cc].filter(Boolean).join(', '))}</div>${coordsHtml([x.lon, x.lat])}
-    <dl class="kv"><dt>${hit.type === 'ix' ? 'members' : 'networks'}</dt><dd>${x.nets.toLocaleString()}</dd>
-    ${x.ixs ? `<dt>exchanges here</dt><dd>${x.ixs}</dd>` : ''}
-    <dt>source</dt><dd><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a></dd></dl>
-    ${cabs.length ? `<h3>Undersea cables landing nearby</h3><table class="hops">${cabs.map(([n, km]) => `<tr><td>${esc(n)}</td><td class="rtt">${Math.round(km)} km</td></tr>`).join('')}</table>
-      <div class="note">Cables with an end within 400 km of this ${hit.type === 'ix' ? 'exchange' : 'facility'}'s city, highlighted on the map. A cable may land further out and reach the city overland, so this is a guide, not a route.</div>` : ''}
-    <div class="sub">${hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).'
-      : 'A carrier hotel / interconnection facility: where networks physically connect.'}</div>`;
+  const what = hit.type === 'ix' ? 'exchange' : 'facility';
+  $('#panel-body').innerHTML = panelHtml({
+    title: x.name, tag: hit.type === 'ix' ? 'IXP' : 'facility', sub: [x.city, x.cc].filter(Boolean).join(', '), at: [x.lon, x.lat],
+    sections: [
+      { kv: [[hit.type === 'ix' ? 'members' : 'networks', x.nets.toLocaleString()], x.ixs ? ['exchanges here', String(x.ixs)] : null,
+        ['source', `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a>`]].filter(Boolean) },
+      cabs.length ? { h: 'Undersea cables landing nearby', table: { rows: cabs.map(([n, km]) => ({ cells: [esc(n), `<span class="rtt">${Math.round(km)} km</span>`] })) } } : null,
+      cabs.length ? { note: `Cables with an end within 400 km of this ${what}'s city, highlighted on the map. A cable may land further out and reach the city overland, so this is a guide, not a route.` } : null,
+      { note: hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).' : 'A carrier hotel / interconnection facility: where networks physically connect.' }] }, esc);
 }
 // A cable landing area: the cables that land there (click one to highlight just that cable), exchanges and facilities
 // within 50 km, and where the data came from. Landing points are towns; the cable list is approximate unless exact.
@@ -851,21 +851,22 @@ function showLanding(hit) {
   const age = dataAge((S.infra.fetched_at || {}).cables, Date.now() / 1000, 400);
   const exact = rows.some((c) => c.exact);
   $('#panel').hidden = false;
-  $('#panel-body').innerHTML = `<h2>${esc(l.name)}<span class="tag">cable landing area</span></h2>
-    <div class="sub">A town where undersea cables come ashore. The exact station building is not public data here.</div>${coordsHtml([l.lon, l.lat])}
-    ${rows.length ? `<h3>Cables landing here (${rows.length})</h3><table class="hops">${rows.map((c) =>
-      `<tr class="go" data-cable="${esc(c.name)}"><td>${esc(c.name)}<div class="note">${esc(cableFacts(c))}</div></td>` +
-      `<td class="rtt"><a href="${esc(cableUrl(c.id))}" target="_blank" rel="noopener noreferrer">↗</a></td></tr>`).join('')}</table>
-      <div class="note">${esc(landingNote(rows))} Click a cable to highlight it.</div>`
-      : '<div class="note">No cable route ends within 5 km of this point in the data we have.</div>'}
-    ${ixs.length ? `<h3>Exchanges within 50 km</h3><table class="hops">${ixs.map(({ i, km }) =>
-      `<tr class="go" data-ix="${i}"><td>${esc(S.infra.ixps[i].name)}</td><td class="rtt">${Math.round(km)} km</td></tr>`).join('')}</table>` : ''}
-    ${facs.length ? `<h3>Facilities within 50 km</h3><table class="hops">${facs.map(({ i, km }) =>
-      `<tr class="go" data-fac="${i}"><td>${esc(S.infra.facilities[i].name)}<div class="note">${esc(S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div></td><td class="rtt">${Math.round(km)} km</td></tr>`).join('')}</table>` : ''}
-    ${ixs.length || facs.length ? '<div class="note">Distances are from the landing town to PeeringDB\u2019s declared locations: a guide, not a route.</div>' : ''}
-    <dl class="kv"><dt>source</dt><dd><a href="${esc(landingUrl(l.id))}" target="_blank" rel="noopener noreferrer">TeleGeography ↗</a></dd>
-    <dt>data</dt><dd class="${age.stale ? 'warn' : ''}">${esc(age.text)}${age.stale ? ' (stale)' : ''}${exact ? ' · per-cable details' : ''}</dd></dl>
-    <div class="note">${esc(S.infra.attribution || '')}</div>`;
+  const cableRows = rows.map((c) => ({ cls: 'go', attrs: ` data-cable="${esc(c.name)}"`,
+    cells: [`${esc(c.name)}<div class="note">${esc(cableFacts(c))}</div>`, `<a href="${esc(cableUrl(c.id))}" target="_blank" rel="noopener noreferrer">↗</a>`] }));
+  const ixRows = ixs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-ix="${i}"`, cells: [esc(S.infra.ixps[i].name), `${Math.round(km)} km`] }));
+  const facRows = facs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-fac="${i}"`,
+    cells: [`${esc(S.infra.facilities[i].name)}<div class="note">${esc(S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div>`, `${Math.round(km)} km`] }));
+  $('#panel-body').innerHTML = panelHtml({
+    title: l.name, tag: 'cable landing', sub: 'a town where undersea cables come ashore', at: [l.lon, l.lat],
+    sections: [
+      rows.length ? { h: `Cables landing here (${rows.length})`, table: { rows: cableRows } } : { note: 'No cable route ends within 5 km of this point in the data we have.' },
+      rows.length ? { note: `${landingNote(rows)} Click a cable to highlight it.` } : null,
+      ixs.length ? { h: 'Exchanges within 50 km', table: { rows: ixRows } } : null,
+      facs.length ? { h: 'Facilities within 50 km', table: { rows: facRows } } : null,
+      ixs.length || facs.length ? { note: 'Distances are from the landing town to PeeringDB’s declared locations: a guide, not a route.' } : null,
+      { kv: [['source', `<a href="${esc(landingUrl(l.id))}" target="_blank" rel="noopener noreferrer">TeleGeography ↗</a>`],
+        ['data', `<span class="${age.stale ? 'warn' : ''}">${esc(age.text)}${age.stale ? ' (stale)' : ''}${exact ? ' · per-cable details' : ''}</span>`]] }],
+    foot: S.infra.attribution || '' }, esc);
 }
 function setInfra(v) {
   S.showInfra = v; save('infra', v); $('#infra').classList.toggle('on', v); cableCache.clear(); S.proj.length = 0; updateHint();
