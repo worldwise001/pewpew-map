@@ -629,7 +629,7 @@ function drawInfraHighlight(k, gp) {
   ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.6 / k;
   for (const i of ixs) {
     const x = S.infra.ixps[i], p = x && pt([x.lon, x.lat]); if (!p) continue;
-    ctx.beginPath(); ctx.arc(p[0], p[1], (5 + Math.sqrt(x.nets) * 0.12) / zs(k), 0, 7); ctx.stroke();
+    ctx.beginPath(); ctx.arc(p[0], p[1], (8 + Math.sqrt(x.nets) * 0.25) / zs(k), 0, 7); ctx.stroke();
   }
 }
 // Spin or pan the map to a place and pulse a ring there (clicking a traceroute hop in the panel).
@@ -698,10 +698,10 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
       const r = (1.2 + Math.sqrt(f.nets) * 0.06) / sk;
       c.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r);
     }
-    c.strokeStyle = '#fbbf2499'; c.lineWidth = 1 / k;
+    c.strokeStyle = '#fbbf24cc'; c.fillStyle = '#fbbf2433'; c.lineWidth = 1.2 / k;
     for (const x of S.infra.ixps) {
       const p = pt([x.lon, x.lat]); if (!p) continue;
-      c.beginPath(); c.arc(p[0], p[1], (1.5 + Math.sqrt(x.nets) * 0.12) / sk, 0, 7); c.stroke();
+      c.beginPath(); c.arc(p[0], p[1], (3 + Math.sqrt(x.nets) * 0.25) / sk, 0, 7); c.fill(); c.stroke();
     }
   }
   if (parts.includes('hot')) {

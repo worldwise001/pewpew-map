@@ -79,7 +79,7 @@ Hosts it can only place by country are hidden. Every dot says how it was placed:
 Off by default. Turn it on with `≋ Infra` or `n`.
 
 - Submarine cables, lit up while they carry your traffic.
-- Internet exchanges, drawn as amber rings sized by member count.
+- Internet exchanges, drawn as amber dots sized by member count.
 - The 2000 busiest interconnection facilities (datacenters), drawn as purple squares.
 - Click an exchange or facility for details and its PeeringDB page.
 - Long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.
