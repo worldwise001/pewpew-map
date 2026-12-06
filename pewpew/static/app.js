@@ -1102,25 +1102,44 @@ function drawHopDots(k) {
 }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
 const HUB_NAMES = new Set(HUBS.map((h) => h[0]));
+const LABEL_FADE_MS = 6000, LABEL_MAX = 24;
+const labelHot = new Map();   // ip -> last time it was busy enough to be named
+// A fixed pseudo-random offset (px) from a dot for its name: the same ip always gets the same spots, attempt i the next one.
+function labelSpot(ip, i) {
+  let n = 0;
+  for (let j = 0; j < ip.length; j++) n = (n * 31 + ip.charCodeAt(j)) | 0;
+  const a = (((n >>> 0) % 360) + i * 137) * Math.PI / 180, r = 10 + ((n >>> 9) % 18) + i * 4;
+  return [Math.cos(a) * r, Math.sin(a) * r];
+}
 function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
   const k = z ? z.k : 1;
-  const top = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (h.act > 0.5 || selHas(h.ip)) && (!S.inboundOnly || h.inb))
-    .filter((h) => { const c = clusterOf(h); return !c || c.length < 2 || clusterLead(c) === h; })
-    .sort((a, b) => b.act - a.act).slice(0, 14);
+  // Names stay where they appeared and fade out: a host is named while it is busy and for a few seconds after, its label
+  // scattered a little (the same way every frame) around its dot, so a busy place keeps its recent names, not only the latest.
+  const nowMs = Date.now();
+  const hosts = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (!S.inboundOnly || h.inb));
+  for (const h of hosts) if (h.act > 0.5) labelHot.set(h.ip, nowMs);
+  for (const [ip, t] of labelHot) if (nowMs - t > LABEL_FADE_MS) labelHot.delete(ip);
+  const top = hosts.filter((h) => labelHot.has(h.ip) || selHas(h.ip))
+    .sort((a, b) => (selHas(b.ip) - selHas(a.ip)) || (labelHot.get(b.ip) || 0) - (labelHot.get(a.ip) || 0)).slice(0, LABEL_MAX);
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
   for (const h of top) {
     const p = pt(h.ll); if (!p) continue;
-    const s = toScreen(p, z), x = s[0] + 7, y = s[1] - 7;
-    if (placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
-    placed.push([x, y]);
-    const c = clusterOf(h), more = c && c.length > 1 ? ` +${c.length - 1}` : '';
-    const t = `${label(h)}${more} · ${locTag(h)[0]}`;
-    ctx.fillStyle = '#04060cbb'; ctx.fillRect(x - 2, y - 7, ctx.measureText(t).width + 4, 14);
-    ctx.fillStyle = selHas(h.ip) ? '#fff' : '#fda4af'; ctx.fillText(t, x, y);
+    const s = toScreen(p, z), nm = label(h), t = `${nm.length > 30 ? nm.slice(0, 29) + '…' : nm} · ${locTag(h)[0]}`, tw = ctx.measureText(t).width, sel = selHas(h.ip);
+    let spot = null;
+    for (let i = 0; i < 6 && !spot; i++) {
+      const [dx, dy] = labelSpot(h.ip, i), x = dx < 0 ? s[0] + dx - tw : s[0] + dx, y = s[1] + dy;
+      if (!placed.some(([px, py, pw]) => x < px + pw && px < x + tw && Math.abs(py - y) < 13)) spot = [x, y];
+    }
+    if (!spot) continue;
+    placed.push([spot[0], spot[1], tw]);
+    ctx.globalAlpha = sel ? 1 : Math.max(0.15, 1 - (nowMs - (labelHot.get(h.ip) || nowMs)) / LABEL_FADE_MS);
+    ctx.fillStyle = '#04060cbb'; ctx.fillRect(spot[0] - 2, spot[1] - 7, tw + 4, 14);
+    ctx.fillStyle = sel ? '#fff' : '#fda4af'; ctx.fillText(t, spot[0], spot[1]);
+    ctx.globalAlpha = 1;
   }
   ctx.font = '10px -apple-system, sans-serif'; ctx.fillStyle = '#64748b';   // hub names, wherever they fit
   for (const [name, lon, lat] of HUBS) {
