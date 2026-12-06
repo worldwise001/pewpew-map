@@ -18,7 +18,7 @@ import urllib.request
 
 from . import geohint
 
-UA = "pewpew (+https://github.com/worldwise001/pewpew)"
+UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 
 # provider -> how to probe it
 PROBES = {

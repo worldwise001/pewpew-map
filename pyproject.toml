@@ -1,9 +1,20 @@
 [project]
-name = "pewpew"
+name = "pewpew-map"
 version = "0.1.0"
 description = "Live 'pew pew' network map from pcap, NetFlow/IPFIX or TZSP (experimental)"
 readme = "README.md"
 license = "MIT"
+keywords = ["network", "visualization", "netflow", "ipfix", "traceroute", "geoip"]
+classifiers = [
+  "Programming Language :: Python :: 3",
+  "Programming Language :: Python :: 3.10",
+  "Programming Language :: Python :: 3.11",
+  "Programming Language :: Python :: 3.12",
+  "Programming Language :: Python :: 3.13",
+  "Operating System :: MacOS",
+  "Operating System :: POSIX :: Linux",
+  "Topic :: System :: Networking :: Monitoring",
+]
 requires-python = ">=3.10"
 dependencies = []  # stdlib only; tshark is optional (not needed for --source flow)
 
@@ -11,7 +22,9 @@ dependencies = []  # stdlib only; tshark is optional (not needed for --source fl
 pewpew = "pewpew.server:main"
 
 [project.urls]
-Homepage = "https://github.com/worldwise001/pewpew"
+Homepage = "https://github.com/worldwise001/pewpew-map"
+Source = "https://github.com/worldwise001/pewpew-map"
+Issues = "https://github.com/worldwise001/pewpew-map/issues"
 
 [build-system]
 requires = ["setuptools>=68"]

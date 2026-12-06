@@ -18,7 +18,7 @@ import urllib.request
 
 from . import lookups
 
-UA = "pewpew (+https://github.com/worldwise001/pewpew)"
+UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 WEEK = 7 * 86400
 MIN_IX_NETS = 25
 TOP_FACILITIES = 200
