@@ -1810,6 +1810,11 @@ def main():
     Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
     Handler.topology = poller
     Handler.frontend = "cdn" if args.cdn else "vendor"
+    gone = [] if args.cdn else frontend.missing(os.path.join(STATIC, "vendor"))
+    if gone:
+        more = ", ..." if len(gone) > 3 else ""
+        print(f"WARNING: {len(gone)} bundled frontend file(s) are missing ({', '.join(gone[:3])}{more}): the page shows an error, not the map.\n"
+              f"         Download them with  {frontend.FETCH_HINT}  or start with --cdn to load them from jsdelivr.", file=sys.stderr)
     Handler.allowed_hosts = None if args.auth else local_host_names(args.bind)
     # Which CDN/anycast PoPs serve us: places anycast hosts where they really are. Skipped for --demo:
     # the traffic is made up, and real PoPs would reveal where the machine running the demo is.

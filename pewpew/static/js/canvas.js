@@ -56,7 +56,7 @@ function useGlobeWorld(w) {
   globeBorders = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
 }
 vendored('world/countries-110m.json')
-  .then((w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); }).catch(() => console.warn('world map failed to load'));
+  .then((w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); }).catch(() => { console.warn('world map failed to load'); window.vendorMissing?.(); });
 vendored('world/countries-50m.json')
   .then((w) => { world50 = w; useGlobeWorld(w); resize(); }).catch(() => {});
 // Lakes: the country polygons include their lakes as land (the Great Lakes are only a border line), so the

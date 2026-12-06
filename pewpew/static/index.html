@@ -8,6 +8,19 @@
 <link rel="icon" href="data:,">
 <script src="/vendor/d3.min.js"></script>
 <script src="/vendor/topojson-client.min.js"></script>
+<script>
+// The libraries and map data are not in git: when they did not load, say how to get them instead of showing an empty page.
+window.vendorMissing = function () {
+  if (document.getElementById('vendor-missing')) return;
+  const d = document.createElement('div');
+  d.id = 'vendor-missing';
+  d.style.cssText = 'position:fixed;inset:0;z-index:9;display:flex;align-items:center;justify-content:center;padding:24px;background:#0b1020;color:#dbe4f3;font:15px/1.5 system-ui,sans-serif;text-align:center';
+  d.textContent = 'pewpew-map is missing its map libraries or map data (not downloaded, or blocked). From a checkout run: ' +
+    'uv run python scripts/fetch_vendor.py   or start pewpew-map with --cdn to load them from jsdelivr instead.';
+  document.body.appendChild(d);
+};
+if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListener('DOMContentLoaded', window.vendorMissing);
+</script>
 </head>
 <body>
 <canvas id="map"></canvas>

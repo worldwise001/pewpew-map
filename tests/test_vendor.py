@@ -39,6 +39,12 @@ class VendorTest(test_http.HTTPTest):
                 self.fail(f"{name} fetches an external URL: {src[m.start():m.start() + 80]!r}")
         self.assertNotIn("cdn.jsdelivr.net", read("js/canvas.js"))
 
+    def test_page_explains_missing_files(self):
+        html = read("index.html")
+        self.assertIn("scripts/fetch_vendor.py", html)
+        self.assertIn("--cdn", html)
+        self.assertIn("vendorMissing", read("js/canvas.js"))   # a failed base map shows it too
+
     @need_files
     def test_every_vendor_path_is_served(self):
         paths = set(re.findall(r"""["'](/vendor/[^"']+)""", read("index.html")))
