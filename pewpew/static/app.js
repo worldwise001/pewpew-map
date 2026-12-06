@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  ispAuto: null, ispAsking: null, hotRoutes: new Set(), litRoutes: new Set(), treeOpen: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  ispAuto: null, ispAsking: null, ispOpen: new Set(), ispNodes: [], ispLinks: [], ispSig: '', hotRoutes: new Set(), litRoutes: new Set(), treeOpen: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -316,7 +316,7 @@ function rebuildDevices() {
     if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); } else { d.fx = d.fy = null; }
   }
   rebuildDevLinks();
-  sim.nodes([...S.devices.values(), internetNode]);
+  rebuildIspNodes();
   sim.force('link').links([...S.devLinks.values()]);
   sim.alpha(Math.max(sim.alpha(), 0.3));
 }
@@ -353,6 +353,39 @@ function homePath(da, db, gw) { // node sequence a packet takes on the home grap
   const out = [];
   for (const n of [da, ...mid, target, ...tail]) if (n && out[out.length - 1] !== n) out.push(n);
   return out;
+}
+// The way out of the house, past the gateway: the ISP's own networks, then the handoff groups, as fixed nodes in columns to the
+// right of the gateway (so the force layout stays put; the others just keep clear of them), joined by links that glow with the
+// traffic of the hosts behind them. Built from the saved routes (ispRoutes/ispGraph); a collapsed chain is one "+n more" node.
+const ISP_COLOR = { isp: '#5eead4', more: '#64748b', 'exchange': '#c084fc', 'transit': '#60a5fa', 'peer': '#f472b6', 'cloud / CDN': '#fbbf24', 'other': '#94a3b8' };
+function setSimNodes() { sim.nodes([...S.devices.values(), internetNode, ...S.ispNodes]); }
+function rebuildIspNodes() {
+  const gw = gatewayDev(), isp = ispChoice();
+  let g = null;
+  if (gw && gw.fx != null && isp && S.routes.size) {
+    S.ispR = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
+    g = ispGraph(S.ispR, S.ispOpen);
+  }
+  if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispSig = ''; setSimNodes(); return; }
+  const per = new Map();
+  for (const n of g.nodes) per.set(n.col, (per.get(n.col) || 0) + 1);
+  const byId = new Map([['gw', gw], ['internet', internetNode]]);
+  S.ispNodes = g.nodes.map((n) => {
+    const o = { ...n, key: n.id, x: gw.fx + 150 + 140 * n.col, y: gw.fy + (n.row - (per.get(n.col) - 1) / 2) * 50, act: 0 };
+    o.fx = o.x; o.fy = o.y; o.color = ISP_COLOR[n.kind === 'handoff' ? n.handoff : n.kind];
+    byId.set(n.id, o); return o;
+  });
+  S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), dests: l.dests, act: 0 }));
+  const sig = S.ispNodes.map((n) => n.key + n.x + n.y).join('|');
+  setSimNodes();
+  if (sig !== S.ispSig) { S.ispSig = sig; sim.alpha(Math.max(sim.alpha(), 0.2)); }
+}
+setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15000);
+const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };
+function clickIspNode(id) {
+  const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
+  if (n.kind === 'more') { S.ispOpen.add(n.trunkId); rebuildIspNodes(); return; }
+  openRoutes('home:' + id, [...n.dests], n.kind === 'handoff' ? `handed off to ${n.handoff}` : `inside your ISP, via ${n.label}${n.sub ? ' · ' + n.sub : ''}`);
 }
 function devLink(a, b, pair) {
   if (!a || !b || a === b) return null;
@@ -573,6 +606,7 @@ async function loadRoutes() {
     }
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
     rebuildBackbone();
+    rebuildIspNodes();
   } catch { /* server restarting */ }
 }
 
@@ -1224,6 +1258,20 @@ function drawHome(now, k) {
     ctx.lineWidth = (isSel ? 2 : 1 + Math.min(3, l.act * 0.5)) / zs(k);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
+  for (const l of S.ispLinks) {   // the way out: brighter and thicker with the traffic of the hosts behind it
+    l.act = ispActOf(l.dests);
+    ctx.strokeStyle = alpha(l.b === internetNode ? l.a.color : l.b.color, Math.min(0.7, 0.2 + l.act * 0.05));
+    ctx.lineWidth = (1 + Math.min(4, l.act * 0.25)) / zs(k);
+    ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
+  }
+  for (const n of S.ispNodes) {
+    n.act = ispActOf(n.dests);
+    ctx.fillStyle = '#0a1222'; ctx.strokeStyle = n.color; ctx.lineWidth = 2;
+    if (n.act > 0.5) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = alpha(n.color, Math.min(0.3, n.act * 0.03)); ctx.beginPath(); ctx.arc(n.x, n.y, 10 + Math.min(10, n.act), 0, 7); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#0a1222'; }
+    ctx.beginPath();
+    if (n.kind === 'handoff') ctx.rect(n.x - 8, n.y - 8, 16, 16); else ctx.arc(n.x, n.y, n.kind === 'more' ? 6 : 8, 0, 7);
+    ctx.fill(); ctx.stroke();
+  }
   for (const d of [...S.devices.values(), internetNode]) {
     if (d.x == null) continue;
     const base = d.kind === 'self' ? 11 : d.kind === 'gateway' ? 12 : d === internetNode ? 16 : d.kind === 'multicast' ? 6 : 8;
@@ -1250,6 +1298,12 @@ function drawHome(now, k) {
 }
 function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+  for (const n of S.ispNodes) {
+    const x = n.x * z.k + z.x, y = n.y * z.k + z.y + 12 * z.k;
+    ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = n.kind === 'more' ? '#64748b' : '#cbd5e1';
+    ctx.fillText(n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label, x, y);
+    if (n.sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(n.sub, x, y + 13); }
+  }
   for (const d of [...S.devices.values(), internetNode]) {
     if (d.x == null) continue;
     const x = d.x * z.k + z.x, y = d.y * z.k + z.y + (d === internetNode ? 20 : 14) * z.k;
@@ -1557,11 +1611,12 @@ function hitTest(mx, my) {
   }
   const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
   let best = null, bd = 20 / Math.max(1, z.k) + 6;
-  for (const d of [...S.devices.values(), internetNode]) {
+  for (const d of [...S.devices.values(), internetNode, ...S.ispNodes]) {
     const dd = Math.hypot(wx - d.x, wy - d.y);
     if (dd < bd) { bd = dd; best = d; }
   }
   if (best === internetNode) return { type: 'internet' };
+  if (best && best.kind !== undefined && S.ispNodes.includes(best)) return { type: 'ispnode', id: best.key };
   if (best && best.kind === 'switch') return { type: 'switch', dev: best.key };
   if (best) return { type: 'host', ip: best.primary, ips: best.ips, dev: best.key };
   let bl = null; bd = 6 / z.k;
@@ -1599,6 +1654,7 @@ cv.addEventListener('click', (e) => {
     return select(selfDev ? { type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' } : null);
   }
   if (hit.type === 'internet') return switchView('global');
+  if (hit.type === 'ispnode') return clickIspNode(hit.id);
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
   if (hit.type === 'route') {
@@ -1666,6 +1722,12 @@ cv.addEventListener('mousemove', (e) => {
   else if (hit.type === 'backbone') {
     const e = S.bbEdges.get(hit.key);
     if (e) html = `<b>${esc(e.as_name || 'AS' + e.asn)}</b> · seen link<br><span class="ip">AS${esc(e.asn)} · ${e.n} route${e.n === 1 ? '' : 's'} · inferred from traceroutes · click for details</span>`;
+  }
+  else if (hit.type === 'ispnode') {
+    const n = S.ispNodes.find((x) => x.key === hit.id);
+    if (n) html = n.kind === 'more' ? `<b>${esc(n.label)}</b> · more of your ISP's routers<br><span class="ip">click to show them</span>`
+      : `<b>${esc(n.kind === 'handoff' ? 'handed off to ' + n.handoff : n.label)}</b>${n.sub && n.kind !== 'handoff' ? ' · ' + esc(n.sub) : ''}<br>` +
+        `<span class="ip">${n.dests.size} destination${n.dests.size === 1 ? '' : 's'} · ${n.kind === 'handoff' ? 'where traffic leaves your ISP' : 'inside your ISP'} · click to choose one</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
@@ -2263,7 +2325,7 @@ async function loadIsp(wan) {
   S.ispAsking = wan;
   try {
     const d = await (await fetch('/api/host?ip=' + encodeURIComponent(wan), { signal: AbortSignal.timeout(8000) })).json();
-    if (d.asn?.asn) S.ispAuto = { asn: String(d.asn.asn), name: d.asn.name || '', how: "from your public IP's ASN" };
+    if (d.asn?.asn) { S.ispAuto = { asn: String(d.asn.asn), name: d.asn.name || '', how: "from your public IP's ASN" }; rebuildIspNodes(); }
   } catch { /* try again on the next refresh */ }
   S.ispAsking = null;
 }
@@ -2310,7 +2372,7 @@ $('#panel-body').addEventListener('click', (e) => {
     const cur = ispChoice(), v = prompt("ASN of your ISP (a number like 64500; leave empty to work it out again)", cur ? cur.asn : '');
     if (v === null) return;
     const asn = v.replace(/\D/g, '');
-    save('ispAsn', asn || null);
+    save('ispAsn', asn || null); rebuildIspNodes();
     if (S.sel) refreshPanel();
   } else if (tog) {
     const id = tog.dataset.tog, n = id.startsWith('h:') ? null : treeFind(lastTree, id);
