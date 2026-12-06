@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispGraph } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -650,4 +650,31 @@ test('appChips: the tooltip gives packet counts and when each app was last seen'
   const html = appChips([{ name: 'Slack', count: 1200, last: 990 }, { name: 'Slack Helper', count: 3, last: 995 }, { name: 'curl', count: 2, last: 100 }], esc, 3, 1000);
   assert.match(html, /Slack: 1,203 packets, last 5s ago/);
   assert.match(html, /curl: 2 packets, last 15m ago/);
+});
+
+test('ispGraph: gateway -> ISP networks (deeper ones behind a "more" node) -> handoff groups -> Internet', () => {
+  const R = (ip, asn, city, badge) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [] }];
+  const mk = (dest, path) => [dest, { hops: [...path, [{ ip: dest, asn: 64999 }]] }];
+  const ia = R('192.0.2.1', 64500, 'Home'), ib = R('192.0.2.2', 64500, 'Metro');
+  const routes = new Map([
+    mk('198.51.100.1', [ia, ib, R('192.0.2.50', 64501, 'Metro', 'backbone?')]),
+    mk('198.51.100.2', [ia, R('192.0.2.60', 64502, 'Metro', 'datacenter?')]),
+    mk('198.51.100.3', [R('192.0.2.80', 64501, 'Elsewhere', 'backbone?')])]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const r = ispRoutes(routes, hosts, 64500);
+  const g = ispGraph(r);   // collapsed
+  const ids = g.nodes.map((n) => n.id);
+  assert.deepEqual(ids.filter((i) => i[0] !== 'h'), ['i:64500|Home|XX', 'm:64500|Home|XX']);
+  assert.equal(g.nodes.find((n) => n.kind === 'more').label, '+1 more');
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'handoff').map((n) => [n.handoff, n.col, n.row]), [['transit', 2, 0], ['cloud / CDN', 2, 1]]);
+  const has = (a, b) => g.links.find((l) => l.a === a && l.b === b);
+  assert.ok(has('gw', 'i:64500|Home|XX')); assert.ok(has('i:64500|Home|XX', 'm:64500|Home|XX'));
+  assert.deepEqual([...has('m:64500|Home|XX', 'h:transit').dests], ['198.51.100.1']);   // left below the collapsed node
+  assert.deepEqual([...has('i:64500|Home|XX', 'h:cloud / CDN').dests], ['198.51.100.2']);
+  assert.deepEqual([...has('gw', 'h:transit').dests], ['198.51.100.3']);   // none of the ISP's routers saved: straight from the gateway
+  assert.equal(has('h:transit', 'internet').dests.size, 2);
+  const o = ispGraph(r, new Set(['64500|Home|XX']));   // expanded
+  assert.deepEqual(o.nodes.filter((n) => n.kind !== 'handoff').map((n) => [n.id, n.col]), [['i:64500|Home|XX', 0], ['i:64500|Home|XX>64500|Metro|XX', 1]]);
+  assert.ok(o.links.find((l) => l.a === 'i:64500|Home|XX>64500|Metro|XX' && l.b === 'h:transit'));
+  assert.equal(o.nodes.find((n) => n.kind === 'handoff').col, 2);
 });

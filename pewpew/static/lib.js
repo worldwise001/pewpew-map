@@ -584,7 +584,7 @@ function handoffKind(h) {
 // grouped by kind. Routes that never show an ISP router (its hops were not saved) hand off at the first network seen and
 // are also in `direct`; routes with no usable hop at all go to `outside`, routes that never leave the ISP to `inside`. Returns {trunk, handoffs: Map kind -> {kind, dests, pk, nets: [{id, asn, as_name, city, cc, ix, dests, pk}]}, outside, inside}.
 function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
-  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set();
+  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set(), exits = [];
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const gs = routeGroups(dest, v), w = weightOf(dest) || 0;
@@ -604,6 +604,7 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     const next = gs[n];
     if (!next) { inside.add(dest); continue; }
     const kind = handoffKind(next.h);
+    exits.push({ from: node.id, kind, dest });   // where it left the ISP's own routers ('' when none were saved)
     let k = handoffs.get(kind);
     if (!k) { k = { kind, dests: new Set(), pk: 0, nets: new Map() }; handoffs.set(kind, k); }
     k.dests.add(dest); k.pk += w;
@@ -612,7 +613,39 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     net.dests.add(dest); net.pk += w;
   }
   for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
-  return { trunk: sortTree(trunk), handoffs, outside, inside, direct };
+  return { trunk: sortTree(trunk), handoffs, outside, inside, direct, exits };
+}
+// The ISP as a small graph for the home view: gateway -> the ISP's own networks (a tree, deeper levels hidden behind one
+// "n more" node until opened) -> the handoff groups -> the Internet. r: ispRoutes(); open: Set of trunk node ids that are
+// expanded. Nodes {id, kind: 'isp'|'more'|'handoff', col, row, label, sub, dests, ...}; links {a, b, dests}, 'gw' and 'internet'
+// being the two ends the home graph already draws. Columns run away from the gateway; rows are busiest first.
+function ispGraph(r, open = new Set(), maxRows = 6) {
+  const nodes = [], links = new Map(), rows = new Map(), visible = new Map();
+  const add = (n) => { n.row = rows.get(n.col) || 0; rows.set(n.col, n.row + 1); nodes.push(n); return n; };
+  const link = (a, b, dests) => { const k = a + '>' + b; let l = links.get(k); if (!l) { l = { a, b, dests: new Set() }; links.set(k, l); } dests.forEach((d) => l.dests.add(d)); };
+  const count = (n) => n.children.reduce((t, c) => t + 1 + count(c), 0);
+  const walk = (node, parent) => {
+    for (const c of node.children.slice(0, maxRows)) {
+      const id = 'i:' + c.id;
+      add({ id, kind: 'isp', col: c.depth, label: `AS${c.asn} ${(c.as_name || '').split(' - ').pop().replace(/,.*$/, '')}`, sub: c.city, asn: c.asn, trunkId: c.id, dests: c.dests });
+      visible.set(c.id, true); link(parent, id, c.dests);
+      if (!c.children.length) continue;
+      if (open.has(c.id)) walk(c, id);
+      else { const m = 'm:' + c.id, n = count(c); add({ id: m, kind: 'more', col: c.depth + 1, label: `+${n} more`, sub: 'click to expand', trunkId: c.id, dests: c.dests }); link(id, m, c.dests); }
+    }
+  };
+  walk(r.trunk, 'gw');
+  const col = nodes.reduce((m, n) => Math.max(m, n.col + 1), 0);
+  const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
+  for (const k of kinds) add({ id: 'h:' + k, kind: 'handoff', col, label: k, sub: `${r.handoffs.get(k).dests.size} dest`, handoff: k, dests: r.handoffs.get(k).dests });
+  const from = (id) => {   // the nearest node of the graph this exit hangs from
+    let cur = id;
+    while (cur) { if (visible.has(cur)) return (cur === id || !nodes.some((n) => n.id === 'm:' + cur) ? 'i:' : 'm:') + cur; cur = cur.includes('>') ? cur.slice(0, cur.lastIndexOf('>')) : ''; }
+    return 'gw';
+  };
+  for (const e of r.exits || []) link(from(e.from), 'h:' + e.kind, [e.dest]);
+  for (const k of kinds) link('h:' + k, 'internet', r.handoffs.get(k).dests);
+  return { nodes, links: [...links.values()], cols: col + 1 };
 }
 // A node of that tree by its id, or null.
 function treeFind(root, id) {
@@ -652,4 +685,4 @@ function stretchFacts(stretch, group, routes, km) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispGraph, HANDOFF_KINDS };
