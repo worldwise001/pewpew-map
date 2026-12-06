@@ -4,7 +4,9 @@ Every few seconds remote hosts without a recent trace are queued: hosts we can't
 GeoIP) first, then hosts whose GeoIP databases disagree, then the busiest.
 Workers pop the queue and run one traceroute each, a few at a time with a pause between starts.
 Addresses in the same /24 (IPv4) or /48 (IPv6) almost always share their path, so one trace per
-prefix per day stands for all of them. Results land in SQLite and feed /api/routes and the hop dots.
+prefix per day stands for all of them. Hosts with traffic in the last few minutes are traced again more often
+(`active_refresh`, an hour by default, settable at run time), because their paths are the ones worth keeping fresh.
+Results land in SQLite and feed /api/routes and the hop dots.
 """
 import collections
 import heapq
@@ -48,12 +50,14 @@ def prefix_of(ip, fine=False):
 
 class AutoTracer:
     def __init__(self, lookups, workers=4, gap=1.5, refresh=DAY, max_queue=5000, wait=120,
-                 burst=600, burst_workers=4, burst_gap=0.5, fine_asns=()):
+                 burst=600, burst_workers=4, burst_gap=0.5, fine_asns=(), active_refresh=3600, active_window=600):
         """burst: for this many seconds after start, `burst_workers` extra workers run and starts are `burst_gap`
         apart, because at launch every host is new and nothing is mapped yet. 0 turns the burst off."""
         self.lookups, self.workers, self.gap, self.refresh = lookups, workers, gap, refresh
         self.burst, self.burst_workers, self.burst_gap, self.started = burst, burst_workers if burst else 0, burst_gap, time.time()
         self.max_queue, self.wait = max_queue, wait
+        self.active_refresh, self.active_window = active_refresh, active_window   # seconds; 0 = never trace a busy path early
+        self.active_ips = set()   # remote hosts with traffic in the last `active_window` seconds, as of the last sweep
         self.fine_asns, self.asn_of = frozenset(fine_asns), {}   # ASNs traced address by address; ip -> origin ASN seen
         self.heap, self.queued, self.seq = [], set(), itertools.count()
         self.prefix_done = {}               # prefix -> when we last traced into it
@@ -63,6 +67,17 @@ class AutoTracer:
         self.done = self.skipped = 0
         self.active = {}                    # ip -> when its trace started
         self.recent = collections.deque(maxlen=8)   # (ip, finished at) of the last traces
+
+    def refresh_for(self, ip):
+        """How old a trace may get before this host is traced again: sooner while it has live traffic."""
+        if self.active_refresh and ip in self.active_ips:
+            return min(self.active_refresh, self.refresh)
+        return self.refresh
+
+    def set_active_refresh(self, minutes):
+        """Re-trace active paths every `minutes` (0 = off). Returns the value in effect."""
+        self.active_refresh = max(0, min(int(minutes), 24 * 60)) * 60
+        return self.active_refresh // 60
 
     def key_of(self, ip):
         return prefix_of(ip, self.asn_of.get(ip) in self.fine_asns)
@@ -75,6 +90,8 @@ class AutoTracer:
         """(priority, ip) for remote, globally routed hosts, best first: unplaced, then ambiguous, then busiest."""
         with state.lock:
             hosts = [(h.bytes_in + h.bytes_out, ip, h.geo) for ip, h in state.hosts.items() if h.kind == "remote"]
+            cutoff = time.time() - self.active_window
+            self.active_ips = {ip for ip, h in state.hosts.items() if h.kind == "remote" and getattr(h, "last", 0) >= cutoff}
             for ip, h in state.hosts.items():
                 if h.kind == "remote" and (getattr(h, "asn", None) or {}).get("asn") is not None:
                     self.asn_of[ip] = h.asn["asn"]
@@ -92,7 +109,7 @@ class AutoTracer:
         now = time.time()
         pfx = self.key_of(ip)
         with self.lock:
-            if ip in self.queued or now - self.prefix_done.get(pfx, 0) < self.refresh:
+            if ip in self.queued or now - self.prefix_done.get(pfx, 0) < self.refresh_for(ip):
                 return False
             if len(self.heap) >= self.max_queue:
                 return False
@@ -105,7 +122,7 @@ class AutoTracer:
         limit = limit or (600 if self.bursting() else 200)
         n = 0
         for b, ip in self.candidates(state)[:limit]:
-            if self.lookups.traced_recently(ip, self.refresh):
+            if self.lookups.traced_recently(ip, self.refresh_for(ip)):
                 with self.lock:
                     self.prefix_done.setdefault(self.key_of(ip), time.time())
                 continue
@@ -121,7 +138,7 @@ class AutoTracer:
             _w, _s, ip = heapq.heappop(self.heap)
             self.queued.discard(ip)
             pfx = self.key_of(ip)
-            if time.time() - self.prefix_done.get(pfx, 0) < self.refresh:
+            if time.time() - self.prefix_done.get(pfx, 0) < self.refresh_for(ip):
                 self.skipped += 1           # a neighbour in the same prefix got traced while this one waited
                 return ""
             self.prefix_done[pfx] = time.time()
@@ -133,7 +150,7 @@ class AutoTracer:
         return ip
 
     def run_one(self, ip):
-        if self.lookups.traced_recently(ip, self.refresh):
+        if self.lookups.traced_recently(ip, self.refresh_for(ip)):
             self.skipped += 1
             return
         r = self.lookups.start_trace(ip)
@@ -168,7 +185,8 @@ class AutoTracer:
 
     def status(self):
         with self.lock:
-            return {"workers": self.workers, "burst": self.bursting(), "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
+            return {"workers": self.workers, "burst": self.bursting(), "active_refresh_min": self.active_refresh // 60,
+                    "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
                     "prefixes": len(self.prefix_done),
                     "active": [[ip, round(time.time() - t0)] for ip, t0 in self.active.items()],
                     "next": [[ip, -w] for w, _s, ip in heapq.nsmallest(8, self.heap)],   # [ip, bytes] busiest first

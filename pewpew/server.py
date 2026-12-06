@@ -1382,6 +1382,17 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/flow":
             d = st.flow_detail(q.get("a", ""), q.get("b", ""))
             return self._json(d or {"error": "unknown flow"}, 200 if d else 404)
+        if u.path == "/api/autotrace":   # how often a path with live traffic is traced again (the settings panel)
+            if not self.tracer:
+                return self._json({"error": "auto-trace is off"}, 400)
+            if "active_refresh_min" in q:
+                if not self._action_ok():
+                    return
+                try:
+                    self.tracer.set_active_refresh(int(q["active_refresh_min"]))
+                except ValueError:
+                    return self._json({"error": "active_refresh_min must be a whole number of minutes"}, 400)
+            return self._json(self.tracer.status())
         if u.path == "/api/trace":
             if q.get("start") and not self._action_ok():
                 return
@@ -1611,6 +1622,9 @@ def main():
     data.add_argument("--auto-trace", type=int, default=4, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
                            "per day (default 4; 0 = off; always off with --demo or --offline)")
+    data.add_argument("--retrace-active", type=int, default=60, metavar="MINUTES",
+                      help="trace a host again this often while it has live traffic, so busy paths stay fresh; also set in the "
+                           "settings panel (default 60; 0 = only the daily refresh)")
     data.add_argument("--trace-burst", type=int, default=600, metavar="SECONDS",
                       help="after start, trace faster for this long (4 more at a time, a start every 0.5 s) while "
                            "every host is new; 0 = no burst (default 600)")
@@ -1714,7 +1728,8 @@ def main():
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
     if args.auto_trace > 0 and not args.offline and args.source != "demo":  # demo: real traces would reveal your path
-        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst, fine_asns=fine_asns(lookups.hints))
+        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst, fine_asns=fine_asns(lookups.hints),
+                                             active_refresh=max(0, args.retrace_active) * 60)
         Handler.tracer.start(state)
         print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per day"
               + (f"; faster for the first {args.trace_burst // 60} min" if args.trace_burst else ""))

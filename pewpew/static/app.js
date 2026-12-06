@@ -1647,6 +1647,15 @@ $('#gear').addEventListener('click', (e) => { e.stopPropagation(); setSettings($
 document.addEventListener('click', (e) => { if (!$('#settings').hidden && !e.target.closest('#settings')) setSettings(false); });
 $('#globe').addEventListener('click', toggleGlobe);
 $('#color').addEventListener('change', (e) => setMode(e.target.value));
+// How often a path with live traffic is traced again: the server owns it; this page remembers the choice and re-sends it.
+$('#retrace').addEventListener('change', (e) => { save('retrace', +e.target.value); api(`/api/autotrace?active_refresh_min=${+e.target.value}`).catch(() => {}); });
+(async () => {
+  const want = store('retrace', null);
+  try {
+    const a = await api(want == null ? '/api/autotrace' : `/api/autotrace?active_refresh_min=${+want}`);
+    if (a && a.active_refresh_min != null) $('#retrace').value = String(a.active_refresh_min);
+  } catch { /* auto-trace is off */ }
+})();
 $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#infra').addEventListener('click', () => setInfra(!S.showInfra));

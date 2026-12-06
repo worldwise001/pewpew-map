@@ -118,11 +118,13 @@ Click an edge to centre the map on it and open its panel. The panel shows the ne
 
 ## Saved routes
 
-Packets only travel once a host's traceroute is saved: until then nothing animates for it, rather than cutting straight across the map. They follow the traced line leg by leg, through every placed hop, not just one dot per city.
+A trace that timed out (30 hops with no reply, or no hop with a place) still counts: the host is joined to home directly, so a gap in the trace never leaves a host unconnected. Packets only travel once a host's traceroute is saved: until then nothing animates for it, rather than cutting straight across the map. They follow the traced line leg by leg, through every placed hop, not just one dot per city.
 
 Every saved traceroute stays on the map as a thin, faint line, whether or not its host has traffic now or is selected. Shared stretches are drawn once. Once you zoom in, small arrowheads show who started the connection: away from home for hosts you connected out to, toward home for hosts that connected in (it follows which direction has more packets).
 
 Dots grow with the packets that hit them in a sliding window of about a minute (an exponential decay with a 45 s time constant): a host, and a router on the path to busy hosts, swells while traffic flows and shrinks when it stops. Zoomed out they are points; they open up into circles as you zoom in.
+
+Paths with live traffic are traced again on a timer (every hour by default; `--retrace-active` or the settings panel's "re-trace busy paths" sets it: daily only, 15 or 30 min, hourly, every 2 hours). "Live" means a packet in the last 10 minutes. Quiet hosts keep the daily refresh, and one trace still stands for a whole /24.
 
 ## Route bundles
 

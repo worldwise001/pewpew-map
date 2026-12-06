@@ -126,3 +126,39 @@ class BurstTest(unittest.TestCase):
         t.started -= 601
         self.assertFalse(t.bursting())
         self.assertEqual(autotrace.AutoTracer(FakeLookups(), burst=0).burst_workers, 0)
+
+
+class ActiveRefreshTest(unittest.TestCase):
+    def tracer(self, **kw):
+        return autotrace.AutoTracer(FakeLookups(), burst=0, **kw)
+
+    def state(self, last):
+        h = SimpleNamespace(kind="remote", bytes_in=5, bytes_out=0, geo=None, last=last)
+        return SimpleNamespace(lock=threading.Lock(), hosts={"8.8.8.8": h})
+
+    def test_a_host_with_live_traffic_is_traced_again_sooner(self):
+        t = self.tracer(active_refresh=1800)
+        self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
+        t.candidates(self.state(time.time() - 30))
+        self.assertEqual(t.refresh_for("8.8.8.8"), 1800)
+        t.candidates(self.state(time.time() - 3600))   # gone quiet: back to daily
+        self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
+
+    def test_it_can_be_turned_off_and_is_bounded(self):
+        t = self.tracer(active_refresh=1800)
+        t.candidates(self.state(time.time()))
+        self.assertEqual(t.set_active_refresh(0), 0)
+        self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
+        self.assertEqual(t.set_active_refresh(10 ** 6), 24 * 60)
+        self.assertEqual(t.status()["active_refresh_min"], 24 * 60)
+
+    def test_an_old_trace_of_an_active_host_is_queued_again(self):
+        lk = FakeLookups()
+        t = autotrace.AutoTracer(lk, burst=0, active_refresh=900)
+        st = self.state(time.time())
+        t.prefix_done[t.key_of("8.8.8.8")] = time.time() - 1000   # traced 1000 s ago: fresh for a day, stale for an active path
+        self.assertEqual(t.sweep(st), 1)
+        self.assertEqual(t.set_active_refresh(0), 0)
+        t.queued.clear()
+        t.heap.clear()
+        self.assertEqual(t.sweep(st), 0)
