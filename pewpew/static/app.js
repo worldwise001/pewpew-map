@@ -619,7 +619,7 @@ async function loadInfra() {
     cablesGeo = { type: 'MultiLineString', coordinates: cableSegs.map((x) => x.coords) };
     cableCache.clear();
     if (flatPaths) flatPaths.cables = new Path2D(d3.geoPath(flat)(cablesGeo));
-    $('#infra').title = 'Undersea cables, internet exchanges and major facilities (n)\n' + (d.attribution || '');
+    $('#infra').title = 'Undersea cables (routes are a best guess), internet exchanges and major facilities (n)\n' + (d.attribution || '');
     updateHint();
   } catch { setTimeout(loadInfra, 30000); }
 }
@@ -729,7 +729,7 @@ function drawPing(k) {
   }
 }
 // Major interconnection and cloud hubs: where most CDN PoPs and datacenters cluster. Public, well-known
-// places, drawn as faint diamonds so you can tell "Ashburn" from "somewhere in Virginia" at a glance.
+// places, drawn as faint rings so you can tell "Ashburn" from "somewhere in Virginia" at a glance.
 const HUBS = [
   ['Ashburn', -77.49, 39.04], ['New York', -74.0, 40.71], ['Chicago', -87.63, 41.88], ['Dallas', -96.8, 32.78],
   ['Atlanta', -84.39, 33.75], ['Miami', -80.19, 25.76], ['Denver', -104.99, 39.74], ['Los Angeles', -118.24, 34.05],
@@ -746,7 +746,7 @@ function drawHubs(k) {
   ctx.strokeStyle = '#94a3b866'; ctx.lineWidth = 0.9 / k; ctx.beginPath();
   for (const [, lon, lat] of HUBS) {
     const p = pt([lon, lat]); if (!p) continue;
-    ctx.moveTo(p[0], p[1] - r); ctx.lineTo(p[0] + r, p[1]); ctx.lineTo(p[0], p[1] + r); ctx.lineTo(p[0] - r, p[1]); ctx.closePath();
+    ctx.moveTo(p[0] + r, p[1]); ctx.arc(p[0], p[1], r, 0, 7);
   }
   ctx.stroke();
 }
@@ -755,7 +755,9 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
   if (!S.showInfra || !S.infra) return;
   if (parts.includes('base')) {
     c.lineWidth = 0.6 / k; c.strokeStyle = '#38bdf81f';
+    c.setLineDash([4 / k, 3 / k]);   // dashed: cable routes are a best guess, not surveyed paths
     if (gp) { c.beginPath(); gp(cablesGeo); c.stroke(); } else if (flatPaths.cables) c.stroke(flatPaths.cables);
+    c.setLineDash([]);
     const sk = zs(k);
     c.fillStyle = '#a78bfa66';
     for (const f of S.infra.facilities) {
@@ -769,12 +771,12 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
       c.beginPath(); c.arc(p[0], p[1], (3 + Math.sqrt(x.nets) * 0.25) / sk, 0, 7); c.fill(); c.stroke();
     }
     const zk = gp ? S.gz : k;                                     // the globe draws at k = 1; its zoom is S.gz
-    if (landingVisible(zk) && S.infra.landings) {   // cable landing areas: small cyan diamonds
+    if (landingVisible(zk) && S.infra.landings) {   // cable landing areas: small cyan dots
       const r = landingRadius(zk) / sk;
       c.strokeStyle = '#22d3eee6'; c.fillStyle = '#22d3ee40'; c.lineWidth = 1 / k; c.beginPath();
       for (const l of S.infra.landings) {
         const p = pt([l.lon, l.lat]); if (!p) continue;
-        c.moveTo(p[0], p[1] - r); c.lineTo(p[0] + r, p[1]); c.lineTo(p[0], p[1] + r); c.lineTo(p[0] - r, p[1]); c.closePath();
+        c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, 7);
       }
       c.fill(); c.stroke();
     }
@@ -840,7 +842,7 @@ function showInfraItem(hit) {
     sections: [
       { kv: [[hit.type === 'ix' ? 'members' : 'networks', x.nets.toLocaleString()], x.ixs ? ['exchanges here', String(x.ixs)] : null,
         ['source', `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a>`]].filter(Boolean) },
-      cabs.length ? { h: 'Undersea cables landing nearby', table: { rows: cabs.map(([n, km]) => ({ cells: [esc(n), `<span class="rtt">${Math.round(km)} km</span>`] })) } } : null,
+      cabs.length ? { h: 'Undersea cables landing nearby (best guess)', table: { rows: cabs.map(([n, km]) => ({ cells: [esc(n), `<span class="rtt">${Math.round(km)} km</span>`] })) } } : null,
       cabs.length ? { note: `Cables with an end within 400 km of this ${what}'s city, highlighted on the map. A cable may land further out and reach the city overland, so this is a guide, not a route.` } : null,
       { note: hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).' : 'A carrier hotel / interconnection facility: where networks physically connect.' }] }, esc);
 }
@@ -1104,9 +1106,9 @@ function drawHopDots(k) {
     const col = r?.asn ? hashHue(r.asn) : '#cbd5e1', guess = hopDotIsGuess([...d.routers.values()]);
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
     ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;
-    ctx.beginPath(); ctx.moveTo(p[0], p[1] - s * 1.3); ctx.lineTo(p[0] + s, p[1]); ctx.lineTo(p[0], p[1] + s * 1.3); ctx.lineTo(p[0] - s, p[1]); ctx.closePath();
+    ctx.beginPath(); ctx.arc(p[0], p[1], s, 0, 7);
     ctx.save(); ctx.strokeStyle = '#04060ccc'; ctx.lineWidth = 3.2 / k; ctx.stroke(); ctx.restore();   // dark halo: visible over dots and land
-    if (guess) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow diamond = only a GeoIP guess
+    if (guess) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow dot = only a GeoIP guess
     ctx.globalAlpha = 1;
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
   }
@@ -1513,7 +1515,7 @@ cv.addEventListener('mousemove', (e) => {
   }
   else if (hit.type === 'backbone') {
     const e = S.bbEdges.get(hit.key);
-    if (e) html = `<b>${esc(e.as_name || 'AS' + e.asn)}</b> · observed backbone route<br><span class="ip">AS${esc(e.asn)} · ${e.n} route${e.n === 1 ? '' : 's'} · inferred from traceroutes · click for details</span>`;
+    if (e) html = `<b>${esc(e.as_name || 'AS' + e.asn)}</b> · seen link<br><span class="ip">AS${esc(e.asn)} · ${e.n} route${e.n === 1 ? '' : 's'} · inferred from traceroutes · click for details</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
@@ -2271,7 +2273,7 @@ function showBackbone(key) {
   const peers = [peerSection(`Beyond ${placeName(e.a)}`, e.sideA), peerSection(`Beyond ${placeName(e.b)}`, e.sideB)];
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: e.as_name || 'AS' + e.asn, tag: 'backbone', sub: `AS${e.asn} · ${placeName(e.a)} ↔ ${placeName(e.b)} · ${Math.round(e.km).toLocaleString('en-US')} km apart`,
+    title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${placeName(e.a)} ↔ ${placeName(e.b)} · ${Math.round(e.km).toLocaleString('en-US')} km apart`,
     at: e.mid,
     sections: [
       { h: 'The two ends', table: { rows: [e.a, e.b].map((ll, i) => ({
@@ -2300,16 +2302,16 @@ function showTrunks() {
   const hopRange = (t) => t.ttlMin == null ? '' : t.ttlMin === t.ttlMax ? `${t.ttlMed}` : `${t.ttlMed} (${t.ttlMin}–${t.ttlMax})`;
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: `${all.length} trunk route${all.length === 1 ? '' : 's'}`, tag: 'trunks', sub: `place pairs that routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ different networks share, away from both ends of the path`,
+    title: `${all.length} busy route${all.length === 1 ? '' : 's'}`, tag: 'busy routes', sub: `place pairs that routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ different networks share, away from both ends of the path`,
     sections: [
       { html: `<label class="note"><input type="checkbox" id="trunk-all"${S.trunkAll ? ' checked' : ''}> show all edges (2 networks instead of ${TRUNK_MIN})</label>` },
       all.length ? { table: { head: ['network', 'from → to', 'km', 'paths', 'hop'], rows: all.slice(0, 100).map((t) => ({
         cls: 'go', attrs: ` data-trunk="${esc(t.top)}" data-mid="${t.mid[0]},${t.mid[1]}" title="click to fly there and open this route"`,
         cells: [t.nets.slice(0, 2).map((n) => netLink(n.asn, n.as_name)).join('<br>') + (t.nets.length > 2 ? `<div class="ip">+${t.nets.length - 2} more</div>` : ''),
           `${esc(placeName(t.a))} → ${esc(placeName(t.b))}`, Math.round(t.km).toLocaleString('en-US'), `${t.paths}<div class="ip">${t.dnets} networks</div>`, esc(hopRange(t))] })) } }
-        : { note: 'No trunk yet: it needs saved traceroutes (background traces) that share a middle section. Turn on "show all edges" to see pairs two networks share.' },
+        : { note: 'No busy route yet: it needs saved traceroutes (background traces) that share a middle section. Turn on "show all edges" to see pairs two networks share.' },
       all.length > 100 ? { note: `Showing the busiest 100 of ${all.length}.` } : null,
-      { note: 'Inferred from traceroutes, as the backbone overlay is: places and the networks seen between them, not cable. "hop" is the median hop number where the pair was crossed (range in brackets). Paths counts saved routes, each once.' }] }, esc);
+      { note: 'Inferred from traceroutes, as the seen links are: places and the networks seen between them, not cable. "hop" is the median hop number where the pair was crossed (range in brackets). Paths counts saved routes, each once.' }] }, esc);
 }
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'trunk-all') return;

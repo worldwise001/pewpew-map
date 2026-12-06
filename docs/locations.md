@@ -60,9 +60,9 @@ A traceroute hop (◆) says in its tooltip how pewpew placed it.
 
 For a router, GeoIP often returns the owner's registered address (a backbone router named `tor2` "in Florida") or stale data, so pewpew treats it as a weak hint. [pewpath](https://github.com/worldwise001/pewpath) gives every placed hop a confidence:
 
-- **high**: a router name (airport, CLLI or city code), an exchange, a cloud range or a hints rule chose the place, or the name agrees with GeoIP. pewpew draws a filled dot or diamond.
+- **high**: a router name (airport, CLLI or city code), an exchange, a cloud range or a hints rule chose the place, or the name agrees with GeoIP. pewpew draws a filled dot.
 - **medium**: plain GeoIP that something supports. Either several GeoIP databases agree within 300 km, or a better-placed hop of the same network (ASN) is nearby. pewpew draws it solid and notes that no router name confirms it.
-- **low**: plain GeoIP of a router address that nothing confirms. Databases that disagree count as low, and so does a hop whose ASN differs from the one the database implies for the block. pewpew draws a hollow dot or diamond and a dim, sparse path segment. The tooltip, hop panel and trace table say "GeoIP guess". A spot is hollow only when every router there is low.
+- **low**: plain GeoIP of a router address that nothing confirms. Databases that disagree count as low, and so does a hop whose ASN differs from the one the database implies for the block. pewpew draws a hollow dot and a dim, sparse path segment. The tooltip, hop panel and trace table say "GeoIP guess". A spot is hollow only when every router there is low.
 
 A name that clearly says where the router is beats a GeoIP fix more than 150 km away. Round-trip times can still unplace a hop at any confidence, because two hops cannot be further apart than light in fibre allows for their replies.
 

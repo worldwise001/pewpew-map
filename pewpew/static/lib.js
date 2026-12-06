@@ -310,7 +310,7 @@ function backboneEdges(routes, km, minKm = 30) {
 // Look of an edge by how many routes use it, `max` being the busiest edge: {w: line width px, alpha}.
 function backboneStyle(n, max) {
   const t = max > 1 ? Math.log(n) / Math.log(max) : 0;
-  return { w: 0.7 + 1.8 * t, alpha: 0.35 + 0.5 * t };
+  return { w: 0.4 + 0.9 * t, alpha: 0.18 + 0.3 * t };   // thin and faint: a backdrop under the busy routes
 }
 // ---- trunk routes: the busiest middle place-pairs. Built on backboneEdges: its per-network edges are summed per pair of
 // places, counting only routes that cross the pair away from their start and, when the destination is near, away from their end.
