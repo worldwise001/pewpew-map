@@ -1508,7 +1508,7 @@ function networkSection(d) {
   if (!S.caps.online) html += '<div class="note">online lookups are off (--offline)</div>';
   if (info && info.rdap_error) html += `<div class="note">RDAP: ${esc(info.rdap_error)}</div>`;
   if (S.asnOpen) html += asnSection(S.asnOpen);
-  if (S.caps.shodan) html += shodanSection(d.ip);
+  if (S.caps.shodan) html += shodanSection(d.ip, d.shodan);
   return html + '</div>';
 }
 function asnSection(asn) {
@@ -1534,8 +1534,8 @@ function asnSection(asn) {
   if (a.errors && a.errors.length) html += `<div class="note">${a.errors.map(esc).join('<br>')}</div>`;
   return html;
 }
-function shodanSection(ip) {
-  const s = S.shodan.get(ip);
+function shodanSection(ip, cached) {
+  const s = S.shodan.get(ip) || cached;   // `cached`: what /api/host found in the local cache (an automatic lookup, say)
   if (!s) return `<div class="actions"><button data-act="shodan">Shodan ${S.caps.shodan_mode === 'api' ? '' : '(InternetDB)'}</button></div>`;
   if (s.loading) return '<div class="note">asking Shodan…</div>';
   if (s.error) return `<div class="note">${esc(s.error)}</div>`;
@@ -1548,7 +1548,8 @@ function shodanSection(ip) {
     ${s.os ? `<dt>os</dt><dd>${esc(s.os)}</dd>` : ''}
     ${s.vulns?.length ? `<dt>CVEs</dt><dd>${s.vulns.slice(0, 20).map((v) => `<span class="tag bad">${esc(v)}</span>`).join('')}</dd>` : ''}
     ${s.cpes?.length ? `<dt>CPE</dt><dd class="note">${s.cpes.slice(0, 8).map(esc).join('<br>')}</dd>` : ''}
-    ${s.last_update ? `<dt>scanned</dt><dd>${esc(s.last_update)}</dd>` : ''}</dl>`;
+    ${s.last_update ? `<dt>scanned</dt><dd>${esc(s.last_update)}</dd>` : ''}
+    ${ago !== null ? `<dt>fetched</dt><dd>${ago < 1 ? 'just now' : ago + ' h ago'}${s.origin === 'auto' ? ' · automatic' : ''}</dd>` : ''}</dl>`;
 }
 // "Exchanges on this path": crossed (hop on the peering LAN) first, then the likely ones.
 function exchangesOnPath(t) {
@@ -1591,7 +1592,9 @@ function renderHost(d, sel) {
   const title = dev ? dev.label : label(d);
   const g = d.geo || {};
   const cl = g.cloud || {};
+  const ago = s._fetched ? Math.max(0, Math.round((Date.now() / 1000 - s._fetched) / 3600)) : null;
   const rt = S.routes.get(d.ip), lastHop = rt && rt.hops[rt.hops.length - 1].slice(-1)[0];
+    ${s.summary ? `<dt>looks like</dt><dd>${esc(s.summary)}${s.service ? ' · ' + esc(s.service) : ''}</dd>` : ''}
   const how = { traceroute: lastHop && lastHop.ix ? `placed at the ${lastHop.ix} exchange its path crosses${rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`
       : `placed at the last located traceroute hop${rt && rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`, edge: 'CDN edge — placed near you',
     hostname: g.loc_how?.startsWith('hint') ? 'from its name (' + g.loc_how.slice(6) + ')' : 'from its reverse-DNS name',

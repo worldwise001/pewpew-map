@@ -106,6 +106,35 @@ class StateTest(unittest.TestCase):
         self.assertTrue(all(k[0] in self.st.hosts and k[1] in self.st.hosts for k in self.st.flows))
         self.assertIsNone(self.st.flow_detail("198.51.100.0", "203.0.113.10"))
 
+    def test_shodan_name_is_the_weakest_name(self):
+        from unittest import mock
+        self.ingest(rec("192.168.1.10", "198.51.100.7", 50000, 443))
+        ip = "198.51.100.7"
+        h = self.st.hosts[ip]
+        h.kind = "remote"   # documentation space classifies as local; the point here is the naming rule
+        self.st.apply_shodan_name(ip, "www.example.org")                      # no name yet: used, and labelled
+        self.assertEqual(self.st.host_detail(ip)["name_src"], "shodan")
+        self.assertEqual(self.st.host_detail(ip)["names"][-1], "www.example.org")
+        with mock.patch("socket.gethostbyaddr", return_value=("198-51-100-7.example.net", [], [])):
+            self.st._ptr(ip)                                                  # a generic PTR does not displace it
+        self.assertEqual(list(h.names), ["www.example.org"])
+        with mock.patch("socket.gethostbyaddr", return_value=("mail.example.net", [], [])):
+            self.st._ptr(ip)                                                  # a real PTR does
+        self.assertEqual(list(h.names)[-1], "mail.example.net")
+        self.assertNotIn("name_src", self.st.host_detail(ip))
+        self.st.apply_shodan_name(ip, "other.example.org")                    # a real name is never replaced
+        self.assertNotIn("other.example.org", h.names)
+
+    def test_shodan_name_replaces_only_a_generic_ptr(self):
+        self.ingest(rec("192.168.1.10", "198.51.100.8", 50000, 443))
+        ip = "198.51.100.8"
+        self.st.hosts[ip].kind = "remote"
+        self.st.hosts[ip].add_name("198-51-100-8.example.net")
+        self.st.apply_shodan_name(ip, "www.example.org")
+        self.assertEqual(list(self.st.hosts[ip].names)[-1], "www.example.org")
+        self.st.apply_shodan_name("192.168.1.10", "x.example.org")           # LAN host: ignored
+        self.assertNotIn("name_src", self.st.host_detail("192.168.1.10"))
+
     def test_reverse_lookups_are_capped(self):
         from unittest import mock
         submitted = []

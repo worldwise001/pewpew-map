@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, collectors, infra, mikrotik, pops, probable, providers, refresh
+from . import autotrace, badges, cloud, collectors, infra, mikrotik, pops, probable, providers, refresh, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -257,6 +257,7 @@ class Host:
         "protos",
         "rate",
         "recent",
+        "shodan_name",
         "vendor",
     )
 
@@ -270,6 +271,7 @@ class Host:
         self.enc, self.errs, self.dirs = collections.Counter(), collections.Counter(), collections.Counter()
         self.label = ""
         self.hostname, self.hn_prio = "", 0
+        self.shodan_name = ""   # a name that came from Shodan (opt-in), shown only while nothing better exists
         self.first = self.last = ts
         self.recent = collections.deque(maxlen=100)
         self.rate = collections.deque(maxlen=120)
@@ -288,7 +290,8 @@ class Host:
             asn = {"asn": self.geo["asn"], "name": self.geo.get("as_name", "")}
         return {"ip": self.ip, "kind": self.kind, "mac": self.mac, "vendor": self.vendor, "label": self.label,
                 "hostname": self.hostname,
-                "names": list(self.names)[-3:], "geo": self.geo, "asn": asn}
+                "names": list(self.names)[-3:], "geo": self.geo, "asn": asn,
+                **({"name_src": "shodan"} if self.shodan_name and self.names and next(reversed(self.names)) == self.shodan_name else {})}
 
     def detail(self):
         d = self.meta()
@@ -353,6 +356,21 @@ class State:
             if h is not None:
                 self._set_hostname(h, name, prio)
 
+    def apply_shodan_name(self, ip, name):
+        """Name a remote host from Shodan's hostnames. Lowest confidence: only when the host has no name, or only generic
+        reverse-DNS ones; never replaces anything else; a later real PTR replaces it."""
+        with self.lock:
+            h = self.hosts.get(ip)
+            if h is None or h.kind != "remote" or h.shodan_name == name:
+                return
+            if (h.hostname and h.hn_prio >= 2) or any(not shodan.is_generic_ptr(ip, n) for n in h.names if n != h.shodan_name):
+                return
+            h.add_name(name)
+            h.names.move_to_end(name)
+            h.shodan_name = name
+            self.dirty_meta.add(ip)
+            self.persist_meta.add(ip)
+
     def _ptr_job(self, ip):
         try:
             self._ptr(ip)
@@ -370,8 +388,11 @@ class State:
             if h is None:
                 return
             if h.kind == "remote":
-                if not h.names:
+                if h.shodan_name and shodan.is_generic_ptr(ip, name):
+                    pass   # a generic PTR says less than the Shodan name already shown
+                elif not h.names or h.shodan_name:   # a real PTR outranks a name that only came from Shodan
                     h.add_name(name)
+                    h.shodan_name = ""
                     self.dirty_meta.add(ip)
                     self.persist_meta.add(ip)
                 self._refine_geo(h, name)
@@ -1271,7 +1292,7 @@ class QuietServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = refresher = tracer = None
+    state = lookups = topology = pops = refresher = tracer = shodan_auto = None
     info = {}
     auth = None
     allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
@@ -1343,12 +1364,17 @@ class Handler(BaseHTTPRequestHandler):
                                "autotrace": self.tracer.status() if self.tracer else None})
         if u.path == "/api/info":   # light status poll (the UI's trace-queue button): no host list
             return self._json({"autotrace": self.tracer.status() if self.tracer else None,
+                               "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
                                "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/host":
             d = st.host_detail(q.get("ip", ""))
             if d:
                 d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
                 d["badges"] = badges.from_facts(d["probable"])
+                hit = lk.shodan_peek(d["ip"], shodan.TTL) if d.get("kind") == "remote" else None   # cache only, no request
+                if hit and hit.get("found"):
+                    d["shodan"] = shodan.enrich(hit, d["ip"])
+                    d["badges"] += shodan.badges(hit, d["ip"])
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)
         if u.path == "/api/flow":
             d = st.flow_detail(q.get("a", ""), q.get("b", ""))
@@ -1576,9 +1602,16 @@ def main():
     data.add_argument("--shodan", action="store_true",
                       help="enable Shodan lookups (uses SHODAN_API_KEY from env, else keyless InternetDB)")
     args = ap.parse_args()
+    data.add_argument("--shodan-auto", action="store_true",
+                      help="with --shodan: also look up remote hosts that have no useful name, in the background, "
+                           "busiest first, one lookup per address per 7 days (sends only the IP; see docs/privacy.md)")
+    data.add_argument("--shodan-auto-rate", type=int, default=30, metavar="N",
+                      help="most automatic Shodan lookups per hour (default 30, at most 120)")
 
     if args.demo:
         args.source = "demo"
+    if args.shodan_auto and not args.shodan:
+        ap.error("--shodan-auto needs --shodan")
     if not args.source:
         args.source = "pcap" if args.pcap else "tshark"
     if args.source == "pcap" and not args.pcap:
@@ -1615,7 +1648,8 @@ def main():
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
     lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS,
-                      ping=args.ping_hosts and args.source != "demo")
+                      ping=args.ping_hosts and args.source != "demo",
+                      shodan_auto=args.shodan_auto and args.source != "demo")   # demo traffic is made up: never ask about it
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
@@ -1670,6 +1704,11 @@ def main():
     srv.daemon_threads = True
     print(f"pewpew → http://{args.bind}:{args.port}   source={args.source}"
           f"{' iface=' + args.iface if args.source == 'tshark' else ''} gw={gw}", flush=True)
+    if lookups.shodan_auto:
+        Handler.shodan_auto = shodan.AutoShodan(lookups, per_hour=args.shodan_auto_rate)
+        threading.Thread(target=Handler.shodan_auto.run, args=(state,), daemon=True, name="shodan-auto").start()
+        print(f"shodan:  automatic lookups for unnamed hosts, at most {Handler.shodan_auto.per_hour} an hour, once per address per 7 days")
+
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
