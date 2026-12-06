@@ -25,6 +25,16 @@ function strokeArc(a, b, steps = 28) { // draws only the visible parts
   ctx.stroke();
 }
 
+function strokeArcPart(a, b, t0, t1, steps = 6) { // the part of the arc between t0 and t1 of its length
+  let pen = false;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const p = arcPoint(a, b, t0 + (t1 - t0) * i / steps);
+    if (p[2]) { pen ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); pen = true; } else pen = false;
+  }
+  ctx.stroke();
+}
+
 // A tab left open for days must not keep every host it ever saw: forget remote hosts and links idle for
 // an hour. The server forgets them after 30-40 minutes, so by then a host that comes back is announced
 // again as new (forgetting sooner would drop its events: the server wouldn't resend its details).

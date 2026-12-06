@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1033,18 +1033,40 @@ test('packetPath: toward the destination as far as is known, gaps bridged, never
   for (const r of [packetPath(H, { path: [A, UNLOCATED] }, host(D)), packetPath(H, null, host(D))]) assert.ok(r.pts.every(isDrawable));
 });
 
+test('fogSpan: a middle gap is all fog, scaled by the hops missing; a tail is sized by latency, else by the hop count, fainter', () => {
+  const mid1 = fogSpan({ n: 1 }), mid5 = fogSpan({ n: 5 });
+  assert.equal(mid1.frac, 1); assert.ok(mid5.conf > mid1.conf && mid5.conf <= 1); assert.equal(mid1.how, '1 hop did not reply here'); assert.equal(mid5.how, '5 hops did not reply here');
+  // a trace that never finishes (hops 9-30 blank): the hop count says 22 missing, but the latency decides
+  const never = fogSpan({ n: 22, tail: true, lastRtt: 12, destRtt: 40, lastTtl: 8, km: 5600 });   // 28 ms extra reaches at most 2800 km of the 5600
+  assert.equal(never.frac, 0.5); assert.equal(never.conf, 0.9); assert.match(never.how, /^latency suggests ~50% of the path is unseen \(40 ms to the destination, 12 ms at the last hop/);
+  assert.equal(fogSpan({ tail: true, lastRtt: 10, destRtt: 400, km: 3000 }).frac, 1);   // the extra time could cover all of it: capped by the distance
+  assert.equal(fogSpan({ tail: true, lastRtt: 30, destRtt: 28, km: 3000 }).frac, 0.06);   // no extra time: only a sliver
+  const low = fogSpan({ n: 4, tail: true, lastRtt: 12, destRtt: null, lastTtl: 8, km: 5600 });   // no direct latency: the hop count, fainter
+  assert.equal(low.frac, 4 / 12); assert.ok(low.conf < never.conf); assert.match(low.how, /^~4 hops missing; no direct latency/);
+  assert.equal(fogSpan({ tail: true, lastRtt: null, destRtt: 40, km: 100 }).frac, 0.5);   // last hop's time unknown: half, unsure
+  assert.equal(fogSpan({ tail: true, destRtt: 40, lastRtt: 10, km: 0 }).conf, 0.4);   // no distance: cannot use the latency
+  assert.equal(FIBRE_KM_PER_RTT_MS, 100);
+  assert.ok(Math.abs(kmLL([0, 0], [0, 1]) - 111.2) < 0.5);
+  assert.equal(destRttOf({ pingMs: 21 }, null, 'x'), 21);
+  assert.equal(destRttOf({}, { hops: [[{ ip: 'x', rtt: 30 }], [{ ip: 'x', rtt: 24 }], [{ ip: 'y', rtt: 5 }]] }, 'x'), 24);   // the destination's own hop in the trace
+  assert.equal(destRttOf({}, { hops: [[{ ip: 'y', rtt: 5 }]] }, 'x'), null);
+});
+
 test('routeFog: segments bridging hops that did not reply, middle and tail, never to the placeholder', () => {
-  const H = [0, 0], A = [10, 10], B = [20, 20], C = [30, 30], D = [40, 40], hp = (ip, ttl) => [{ ip, ttl }];
-  const v = { path: [A, B, C], hops: [hp('192.0.2.1', 2), [...hp('192.0.2.2', 3), ...hp('192.0.2.3', 4)], hp('192.0.2.4', 8)] };   // hops 5-7 never answered between B and C
+  const H = [0, 0], A = [10, 10], B = [20, 20], C = [30, 30], D = [40, 40], hp = (ip, ttl, rtt) => [{ ip, ttl, rtt }];
+  const v = { path: [A, B, C], hops: [hp('192.0.2.1', 2, 5), [...hp('192.0.2.2', 3, 8), ...hp('192.0.2.3', 4, 9)], hp('192.0.2.4', 8, 20)] };   // hops 5-7 never answered between B and C
   const f = routeFog([H, A, B, C], v, '198.51.100.9');
-  assert.deepEqual([...f], [[3, 3]]);   // the B -> C segment: 3 hops did not reply
-  const tail = routeFog([H, A, B, C, D], { ...v, hops: [...v.hops, hp('198.51.100.9', 12)] }, '198.51.100.9');
-  assert.deepEqual([...tail], [[3, 3], [4, 3]]);   // the missing tail is hops 9-11 up to the destination at 12
-  assert.deepEqual([...routeFog([H, A, B, C, D], v, '198.51.100.9')], [[3, 3], [4, null]]);   // destination hop number not saved: a tail of unknown length
+  assert.deepEqual([...f.keys()], [3]); assert.equal(f.get(3).n, 3); assert.equal(f.get(3).frac, 1);   // the B -> C segment: 3 hops did not reply
+  const tail = routeFog([H, A, B, C, D], { ...v, hops: [...v.hops, hp('198.51.100.9', 12, 45)] }, '198.51.100.9', 45);
+  assert.deepEqual([...tail.keys()], [3, 4]); assert.equal(tail.get(4).n, 3);   // the missing tail is hops 9-11 up to the destination at 12
+  assert.match(tail.get(4).how, /^latency suggests/);   // the destination's round trip is known: size it by latency
+  const noRtt = routeFog([H, A, B, C, D], v, '198.51.100.9');
+  assert.equal(noRtt.get(4).n, null); assert.equal(noRtt.get(4).conf, 0.4);   // no round trip, no destination hop number: a rough tail
   assert.equal(routeFog([H, A, B], v, 'x').size, 0);   // the first segment leaves home: never fog
   assert.equal(routeFog([H, A, B, UNLOCATED], v, 'x').size, 0);   // nothing to the placeholder
   assert.equal(routeFog([H, A, B, C], { path: [A, B, C], hops: [hp('a', 2), hp('b', 3), hp('c', 4)] }, 'x').size, 0);   // consecutive hop numbers: no gap
   assert.equal(routeFog([H], null, 'x').size, 0);
   assert.deepEqual(fogRanges([H, A, B, C], f, (a, b) => Math.abs(a[0] - b[0])).map((r) => r.map((x) => +x.toFixed(3))), [[0.667, 1]]);
+  assert.deepEqual(fogRanges([H, A, B], new Map([[2, { frac: 0.5 }]]), (a, b) => Math.abs(a[0] - b[0])).map((r) => r.map((x) => +x.toFixed(3))), [[0.5, 0.75]]);   // half of the last segment only
   assert.deepEqual(fogRanges([H, A], new Map(), () => 1), []);
 });

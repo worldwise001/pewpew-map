@@ -67,7 +67,7 @@ function routePolys() {
     for (let i = 1; i < pts.length; i++) {
       const from = out.length;
       for (let j = i === 1 ? 0 : 1; j <= 6; j++) out.push(arcPoint(pts[i - 1], pts[i], j / 6));
-      if (fog.has(i)) fogAt.push([from, out.length - 1, fog.get(i)]);
+      if (fog.has(i)) fogAt.push([from, out.length - 1, fog.get(i).how]);
     }
     polys.push({ ip, pts: out, seen: 0, fogAt });
   }
@@ -81,7 +81,7 @@ function routeHit(wx, wy, tol) {
   if (!r) return null;
   const live = r.group.map((h) => h.ip).filter((ip) => S.hosts.has(ip));   // a host that aged out has nothing to list or select
   const poly = polys.find((q) => q.ip === r.best.ip), fz = poly && poly.fogAt.find((f) => r.best.at >= f[0] && r.best.at <= f[1]);
-  return { type: 'route', ip: live[0] || r.best.ip, group: live.length ? live : [r.best.ip], fog: fz ? { n: fz[2] } : null };   // fog: the pointer is on a bridge over hops that did not reply
+  return { type: 'route', ip: live[0] || r.best.ip, group: live.length ? live : [r.best.ip], fog: fz ? { how: fz[2] } : null };   // fog: the pointer is on a bridge over hops that did not reply
 }
 function routeTip(ip, n, fog) {
   const v = S.routes.get(ip), h = S.hosts.get(ip);
@@ -89,7 +89,7 @@ function routeTip(ip, n, fog) {
   const routers = new Set();
   for (const g of v.hops || []) for (const x of g || []) if (x && x.ip && x.ip !== ip) routers.add(x.ip);
   const inward = !!h && h.inb > (h.outb || 0), asn = h?.asn?.asn ? `AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}` : '';
-  const fogNote = fog ? `<span class="ip">fog: ${fog.n == null ? 'some hops' : fog.n + ' hop' + (fog.n === 1 ? '' : 's')} did not reply here</span><br>` : '';
+  const fogNote = fog ? `<span class="ip">fog: ${esc(fog.how)}</span><br>` : '';
   return fogNote + `<b>${esc(h ? label(h) : ip)}</b> · route${n > 1 ? ` <span class="ip">(+${n - 1} more share this stretch)</span>` : ''}<br>` +
     (asn ? `<span class="ip">${asn}</span><br>` : '') +
     `<span class="ip">${(v.hops || []).length} hops · ${routers.size} router${routers.size === 1 ? '' : 's'} · ${inward ? 'inbound' : 'outbound'}` +
