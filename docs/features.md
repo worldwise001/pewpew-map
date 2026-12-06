@@ -116,6 +116,17 @@ It shows where each network carried your traffic between cities, as far as your 
 
 Click an edge to centre the map on it and open its panel. The panel shows the network and its AS number, the midpoint's coordinates, the two ends and the routes that use the edge. Click an end to open that place. "More detail" lists the routers at each end and the routing peers: the networks and routers seen just before and after the edge. Click a router for the traffic through it.
 
+## Trunk routes
+
+Off by default. Turn it on with `▬ Trunks` or `t`; `?trunks=1` forces it on. `☰ Trunk list` (both buttons are in the settings panel) opens the list.
+
+A trunk is the shared middle of many paths: a pair of places that saved traceroutes to **3 or more different destination networks** cross, away from both ends of the path. Trunks are drawn over the backbone overlay (which stays as it is), solid, thicker and brighter than any backbone edge, and the busiest are the thickest. The overlay needs no backbone toggle: turn either layer on independently.
+
+- **What counts.** Each saved route counts once per pair. The route's first placed point is never part of a trunk, nor is an edge whose near end is under 4 hops out, nor the edge into the last placed point when only 3 or fewer hops follow it (that is the destination's own site). Several hosts in one network count as one network.
+- **Networks.** One pair can carry several networks; the line takes the colour of the busiest one and the list shows up to two.
+- **The list.** One row per pair: networks, from → to place, km, saved paths through it (and how many destination networks), and the median hop number where the pair was crossed with its range. Click a row to fly to the pair and open its busiest network's edge panel. "show all edges" lowers the bar from 3 networks to 2.
+- **Same limits as the backbone overlay.** Inferred from traceroutes, not fibre; it needs saved traces (`--auto-trace`), so the demo shows nothing.
+
 ## Where the context comes from
 
 Everything in this table is optional. `--offline` turns off everything that goes out to the network.

@@ -1570,6 +1570,7 @@ $('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#backbone').addEventListener('click', () => setBackbone(!S.showBackbone));
 $('#trunks').addEventListener('click', () => setTrunks(!S.showTrunks));
+$('#trunk-list').addEventListener('click', () => showTrunks());
 $('#approx').addEventListener('click', showUnknown);
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
@@ -2270,6 +2271,7 @@ function showTrunks() {
   panelView(() => showTrunks());
   S.sel = { type: 'trunks' };
   const placeName = (ll) => { const d = S.hopDots.get(ll[0].toFixed(1) + ',' + ll[1].toFixed(1)); return d ? hopDotLabel(d) : `${ll[1].toFixed(1)}, ${ll[0].toFixed(1)}`; };
+  S.bbEdges = backboneEdges(S.routes, kmBetween);   // fresh, and present even when no layer is on (showBackbone reads it)
   const all = trunkEdges(S.bbEdges, S.trunkAll ? 2 : TRUNK_MIN);
   const hopRange = (t) => t.ttlMin == null ? '' : t.ttlMin === t.ttlMax ? `${t.ttlMed}` : `${t.ttlMed} (${t.ttlMin}–${t.ttlMax})`;
   $('#panel').hidden = false;

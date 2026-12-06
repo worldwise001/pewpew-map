@@ -133,6 +133,7 @@ You can give several City databases, for example GeoLite2 and a second provider'
 | `u` | list hosts with an unknown place |
 | `n` | cables, IXPs and facilities overlay |
 | `b` | observed backbone routes overlay |
+| `t` | trunk routes overlay (the busiest shared middle sections) |
 | `r` | follow traceroute paths |
 | `a` | auto-rotate the globe |
 | `l` | locate me (browser geolocation) |
