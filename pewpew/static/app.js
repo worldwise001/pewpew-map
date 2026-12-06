@@ -1614,7 +1614,6 @@ function pktTable(rows, me) {
     return `<tr class="e${err || 0}"><td>${t}</td><td>${arrow}</td><td>${esc(proto)} ${lock}</td><td>${len}</td><td class="info">${esc(me ? label(S.hosts.get(peer)) || peer : peer)}${errk ? ' · <b>' + esc(errk) + '</b>' : ''}<br>${esc(info)}</td></tr>`;
   }).join('') + '</table>';
 }
-const kindBadge = (kind) => `<span class="badge" style="color:${KIND_COLOR[kind] || '#94a3b8'}">${esc(kind)}</span>`;
 
 // pewpath.describe_ip facts (/api/host `probable`): one short line each, evidence on hover; every one is a hint
 function probableRows(d) {
@@ -1770,9 +1769,11 @@ function renderHost(d, sel) {
   // how it was placed: the same explanation as the map tooltip, so the two never disagree
   const placedBy = hh && isRemote(hh) ? locTag(hh)[1] : how;
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
-  $('#panel-body').innerHTML = `
-    <h2>${esc(title)}${kindBadge(d.kind)}</h2><div class="sub">${esc(d.ip)}</div>${isRemote(d) && S.hosts.get(d.ip)?.ll && !S.hosts.get(d.ip).unplaced ? coordsHtml(S.hosts.get(d.ip).ll) : ''}
-    ${badgesSection(d.badges, 'host:' + d.ip)}
+  const hl = S.hosts.get(d.ip);
+  $('#panel-body').innerHTML = panelHtml({
+    title, tag: d.kind, sub: d.ip, at: isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
+    badges: badgesSection(d.badges, 'host:' + d.ip),
+    sections: [{ html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     <h3>Identity</h3><dl class="kv">
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
@@ -1792,7 +1793,7 @@ function renderHost(d, sel) {
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
     <h3>Talking to <span class="empty">(click to jump)</span></h3>
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
-    <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}`;
+    <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}` }] }, esc);
   drawSpark($('#spark'), d.rate);
 }
 function renderFlow(d) {
@@ -1979,11 +1980,10 @@ function showSwitch(sw) {
   const ports = [...S.devices.values()].filter((d) => d.sw === sw && d.kind !== 'switch').sort((a, b) => String(a.port).localeCompare(String(b.port), undefined, { numeric: true }));
   const ups = [...(S.swAdj.get(sw.key) || [])].map((k) => S.devices.get(k));
   $('#panel').hidden = false;
-  $('#panel-body').innerHTML = `<h2>${esc(sw.label)}${kindBadge('switch')}</h2><div class="sub">${esc(sw.sub)}</div>
-    <h3>Uplinks</h3>${ups.length ? ups.map((u) => `<div class="chip">${esc(u.label)}</div>`).join(' ') : '<div class="empty">none seen</div>'}
+  $('#panel-body').innerHTML = panelHtml({ title: sw.label, tag: 'switch', sub: sw.sub, sections: [{ html: `<h3>Uplinks</h3>${ups.length ? ups.map((u) => `<div class="chip">${esc(u.label)}</div>`).join(' ') : '<div class="empty">none seen</div>'}
     <h3>Ports (${ports.length} devices)</h3><table class="hops">${ports.map((d) => `<tr><td class="ip">${esc(d.port)}</td><td><span class="peer" data-ip="${esc(d.primary)}"><span class="lbl">${esc(d.label)}</span></span><br><span class="note">${esc(d.primary)}</span></td></tr>`).join('')}</table>
     ${S.topo?.errors?.length ? `<div class="note">${S.topo.errors.map(esc).join('<br>')}</div>` : ''}
-    <div class="note">polled ${S.topo?.polled ? ago(S.topo.polled) : '—'} from the RouterOS REST API</div>`;
+    <div class="note">polled ${S.topo?.polled ? ago(S.topo.polled) : '—'} from the RouterOS REST API</div>` }] }, esc);
 }
 async function loadTopology() {
   try {
