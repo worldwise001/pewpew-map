@@ -257,6 +257,21 @@ class StateTest(unittest.TestCase):
         self.ingest(rec(gw, me, 50001, 443, smac=rmac, vendor="Qotom"))
         self.assertEqual((self.st.hosts[routed].mac, self.st.hosts[gw].vendor), ("", "Qotom"))
 
+    def test_a_device_mac_that_changes_is_followed_but_never_the_routers(self):
+        me, gw, dev = "192.168.1.10", "192.168.1.1", "192.168.1.44"
+        rmac, m1, m2 = "02:00:00:00:00:99", "a4:83:e7:00:00:01", "02:11:22:33:44:55"
+        self.ingest(rec(gw, me, 53, 50000, smac=rmac, vendor="Qotom"), rec(dev, me, 50000, 443, smac=m1, vendor=""))
+        h = self.st.hosts[dev]
+        self.assertEqual((h.mac, self.st.mac_owner.get(m1)), (m1, dev))
+        self.ingest(*[rec(dev, me, 50000, 443, smac=rmac, vendor="Qotom")] * 5)   # routed through the router: not its MAC
+        self.assertEqual(h.mac, m1)
+        self.ingest(*[rec(dev, me, 50000, 443, smac=m2, vendor="")] * 3)   # it now shows a private address
+        self.assertEqual(h.mac, m2)
+        self.assertNotIn(m1, self.st.mac_owner)
+        self.assertEqual(self.st.mac_owner.get(m2), dev)
+        d = h.detail()
+        self.assertEqual([(e["oui"], e["private"]) for e in d["macs"]], [("a4:83:e7", False), ("02:11:22", True)])
+
     def test_unspecified_source_is_the_device_that_owns_the_mac(self):
         mac = "02:00:00:00:00:01"
         self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, smac=mac))

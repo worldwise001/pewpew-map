@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, infra, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan
+from . import autotrace, badges, cloud, infra, macs, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -257,6 +257,8 @@ class Host:
         "label",
         "last",
         "mac",
+        "mac_hist",
+        "mac_pend",
         "names",
         "peers",
         "pkts",
@@ -272,6 +274,7 @@ class Host:
     def __init__(self, ip, kind, ts):
         self.ip, self.kind = ip, kind
         self.mac = self.vendor = ""
+        self.mac_hist, self.mac_pend = [], None   # recent MACs (memory only) and a different one awaiting confirmation: see macs.py
         self.names = collections.OrderedDict()
         self.geo, self.asn = None, None
         self.apps = {}   # program name -> [packets, last]: memory only, never persisted (see procs.py)
@@ -318,7 +321,7 @@ class Host:
                  first=self.first, last=self.last, protos=self.protos.most_common(10),
                  ports=self.port_states(10), peers=self.peers.most_common(15),
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
-                 errs=self.errs.most_common(8), dirs=dict(self.dirs), apps=procs.ranked(self.apps))
+                 errs=self.errs.most_common(8), dirs=dict(self.dirs), apps=procs.ranked(self.apps), macs=macs.history(self))
         return d
 
 
@@ -713,22 +716,29 @@ class State:
             gw = self.hosts.get(self.gateway)
             # The router's MAC fronts every routed packet, including hosts on other subnets, so neither the
             # MAC nor its vendor says anything about those hosts: only the router itself keeps it.
-            if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") and not hs.mac \
+            if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") \
                     and (hs.kind == "gateway" or not (gw and gw.mac == r["smac"])):
-                hs.mac, hs.vendor = r["smac"], r["vendor"]
-                if hs.kind == "gateway":
-                    self.mac_owner.pop(r["smac"], None)
-                    for o in self.hosts.values():   # hosts that took it before we knew it was the router's
-                        if o is not hs and o.mac == r["smac"]:
-                            o.mac = o.vendor = ""
-                            self.dirty_meta.add(o.ip)
+                old = hs.mac
+                got = macs.update(hs, r["smac"], r["vendor"], ts)   # first MAC, or a different one seen several times in a row
+                if got is None:
+                    pass
                 else:
-                    self.mac_owner.setdefault(r["smac"], src)
-                if r["smac"] in self.mac_dhcp_name:
-                    self._set_hostname(hs, self.mac_dhcp_name.pop(r["smac"]), 2)
-                self.dirty_meta.add(src)
-                self.persist_meta.add(src)
-                self._apply_topo_names(hs)
+                    if got == "changed" and self.mac_owner.get(old) == src:
+                        del self.mac_owner[old]
+                    if hs.kind == "gateway":
+                        self.mac_owner.pop(r["smac"], None)
+                        for o in self.hosts.values():   # hosts that took it before we knew it was the router's
+                            if o is not hs and o.mac == r["smac"]:
+                                o.mac = o.vendor = ""
+                                o.mac_hist, o.mac_pend = [], None
+                                self.dirty_meta.add(o.ip)
+                    else:
+                        self.mac_owner.setdefault(r["smac"], src)
+                    if r["smac"] in self.mac_dhcp_name:
+                        self._set_hostname(hs, self.mac_dhcp_name.pop(r["smac"]), 2)
+                    self.dirty_meta.add(src)
+                    self.persist_meta.add(src)
+                    self._apply_topo_names(hs)
             if r["dhcp_name"] and sp in (68, 546):   # a client naming itself; servers echo the client's name back
                 self._set_hostname(hs, r["dhcp_name"], 2)
             if r["sni"] and hd.add_name(r["sni"]):
