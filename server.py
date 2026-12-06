@@ -1077,6 +1077,16 @@ SOURCES = {"tshark": run_tshark, "pcap": run_tshark, "tzsp": run_tzsp, "flow": r
 # ---------------------------------------------------------------- http
 
 
+class QuietServer(ThreadingHTTPServer):
+    """Browsers drop connections all the time (tab closed, reload, SSE reconnect): not worth a traceback."""
+    daemon_threads = True
+
+    def handle_error(self, request, client_address):
+        if isinstance(sys.exc_info()[1], (ConnectionResetError, BrokenPipeError, ConnectionAbortedError, TimeoutError)):
+            return
+        super().handle_error(request, client_address)
+
+
 class Handler(BaseHTTPRequestHandler):
     state = lookups = topology = pops = None
     info = {}
@@ -1404,7 +1414,7 @@ def main():
         threading.Thread(target=auto_tracer, args=(state, lookups, args.auto_trace), daemon=True).start()
         print(f"trace:   auto-tracing busy remote hosts every {args.auto_trace}s")
 
-    srv = ThreadingHTTPServer((args.bind, args.port), Handler)
+    srv = QuietServer((args.bind, args.port), Handler)
     srv.daemon_threads = True
     print(f"pewpew → http://{args.bind}:{args.port}   source={args.source}"
           f"{' iface=' + args.iface if args.source == 'tshark' else ''} gw={gw}", flush=True)
