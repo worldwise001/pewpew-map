@@ -581,31 +581,44 @@ const sortTree = (n) => { n.children = [...n.children.values()].sort((a, b) => b
 // transit/backbone network, a cloud or CDN (a datacenter network), another access network (a peer), or something else.
 // A guess from the network's PeeringDB-style type, not from any contract: the UI says so.
 const HANDOFF_KINDS = ['exchange', 'transit', 'peer', 'cloud / CDN', 'other'];
-function handoffKind(h) {
-  if (!h) return 'other';
-  if (h.ix) return 'exchange';
-  const t = ((h.badges || []).filter((b) => b && b.kind === 'network_type').map((b) => String(b.label || '')).join(' ') ).toLowerCase();
-  if (/backbone|transit|nsp/.test(t)) return 'transit';
-  if (/datacenter|cloud|content|cdn/.test(t)) return 'cloud / CDN';
-  if (/residential|isp|cable|access|eyeball/.test(t)) return 'peer';
-  if ((h.badges || []).some((b) => b && b.kind === 'anonymizer')) return 'cloud / CDN';   // a hosting provider's address
-  return 'other';
+function handoffEvidence(h) {
+  const none = { kind: 'other', src: 'none', why: 'no evidence', tag: 'no evidence' };
+  if (!h) return none;
+  if (h.ix) { const n = h.ix.name || (typeof h.ix === 'string' ? h.ix : ''); return { kind: 'exchange', src: 'exchange', why: `exchange address${n ? ': ' + n : ''} (the router sits on that exchange's range)`, tag: n || 'exchange address' }; }
+  const rel = { upstream: ['transit', 'provider'], downstream: ['peer', 'customer'], neighbour: ['peer', 'peer'] }[h.rel];
+  if (rel) return { kind: rel[0], src: 'bgp', why: `BGP: this network is a ${rel[1]} of the previous network (RIPEstat)`, tag: 'BGP ' + rel[1] };
+  const labels = (h.badges || []).filter((b) => b && b.kind === 'network_type').map((b) => String(b.label || '')), t = labels.join(' ').toLowerCase();
+  const typed = (kind) => ({ kind, src: 'type', why: `network type: ${labels.join(', ').replace(/\?/g, '')}`, tag: labels[0].replace(/\?/g, '') });
+  if (/backbone|transit|nsp/.test(t)) return typed('transit');
+  if (/datacenter|cloud|content|cdn/.test(t)) return typed('cloud / CDN');
+  if (/residential|isp|cable|access|eyeball/.test(t)) return typed('peer');
+  if ((h.badges || []).some((b) => b && b.kind === 'anonymizer')) return { kind: 'cloud / CDN', src: 'hosting', why: 'hosting provider address', tag: 'hosting provider' };
+  return none;
 }
-// The one handoff kind of a network, from the kinds its routers showed (Map kind -> count): an exchange address is the strongest
-// evidence, then whichever typed kind was seen most often (ties go to the stronger kind in HANDOFF_KINDS order), and 'other'
-// (nothing known) only when nothing better was seen. A network is never split across kinds because of the city a router sat in.
-function networkKind(votes) {
-  if (votes.get('exchange')) return 'exchange';
+const handoffKind = (h) => handoffEvidence(h).kind;
+// The one handoff kind of a network, from the evidence of each router seen (an array of handoffEvidence results). Strongest
+// evidence first: an exchange address, then a BGP relationship, then the network type (or a hosting provider's address); within
+// one strength the most common kind wins (ties go to the stronger kind in HANDOFF_KINDS order); 'other' only when no router
+// gave any evidence. A network is never split across kinds because of the city a router sat in. Returns {kind, src, why, tag,
+// votes: Map kind -> routers, n}: why is the full explanation, tag a short form for a row.
+function networkKind(evs) {
+  const votes = new Map();
+  for (const e of evs) votes.set(e.kind, (votes.get(e.kind) || 0) + 1);
+  let pool = [];
+  for (const src of ['exchange', 'bgp', 'type', 'hosting']) { pool = evs.filter((e) => e.src === src || (src === 'type' && e.src === 'hosting' && !evs.some((x) => x.src === 'type'))); if (pool.length) break; }
   let best = null;
-  for (const k of HANDOFF_KINDS) if (k !== 'other' && votes.get(k) && (!best || votes.get(k) > votes.get(best))) best = k;
-  return best || 'other';
+  for (const k of HANDOFF_KINDS) { const c = pool.filter((e) => e.kind === k).length; if (c && (!best || c > pool.filter((e) => e.kind === best).length)) best = k; }
+  const win = best ? pool.find((e) => e.kind === best) : { kind: 'other', src: 'none', why: 'no evidence', tag: 'no evidence' };
+  const n = evs.length, votesText = HANDOFF_KINDS.filter((k) => votes.get(k)).map((k) => `${votes.get(k)} ${k}`).join(', ');
+  const why = n > 1 ? `${n} routers: ${votesText}. ${win.src === 'none' ? win.why : `Decided by: ${win.why}${pool.length < n ? ' (the strongest evidence wins: exchange address, then BGP, then network type)' : ''}`}` : win.why;
+  return { kind: win.kind, src: win.src, why, tag: win.tag, votes, n };
 }
 // The pathways that stay inside our own ISP. isp: its ASN. A route counts when its first public router is the ISP's; the ISP's
 // routers then form the trunk (a tree in path order, by network and city), and the first router after them is the handoff,
 // grouped by kind. Routes that never show an ISP router (its hops were not saved) hand off at the first network seen and
 // are also in `direct`; routes with no usable hop at all go to `outside`, routes that never leave the ISP to `inside`. Returns {trunk, handoffs: Map kind -> {kind, dests, pk, nets: [{id, asn, as_name, city, cc, ix, dests, pk}]}, outside, inside}.
 function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
-  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set(), exits = [], leaves = [], asnVotes = new Map();
+  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set(), direct = new Set(), exits = [], leaves = [], asnEv = new Map();
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const gs = routeGroups(dest, v), w = weightOf(dest) || 0;
@@ -625,19 +638,18 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     const next = gs[n];
     if (!next) { inside.add(dest); continue; }
     leaves.push({ dest, w, from: node.id, next });
-    const votes = asnVotes.get(String(next.h.asn)) || new Map();
-    votes.set(handoffKind(next.h), (votes.get(handoffKind(next.h)) || 0) + 1);
-    asnVotes.set(String(next.h.asn), votes);
+    const evs = asnEv.get(String(next.h.asn)) || [];
+    evs.push(handoffEvidence(next.h)); asnEv.set(String(next.h.asn), evs);
   }
-  const kindOf = new Map([...asnVotes].map(([asn, votes]) => [asn, networkKind(votes)]));   // one kind per network, whatever its cities say
+  const kindOf = new Map([...asnEv].map(([asn, evs]) => [asn, networkKind(evs)]));   // one kind per network, whatever its cities say
   for (const { dest, w, from, next } of leaves) {
-    const kind = kindOf.get(String(next.h.asn));
+    const ev = kindOf.get(String(next.h.asn)), kind = ev.kind;
     exits.push({ from, kind, dest });   // where it left the ISP's own routers ('' when none were saved)
     let k = handoffs.get(kind);
     if (!k) { k = { kind, dests: new Set(), pk: 0, nets: new Map() }; handoffs.set(kind, k); }
     k.dests.add(dest); k.pk += w;
     let net = k.nets.get(next.key);
-    if (!net) { net = { id: kind + '#' + next.key, asn: next.h.asn, as_name: next.h.as_name || '', city: next.h.city || '', cc: next.h.cc || '', ix: next.h.ix ? (next.h.ix.name || String(next.h.ix)) : '', dests: new Set(), pk: 0 }; k.nets.set(next.key, net); }
+    if (!net) { net = { id: kind + '#' + next.key, asn: next.h.asn, as_name: next.h.as_name || '', city: next.h.city || '', cc: next.h.cc || '', ix: next.h.ix ? (next.h.ix.name || String(next.h.ix)) : '', ev, dests: new Set(), pk: 0 }; k.nets.set(next.key, net); }
     net.dests.add(dest); net.pk += w;
   }
   for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
@@ -849,6 +861,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 
 // "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
-if (typeof module !== 'undefined') module.exports = { networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

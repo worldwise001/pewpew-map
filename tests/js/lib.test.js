@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -795,14 +795,31 @@ test('destPkts: destinations and packets, thousands separated', () => {
   assert.equal(destPkts(1, 0), '1 dest \u00b7 0 pkts'); assert.equal(destPkts(4, undefined), '4 dest \u00b7 0 pkts');
 });
 
-test('networkKind / ispRoutes: a network lands in exactly one handoff kind, its cities merged under it', () => {
-  assert.equal(networkKind(new Map([['peer', 2], ['other', 5]])), 'peer');   // typed evidence beats "nothing known"
-  assert.equal(networkKind(new Map([['peer', 1], ['transit', 3]])), 'transit');   // most common typed kind
-  assert.equal(networkKind(new Map([['peer', 2], ['transit', 2]])), 'transit');   // a tie goes to the stronger kind
-  assert.equal(networkKind(new Map([['peer', 9], ['exchange', 1]])), 'exchange');
-  assert.equal(networkKind(new Map([['other', 3]])), 'other');
-  assert.equal(networkKind(new Map()), 'other');
-  const R = (ip, asn, city, badge) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [] }];
+test('handoffEvidence / networkKind: the kind comes with the evidence, the strongest evidence wins', () => {
+  const ev = (h) => handoffEvidence(h);
+  const typed = (label) => ({ badges: [{ kind: 'network_type', label }] });
+  assert.deepEqual([ev({ ix: { name: 'EX-IX' } }).kind, ev({ ix: { name: 'EX-IX' } }).tag], ['exchange', 'EX-IX']);
+  assert.match(ev({ ix: { name: 'EX-IX' } }).why, /exchange address: EX-IX/);
+  assert.deepEqual([ev(typed('backbone?')).kind, ev(typed('backbone?')).tag, ev(typed('backbone?')).why], ['transit', 'backbone', 'network type: backbone']);
+  assert.equal(ev(typed('content')).kind, 'cloud / CDN'); assert.equal(ev(typed('ISP/cable')).kind, 'peer');
+  assert.equal(ev({ badges: [{ kind: 'anonymizer' }] }).why, 'hosting provider address');
+  assert.deepEqual([ev({}).kind, ev({}).why, ev(null).tag], ['other', 'no evidence', 'no evidence']);
+  assert.deepEqual([ev({ rel: 'upstream' }).kind, ev({ rel: 'neighbour' }).kind, ev({ rel: 'downstream' }).kind, ev({ rel: 'not adjacent' }).kind], ['transit', 'peer', 'peer', 'other']);
+  assert.match(ev({ rel: 'upstream' }).why, /BGP: .* provider/);
+  assert.equal(ev({ rel: 'upstream', ...typed('residential') }).kind, 'transit');   // BGP beats the type guess
+  assert.equal(ev({ rel: 'upstream', ix: { name: 'X' } }).kind, 'exchange');   // an exchange address beats BGP
+  const k = (...hs) => networkKind(hs.map(handoffEvidence));
+  assert.equal(k(typed('residential'), {}, {}).kind, 'peer');   // typed evidence beats "nothing known"
+  assert.equal(k(typed('residential'), typed('backbone'), typed('backbone')).kind, 'transit');   // most common typed kind
+  assert.equal(k(typed('residential'), typed('backbone')).kind, 'transit');   // a tie goes to the stronger kind
+  assert.equal(k(typed('residential'), { ix: { name: 'X' } }).kind, 'exchange');
+  assert.equal(k(typed('backbone'), typed('backbone'), { rel: 'neighbour' }).kind, 'peer');   // one BGP answer beats two type guesses
+  assert.deepEqual([k({}).kind, k().kind, k().n], ['other', 'other', 0]);
+  const r = k(typed('backbone?'), typed('backbone'), {});
+  assert.equal(r.why.startsWith('3 routers: 2 transit, 1 other.'), true); assert.match(r.why, /Decided by: network type: backbone/);
+  assert.deepEqual([...r.votes], [['transit', 2], ['other', 1]]); assert.equal(r.tag, 'backbone');
+  assert.equal(k(typed('backbone')).why, 'network type: backbone');   // one router: just its evidence
+  const R = (ip, asn, city, badge, extra) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [], ...extra }];
   const mk = (dest, path) => [dest, { hops: [...path, [{ ip: dest, asn: 64999 }]] }];
   // AS64510 is typed as an access network in two cities and untyped in a third and fourth
   const routes = new Map([
@@ -810,13 +827,14 @@ test('networkKind / ispRoutes: a network lands in exactly one handoff kind, its 
     mk('198.51.100.3', [R('192.0.2.3', 64510, 'Johannesburg')]), mk('198.51.100.4', [R('192.0.2.4', 64510, 'Hong Kong')]),
     mk('198.51.100.5', [R('192.0.2.5', 64520, 'Chicago', 'backbone?')])]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const r = ispRoutes(routes, hosts, 64500);
+  const out = ispRoutes(routes, hosts, 64500);
   const kindsOf = new Map();
-  for (const [kind, g] of r.handoffs) for (const n of g.nets) kindsOf.set(n.asn, (kindsOf.get(n.asn) || new Set()).add(kind));
+  for (const [kind, g] of out.handoffs) for (const n of g.nets) kindsOf.set(n.asn, (kindsOf.get(n.asn) || new Set()).add(kind));
   for (const [asn, kinds] of kindsOf) assert.equal(kinds.size, 1, `AS${asn} in ${[...kinds]}`);
-  const peer = r.handoffs.get('peer');
-  assert.equal(r.handoffs.has('other'), false);
+  const peer = out.handoffs.get('peer');
+  assert.equal(out.handoffs.has('other'), false);
   assert.deepEqual(peer.nets.map((n) => n.city).sort(), ['Hong Kong', 'Johannesburg', 'Nairobi']);   // Hong Kong's two rows are one
   assert.equal(peer.dests.size, 4);
-  assert.deepEqual(r.exits.filter((e) => e.dest !== '198.51.100.5').map((e) => e.kind), ['peer', 'peer', 'peer', 'peer']);
+  assert.equal(peer.nets[0].ev.n, 4); assert.match(peer.nets[0].ev.why, /^4 routers: 2 peer, 2 other\./);   // every row of a network carries the network's evidence
+  assert.deepEqual(out.exits.filter((e) => e.dest !== '198.51.100.5').map((e) => e.kind), ['peer', 'peer', 'peer', 'peer']);
 });
