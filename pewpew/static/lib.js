@@ -683,7 +683,9 @@ const isAmazon = (h) => AMAZON_ASN.has(String(h.asn)) || /amazon|amazonaws|\baws
 // known place are left out (routeHostOk).
 // The addresses of a collapsed run for its grey line: the first alone, or first .. last when that stays short.
 const runIps = (ips) => (ips.length < 2 ? ips[0] || '' : `${ips[0]} – ${ips[ips.length - 1]}`.length <= 34 ? `${ips[0]} – ${ips[ips.length - 1]}` : ips[0]);
-function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3, names = []) {
+// group: one node per step along the ISP's stretch (all its routers seen at that step, whatever their address), not one per
+// router, and each cloud keeps only its busiest incoming link, so the result is a trunk with leaves rather than a mesh.
+function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3, names = [], group = false) {
   const nodes = new Map(), links = new Map();
   const node = (id, init) => {
     let n = nodes.get(id);
@@ -708,6 +710,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
   const fam = new Set(names.flatMap(toks));
   for (const [, v] of routes) for (const h of hopSeq(v)) if (String(h.asn) === String(isp)) toks(h.as_name).forEach((t) => fam.add(t));
   const ours = (h) => !isAmazon(h) && (String(h.asn) === String(isp) || (!h.asn && !h.ix) || toks(`${h.as_name || ''} ${h.owner || ''}`).some((t) => [...fam].some((f) => t.startsWith(f))));
+  const ispNet = String(names[0] || '').split(' - ').pop().replace(/,.*$/, '').trim();
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const w = weightOf(dest) || 0, hs = [];
@@ -725,7 +728,9 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     let prev = 'gw', i = 0;
     while (i < hs.length && !hs[i].amz && ours(hs[i].h)) {
       const { key, h, ttls } = hs[i];
-      const n = node('r:' + key, { kind: 'router', ip: h.ip || '', name: h.name || '', net: hopNet(h), unannounced: !h.asn, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '' });
+      const n = group ? node('r:L' + (i + 1), { kind: 'router', ip: '', name: '', net: ispNet || hopNet(h), unannounced: false, asn: isp, as_name: '', city: '', cc: '', addrs: new Set() })
+        : node('r:' + key, { kind: 'router', ip: h.ip || '', name: h.name || '', net: hopNet(h), unannounced: !h.asn, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '' });
+      if (group && h.ip) n.addrs.add(h.ip);
       touch(n, dest, w, ttls, i + 1);
       link(prev, n.id, dest); prev = n.id; i++;
     }
@@ -746,6 +751,11 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     const en = xn.entries.get(next.key) || { ip: next.h.ip || '', name: next.h.name || '', city: next.h.city || '', ttls: new Set() };
     next.ttls.forEach((t) => t != null && en.ttls.add(t)); xn.entries.set(next.key, en);
   }
+  if (group) {   // a cloud hangs off one hop: the one most of its destinations left the ISP at
+    const best = new Map();
+    for (const l of links.values()) if (nodes.get(l.b)?.kind === 'exit') { const c = best.get(l.b); if (!c || l.dests.size > c.dests.size || (l.dests.size === c.dests.size && l.a < c.a)) best.set(l.b, l); }
+    for (const [k, l] of [...links]) if (nodes.get(l.b)?.kind === 'exit' && best.get(l.b) !== l) links.delete(k);
+  }
   let maxDepth = 0;
   for (const n of nodes.values()) if (n.kind === 'router') maxDepth = Math.max(maxDepth, n.depth);
   for (const n of nodes.values()) {
@@ -754,6 +764,9 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       n.entries = [...n.entries.values()].map((e) => ({ ...e, ttls: [...e.ttls].sort((x, y) => x - y) })).sort((x, y) => (x.ttls[0] ?? 99) - (y.ttls[0] ?? 99));
       n.label = n.net;
       n.sub = `${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}`;
+    } else if (n.addrs) {   // a step of the trunk: the ISP's name and how many routers answered there, then their addresses
+      n.ips = [...n.addrs].sort(); n.n = n.ips.length; n.ip = n.ips.length === 1 ? n.ips[0] : '';
+      n.label = n.n > 1 ? `${n.net} · ${n.n} routers` : n.net || n.ip; n.sub = n.net && n.n === 1 ? n.ip : runIps(n.ips);
     } else { n.label = n.net || n.ip || `AS${n.asn}`; n.sub = n.net && n.ip ? n.ip : ''; }   // the network (or the address alone) is the title; the address is the grey line under it
     n.ttls = [...n.ttls].sort((x, y) => x - y);
   }
@@ -845,6 +858,15 @@ function ispTree(g, root = 'wan') {
     const ks = (kids.get(id) || []).filter((k) => !seen.has(k));
     ks.forEach((k) => seen.add(k));
     if (!ks.length) { out.set(id, { level, off: slot++, parent: parent.get(id) || null }); return; }
+    const hopKids = ks.filter((k) => (kids.get(k) || []).length);
+    if (hopKids.length === 1) {   // a trunk: the one onward hop stays in this node's column, its leaves fan out either side (the nearer the end, the nearer the middle)
+      const leaves = ks.filter((k) => k !== hopKids[0]), h = Math.floor(leaves.length / 2);
+      for (const k of leaves.slice(0, h)) place(k, level + 1);
+      place(hopKids[0], level + 1);
+      for (const k of leaves.slice(h)) place(k, level + 1);
+      out.set(id, { level, off: out.get(hopKids[0]).off, parent: parent.get(id) || null });
+      return;
+    }
     ks.forEach((k) => place(k, level + 1));
     out.set(id, { level, off: (out.get(ks[0]).off + out.get(ks[ks.length - 1]).off) / 2, parent: parent.get(id) || null });
   };
@@ -858,12 +880,15 @@ function ispTree(g, root = 'wan') {
 // enough for its leaves, tall enough for its depth, never above `top`. A pure function of the tree, so equal trees give equal
 // spots. Returns Map id -> {x, y}.
 function ispTreeSpots(tree, wan, cx, box, dx = 90, dy = 56) {
-  const offs = [...tree.values()].map((t) => t.off), lv = Math.max(1, ...[...tree.values()].map((t) => t.level));
+  const parents = new Set([...tree.values()].map((t) => t.parent));
+  const top = Math.max(0, ...[...tree.entries()].filter(([id]) => parents.has(id)).map(([, t]) => t.level)) + 1;   // the leaves share one row above the last hop
+  const lvOf = (id, t) => (parents.has(id) ? t.level : Math.max(t.level, top));
+  const offs = [...tree.values()].map((t) => t.off), lv = Math.max(1, top);
   const span = Math.max(1, Math.max(...offs, 0) - Math.min(...offs, 0)), mid = offs.length ? (Math.min(...offs) + Math.max(...offs)) / 2 : 0;
   const sx = Math.max(34, Math.min(dx, ((box.w || 800) - 2 * (box.margin || 80)) / span));
   const sy = Math.max(26, Math.min(dy, (wan.y - (box.top ?? 60)) / lv));
   const out = new Map();
-  for (const [id, t] of tree) out.set(id, { x: cx + (t.off - mid) * sx, y: wan.y - t.level * sy });
+  for (const [id, t] of tree) out.set(id, { x: cx + (t.off - mid) * sx, y: wan.y - lvOf(id, t) * sy });
   return out;
 }
 // Where the WAN node sits: `dist` away from the gateway gw ({x, y}) towards the outward anchor ({x, y}); the gateway's own

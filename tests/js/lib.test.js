@@ -1034,3 +1034,38 @@ test('ispTreeSpots: grows upward from WAN, siblings spread evenly, parents centr
   const t3 = ispTree({ nodes: [...early.nodes, nd('x:A', 3)], links: [...early.links, { a: 'b', b: 'x:A', dests: new Set(['d']) }] });
   assert.ok(t3.get('x:Z').off < t3.get('x:A').off);
 });
+
+test('ispRouterGraph (group): parallel ISP routers at one step are one node, and each cloud hangs off a single hop', () => {
+  const b = (ttl, ip, owner) => ({ ttl, ip, owner });
+  const he = (ttl, ip) => ({ ttl, ip, asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' });
+  const cg = (ttl, ip) => ({ ttl, ip, asn: 174, as_name: 'COGENT - Cogent Communications, US' });
+  const r1 = { chain: [b(2, '192.0.2.1', 'EXAMPLE-ICN21'), b(3, '192.0.2.10', 'EXAMPLENET-5'), he(4, '198.51.100.1')] };
+  const r2 = { chain: [b(2, '192.0.2.2', 'EXAMPLE-ICN21'), b(3, '192.0.2.11', 'EXAMPLENET-5'), he(4, '198.51.100.1')] };
+  const r3 = { chain: [b(2, '192.0.2.1', 'EXAMPLE-ICN21'), b(3, '192.0.2.12', 'EXAMPLENET-5'), b(4, '192.0.2.20', 'EXAMPLENET-5'), cg(5, '198.51.100.9')] };
+  const r4 = { chain: [b(2, '192.0.2.1', 'EXAMPLE-ICN21'), cg(3, '198.51.100.9')] };
+  const routes = new Map([['203.0.113.1', r1], ['203.0.113.2', r2], ['203.0.113.3', r3], ['203.0.113.4', r4]]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
+  const hops = g.nodes.filter((n) => n.kind === 'router').sort((x, y) => x.depth - y.depth);
+  assert.deepEqual(hops.map((n) => [n.id, n.n, n.label]), [['r:L1', 2, 'Bell Canada · 2 routers'], ['r:L2', 3, 'Bell Canada · 3 routers'], ['r:L3', 1, 'Bell Canada']]);
+  assert.equal(hops[2].sub, '192.0.2.20');
+  assert.equal(hops[0].sub, '192.0.2.1 – 192.0.2.2');
+  const into = (id) => g.links.filter((l) => l.b === id).map((l) => l.a);
+  assert.equal(into('x:AS6939').length, 1);
+  assert.deepEqual(into('x:AS174'), ['r:L1']);   // one route left at L1, one at L3: a tie goes to the smaller id
+  assert.equal(g.links.filter((l) => l.b === 'x:AS174').length, 1);
+});
+
+test('ispTree: the trunk stays in one column and every level\'s leaves fan out either side without crossing', () => {
+  const nd = (id, ttl) => ({ id, ttls: [ttl], dests: new Set(['d']) });
+  const L = (a, b) => ({ a, b, dests: new Set(['d']) });
+  const g = { nodes: [nd('wan', 0), nd('r:L1', 1), nd('r:L2', 2), nd('r:L3', 3), nd('x:A', 2), nd('x:B', 2), nd('x:C', 3), nd('x:D', 4), nd('x:E', 4)],
+    links: [L('wan', 'r:L1'), L('r:L1', 'r:L2'), L('r:L2', 'r:L3'), L('r:L1', 'x:A'), L('r:L1', 'x:B'), L('r:L2', 'x:C'), L('r:L3', 'x:D'), L('r:L3', 'x:E')] };
+  const t = ispTree(g), col = ['wan', 'r:L1', 'r:L2', 'r:L3'].map((k) => t.get(k).off);
+  assert.ok(col.every((o) => o === col[0]));
+  const left = (k) => t.get(k).off < col[0];
+  assert.ok(left('x:A') !== left('x:B'));   // L1's leaves are split about the trunk
+  // nested: a deeper level's leaves lie between the shallower level's
+  const offs = (ks) => ks.map((k) => t.get(k).off);
+  assert.ok(Math.min(...offs(['x:A', 'x:B'])) < Math.min(...offs(['x:D', 'x:E'])) && Math.max(...offs(['x:A', 'x:B'])) > Math.max(...offs(['x:D', 'x:E'])));
+});
