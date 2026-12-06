@@ -322,6 +322,7 @@ class State:
         self.hosts, self.flows = {}, {}
         self.geo, self.store = geo, store
         self.self_ips, self.gateway = self_ips, gateway
+        self.self_name = None  # this machine's label; None = its hostname
         self.exclude = exclude            # dict: udp ports set, tcp ports-with-self set
         self.pending = collections.defaultdict(lambda: [0, 0])
         self.hits = collections.defaultdict(lambda: [0, 0])
@@ -500,7 +501,7 @@ class State:
             if label:
                 h.hostname, h.hn_prio = label, 5
             elif kind == "self":
-                h.hostname, h.hn_prio = socket.gethostname().split(".")[0], 5
+                h.hostname, h.hn_prio = self.self_name or socket.gethostname().split(".")[0], 5
             if ip in self.dns_map:
                 h.add_name(self.dns_map[ip])
             if kind == "remote":
@@ -1366,7 +1367,10 @@ def main():
             watch.append((ipaddress.ip_network(net.strip(), strict=False), label.strip()))
         except ValueError:
             ap.error(f"bad --watch {w!r}")
-    self_ips, gw = local_addrs(args.iface)
+    if args.source == "demo":  # made-up LAN: screenshots of the demo must not show the real machine or network
+        self_ips, gw = {"192.168.1.23"}, "192.168.1.1"
+    else:
+        self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, HERE)
     geo = Geo(city, asn)
     global HINTS
@@ -1378,6 +1382,8 @@ def main():
     store = Store(args.db)
     state = State(geo, store, self_ips, gw,
                   {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch)
+    if args.source == "demo":
+        state.self_name = "demo-laptop"
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
     lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan)
@@ -1402,7 +1408,9 @@ def main():
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
     Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
     Handler.topology = poller
-    if not args.offline:  # which CDN/anycast PoPs serve us: places anycast hosts where they really are
+    # Which CDN/anycast PoPs serve us: places anycast hosts where they really are. Skipped for --demo:
+    # the traffic is made up, and real PoPs would reveal where the machine running the demo is.
+    if not args.offline and args.source != "demo":
         Handler.pops = pops.PopFinder(geo=geo)
         threading.Thread(target=Handler.pops.run, daemon=True, name="pops").start()
 
