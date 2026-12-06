@@ -1,0 +1,100 @@
+import subprocess
+import unittest
+
+from pewpew import procs
+
+LSOF = """p100
+cGoogle\\x20Chrome
+f20
+PTCP
+n192.0.2.5:50000->203.0.113.9:443
+f21
+PUDP
+n*:5353
+f22
+PTCP
+n[2001:db8::5]:50001->[2001:db8:0:0::9]:443
+p200
+ccurl
+f3
+PTCP
+n*:8080
+f4
+PUDP
+n192.0.2.5:60000->198.51.100.1:53
+"""
+
+SS = """tcp ESTAB 0 0 192.0.2.5:50000 203.0.113.9:443 users:(("firefox",pid=42,fd=9))
+udp UNCONN 0 0 0.0.0.0:68 0.0.0.0:* users:(("dhclient",pid=7,fd=6))
+tcp ESTAB 0 0 [2001:db8::5]:50001 [2001:db8::9]:443
+"""
+
+
+class Parse(unittest.TestCase):
+    def test_lsof(self):
+        t = procs.parse_lsof(LSOF)
+        self.assertEqual(t[("tcp", 50000, "203.0.113.9", 443)], ("Google\\x20Chrome", 100))
+        self.assertEqual(t[("tcp", 50001, "2001:db8::9", 443)][1], 100)   # compressed, brackets gone
+        self.assertEqual(t[("udp", 60000, "198.51.100.1", 53)], ("curl", 200))
+        self.assertEqual(len(t), 3)   # listeners and unconnected sockets skipped
+
+    def test_ss(self):
+        t = procs.parse_ss(SS)
+        self.assertEqual(t, {("tcp", 50000, "203.0.113.9", 443): ("firefox", 42)})
+
+    def test_name_unescape(self):
+        self.assertEqual(procs.lsof_name("Google\\x20Chrome"), "Google Chrome")
+
+
+class Read(unittest.TestCase):
+    def test_missing_tool(self):
+        self.assertEqual(procs.read_table(which=lambda _: None), {})
+
+    def test_tool_fails(self):
+        def boom(*a, **k):
+            raise PermissionError
+        self.assertEqual(procs.read_table(run=boom, which=lambda n: n == "lsof"), {})
+        def slow(*a, **k):
+            raise subprocess.TimeoutExpired("lsof", 1)
+        self.assertEqual(procs.read_table(run=slow, which=lambda n: n == "lsof"), {})
+
+    def test_reads_lsof(self):
+        run = lambda *a, **k: subprocess.CompletedProcess(a, 0, stdout=LSOF)
+        t = procs.read_table(run=run, which=lambda n: n == "lsof")
+        self.assertEqual(t[("tcp", 50000, "203.0.113.9", 443)], ("Google Chrome", 100))
+
+
+class Attr(unittest.TestCase):
+    def test_grace(self):
+        now = [0.0]
+        tables = [{("tcp", 1, "203.0.113.9", 443): ("curl", 5)}, {}]
+        a = procs.Attribution(reader=lambda: tables.pop(0), clock=lambda: now[0])
+        a.refresh()
+        self.assertEqual(a.lookup("tcp", 1, "203.0.113.9", 443), ("curl", 5))
+        now[0] = 5
+        a.refresh()
+        self.assertEqual(a.lookup("tcp", 1, "203.0.113.9", 443), ("curl", 5))   # closed a moment ago
+        self.assertIsNone(a.lookup("tcp", 2, "203.0.113.9", 443))
+        now[0] = 100
+        a.reader = lambda: {}
+        a.refresh()
+        self.assertIsNone(a.lookup("tcp", 1, "203.0.113.9", 443))
+
+
+class Tally(unittest.TestCase):
+    def test_tally_ranked(self):
+        d = {}
+        for n, ts in (("a", 1), ("b", 2), ("b", 3)):
+            procs.tally(d, n, ts)
+        self.assertEqual(procs.ranked(d), [{"name": "b", "count": 2, "last": 3}, {"name": "a", "count": 1, "last": 1}])
+
+    def test_bounded(self):
+        d = {}
+        for i in range(procs.KEEP + 5):
+            procs.tally(d, f"p{i}", i)
+        self.assertEqual(len(d), procs.KEEP)
+        self.assertIn(f"p{procs.KEEP + 4}", d)
+
+
+if __name__ == "__main__":
+    unittest.main()
