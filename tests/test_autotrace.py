@@ -87,7 +87,7 @@ class AutoTraceTest(unittest.TestCase):
         threading.Timer(0.3, lambda: (seen.append(t.status()), lk.running.pop("1.1.1.1"))).start()
         t.run_one("1.1.1.1")
         self.assertEqual([a[0] for a in seen[0]["active"]], ["1.1.1.1"])
-        self.assertEqual(seen[0]["next"], [["8.8.4.4", 99], ["9.9.9.9", 10]])   # busiest first, with bytes
+        self.assertEqual(seen[0]["next"], [["8.8.4.4", 99, 0], ["9.9.9.9", 10, 0]])   # busiest first, with bytes
         after = t.status()
         self.assertEqual((after["active"], [r[0] for r in after["recent"]]), ([], ["1.1.1.1"]))
 
@@ -183,6 +183,15 @@ class RefreshAllTest(unittest.TestCase):
         t = autotrace.AutoTracer(FakeLookups(), burst=0)
         self.assertEqual(t.set_refresh(1), 5)
         self.assertEqual(t.set_refresh(10 ** 7), 7 * 24 * 60)
+
+
+class NextUpTest(unittest.TestCase):
+    def test_next_shows_real_bytes_not_the_priority_key(self):
+        t = autotrace.AutoTracer(FakeLookups(), burst=0)
+        st = fake_state([("8.8.8.8", "remote", 5000)])
+        st.hosts["8.8.8.8"].geo = None   # unplaced: need 2, so the heap key carries 2 * TIER on top of the bytes
+        t.sweep(st)
+        self.assertEqual(t.status()["next"], [["8.8.8.8", 5000, 2]])
 
 
 class DefaultsTest(unittest.TestCase):

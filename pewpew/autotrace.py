@@ -198,7 +198,8 @@ class AutoTracer:
                     "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
                     "prefixes": len(self.prefix_done),
                     "active": [[ip, round(time.time() - t0)] for ip, t0 in self.active.items()],
-                    "next": [[ip, -w] for w, _s, ip in heapq.nsmallest(8, self.heap)],   # [ip, bytes] busiest first
+                    # [ip, bytes seen, need] busiest first; the heap key is bytes plus TIER * need (see candidates), so split it
+                    "next": [[ip, -w % TIER, -w // TIER] for w, _s, ip in heapq.nsmallest(8, self.heap)],
                     "recent": [[ip, round(time.time() - t)] for ip, t in reversed(self.recent)]}
 
     def start(self, state, sweep_every=10):

@@ -30,7 +30,7 @@ function renderTraceQueue() {
       <dt>skipped</dt><dd>${q.skipped.toLocaleString()} <span class="note">(a neighbour in the same prefix was traced)</span></dd>
       <dt>prefixes covered</dt><dd>${q.prefixes.toLocaleString()}</dd></dl>
     <h3>Tracing now</h3>${rows(q.active, (r) => ` · ${r[1]}s`)}
-    <h3>Next up</h3>${rows(q.next, (r) => ` · ${fmtB(r[1])} seen`)}
+    <h3>Next up</h3>${rows(q.next, (r) => ` · ${r[2] === 2 ? 'unplaced · ' : r[2] === 1 ? 'location unsure · ' : ''}${fmtB(r[1])} seen`)}
     ${q.queued > q.next.length ? `<div class="note">…and ${(q.queued - q.next.length).toLocaleString()} more</div>` : ''}
     <h3>Just finished</h3>${rows(q.recent, (r) => ` · ${r[1]}s ago`)}
     <div class="note">Results place hosts and hop dots on the map (<b>r</b> toggles routes).</div>`;
