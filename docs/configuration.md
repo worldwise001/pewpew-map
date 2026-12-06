@@ -64,7 +64,7 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 
 | Flag | What it does |
 |---|---|
-| `--auto-trace N` | background traceroutes, N at a time (default 4; 0 = off). Always off with `--demo` or `--offline` |
+| `--auto-trace N` | background traceroutes, N at a time (default 12, at most 32; 0 = off). Always off with `--demo` or `--offline` |
 | `--trace-refresh MINUTES` | trace any host again once its saved route is this old, busy or not (default 60, an hour; raise it, for example to 1440 for a day, to trace less). The settings panel's "refresh every route" changes it while running (1 hour, 6 hours, a day) |
 | `--retrace-active MINUTES` | trace a host again this often while it has live traffic (default 10; 0 = only the `--trace-refresh` interval). The settings panel's "re-trace busy paths" changes it while running, and the page remembers the choice |
 | `--trace-burst SECONDS` | trace faster for this long after start, while every host is new: 4 more at a time and a start every 0.5 s (default 600; 0 = off) |
