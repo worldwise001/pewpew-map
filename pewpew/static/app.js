@@ -407,6 +407,7 @@ function onBatch(msg) {
     if (inbound) { inCount += n; (isRemote(hs) ? hs : hd).inb += n; }
     const bump = Math.min(3, 0.4 + Math.log10(1 + bytes) * 0.35);
     hs.act += bump; hd.act += bump; hs.seen = hd.seen = now;
+    hs.win = (hs.win || 0) + bytes; hd.win = (hd.win || 0) + bytes;   // bytes in the last minute or so (decays: see WIN_TAU)
     const l = linkFor(s, d);
     l.act += bump; l.last = now; l.e = e; if (err) l.errAct = Math.max(l.errAct, err); if (inbound) l.inb = true;
     const dl = devLinksFor(l, gw);
@@ -891,11 +892,15 @@ function locTag(h) {
 }
 
 // ------------------------------------------------------------------ render loop
+// Dots grow with the traffic through them over a window of about a minute (a decayed byte count), not the last packet.
+const WIN_TAU = 45;   // seconds: bytes count for roughly this long
+const winSize = (bytes) => Math.min(7, Math.log10(1 + (bytes || 0) / 2000) * 2.2);   // extra radius in px: 2 KB ~ +0.7, 20 KB ~ +2.3, 2 MB ~ +6.6
 let lastFrame = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
   const decay = Math.exp(-dt / 1.6);
-  for (const h of S.hosts.values()) h.act *= decay;
+  const wdecay = Math.exp(-dt / WIN_TAU);
+  for (const h of S.hosts.values()) { h.act *= decay; if (h.win) h.win *= wdecay; }
   for (const l of S.links.values()) { l.act *= decay; l.errAct *= Math.exp(-dt / 6); }
   for (const d of S.devices.values()) d.act *= decay;
   for (const l of S.devLinks.values()) l.act *= decay;
@@ -1067,7 +1072,7 @@ function drawLinksAndDots(now, k) {
   rebuildClusters(cut);
   for (const c of clusters.values()) for (const h of (c.length > 1 ? [clusterLead(c)] : c)) {
     const p = pt(h.ll); if (!p) continue;
-    const r = (1.6 + Math.min(4, (c.length > 1 ? c.reduce((a, x) => a + x.act, 0) : h.act) * 0.9)) / sk;
+    const r = (1.6 + Math.max(Math.min(4, h.act * 0.9), winSize(c.length > 1 ? c.reduce((a, x) => a + (x.win || 0), 0) : h.win))) / sk;
     const dim = selOn && !selHas(h.ip) && !(S.sel.type === 'host' && S.sel.peers?.has(h.ip));
     const col = remoteDotColor(h), f = selHas(h.ip) ? 1 : freshness(h.seen, now);
     ctx.fillStyle = alpha(col, (dim ? 0.25 : 0.9) * f);
@@ -1089,9 +1094,11 @@ function hopDotLabel(d) {
   return r.city ? `${r.city}${r.cc ? ', ' + r.cc : ''}` : `${d.ll[1].toFixed(1)}, ${d.ll[0].toFixed(1)}`;
 }
 function drawHopDots(k) {
-  const s = 3.8 / zs(k);   // routers and hops stay readable without selecting a destination
   for (const d of S.hopDots.values()) {
     const p = pt(d.ll); if (!p) continue;
+    let through = 0;
+    for (const ip of d.dests) through += S.hosts.get(ip)?.win || 0;   // traffic of the hosts whose paths cross this dot, over the window
+    const s = (3.8 + Math.min(6, winSize(through) * 0.9)) / zs(k);   // routers and hops stay readable, and grow as traffic passes through
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
     const col = r?.asn ? hashHue(r.asn) : '#cbd5e1', guess = hopDotIsGuess([...d.routers.values()]);
@@ -1106,7 +1113,10 @@ function drawHopDots(k) {
 }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
 const HUB_NAMES = new Set(HUBS.map((h) => h[0]));
-const LABEL_FADE_MS = 6000, LABEL_MAX = 24;
+// An EC2 instance, by its default name (ec2-1-2-3-4.compute-1.amazonaws.com) or by the published AWS range it sits in.
+const isEc2 = (h) => /^ec2-[\d-]+\.[\w.-]*amazonaws\.com$/i.test(h.hostname || (h.names || [])[0] || '') || h.geo?.cloud?.service === 'EC2';
+const nameTag = (h) => { const nm = label(h); return nm.length > 30 ? nm.slice(0, 29) + '…' : nm; };   // just the name: how it was placed is in the panel
+const LABEL_FADE_MS = 1500, LABEL_MAX = 24;
 const labelHot = new Map();   // ip -> last time it was busy enough to be named
 // A fixed pseudo-random offset (px) from a dot for its name: the same ip always gets the same spots, attempt i the next one.
 function labelSpot(ip, i) {
@@ -1120,19 +1130,30 @@ function drawGlobalLabels(z) {
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
   const k = z ? z.k : 1;
-  // Names stay where they appeared and fade out: a host is named while it is busy and for a few seconds after, its label
+  // Names stay where they appeared and fade out: a host is named while it is busy and for 1.5 seconds after, its label
   // scattered a little (the same way every frame) around its dot, so a busy place keeps its recent names, not only the latest.
   const nowMs = Date.now();
   const hosts = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (!S.inboundOnly || h.inb));
   for (const h of hosts) if (h.act > 0.5) labelHot.set(h.ip, nowMs);
   for (const [ip, t] of labelHot) if (nowMs - t > LABEL_FADE_MS) labelHot.delete(ip);
-  const top = hosts.filter((h) => labelHot.has(h.ip) || selHas(h.ip))
-    .sort((a, b) => (selHas(b.ip) - selHas(a.ip)) || (labelHot.get(b.ip) || 0) - (labelHot.get(a.ip) || 0)).slice(0, LABEL_MAX);
+  const hot = hosts.filter((h) => labelHot.has(h.ip) || selHas(h.ip))
+    .sort((a, b) => (selHas(b.ip) - selHas(a.ip)) || (labelHot.get(b.ip) || 0) - (labelHot.get(a.ip) || 0));
+  // EC2 instances get one "EC2 ×n" label per place instead of a long name each
+  const ec2 = new Map(), top = [];
+  for (const h of hot) {
+    if (!isEc2(h)) { top.push({ h, t: nameTag(h), hotAt: labelHot.get(h.ip), sel: selHas(h.ip) }); continue; }
+    const g = ec2.get(h.bkey);
+    if (g) { g.sel = g.sel || selHas(h.ip); continue; }   // hot is sorted: the first is the most recent
+    const e = { h, hotAt: labelHot.get(h.ip), sel: selHas(h.ip) };
+    ec2.set(h.bkey, e); top.push(e);
+  }
+  for (const e of ec2.values()) e.t = `EC2 ×${hosts.filter((x) => x.bkey === e.h.bkey && isEc2(x)).length}`;
+  top.splice(LABEL_MAX);
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
-  for (const h of top) {
+  for (const { h, t, hotAt, sel } of top) {
     const p = pt(h.ll); if (!p) continue;
-    const s = toScreen(p, z), nm = label(h), t = `${nm.length > 30 ? nm.slice(0, 29) + '…' : nm} · ${locTag(h)[0]}`, tw = ctx.measureText(t).width, sel = selHas(h.ip);
+    const s = toScreen(p, z), tw = ctx.measureText(t).width;
     let spot = null;
     for (let i = 0; i < 6 && !spot; i++) {
       const [dx, dy] = labelSpot(h.ip, i), x = dx < 0 ? s[0] + dx - tw : s[0] + dx, y = s[1] + dy;
@@ -1140,7 +1161,7 @@ function drawGlobalLabels(z) {
     }
     if (!spot) continue;
     placed.push([spot[0], spot[1], tw]);
-    ctx.globalAlpha = sel ? 1 : Math.max(0.15, 1 - (nowMs - (labelHot.get(h.ip) || nowMs)) / LABEL_FADE_MS);
+    ctx.globalAlpha = sel ? 1 : Math.max(0.1, 1 - (nowMs - (hotAt || nowMs)) / LABEL_FADE_MS);
     ctx.fillStyle = '#04060cbb'; ctx.fillRect(spot[0] - 2, spot[1] - 7, tw + 4, 14);
     ctx.fillStyle = sel ? '#fff' : '#fda4af'; ctx.fillText(t, spot[0], spot[1]);
     ctx.globalAlpha = 1;
