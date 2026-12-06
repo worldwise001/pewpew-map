@@ -1,0 +1,61 @@
+# Notes for AI coding agents
+
+pewpew is a public repo, written mostly by AI agents under human direction. Read this before changing it.
+
+## Hard rules
+
+- **No private data in the repo.** That means no real IPs, hostnames, MACs, locations, account IDs, paths under a user's home, or captures. For examples, use documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`) or well-known public services.
+- **Secrets come only from environment variables:** `PEWPEW_AUTH`, `PEWPEW_MIKROTIK_PASSWORD`, `SHODAN_API_KEY`, `PEERINGDB_API_KEY`. Never take them as flags, write them to files or log them.
+- **`hints.json` holds generic, public facts only:** CDN edge ASNs, naming schemes, single-site networks. Its `prefix` section stays empty (a test enforces this). User-specific corrections go in a separate file passed with `--hints`, outside the repo.
+- **Don't bundle third-party datasets.** TeleGeography cable data is CC BY-NC-SA: it is fetched at runtime, cached, and shown with attribution. The same goes for MaxMind databases, cloud IP ranges and PeeringDB.
+- **Screenshots and demos come from `--demo`, with home pinned by URL** (for example `?lat=37.77&lon=-122.42`, San Francisco). Demo mode deliberately fakes the local machine and LAN and skips the CDN PoP probe, so nothing reveals where it runs. Check every image for real hostnames, LAN addresses or locations before committing it.
+- **Stdlib only on the server.** No pip dependencies at runtime. The frontend is plain JS with d3 from a CDN; there is no build step.
+- **Commits stay small and focused**: one concern per commit, not a pile of unrelated changes.
+
+## Layout
+
+| File | Role |
+|---|---|
+| `server.py` | CLI, `State` (hosts, links, geo refinement, `geo_worker`), HTTP handler, demo generator |
+| `collectors.py` | tshark JSON parsing, NetFlow v5/v9/IPFIX and TZSP decoding |
+| `geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
+| `geohint.py` | gazetteer (IATA, CLLI, cities) and hostname parsing |
+| `hints.py`, `hints.json` | hints loader and the generic hints |
+| `cloud.py` | cloud provider IP-range parsers and longest-prefix lookup |
+| `pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
+| `infra.py` | submarine cables, IXPs and facilities for the overlay |
+| `lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
+| `mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
+| `store.py` | SQLite cache and the per-minute history rollup |
+| `static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
+
+## Placement
+
+Getting locations right is most of the subtle work; see [docs/locations.md](docs/locations.md). Principles:
+
+- Never draw a country-only location as if it were precise. Such hosts stay hidden until the user asks for unplaced hosts.
+- Prefer authoritative sources: a provider's own published ranges beat GeoIP, and GeoIP beats guesses.
+- Whenever a dot's position changes, its `loc_src` must say why, because the UI shows it.
+
+## Checks
+
+```bash
+python3 -m unittest discover -s tests -t .
+ruff check .
+node --check static/app.js static/hits.js
+```
+
+Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/test_pops.py` do. CI enforces a coverage floor; see `pyproject.toml`.
+
+## Untested areas
+
+- Every MikroTik path: Traffic Flow IPFIX/NetFlow, the TZSP stream and REST topology. They are written from RouterOS documentation and tested only with synthetic data.
+- Platforms other than macOS and Linux.
+
+## Be gentle with free APIs
+
+PeeringDB, RDAP, RIPEstat, Team Cymru and the cloud range lists are free services. Cache in SQLite with long TTLs, batch where possible, send every PeeringDB call through `lookups.PeeringDB` (spacing plus 429 backoff), and never fetch in a loop while testing: stub the network instead.
+
+## Memory
+
+pewpew is meant to run for weeks on a small VM. Keep every in-memory structure bounded: hosts and flows are pruned, caches are capped, and live tshark runs with `-M` so its session state resets.
