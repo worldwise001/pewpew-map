@@ -42,6 +42,15 @@ class MMDBTest(unittest.TestCase):
         with self.assertRaises(ValueError):
             MMDB(p)
 
+    def test_corrupt_database_means_no_data_not_a_crash(self):
+        from unittest import mock
+        bad = mock.Mock()
+        bad.get.side_effect = IndexError("mmap index out of range")
+        self.assertEqual(Geo(bad, None).lookup("93.184.216.34"), {})
+        loop = mock.Mock()
+        loop.get.side_effect = RecursionError
+        self.assertEqual(Geo(None, loop).lookup("93.184.216.34"), {})
+
     def test_geo_lookup_city_country_and_anycast(self):
         c = MMDB(build_mmdb(self.path("city.mmdb"), [
             ("81.2.69.0/24", city(51.5, -0.1, "GB", "United Kingdom", "London", 20)),

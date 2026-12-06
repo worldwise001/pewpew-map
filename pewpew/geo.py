@@ -257,8 +257,8 @@ class Geo:
                 r = self.asn.get(ip) or {}
                 if r.get("autonomous_system_number"):
                     g.update(asn=r["autonomous_system_number"], as_name=r.get("autonomous_system_organization", ""))
-        except ValueError:
-            pass
+        except (ValueError, IndexError, struct.error, RecursionError):
+            pass   # a truncated/corrupt .mmdb reads past its end or loops through pointers: treat as "no data"
         hint = self.hint_ranges.lookup(ip) if self.hint_ranges else None
         cl = self.cloud.lookup(ip) if self.cloud else None
         prov = is_anycast(ip)
