@@ -1,6 +1,10 @@
 # Configuration
 
+`pewpew --help` lists every flag. From a checkout, `python3 server.py` takes the same arguments.
+
 ## Sources
+
+Pick where traffic comes from with `--source`.
 
 | `--source` | What it reads | Needs |
 |---|---|---|
@@ -10,29 +14,34 @@
 | `tzsp` | MikroTik `/tool sniffer` stream on UDP 37008, decoded by tshark | tshark |
 | `demo` | made-up traffic | nothing |
 
+For `flow` and `tzsp` on MikroTik, see [mikrotik.md](mikrotik.md).
+
 ## GeoIP
 
-Locations come from MaxMind `.mmdb` files, read offline by a built-in reader. Get the free [GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data) City and ASN databases. Then do one of:
+Locations come from MaxMind `.mmdb` files, read offline by a built-in reader. Without them the map still works, but remote hosts aren't placed.
 
-- pass `--mmdb path/GeoLite2-City.mmdb --mmdb path/GeoLite2-ASN.mmdb`;
-- set `PEWPEW_MMDB` or `PEWPEW_GEOIP_DIR`;
-- put the files in the checkout, next to `server.py`.
+1. Get the free [GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data) City and ASN databases.
+2. Pass both files: `--mmdb path/GeoLite2-City.mmdb --mmdb path/GeoLite2-ASN.mmdb`.
 
-The usual system GeoIP directories are checked too. Without them, the map still works, but remote hosts aren't placed.
+Instead of `--mmdb`, you can:
+
+- set `PEWPEW_MMDB` or `PEWPEW_GEOIP_DIR`
+- put the files in the checkout, next to `server.py`
+- leave them in one of the usual system GeoIP directories, which are checked too
+
+How pewpew improves on plain GeoIP: [locations.md](locations.md).
 
 ## Flags
 
-```
---watch IP[/LEN][=LABEL]   your public IPs / DNAT targets (homelab inbound view)
---bind 0.0.0.0 --auth user:pass   view from other machines (also $PEWPEW_AUTH)
---auto-trace N             background traceroutes, N at a time (default 2; 0 = off; off with --demo/--offline)
---mikrotik URL             RouterOS REST endpoint for switch topology and hostnames (repeatable)
---retention 7d             history kept for /hits
---offline                  no outbound lookups at all (see Privacy)
---shodan                   enable Shodan (SHODAN_API_KEY from env, else keyless InternetDB)
-```
-
-`python3 server.py --help` lists everything.
+| Flag | What it does |
+|---|---|
+| `--watch IP[/LEN][=LABEL]` | your public IPs / DNAT targets (homelab inbound view) |
+| `--bind 0.0.0.0 --auth user:pass` | view from other machines (`--auth` can also come from `$PEWPEW_AUTH`) |
+| `--auto-trace N` | background traceroutes, N at a time (default 2; 0 = off; off with `--demo`/`--offline`) |
+| `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable) |
+| `--retention 7d` | history kept for `/hits` |
+| `--offline` | no outbound lookups at all (see [privacy.md](privacy.md)) |
+| `--shodan` | enable Shodan (`SHODAN_API_KEY` from env, else keyless InternetDB) |
 
 ## Keys
 
@@ -52,6 +61,8 @@ The usual system GeoIP directories are checked too. Without them, the map still 
 | `esc` | close the panel |
 | `0` | reset zoom |
 
+Click legend chips to hide categories.
+
 ## Home location
 
 pewpew uses, best first:
@@ -61,6 +72,6 @@ pewpew uses, best first:
 3. the server's guess: GeoIP of your public IP, else your nearest Cloudflare/Fastly/CloudFront PoP
 4. your timezone
 
-Press `l` to ask the browser for your location again. Click legend chips to hide categories.
+Press `l` to ask the browser for your location again.
 
 To pin home from the URL instead (handy for a Grafana embed or a shared screenshot), add `?lat=37.77&lon=-122.42`.

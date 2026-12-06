@@ -1,51 +1,95 @@
 # MikroTik
 
 > [!CAUTION]
-> **None of the MikroTik options have been tested against real RouterOS hardware yet**: not IPFIX/NetFlow from Traffic Flow, not the TZSP sniffer stream, not the REST topology poller. They follow MikroTik's documentation and are covered by unit tests with synthetic data. Reports and fixes are welcome.
+> **None of the MikroTik options have been tested against real RouterOS hardware yet.** That covers IPFIX/NetFlow from Traffic Flow, the TZSP sniffer stream and the REST topology poller. They follow MikroTik's documentation and are covered by unit tests with synthetic data. Reports and fixes are welcome.
 
 ## Run pewpew in a VM
 
 pewpew is meant to run on a small VM. The router and switches send it data; nothing runs on the MikroTik itself.
 
-**1. Flows (IPFIX recommended).** On the router, with `192.0.2.10` standing for your pewpew VM:
+Start with step 1. Steps 2 and 3 are optional.
+
+In the examples, `192.0.2.10` stands for your pewpew VM.
+
+## 1. Send flows (IPFIX recommended)
+
+On the router:
 
 ```
 /ip/traffic-flow/set enabled=yes interfaces=all active-flow-timeout=1m
 /ip/traffic-flow/target/add dst-address=192.0.2.10 port=2055 version=ipfix
 ```
 
+On the VM:
+
 ```bash
-python3 server.py --source flow --listen-port 2055 --allow-exporter <router-ip> --watch <your-wan-ip>=wan
+pewpew --source flow --listen-port 2055 --allow-exporter <router-ip> --watch <your-wan-ip>=wan
 ```
+
+Notes on the router settings:
 
 - `active-flow-timeout=1m`: the default of 30m means long connections only show up every half hour.
 - IPFIX carries IPv6 plus post-NAT addresses and ports. NAT fields are on by default under `/ip/traffic-flow/ipfix`.
 - v9 and v5 also work.
-- Traffic Flow only sees packets that reach the router's CPU. Hardware-offloaded bridging between switch-chip ports is invisible, and so are mirrored packets. Use a mirror port with `--source tshark` (or TZSP) on the VM if you want LAN-internal traffic. FastTracked connections may also be under-counted.
-- The collector's own port and the other common flow ports (2055, 4739, 6343, 9995, 9996) plus TZSP 37008 are **dropped from the map**, so the feed doesn't draw itself. Add more with `--exclude-port`.
 
-**2. Packets instead of flows (optional).** Stream a sniffer to the VM:
+MikroTik's Traffic Flow documentation: <https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/traffic-flow/>
+
+### What Traffic Flow doesn't see
+
+Traffic Flow only sees packets that reach the router's CPU.
+
+- Hardware-offloaded bridging between switch-chip ports is invisible.
+- Mirrored packets are invisible too.
+- FastTracked connections may be under-counted.
+
+If you want LAN-internal traffic, use a mirror port with `--source tshark` on the VM, or TZSP (step 2).
+
+### Ports left off the map
+
+UDP traffic on the common collector ports is dropped from the map, so the feed doesn't draw itself:
+
+- 2055, 4739, 6343, 9995 and 9996 (flow)
+- 37008 (TZSP)
+
+Add more with `--exclude-port`. If you listen on a port that isn't in this list, add it the same way.
+
+## 2. Send packets instead of flows (optional)
+
+Stream a sniffer to the VM. On the router:
 
 ```
 /tool/sniffer/set streaming-enabled=yes streaming-server=192.0.2.10:37008 filter-stream=yes
 /tool/sniffer/start
 ```
 
+On the VM:
+
 ```bash
-python3 server.py --source tzsp
+pewpew --source tzsp
 ```
 
-**3. Switch hops and hostnames (optional).** Create a read-only REST user on each device:
+## 3. Add switch hops and hostnames (optional)
+
+Create a read-only REST user on each device:
 
 ```
 /user/group/add name=pewpew-ro policy=read,api,rest-api
 /user/add name=pewpew group=pewpew-ro password=<something-long>
 ```
 
+On the VM, pass one `--mikrotik` URL per device and the password in the environment:
+
 ```bash
-PEWPEW_MIKROTIK_PASSWORD=... python3 server.py --source flow --mikrotik https://pewpew@192.0.2.1 --mikrotik https://pewpew@192.0.2.2
+PEWPEW_MIKROTIK_PASSWORD=... pewpew --source flow --mikrotik https://pewpew@192.0.2.1 --mikrotik https://pewpew@192.0.2.2
 ```
 
-pewpew reads identity, interfaces, bridge hosts, neighbours (MNDP/LLDP), ARP and DHCP leases every 60 s. Use `--mikrotik-insecure` for self-signed certificates.
+Use `--mikrotik-insecure` for self-signed certificates.
 
-MikroTik's Traffic Flow documentation: <https://manual.mikrotik.com/docs/diagnostics-monitoring-and-troubleshooting/traffic-flow/>
+Every 60 s, pewpew reads from each device:
+
+- identity
+- interfaces
+- bridge hosts
+- neighbours (MNDP/LLDP)
+- ARP
+- DHCP leases
