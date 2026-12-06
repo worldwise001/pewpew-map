@@ -6,7 +6,6 @@ import threading
 import unittest
 import urllib.error
 import urllib.request
-from http.server import ThreadingHTTPServer
 
 import server
 from geo import Geo
@@ -31,7 +30,7 @@ class HTTPTest(unittest.TestCase):
             pass
         H.state, H.lookups, H.auth = cls.state, Lookups(Geo(None, None), store, offline=True, shodan=False), cls.auth
         H.info = {"source": "test", "mode": "test", "retention": 86400, "exporters": {}}
-        cls.httpd = ThreadingHTTPServer(("127.0.0.1", 0), H)
+        cls.httpd = server.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
 
@@ -94,6 +93,21 @@ class OpenServerTest(HTTPTest):
         for evil in ("/../server.py", "/%2e%2e/server.py", "/static/../../etc/passwd", "/nope.txt"):
             with self.subTest(path=evil):
                 self.assertEqual(self.get(evil)[0], 404)
+
+
+class QuietServerTest(unittest.TestCase):
+    def test_disconnects_are_silent_other_errors_are_not(self):
+        import io
+        from contextlib import redirect_stderr
+        srv = server.QuietServer.__new__(server.QuietServer)
+        for exc, loud in ((ConnectionResetError(54, "reset"), False), (BrokenPipeError(), False), (ValueError("bug"), True)):
+            buf = io.StringIO()
+            with redirect_stderr(buf):
+                try:
+                    raise exc
+                except Exception:
+                    srv.handle_error(None, ("127.0.0.1", 1))
+            self.assertEqual(bool(buf.getvalue()), loud, exc)
 
 
 class AuthServerTest(HTTPTest):
