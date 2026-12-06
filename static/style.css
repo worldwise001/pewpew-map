@@ -103,3 +103,4 @@ tr.e2 td { color: #fca5a5 !important; } tr.e1 td { color: #fde68a !important; }
 .tag.ix { color: #fde68a; border-color: #6b5313; }
 .tag.rel-upstream { color: #93c5fd; border-color: #1e3a8a; } .tag.rel-downstream { color: #86efac; border-color: #14532d; }
 .tag.rel-neighbour { color: #c4b5fd; border-color: #4c1d95; } .tag.rel-not-adjacent { color: #fca5a5; border-color: #7f1d1d; }
+#hint .credit { opacity: .7; font-size: 10px; }
