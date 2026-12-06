@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, infra, mikrotik, ownlookups, pops, probable, procs, providers, refresh, shodan
+from . import autotrace, badges, cloud, infra, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -1301,7 +1301,7 @@ def place_evidence(geo, asn):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = refresher = tracer = shodan_auto = None
+    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = None
     info = {}
     auth = None
     allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
@@ -1398,6 +1398,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
                                "autotrace": self.tracer.status() if self.tracer else None,
                                "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
+                               "sanity": self.sanity.status() if self.sanity else None,
                                "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/through":   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
             ips = [x for x in q.get("ips", "").split(",") if x][:200]
@@ -1662,6 +1663,12 @@ def main():
     data.add_argument("--no-apps", action="store_true",
                       help="don't read this machine's socket table to guess which program made a connection "
                            "(see docs/privacy.md)")
+    data.add_argument("--no-sanity", action="store_true",
+                      help="don't check the saved traceroutes at start and then daily (prune hosts that never answer, mark "
+                           "paths that place nothing or look impossible, drop non-global and old rows)")
+    data.add_argument("--sanity-dry-run", action="store_true", help="run that check but only count and log, change nothing")
+    data.add_argument("--sanity-keep", type=parse_duration, default=parse_duration("30d"), metavar="DUR",
+                      help="the sanity check deletes traceroutes older than this (default 30d)")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
     data.add_argument("--auto-trace", type=int, default=4, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
@@ -1784,6 +1791,10 @@ def main():
         Handler.tracer.start(state)
         print(f"trace:   auto-tracing remote hosts (unplaced first), {args.auto_trace} at a time, one per /24 per day"
               + (f"; faster for the first {args.trace_burst // 60} min" if args.trace_burst else ""))
+
+    if not args.no_sanity and args.source != "demo":   # a demo's database is throwaway
+        Handler.sanity = sanity.Sanity(store, hints=HINTS, keep=args.sanity_keep, dry_run=args.sanity_dry_run)
+        Handler.sanity.start()
 
     srv = QuietServer((args.bind, args.port), Handler)
     srv.daemon_threads = True

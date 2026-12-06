@@ -421,9 +421,9 @@ class Lookups:
         return bool(t and time.time() - t["started"] < max_age)
 
     def last_trace_empty(self, ip):
-        """True when the newest saved trace of `ip` has no hops: nothing along the way answered."""
+        """True when the newest saved trace of `ip` has no answering hop: nothing along the way replied."""
         t = self.store.last_trace(ip)
-        return bool(t and not t["hops"])
+        return bool(t and not any(h.get("ip") for h in t["hops"]))
 
     # ------------------------------------------------------------ BGP / peering informed path
     def _annotate_bgp(self, t):

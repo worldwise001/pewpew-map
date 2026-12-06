@@ -78,6 +78,8 @@ class Store:
         self.db.execute("PRAGMA journal_mode=WAL")
         self.db.execute("PRAGMA synchronous=NORMAL")
         self.db.executescript(SCHEMA)
+        if "note" not in {r[1] for r in self.db.execute("PRAGMA table_info(traces)")}:
+            self.db.execute("ALTER TABLE traces ADD COLUMN note TEXT")   # the sanity check's verdict on a row
         self.lock = threading.Lock()
 
     def _batch(self, sql, rows):
@@ -103,12 +105,30 @@ class Store:
     def last_trace(self, ip):
         with self.lock:
             row = self.db.execute(
-                "SELECT id, ip, started, finished, status, hops FROM traces WHERE ip = ? "
+                "SELECT id, ip, started, finished, status, hops, note FROM traces WHERE ip = ? "
                 "ORDER BY started DESC LIMIT 1", (ip,)).fetchone()
         if not row:
             return None
         return {"id": row[0], "ip": row[1], "started": row[2], "finished": row[3], "status": row[4],
-                "hops": json.loads(row[5]), "cached": True}
+                "hops": json.loads(row[5]), "cached": True, "note": row[6]}
+
+    def trace_rows(self):
+        """Every saved trace, newest first: [(id, ip, started, status, hops as saved)]. For the sanity check."""
+        with self.lock:
+            return self.db.execute("SELECT id, ip, started, status, hops FROM traces ORDER BY started DESC").fetchall()
+
+    def apply_sanity(self, delete, notes):
+        """Delete the trace ids in `delete`, then set each id in `notes` to its note (the rest are cleared)."""
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                self.db.execute("UPDATE traces SET note = NULL WHERE note IS NOT NULL")
+                self.db.executemany("DELETE FROM traces WHERE id = ?", [(i,) for i in delete])
+                self.db.executemany("UPDATE traces SET note = ? WHERE id = ?", [(n, i) for i, n in notes.items()])
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
 
     def latest_traces(self, since):
         """Most recent finished trace per IP started after `since`: [(ip, started, hops)]."""
