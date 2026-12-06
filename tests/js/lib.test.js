@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -1090,4 +1090,26 @@ test('groupRouters: every router of a grouped step, by first TTL then address, w
   assert.deepEqual(rows.map((r) => [r.ip, r.ttl, r.dests]), [['192.0.2.11', 2, ['203.0.113.1', '203.0.113.2']], ['192.0.2.10', 3, ['203.0.113.2']], ['192.0.2.20', 4, ['203.0.113.1']]]);
   assert.deepEqual([rows[0].name, rows[0].net, rows[0].city], ['core1.example.net', 'BELL-X', 'Metro']);
   assert.deepEqual(groupRouters([], new Map([['203.0.113.1', a]])), []);
+});
+
+test('slantGap / ispTreeSpots: slanted cloud names keep their leaves far enough apart, and room to the right', () => {
+  assert.ok(Math.abs(slantGap(26, 30) - 52) < 1e-9);
+  assert.ok(slantGap() > 26 && slantGap() < 50);   // steeper than 30 degrees needs less than 52 px
+  const nd = (id) => ({ id, ttls: [3], dests: new Set(['d']) });
+  const ids = Array.from({ length: 20 }, (_, i) => 'x:' + String(i).padStart(2, '0'));
+  const g = { nodes: [{ id: 'wan', ttls: [0], dests: new Set(['d']) }, ...ids.map(nd)], links: ids.map((b) => ({ a: 'wan', b, dests: new Set(['d']) })) };
+  const sp = ispTreeSpots(ispTree(g), { x: 300, y: 400 }, 300, { w: 600, top: 100, margin: 20, minGap: slantGap(), right: 120 });
+  const xs = ids.map((i) => sp.get(i).x).sort((a, b) => a - b);
+  for (let i = 1; i < xs.length; i++) assert.ok(xs[i] - xs[i - 1] >= slantGap() - 1e-9);
+  const roomy = ispTreeSpots(ispTree({ nodes: g.nodes.slice(0, 4), links: g.links.slice(0, 3) }), { x: 300, y: 400 }, 300, { w: 600, top: 100, margin: 20, minGap: slantGap(), right: 120 });
+  assert.ok(Math.max(...[...roomy.values()].map((p) => p.x)) + 120 <= 600 - 20 + 1e-9);   // names fit inside the box
+  assert.equal(LABEL_SLANT, 40);
+});
+
+test('viaIsp: destinations grouped by the last ISP step they passed; those with no ISP router seen are their own group', () => {
+  const nd = (id, depth, dests) => ({ id, kind: 'router', depth, label: 'Net ' + id, sub: '192.0.2.' + depth, dests: new Set(dests) });
+  const nodes = [nd('r:L1', 1, ['a', 'b', 'c']), nd('r:L2', 2, ['a', 'b']), nd('r:L3', 3, ['a']), { id: 'x:other', kind: 'exit', depth: 4, dests: new Set(['a', 'b', 'c', 'z']) }];
+  const rows = viaIsp(['a', 'b', 'c', 'z'], nodes);
+  assert.deepEqual(rows.map((r) => [r.id, r.steps, r.dests]), [['r:L1', 1, ['c']], ['r:L2', 2, ['b']], ['r:L3', 3, ['a']], ['', 0, ['z']]]);
+  assert.equal(rows[2].sub, '192.0.2.3');
 });

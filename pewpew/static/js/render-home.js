@@ -77,9 +77,9 @@ function drawHomeLabels(z) {
       ctx.fillStyle = big ? (n.kind === 'run' ? '#94a3b8' : '#f1f5f9') : '#94a3b8';
       ctx.fillText(str, px, py);
     };
-    if (n.kind === 'exit') {   // read upward from just above the cloud: a column no wider than two lines, so neighbours never collide
+    if (n.kind === 'exit') {   // slanted up and to the right from just above the cloud; the leaves are spaced (slantGap) so neighbours never collide
       const cut = (t, m) => (t.length > m ? t.slice(0, m - 1) + '…' : t);
-      ctx.save(); ctx.translate(x, y - r - 3); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'left';
+      ctx.save(); ctx.translate(x, y - r - 3); ctx.rotate(-LABEL_SLANT * Math.PI / 180); ctx.textAlign = 'left';
       ctx.textBaseline = 'bottom'; draw(cut(n.label, 26), 0, -1, true);
       if (sub) { ctx.textBaseline = 'top'; draw(sub, 0, 1, false); }
       ctx.restore(); ctx.textAlign = 'center'; ctx.textBaseline = 'top';

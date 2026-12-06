@@ -40,9 +40,9 @@ $('#panel-body').addEventListener('click', (e) => {
     }
   }
 });
-function openRoutes(key, ips, title) {
+function openRoutes(key, ips, title, extra) {   // extra: optional () => html shown above the destinations
   const pts = routeRows(ips, S.routes, S.hosts).map((r) => routePts(r.ip, S.routes.get(r.ip)));
-  select({ type: 'routes', key, ips, lit: true, stretch: sharedStretch(pts), title });
+  select({ type: 'routes', key, ips, lit: true, stretch: sharedStretch(pts), title, extra });
 }
 // Where the stretch common to the listed routes starts and ends, how long it is and how many routers lie on it.
 function stretchHtml(stretch, ips) {
@@ -68,7 +68,7 @@ function renderRoutes(sel) {
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   loadPorts({ ips: live }, () => renderRoutes(sel));   // the likely-app column, from /api/through
   $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
-    stretchHtml(sel.stretch, live) + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls, sel.stretch && stretchEnds(sel.stretch, live, S.routes).after) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
+    stretchHtml(sel.stretch, live) + (sel.extra ? sel.extra() : '') + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls, sel.stretch && stretchEnds(sel.stretch, live, S.routes).after) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
 }
 $('#panel-body').addEventListener('mouseover', (e) => {

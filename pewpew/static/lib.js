@@ -902,13 +902,17 @@ function ispTree(g, root = 'wan') {
 // to the side (centred on `cx`). The spacings shrink from `dx`/`dy` (to a floor) so the tree fits `box` {w, top, margin}: wide
 // enough for its leaves, tall enough for its depth, never above `top`. A pure function of the tree, so equal trees give equal
 // spots. Returns Map id -> {x, y}.
+// Cloud names slant up and to the right at this angle (degrees); two lines of text (lineH px) stay clear of the next slanted
+// label when the leaves are at least lineH / sin(angle) apart, whatever the names' lengths (they run parallel).
+const LABEL_SLANT = 40;
+const slantGap = (lineH = 26, deg = LABEL_SLANT) => lineH / Math.sin((deg * Math.PI) / 180);
 function ispTreeSpots(tree, wan, cx, box, dx = 90, dy = 56) {
   const parents = new Set([...tree.values()].map((t) => t.parent));
   const top = Math.max(0, ...[...tree.entries()].filter(([id]) => parents.has(id)).map(([, t]) => t.level)) + 1;   // the leaves share one row above the last hop
   const lvOf = (id, t) => (parents.has(id) ? t.level : Math.max(t.level, top));
   const offs = [...tree.values()].map((t) => t.off), lv = Math.max(1, top);
   const span = Math.max(1, Math.max(...offs, 0) - Math.min(...offs, 0)), mid = offs.length ? (Math.min(...offs) + Math.max(...offs)) / 2 : 0;
-  const sx = Math.max(34, Math.min(dx, ((box.w || 800) - 2 * (box.margin || 80)) / span));
+  const sx = Math.max(box.minGap || 34, Math.min(dx, ((box.w || 800) - 2 * (box.margin || 80) - (box.right || 0)) / span));   // box.right: room for slanted names past the last leaf
   const sy = Math.max(26, Math.min(dy, (wan.y - (box.top ?? 60)) / lv));
   const out = new Map();
   for (const [id, t] of tree) out.set(id, { x: cx + (t.off - mid) * sx, y: wan.y - lvOf(id, t) * sy });
@@ -932,6 +936,18 @@ function ispPaths(g) {
     m.set(d, ns.map((n) => n.id));
   }
   return m;
+}
+// The ISP routing behind a set of destinations (those under a cloud, Other included): which step of the ISP's trunk each one
+// last passed, grouped. nodes: ispRouterGraph nodes (with dests). Returns [{id, label, sub, steps, dests: [..]}] busiest first;
+// id '' collects destinations no ISP router was seen for.
+function viaIsp(dests, nodes) {
+  const hops = nodes.filter((n) => n.kind === 'router' || n.kind === 'run').sort((a, b) => a.depth - b.depth), out = new Map();
+  for (const d of dests) {
+    const mine = hops.filter((n) => n.dests.has(d)), last = mine[mine.length - 1], id = last ? last.id : '';
+    if (!out.has(id)) out.set(id, { id, label: last ? last.label : '', sub: last ? last.sub : '', steps: mine.length, dests: [] });
+    out.get(id).dests.push(d);
+  }
+  return [...out.values()].map((r) => ({ ...r, dests: r.dests.sort() })).sort((x, y) => y.dests.length - x.dests.length || (!x.id) - (!y.id) || (x.id < y.id ? -1 : 1));
 }
 // A node of that tree by its id, or null.
 function treeFind(root, id) {
@@ -1054,4 +1070,4 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
 if (typeof module !== 'undefined') module.exports = { loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

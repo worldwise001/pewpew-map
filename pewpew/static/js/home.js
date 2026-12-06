@@ -159,8 +159,8 @@ function fitHome(gw, wan) {
   if (S.homeUserZoom || S.view !== 'home') return;
   const ts = S.ispNodes.filter((n) => n.tree && n.gx != null);
   if (!ts.length) return;
-  const x0 = Math.min(wan[0], ...ts.map((n) => wan[0] + n.gx)) - 30, x1 = Math.max(wan[0], ...ts.map((n) => wan[0] + n.gx)) + 30;
-  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 190, y1 = gw.fy + 200;
+  const x0 = Math.min(wan[0], ...ts.map((n) => wan[0] + n.gx)) - 30, x1 = Math.max(wan[0], ...ts.map((n) => wan[0] + n.gx)) + 150;
+  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 130, y1 = gw.fy + 200;
   const k = Math.max(0.4, Math.min(1, W / (x1 - x0), H / (y1 - y0))), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   d3.select(cv).transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k));
 }
@@ -178,7 +178,7 @@ function rebuildIspNodes() {
   [internetNode.tx, internetNode.ty] = [ax, ay];
   if (internetNode.x == null) [internetNode.x, internetNode.y] = [ax, ay];   // depths 1..maxDepth are routers, then the exits
   const w0 = S.ispByKey.get('wan'), wanAt = w0 && w0.pinned ? [w0.fx, w0.fy] : wanPos(gw);   // a dragged WAN carries the tree with it
-  const tree = ispTree(g), spots = ispTreeSpots(tree, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 150 : 200, margin: 40 });
+  const tree = ispTree(g), spots = ispTreeSpots(tree, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 110 : 140, margin: 40, minGap: slantGap(), right: 120 });
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
@@ -211,7 +211,17 @@ function clickIspNode(id) {
     return;
   }
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
-  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`);
+  const via = n.kind === 'exit' ? () => {   // the ISP routing behind this cloud's destinations (Other's included): where each last passed the trunk
+    const rows = viaIsp([...n.dests], S.ispNodes);
+    return '<h3>Through your ISP</h3>' + rows.map((r) => `<div class="note">${r.id ? `last through <b>${esc(r.label)}</b>${r.sub ? ' · ' + esc(r.sub) : ''} <span class="tag">step ${r.steps}</span>` : 'no ISP router seen'}`
+      + ` → ${esc(n.label)} · ${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
+  } : null;
+  const routers = n.ips && n.ips.length ? () => {   // a grouped step: every router in it, in TTL order, with what passes through it
+    const rows = groupRouters(n.ips, S.routes);
+    return `<h3>${rows.length} router${rows.length === 1 ? '' : 's'} in this step</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
+      + `${r.city ? esc(r.city) + ' · ' : ''}${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
+  } : null;
+  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`, routers || via);
 }
 function devLink(a, b, pair) {
   if (!a || !b || a === b) return null;
