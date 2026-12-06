@@ -2,7 +2,8 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav } = require('../../pewpew/static/lib.js');
+const { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -91,4 +92,23 @@ test('panel back-stack: capped', () => {
   const nav = createPanelNav(3);
   for (let i = 0; i < 10; i++) nav.view(() => i, true);
   assert.equal(nav.stack.length, 3);
+});
+
+test('hopIsGuess / hopDotIsGuess: only plain GeoIP is a guess; one confirmed router makes the dot solid', () => {
+  assert.equal(hopIsGuess({ geo_conf: 'low' }), true);
+  assert.equal(hopIsGuess({ geo_conf: 'high' }), false);
+  assert.equal(hopIsGuess({}), false);   // no confidence: not flagged
+  assert.equal(hopIsGuess(null), false);
+  assert.equal(hopDotIsGuess([{ geo_conf: 'low' }, { geo_conf: 'low' }]), true);
+  assert.equal(hopDotIsGuess([{ geo_conf: 'low' }, { geo_conf: 'high' }]), false);
+  assert.equal(hopDotIsGuess([]), false);
+  assert.match(GEO_GUESS_NOTE, /GeoIP guess/);
+});
+
+test('traceSegStyle: a segment touching a guessed hop is dim and sparse, scaled by zoom', () => {
+  const lo = { geo_conf: 'low' }, hi = { geo_conf: 'high' };
+  assert.deepEqual(traceSegStyle(hi, hi, 2), { dash: [2, 1.5], alpha: 1 });
+  assert.deepEqual(traceSegStyle(null, { ip: 'x', ttl: '★' }, 1), { dash: [4, 3], alpha: 1 });
+  assert.deepEqual(traceSegStyle(hi, lo, 2), { dash: [1, 3], alpha: 0.5 });
+  assert.deepEqual(traceSegStyle(lo, null, 1), { dash: [2, 6], alpha: 0.5 });
 });

@@ -1,6 +1,6 @@
 /* pewpew — live network map. Canvas renderer: home LAN graph, 3D globe, flat world map. */
 'use strict';
-// Pure helpers (zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav) live in lib.js,
+// Pure helpers (zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav, hopIsGuess, traceSegStyle) live in lib.js,
 // loaded first by index.html and exercised by tests/js.
 
 // ------------------------------------------------------------------ colour modes
@@ -952,9 +952,11 @@ function drawHopDots(k) {
     const p = pt(d.ll); if (!p) continue;
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
-    ctx.fillStyle = r?.asn ? hashHue(r.asn) : '#cbd5e1';
-    ctx.globalAlpha = sel ? 1 : 0.75;
-    ctx.beginPath(); ctx.moveTo(p[0], p[1] - s * 1.3); ctx.lineTo(p[0] + s, p[1]); ctx.lineTo(p[0], p[1] + s * 1.3); ctx.lineTo(p[0] - s, p[1]); ctx.closePath(); ctx.fill();
+    const col = r?.asn ? hashHue(r.asn) : '#cbd5e1', guess = hopDotIsGuess([...d.routers.values()]);
+    ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
+    ctx.globalAlpha = sel ? 1 : guess ? 0.55 : 0.75;
+    ctx.beginPath(); ctx.moveTo(p[0], p[1] - s * 1.3); ctx.lineTo(p[0] + s, p[1]); ctx.lineTo(p[0], p[1] + s * 1.3); ctx.lineTo(p[0] - s, p[1]); ctx.closePath();
+    if (guess) ctx.stroke(); else ctx.fill();   // hollow diamond = only a GeoIP guess
     ctx.globalAlpha = 1;
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
   }
@@ -1105,7 +1107,8 @@ function drawTrace(now, k) {
   for (let i = 1; i < pts.length; i++) {
     const asn = pts[i].hop?.asn;
     ctx.strokeStyle = asn ? hashHue(asn) : '#e2e8f0';
-    ctx.setLineDash([4 / k, 3 / k]); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
+    const st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);   // a hop that is only a GeoIP guess draws dim
+    ctx.globalAlpha = st.alpha; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
   // marching packet
   const seg = (now / 650) % Math.max(1, pts.length - 1), i = Math.floor(seg);
@@ -1117,8 +1120,10 @@ function drawTrace(now, k) {
   for (const p of pts) {
     if (!p.hop) continue;
     const s = pt(p.ll); if (!s) continue;
-    ctx.fillStyle = p.hop.asn ? hashHue(p.hop.asn) : '#e2e8f0';
-    ctx.beginPath(); ctx.arc(s[0], s[1], 3 / zs(k), 0, 7); ctx.fill();
+    const col = p.hop.asn ? hashHue(p.hop.asn) : '#e2e8f0';
+    ctx.beginPath(); ctx.arc(s[0], s[1], 3 / zs(k), 0, 7);
+    if (hopIsGuess(p.hop)) { ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k; ctx.stroke(); }   // hollow = GeoIP guess
+    else { ctx.fillStyle = col; ctx.fill(); }
     const lab = (p.hop.as_change || p.hop.ttl === 1 ? `${p.hop.ttl} AS${p.hop.asn || '?'}` : String(p.hop.ttl)) + (p.hop.ix ? ` · IX ${p.hop.ix.name}` : '');
     ctx.fillStyle = '#e2e8f0'; ctx.fillText(lab, s[0] + 6 / k, s[1] - 6 / k);
   }
@@ -1257,6 +1262,7 @@ cv.addEventListener('mousemove', (e) => {
       html = `<b>${esc(hopDotLabel(d))}</b> · traceroute hop<br>` + rs.slice(0, 3).map((r) =>
         `<span class="ip">${esc(r.name || r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}</span>`).join('<br>') +
         `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => r.geo_src || 'geoip'))].join(', '))}</span>` +
+        (hopDotIsGuess(rs) ? `<br><span class="ip guess">${esc(GEO_GUESS_NOTE)}</span>` : '') +
         `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
     }
   }
@@ -1537,9 +1543,9 @@ function traceSection(ip) {
       }).join('');
       const go = g.lat != null ? ` go" data-ll="${g.lon},${g.lat}" title="show on the map` : '';
       return `<tr class="${h.as_change ? 'asb' : ''}${go}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
-        `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
+        `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>${hopIsGuess(h) ? ` <span class="tag geo-guess" title="${esc(GEO_GUESS_NOTE)}">GeoIP guess</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
-      '<div class="note">Click a hop to see it on the map. Router locations come from GeoIP and are often only approximate (registered HQ).</div>';
+      '<div class="note">Click a hop to see it on the map. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
   } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
   return html + '</div>';
 }
@@ -1634,6 +1640,7 @@ function showHop(key) {
     ${rs.map((r) => `<tr><td>${esc(r.ttl ?? '')}</td><td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}</td>
       <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>
     <div class="sub">located by ${esc([...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', '))}</div>
+    ${hopDotIsGuess(rs) ? `<div class="note guess">${esc(GEO_GUESS_NOTE)}.</div>` : ''}
     <h3>On the path to</h3><div class="chips">${[...d.dests].map((ip) => `<span class="chip" data-goto="${esc(ip)}">${esc(S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip)}</span>`).join('')}</div>`;
   $('#panel-body').querySelectorAll('[data-goto]').forEach((el) => el.addEventListener('click', () => select({ type: 'host', ip: el.dataset.goto })));
 }

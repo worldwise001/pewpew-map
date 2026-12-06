@@ -46,6 +46,18 @@ function cablesNearOf(segs, lon, lat, km, maxKm = 400, n = 12) {
   return [...best].sort((a, b) => a[1] - b[1]).slice(0, n);
 }
 
+// Router locations from plain GeoIP are a weak hint (often the owner's registered address, or stale): pewpath
+// marks every placed hop `geo_conf` "high" (a name, exchange, cloud range or hint chose it) or "low".
+const GEO_GUESS_NOTE = 'GeoIP guess: router locations from GeoIP are often the owner\u2019s registered address or out of date';
+const hopIsGuess = (h) => !!h && h.geo_conf === 'low';
+// One dot stands for every router at that spot: it is a guess only when nothing there is confirmed.
+const hopDotIsGuess = (routers) => routers.length > 0 && routers.every(hopIsGuess);
+// Line style for the path segment between two points: a segment touching a guessed hop is dim and sparse.
+// `a`/`b` are hops, or null/others for home and the target host (never guesses). `k` is the zoom.
+function traceSegStyle(a, b, k) {
+  return hopIsGuess(a) || hopIsGuess(b) ? { dash: [2 / k, 6 / k], alpha: 0.5 } : { dash: [4 / k, 3 / k], alpha: 1 };
+}
+
 // Place panel order: the list is busiest-first when opened, then stays put; newcomers at the same spot go last.
 function placeOrder(ips, cluster) {
   for (const h of cluster) if (!ips.includes(h.ip)) ips.push(h.ip);
@@ -74,4 +86,5 @@ function createPanelNav(limit = 30) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav };
+if (typeof module !== 'undefined') module.exports = { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle };
