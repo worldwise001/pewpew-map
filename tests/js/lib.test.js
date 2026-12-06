@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, peerNetworks } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -356,4 +356,51 @@ test('nodeSummary gives every remote node the same rows, escaped', () => {
   const bare = nodeSummary({ ip: '192.0.2.2', remote: true, roles: ['destination'], paths: 0 }, esc);
   assert.deepEqual(bare.map((r) => r[1]).slice(1), ['unknown', 'not placed yet', 'destination', 'no other traffic seen', 'not measured']);
   assert.deepEqual(nodeSummary({ ip: '10.0.0.5', remote: false, roles: ['device'] }, esc).map((r) => r[0]), ['IP', 'is']);
+});
+
+// ---- trunk edges (shape taken from live saved routes: first placed hop at ttl 8+, a busy Cleveland-Chicago pair on one network)
+const CLE = [-81.7, 41.5], BOS = [-71.1, 42.4];
+const TH = (ip, asn, ttl) => ({ ip, asn, as_name: 'Net' + asn, ttl });
+// origin-side point, then the trunk pair, then a destination-side point: a trunk sits in the middle
+const route = (i, dasn, tail = 5, asn = 174) => [`203.0.113.${i}`, { dasn, tail,
+  path: [BOS, CLE, CHI, DAL], hops: [[TH('192.0.2.1', asn, 7)], [TH('192.0.2.2', asn, 9)], [TH('192.0.2.3', asn, 10)], [TH('192.0.2.4', asn, 12)]] }];
+
+test('trunkEdges: a middle pair used by routes to three destination networks is a trunk, with hop range and networks', () => {
+  const rs = [route(1, 100), route(2, 200), route(3, 300)];
+  const t = trunkEdges(backboneEdges(new Map(rs), kmApprox));
+  const pair = t.find((x) => x.paths === 3 && x.nets[0].asn === 174 && x.ttlMin === 9);
+  assert.ok(pair, JSON.stringify(t.map((x) => [x.key, x.paths])));
+  assert.equal(pair.dnets, 3); assert.equal(pair.ttlMed, 9);
+  assert.ok(pair.km > 300 && pair.mid.every(Number.isFinite));
+  assert.equal(TRUNK_MIN, 3);
+});
+
+test('trunkEdges: first placed point, destination-near end and low ttl never count; one network of many hosts is not a trunk', () => {
+  // BOS-CLE starts at the first placed point; CHI-DAL ends at the last point with a short tail: neither is a middle edge
+  const t = trunkEdges(backboneEdges(new Map([route(1, 100, 1), route(2, 200, 1), route(3, 300, 1)]), kmApprox));
+  assert.deepEqual(t.map((x) => x.paths), [3]);   // only CLE-CHI is left
+  // three hosts, one destination network: one distinct network, below the threshold; 2 is enough when asked
+  const same = new Map([route(1, 100), route(2, 100), route(3, 100)]);
+  assert.equal(trunkEdges(backboneEdges(same, kmApprox)).length, 0);
+  const two = new Map([route(1, 100), route(2, 200)]);
+  assert.equal(trunkEdges(backboneEdges(two, kmApprox)).length, 0);
+  assert.equal(trunkEdges(backboneEdges(two, kmApprox), 2).length, 2);   // CLE-CHI and CHI-DAL
+  // near end under ttl 4: the router is still next to the origin
+  const low = [1, 2, 3].map((i) => [`203.0.113.${i}`, { dasn: i, tail: 5, path: [BOS, CLE, CHI, DAL],
+    hops: [[TH('192.0.2.1', 174, 1)], [TH('192.0.2.2', 174, 2)], [TH('192.0.2.3', 174, 3)], [TH('192.0.2.4', 174, 4)]] }]);
+  assert.equal(trunkEdges(backboneEdges(new Map(low), kmApprox)).length, 0);   // CLE-CHI starts at ttl 2, CHI-DAL at 3
+});
+
+test('trunkEdges: two networks over one pair add up and the busiest network is the one a click selects', () => {
+  const rs = [route(1, 100), route(2, 200, 5, 1299), route(3, 300, 5, 1299)];
+  const t = trunkEdges(backboneEdges(new Map(rs), kmApprox));
+  const pair = t.find((x) => x.paths === 3);
+  assert.deepEqual(pair.nets.map((n) => [n.asn, n.n]), [[1299, 2], [174, 1]]);
+  assert.ok(pair.top.startsWith('1299|'));
+});
+
+test('trunkStyle: thicker and brighter than backbone edges, growing with route count', () => {
+  const a = trunkStyle(3, 20), b = trunkStyle(20, 20);
+  assert.ok(a.w < b.w && a.alpha < b.alpha);
+  assert.ok(a.w > backboneStyle(20, 20).w && b.alpha <= 1 && a.alpha > backboneStyle(20, 20).alpha);
 });

@@ -269,7 +269,10 @@ const groupLocated = (g) => (g || []).some((h) => h && !h.private);
 function backboneEdges(routes, km, minKm = 30) {
   const edges = new Map(), entries = routes instanceof Map ? routes.entries() : routes;
   for (const [dest, v] of entries) {
-    const path = (v && v.path) || [], hops = (v && v.hops) || [], seen = new Set();
+    const path = (v && v.path) || [], hops = (v && v.hops) || [], seen = new Set(), seenTr = new Set();
+    // trunk position: not the route's first placed point, nor the last one when the destination is near it
+    const located = path.map((ll, i) => (ll && ll[0] != null && ll[1] != null && groupLocated(hops[i]) ? i : -1)).filter((i) => i >= 0);
+    const firstI = located[0], lastI = located[located.length - 1], tail = (v && v.tail) || 0, dnet = (v && v.dasn) || dest;
     let prev = -1;
     for (let i = 0; i < path.length; i++) {
       const ll = path[i];
@@ -282,9 +285,14 @@ function backboneEdges(routes, km, minKm = 30) {
           const key = net.asn + '|' + llKey(a) + '|' + llKey(b);
           let e = edges.get(key);
           if (!e) edges.set(key, e = { key, asn: net.asn, as_name: net.as_name || '', a, b, n: 0, dests: new Set(), km: km(a, b),
-            mid: greatCircleMid(a, b), ha: new Map(), hb: new Map(), sideA: new Map(), sideB: new Map() });
+            mid: greatCircleMid(a, b), ha: new Map(), hb: new Map(), sideA: new Map(), sideB: new Map(),
+            tr: { dests: new Set(), dnets: new Set(), ttls: [] } });
           if (!seen.has(key)) {
             seen.add(key); e.n++; e.dests.add(dest);
+            const ttl = Math.min(...(hops[prev] || []).map((h) => h && h.ttl).filter(Number.isFinite));
+            if (prev !== firstI && !(i === lastI && tail <= TRUNK_TAIL) && !(ttl < TRUNK_MIN_TTL) && !seenTr.has(key)) {
+              seenTr.add(key); e.tr.dests.add(dest); e.tr.dnets.add(dnet); if (Number.isFinite(ttl)) e.tr.ttls.push(ttl);
+            }
             const note = (m, g) => { for (const h of g || []) if (h && h.ip && !h.private) { const x = m.get(h.ip) || { hop: h, n: 0 }; x.n++; m.set(h.ip, x); } };
             // beyond an end = the previous/next group in the route's own order, whichever end that is
             const lo = Math.min(ia, ib), hi = Math.max(ia, ib), first = flip ? 'B' : 'A';
@@ -304,6 +312,40 @@ function backboneStyle(n, max) {
   const t = max > 1 ? Math.log(n) / Math.log(max) : 0;
   return { w: 0.7 + 1.8 * t, alpha: 0.35 + 0.5 * t };
 }
+// ---- trunk routes: the busiest middle place-pairs. Built on backboneEdges: its per-network edges are summed per pair of
+// places, counting only routes that cross the pair away from their start and, when the destination is near, away from their end.
+const TRUNK_MIN = 3;       // a trunk needs routes to this many different destination networks (2 with "show all edges")
+const TRUNK_MIN_TTL = 4;   // the near end must be at least this many hops out
+const TRUNK_TAIL = 3;      // an edge ending at the last placed point with this few hops after it is the destination's own
+// edges: the Map from backboneEdges. Result, busiest first: {key, a, b, km, mid, paths, dnets, nets: [{asn, as_name, n}] busiest
+// first, top: key of the busiest network's edge (the one a click selects), ttlMin, ttlMed, ttlMax}.
+function trunkEdges(edges, min = TRUNK_MIN) {
+  const by = new Map();
+  for (const e of edges.values()) {
+    if (!e.tr || !e.tr.dests.size) continue;
+    const k = llKey(e.a) + '|' + llKey(e.b);
+    let t = by.get(k);
+    if (!t) by.set(k, t = { key: k, a: e.a, b: e.b, km: e.km, mid: e.mid, dests: new Set(), dnets: new Set(), nets: [], ttls: [], top: e.key, topN: 0 });
+    for (const d of e.tr.dests) t.dests.add(d);
+    for (const d of e.tr.dnets) t.dnets.add(d);
+    t.ttls.push(...e.tr.ttls);
+    t.nets.push({ asn: e.asn, as_name: e.as_name, n: e.tr.dests.size });
+    if (e.tr.dests.size > t.topN) { t.topN = e.tr.dests.size; t.top = e.key; }
+  }
+  const out = [];
+  for (const t of by.values()) {
+    if (t.dnets.size < min) continue;
+    const ttls = t.ttls.sort((x, y) => x - y);
+    out.push({ key: t.key, a: t.a, b: t.b, km: t.km, mid: t.mid, paths: t.dests.size, dnets: t.dnets.size, top: t.top,
+      nets: t.nets.sort((x, y) => y.n - x.n), ttlMin: ttls[0], ttlMed: ttls[ttls.length >> 1], ttlMax: ttls[ttls.length - 1] });
+  }
+  return out.sort((x, y) => y.paths - x.paths || y.dnets - x.dnets);
+}
+// Look of a trunk by how many routes use it, `max` being the busiest: {w, alpha}. Thicker and brighter than any backbone edge.
+function trunkStyle(n, max) {
+  const t = max > 1 ? Math.log(n) / Math.log(max) : 1;
+  return { w: 2.6 + 2 * t, alpha: 0.86 + 0.14 * t };
+}
 // Peers of an edge as rows grouped by network: [{asn, as_name, n, routers}] busiest first, from a sideA/sideB map.
 function peerNetworks(side) {
   const by = new Map();
@@ -317,4 +359,4 @@ function peerNetworks(side) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, peerNetworks };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };
