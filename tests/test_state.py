@@ -121,6 +121,21 @@ class StateTest(unittest.TestCase):
         self.ingest(rec("192.168.1.44", me, 5353, 5353, proto="MDNS", tr="udp", qname="tv.local", answers=["192.168.1.44"]))
         self.assertNotIn((me, "192.168.1.44"), self.st.client_dns)
 
+    def test_unspecified_source_is_the_device_that_owns_the_mac(self):
+        mac = "02:00:00:00:00:01"
+        self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, smac=mac))
+        self.ingest(rec("0.0.0.0", "255.255.255.255", 68, 67, proto="DHCP", tr="udp", smac=mac, dhcp_name="laptop"))
+        self.assertNotIn("0.0.0.0", self.st.hosts)
+        self.assertEqual(self.st.hosts["192.168.1.10"].pkts, 2)
+        # a brand-new device: nothing is drawn for its DHCP request, but its name is kept for its address
+        new = "02:00:00:00:00:99"
+        self.ingest(rec("0.0.0.0", "255.255.255.255", 68, 67, proto="DHCP", tr="udp", smac=new, dhcp_name="kitchen-tv"))
+        self.assertNotIn("0.0.0.0", self.st.hosts)
+        self.ingest(rec("192.168.1.77", "192.168.1.1", 5353, 53, proto="DNS", tr="udp", smac=new))
+        self.assertEqual(self.st.hosts["192.168.1.77"].hostname, "kitchen-tv")
+        self.ingest(rec("::", "ff02::1:ff00:1", proto="ICMPv6", tr="icmp", smac="02:00:00:00:00:aa"))
+        self.assertNotIn("::", self.st.hosts)
+
     def test_outbound_and_kinds(self):
         ev, meta, stats = self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, proto="TLSv1.3", n=3, length=900))
         _s, _d, cat, n, nbytes, tr, enc, _err, direction, cast = ev[0]
