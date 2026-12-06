@@ -1,5 +1,7 @@
 # Configuration
 
+Reference for flags, environment variables, keys and URL parameters. To get pewpew running first, see [Running pewpew](usage.md).
+
 `pewpew-map --help` lists every flag. From a checkout, `python3 server.py` takes the same arguments.
 
 ## Sources
@@ -16,51 +18,112 @@ Pick where traffic comes from with `--source`.
 
 For `flow` and `tzsp` on MikroTik, see [mikrotik.md](mikrotik.md).
 
-## GeoIP
-
-Locations come from MaxMind `.mmdb` files, read offline by a built-in reader. Without them the map still works, but remote hosts aren't placed.
-
-1. Get the free [GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data) City and ASN databases.
-2. Pass both files: `--mmdb path/GeoLite2-City.mmdb --mmdb path/GeoLite2-ASN.mmdb`.
-
-Instead of `--mmdb`, you can:
-
-- set `PEWPEW_MMDB` or `PEWPEW_GEOIP_DIR`
-- put the files in the checkout, next to `server.py`
-- leave them in one of the usual system GeoIP directories, which are checked too
-
-You can give several City databases (for example GeoLite2 and a second provider's file, repeating `--mmdb`). pewpew looks an address up in each; where they agree it is more credible, and where they disagree by more than 300 km the place is not drawn as precise. No database is bundled.
-
-How pewpew improves on plain GeoIP: [locations.md](locations.md).
-
 ## Flags
+
+### Traffic source
 
 | Flag | What it does |
 |---|---|
-| `--port N`, `--bind ADDR` | where the web UI listens (default `8765` on `127.0.0.1`) |
+| `--source NAME` | where traffic comes from (table above). Default: `tshark`, or `pcap` with `-r` |
+| `--demo` | same as `--source demo` |
+| `-i IFACE` | capture interface for `tshark` (default: the one that holds the default route) |
 | `-f FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
-| `--listen ADDR` | UDP address for `flow` and `tzsp` (default `0.0.0.0`) |
+| `-r FILE`, `--speed N` | replay a pcap or pcapng file, at N times its speed (default 1) |
+| `--listen ADDR`, `--listen-port N` | UDP address and port for `flow` and `tzsp` (default `0.0.0.0`; port 2055 for `flow`, 37008 for `tzsp`) |
 | `--allow-exporter IP` | accept `flow` and `tzsp` packets only from this router (repeatable) |
 | `--exclude-port N` | also drop UDP traffic on this port (repeatable). Collector feeds are dropped by default |
 | `--no-exclude` | keep collector feeds and the UI's own traffic |
-| `--hints PATH` | extra location hints in the [pewpath hints format](https://github.com/worldwise001/pewpath/blob/main/docs/hints.md) (repeatable; see [locations.md](locations.md#your-own-hints)) |
-| `--db PATH` | SQLite file (default `~/.local/share/pewpew/pewpew.sqlite`, or `$PEWPEW_DB`). `--demo` keeps nothing unless you pass this |
+| `--watch IP[/LEN][=LABEL]` | your public IPs or DNAT targets, for the [homelab inbound view](features.md#homelab-inbound-mode) (repeatable) |
+
+### Web UI
+
+| Flag | What it does |
+|---|---|
+| `--port N` | port of the web UI (default 8765) |
+| `--bind ADDR` | address of the web UI (default `127.0.0.1`). Use `0.0.0.0` to view from other machines, and set `--auth` |
+| `--auth USER:PASS` | HTTP basic auth, also read from `$PEWPEW_AUTH`. pewpew warns when it listens beyond localhost without it |
+
+### Placing hosts
+
+| Flag | What it does |
+|---|---|
+| `--mmdb PATH` | a GeoLite2 City or ASN `.mmdb` file (repeatable; see [GeoIP files](#geoip-files)) |
+| `--hints PATH` | extra location hints in the [pewpath hints format](https://github.com/worldwise001/pewpath/blob/main/docs/hints-format.md) (repeatable; see [your own hints](locations.md#your-own-hints)) |
+| `--ping-hosts` | opt in to one ping per remote host per day, to rule out places a ping time makes impossible. Never with `--demo` or `--offline` (see [privacy](privacy.md#active-ping-opt-in)) |
+
+### Lookups
+
+| Flag | What it does |
+|---|---|
+| `--offline` | no outbound lookups at all (see [privacy](privacy.md#outbound-lookups)) |
 | `--no-rdns` | don't reverse-resolve remote IPs |
-| `--no-anonymizer-lists`, `--no-reputation-lists` | skip the Tor, Mullvad and VPN downloads, or the FireHOL blocklists (see [privacy](privacy.md)) |
-| `--mikrotik-insecure`, `--mikrotik-every DUR` | skip TLS verification for self-signed certificates; poll interval (default `60s`) |
-| `--watch IP[/LEN][=LABEL]` | your public IPs / DNAT targets (homelab inbound view) |
-| `--bind 0.0.0.0 --auth user:pass` | view from other machines. `--auth` can also come from `$PEWPEW_AUTH`. Without `--auth`, pewpew warns |
-| `--ping-hosts` | opt in to one active ping per remote host per day, to rule out places a ping time makes impossible (off by default; never with `--demo`/`--offline`; see [privacy](privacy.md)) |
+| `--no-anonymizer-lists` | don't download the Tor, Mullvad and VPN address lists |
+| `--no-reputation-lists` | don't download the FireHOL blocklists |
 | `--show-own-lookups` | draw pewpew's own lookup connections (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads), which are hidden by default |
-| `--auto-trace N` | background traceroutes, N at a time (default 4; 0 = off; off with `--demo`/`--offline`) |
+| `--cable-details` | also fetch each undersea cable's page from TeleGeography, for exact landing links, RFS year, length and owners. About 700 requests, 1-2 s apart, spread over about a day, once a year. Off by default (see [privacy](privacy.md#outbound-lookups)) |
+
+### Traceroutes
+
+| Flag | What it does |
+|---|---|
+| `--auto-trace N` | background traceroutes, N at a time (default 4; 0 = off). Always off with `--demo` or `--offline` |
 | `--trace-burst SECONDS` | trace faster for this long after start, while every host is new: 4 more at a time and a start every 0.5 s (default 600; 0 = off) |
-| `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable) |
-| `--retention 7d` | history kept for `/hits` |
-| `--cable-details` | also fetch each undersea cable's page from TeleGeography (about 700 requests, 1-2 s apart, spread over about a day, once a year) for exact landing links, RFS year, length and owners. Off by default; see [privacy.md](privacy.md) |
-| `--offline` | no outbound lookups at all (see [privacy.md](privacy.md)) |
-| `--shodan` | enable Shodan, on click (`SHODAN_API_KEY` from env, else keyless InternetDB) |
-| `--shodan-auto` | with `--shodan`: also look up remote hosts that have no useful name, in the background. Sends only the IP, to Shodan. Off by default; never with `--demo`/`--offline` (see [privacy](privacy.md#shodan)) |
-| `--shodan-auto-rate N` | most automatic lookups per hour (default 30, at most 120); each address at most once per 7 days |
+
+What is traced and how often: [privacy](privacy.md#traceroutes).
+
+### Shodan
+
+| Flag | What it does |
+|---|---|
+| `--shodan` | enable Shodan lookups, on click. Uses `$SHODAN_API_KEY`, else the keyless InternetDB |
+| `--shodan-auto` | with `--shodan`: also look up remote hosts that have no useful name, in the background. Sends only the IP. Never with `--demo` or `--offline` |
+| `--shodan-auto-rate N` | most automatic lookups per hour (default 30, at most 120). Each address is looked up at most once per 7 days |
+
+What is sent, and the limits: [privacy](privacy.md#shodan).
+
+### MikroTik
+
+| Flag | What it does |
+|---|---|
+| `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable; also `$PEWPEW_MIKROTIK`, comma-separated) |
+| `--mikrotik-insecure` | skip TLS verification, for self-signed certificates |
+| `--mikrotik-every DUR` | poll interval (default `60s`) |
+
+Setup: [MikroTik](mikrotik.md).
+
+### Storage
+
+| Flag | What it does |
+|---|---|
+| `--db PATH` | SQLite file, also read from `$PEWPEW_DB` (default `~/.local/share/pewpew/pewpew.sqlite`). `--demo` keeps nothing unless you pass this |
+| `--retention DUR` | history kept for `/hits`, for example `24h` or `7d` (default `7d`) |
+
+## Environment variables
+
+| Variable | Used for |
+|---|---|
+| `PEWPEW_AUTH` | `user:pass` for the web UI, instead of `--auth` |
+| `PEWPEW_DB` | SQLite path, instead of `--db` |
+| `PEWPEW_MMDB`, `PEWPEW_GEOIP_DIR` | GeoIP files, or a directory that holds them, instead of `--mmdb` |
+| `PEWPEW_MIKROTIK`, `PEWPEW_MIKROTIK_PASSWORD` | RouterOS REST endpoints and the password of their user |
+| `SHODAN_API_KEY` | the Shodan API; without it `--shodan` uses the keyless InternetDB |
+| `PEERINGDB_API_KEY` | optional; raises PeeringDB's rate limits |
+
+Keep secrets in the environment, not on the command line: [privacy](privacy.md#secrets).
+
+## GeoIP files
+
+pewpew reads MaxMind `.mmdb` files offline with a built-in reader. No database is bundled. Setup steps: [Running pewpew](usage.md#place-hosts-on-the-map).
+
+It uses every database it finds in these places, in this order:
+
+- the paths given with `--mmdb`
+- the paths in `PEWPEW_MMDB`
+- the checkout, next to `server.py`
+- the directory in `PEWPEW_GEOIP_DIR`
+- the usual system GeoIP directories (`/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP`, `/usr/share/GeoIP`, `/var/lib/GeoIP`)
+
+You can give several City databases, for example GeoLite2 and a second provider's file. pewpew looks an address up in each. Where they agree the place is more credible; where they disagree by more than 300 km it is not drawn as precise.
 
 ## Keys
 

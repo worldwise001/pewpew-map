@@ -1,6 +1,6 @@
 # Features
 
-What pewpew shows and how to drive it. The full key list is in [Configuration](configuration.md#keys).
+An overview of what pewpew shows and how to drive it. The full key list is in [Configuration](configuration.md#keys).
 
 ## Views
 
@@ -95,6 +95,22 @@ Off by default. Turn it on with `⌁ Backbone` or `b` (the choice is remembered;
 - These are **inferred**, not fibre paths: a traceroute shows where routers are, not the cable between them, and router places from GeoIP can be wrong. The line is a great circle between the two places.
 - Click an edge to centre the map on it and open its panel: network and AS number, the midpoint's coordinates, the two ends (click one to open that location), and the routes using it. "More detail" lists the routers at the ends and the observed routing peers: networks and routers seen just before and after the edge. Click a router for the traffic through it.
 - It needs traceroutes: they come from background traces (`--auto-trace`) and are not made with `--demo`, so the demo map shows no edges.
+
+## Where the context comes from
+
+Everything in this table is optional. `--offline` turns off everything that goes out to the network.
+
+| What | From |
+|---|---|
+| city, country, ASN | MaxMind GeoLite2 `.mmdb` files, read locally |
+| names | reverse DNS, DHCP leases, mDNS, MikroTik neighbours |
+| network owner, peering | Team Cymru, RDAP, PeeringDB, RIPEstat |
+| cloud regions | AWS, Google Cloud, Oracle, DigitalOcean and Linode published IP ranges |
+| your CDN PoP | Cloudflare, Fastly and CloudFront response headers |
+| cables, IXPs, facilities | TeleGeography Submarine Cable Map, PeeringDB |
+| open ports, names, what a host looks like (opt-in) | Shodan InternetDB or API, on click or with `--shodan-auto` |
+
+What each lookup sends, and how often: [Privacy and security](privacy.md).
 
 ## Grafana
 

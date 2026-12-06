@@ -55,14 +55,25 @@ pewpew-map can also replay a pcap file or receive NetFlow/IPFIX from a router. S
 
 ## Docs
 
-- [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md): install options, traffic sources, optional lookups
-- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, colour modes, homelab inbound mode, infrastructure overlay
-- [Configuration](https://github.com/worldwise001/pewpew-map/blob/main/docs/configuration.md): GeoIP, flags, keys, home location
-- [Provider datacenters](https://github.com/worldwise001/pewpew-map/blob/main/docs/providers.md): where cloud and CDN providers have facilities (PeeringDB)
-- [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md) and the hints file
+Guides, to get something done:
+
+- [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md): install, start, pick a traffic source, place hosts on the map
 - [MikroTik](https://github.com/worldwise001/pewpew-map/blob/main/docs/mikrotik.md): IPFIX, TZSP and REST setup (untested)
 - [Grafana](https://github.com/worldwise001/pewpew-map/blob/main/docs/grafana.md): Prometheus metrics and an embeddable view
+
+Reference, to look something up:
+
+- [Configuration](https://github.com/worldwise001/pewpew-map/blob/main/docs/configuration.md): flags, environment variables, keys, home location
+- [Provider datacenters](https://github.com/worldwise001/pewpew-map/blob/main/docs/providers.md): the provider facility list, `/api/providers`, and the facts and badges shown for an address
+
+Background, to understand what you see:
+
+- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, colour modes, homelab inbound mode, overlays
+- [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md): why a dot is where it is, and the hints file
 - [Privacy and security](https://github.com/worldwise001/pewpew-map/blob/main/docs/privacy.md): what is stored and what leaves your machine
+
+Project:
+
 - [To do](https://github.com/worldwise001/pewpew-map/blob/main/docs/roadmap.md)
 - [Development](https://github.com/worldwise001/pewpew-map/blob/main/docs/development.md) and [notes for AI agents](https://github.com/worldwise001/pewpew-map/blob/main/AGENTS.md)
 

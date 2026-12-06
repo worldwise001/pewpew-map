@@ -1,6 +1,6 @@
 # Running pewpew
 
-This page covers the ways to install and start pewpew, and what each traffic source and lookup needs. Flags, keys and GeoIP setup are in [Configuration](configuration.md).
+A guide to installing pewpew, starting it, picking a traffic source and placing hosts on the map. Every flag and key is in [Configuration](configuration.md).
 
 ## Requirements
 
@@ -63,28 +63,22 @@ Without `-i`, live capture uses the interface that holds the default route.
 
 Router-side setup for `flow` and `tzsp` is in [MikroTik](mikrotik.md). None of the MikroTik options have been tested on real hardware.
 
-## Placing hosts on the map
+## Place hosts on the map
 
-Remote hosts are placed using MaxMind GeoLite2 files, read locally:
+Without GeoIP files the map still works, but remote hosts aren't placed.
+
+1. Get the free [GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data) City and ASN databases from MaxMind.
+2. Pass both files:
 
 ```bash
 pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
 ```
 
-Where to get the files and the other ways to point pewpew at them: [Configuration](configuration.md#geoip). How pewpew improves on plain GeoIP: [How hosts are placed](locations.md).
+The files are read locally. Other ways to point pewpew at them: [Configuration](configuration.md#geoip-files).
 
-## Context lookups
+## Next
 
-Everything in this table is optional. `--offline` turns off everything that goes out to the network.
-
-| What | From |
-|---|---|
-| city, country, ASN | MaxMind GeoLite2 `.mmdb` files, read locally |
-| names | reverse DNS, DHCP leases, mDNS, MikroTik neighbours |
-| network owner, peering | Team Cymru, RDAP, PeeringDB, RIPEstat |
-| cloud regions | AWS, Google Cloud, Oracle, DigitalOcean and Linode published IP ranges |
-| your CDN PoP | Cloudflare, Fastly and CloudFront response headers |
-| cables, IXPs, facilities | TeleGeography Submarine Cable Map, PeeringDB |
-| open ports, names, what a host looks like (opt-in) | Shodan InternetDB or API, on click or with `--shodan-auto` |
-
-What each lookup sends, and how often: [Privacy and security](privacy.md).
+- [Features](features.md): what the views show and how to drive them.
+- [Configuration](configuration.md): every flag and key.
+- [Privacy and security](privacy.md): what each lookup sends, and how to turn it off.
+- [How hosts are placed](locations.md): how pewpew improves on plain GeoIP.

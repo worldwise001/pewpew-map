@@ -1,5 +1,14 @@
 # Privacy and security
 
+In short:
+
+- Your traffic history stays in a local SQLite file.
+- The web UI listens on `127.0.0.1` only, unless you pass `--bind`.
+- By default pewpew looks up the hosts you talk to (reverse DNS, whois, RDAP, PeeringDB, RIPEstat, traceroute) and downloads public lists. `--offline` turns all of that off.
+- Shodan lookups and active pings are off until you opt in.
+
+The rest of this page gives the detail: what is sent, to whom and how often.
+
 ## Data on disk
 
 pewpew sees your traffic. History stays in a local SQLite file (`~/.local/share/pewpew/pewpew.sqlite` by default).
