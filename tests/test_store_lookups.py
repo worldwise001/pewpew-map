@@ -220,6 +220,22 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(len(r["full"]), 3)           # but the line goes through all three, in order
         self.assertEqual([p[1] for p in r["full"]], [37.55, 37.79, 37.35])
 
+    def test_routes_carry_every_answering_hop_for_the_home_graph(self):
+        tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
+        hops = [{"ttl": 1, "ip": "192.0.2.1", "rtt": 0.5, "name": "router.example.net", "private": True, "geo": None},
+                {"ttl": 2, "ip": "198.51.100.40", "rtt": 5.0, "name": "", "owner": "EXAMPLE-NET1", "private": False, "geo": None},
+                {"ttl": 3, "ip": "", "rtt": None, "name": "", "geo": None},
+                {"ttl": 4, "ip": "198.51.100.41", "rtt": 7.0, "name": "", "asn": 64500, "as_name": "EXAMPLE-ISP", "private": False, "geo": tor, "geo_src": "geoip"}]
+        self.store.save_trace({"ip": "198.51.100.83", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+        chain = self.lk.routes()["198.51.100.83"]["chain"]
+        self.assertEqual([h["ip"] for h in chain], ["192.0.2.1", "198.51.100.40", "198.51.100.41"])   # the silent hop is not listed
+        self.assertEqual(chain[0]["private"], True)
+        self.assertEqual(chain[1], {"ttl": 2, "ip": "198.51.100.40", "owner": "EXAMPLE-NET1"})   # unannounced and unplaced, still there
+        self.assertEqual((chain[2]["asn"], chain[2]["city"], chain[2]["cc"]), (64500, "Toronto", "CA"))
+        none = [{"ttl": 1, "ip": "", "rtt": None, "name": "", "geo": None}]
+        self.store.save_trace({"ip": "198.51.100.84", "started": time.time(), "finished": time.time(), "status": "done", "hops": none})
+        self.assertEqual(self.lk.routes()["198.51.100.84"]["chain"], [])
+
     def test_a_finished_trace_that_placed_nothing_is_still_a_route(self):
         hops = [{"ttl": n, "ip": "", "rtt": None, "name": "", "geo": None} for n in range(1, 31)]   # 30 hops, no replies
         self.store.save_trace({"ip": "198.51.100.82", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})

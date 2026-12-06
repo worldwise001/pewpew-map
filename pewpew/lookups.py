@@ -396,7 +396,28 @@ class Lookups:
             r = self._replace(hops, origin)["path"]
             # a trace that placed nothing (every hop timed out or has no place) is still a finished trace: the host
             # joins home directly, rather than looking as if it had never been traced
-            out[ip] = dict(r, at=started, full=self.full_path(hops)) if r else {"path": [], "hops": [], "tail": len(hops), "at": started, "full": []}
+            chain = self.hop_chain(hops)
+            out[ip] = dict(r, at=started, full=self.full_path(hops), chain=chain) if r else {"path": [], "hops": [], "tail": len(hops), "at": started, "full": [], "chain": chain}
+        return out
+
+    @staticmethod
+    def hop_chain(hops):
+        """Every router that answered, in TTL order, with what the Home graph needs to name it: [{ttl, ip, name, asn, as_name,
+        owner, ix, city, cc, private}]. Unlike `hops` (only the hops that could be placed on the map) it keeps the ISP's
+        unannounced and unplaced routers; empty fields are left out and hops that never replied are not listed."""
+        out = []
+        for h in hops:
+            if not h.get("ip"):
+                continue
+            g = h.get("geo") or {}
+            c = {k: h[k] for k in ("ttl", "ip", "name", "asn", "as_name", "owner", "ix") if h.get(k) not in (None, "")}
+            if h.get("private"):
+                c["private"] = True
+            if g.get("city"):
+                c["city"] = g["city"]
+            if g.get("cc"):
+                c["cc"] = g["cc"]
+            out.append(c)
         return out
 
     @staticmethod
