@@ -16,21 +16,26 @@ function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
 
 // Label and sub-line for a home-view device. `hs` are its hosts, `label` is the host-label function.
 // A router stays "Router" (its vendor goes in the sub line); a vendor-only guess reads "<vendor> device".
-// What to say about who made a device when the OUI lookup gave no vendor: the OUI (first three octets, "a4:83:e7") as an
-// unknown maker, or "private address" for a locally administered (randomised) MAC, whose OUI means nothing. '' when the vendor
-// is known (it is shown by name) or there is no MAC.
+// What to say about who made a device when the OUI lookup gave no vendor: just its OUI (first three octets, "a4:83:e7"), with a
+// lock in front of a locally administered (randomised) MAC, whose prefix names no maker. '' when the vendor is known (it is shown
+// by name) or there is no MAC.
+const LOCK = '\u{1F512}', RANDOM_NOTE = 'randomised address, so the prefix does not name a maker';
 function makerNote(mac, vendor) {
   if (vendor || !mac) return '';
   const o = String(mac).toLowerCase().split(/[:-]/);
   if (o.length < 3 || !o.slice(0, 3).every((x) => /^[0-9a-f]{2}$/.test(x))) return '';
-  if ('26ae'.includes(o[0][1])) return 'private address';   // the locally-administered bit: a phone's per-network address, a VM
-  return `unknown maker \u00b7 ${o.slice(0, 3).join(':')}`;
+  return ('26ae'.includes(o[0][1]) ? LOCK + ' ' : '') + o.slice(0, 3).join(':');   // the locally-administered bit: a phone's per-network address, a VM
+}
+// The same for HTML: the lock carries the explanation as its tooltip.
+function makerHtml(mac, vendor, esc) {
+  const t = makerNote(mac, vendor);
+  return t.startsWith(LOCK) ? `<span title="${esc(RANDOM_NOTE)}">${esc(t)}</span>` : esc(t);
 }
 // The device panel's "MAC changed" line from the server's short history (oldest first, current last: {oui, vendor, private,
-// last}). '' when it never changed. Previous MACs read by their prefix ("a4:83:e7 Acme"), a randomised one as "private address".
+// last}). '' when it never changed. Previous MACs read by their prefix ("a4:83:e7 Acme"), a randomised one with a lock.
 function macChange(macs) {
   if (!macs || macs.length < 2) return '';
-  const was = (e) => (e.private ? 'private address' : e.oui) + (e.vendor ? ' ' + e.vendor : '');
+  const was = (e) => (e.private ? LOCK + ' ' : '') + e.oui + (e.vendor ? ' ' + e.vendor : '');
   return 'changed \u00b7 was ' + macs.slice(0, -1).reverse().map(was).join(', then ');
 }
 function deviceNaming(d, hs, label, isV6) {
@@ -640,6 +645,6 @@ function stretchFacts(stretch, group, routes, km) {
   return { from: points[0], to: points[points.length - 1], points, km: len, routers, ttls, ttl: ttls.size ? [lo, hi] : null };
 }
 
-if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };

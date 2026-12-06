@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
 
@@ -613,26 +613,33 @@ test('stretchFacts: ends, length, routers and hop numbers of a shared stretch', 
   assert.equal(stretchFacts([], [], routes, () => 0), null);
 });
 
-test('makerNote: unknown maker shows the OUI, randomised MACs say private address, a known vendor says nothing', () => {
-  assert.equal(makerNote('A4:83:E7:12:34:56', ''), 'unknown maker \u00b7 a4:83:e7');
-  assert.equal(makerNote('a4-83-e7-12-34-56', ''), 'unknown maker \u00b7 a4:83:e7');
-  for (const first of ['02', '06', '0a', '0e', '1a', 'fe', 'd2']) assert.equal(makerNote(first + ':11:22:33:44:55', ''), 'private address', first);
-  for (const first of ['00', '04', '08', 'a4', 'f0']) assert.match(makerNote(first + ':11:22:33:44:55', ''), /^unknown maker/, first);
+test('makerNote: an unknown maker is just its OUI, a randomised MAC gets a lock, a known vendor says nothing', () => {
+  assert.equal(makerNote('A4:83:E7:12:34:56', ''), 'a4:83:e7');
+  assert.equal(makerNote('a4-83-e7-12-34-56', ''), 'a4:83:e7');
+  for (const first of ['02', '06', '0a', '0e', '1a', 'fe', 'd2']) assert.equal(makerNote(first + ':11:22:33:44:55', ''), '\u{1F512} ' + first + ':11:22', first);
+  for (const first of ['00', '04', '08', 'a4', 'f0']) assert.equal(makerNote(first + ':11:22:33:44:55', ''), first + ':11:22', first);
   assert.equal(makerNote('a4:83:e7:12:34:56', 'Acme'), '');
   assert.equal(makerNote('', ''), ''); assert.equal(makerNote('junk', ''), ''); assert.equal(makerNote(undefined, undefined), '');
 });
 
-test('deviceNaming: an unknown maker is named by its OUI, a private MAC says so, in the sub line', () => {
+test('deviceNaming: an unknown maker is named by its OUI, a private MAC gets a lock, in the sub line', () => {
   const a = deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.30', mac: 'a4:83:e7:00:00:01' }], label, isV6);
-  assert.equal(a.label, '192.0.2.30'); assert.equal(a.sub, 'unknown maker \u00b7 a4:83:e7');
+  assert.equal(a.label, '192.0.2.30'); assert.equal(a.sub, 'a4:83:e7');
   const p = deviceNaming({ kind: 'local', port: 'ether2' }, [{ ip: '192.0.2.31', hostname: 'phone', mac: '3e:00:00:00:00:01', names: [] }], label, isV6);
-  assert.equal(p.sub, '192.0.2.31 \u00b7 private address \u00b7 \u21c4 ether2');
+  assert.equal(p.sub, '192.0.2.31 \u00b7 \u{1F512} 3e:00:00 \u00b7 \u21c4 ether2');
   assert.equal(deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.32', mac: 'a4:83:e7:00:00:01', vendor: 'Acme' }], label, isV6).sub, '192.0.2.32');
 });
 
-test('macChange: says what the MAC was before, by prefix, or private address', () => {
+test('macChange: says what the MAC was before, by prefix, a lock for a randomised one', () => {
   const e = (oui, vendor = '', priv = false) => ({ oui, vendor, private: priv });
   assert.equal(macChange(undefined), ''); assert.equal(macChange([e('a4:83:e7')]), '');
   assert.equal(macChange([e('a4:83:e7', 'Acme'), e('02:11:22', '', true)]), 'changed \u00b7 was a4:83:e7 Acme');
-  assert.equal(macChange([e('a4:83:e7'), e('02:11:22', '', true), e('f0:00:00')]), 'changed \u00b7 was private address, then a4:83:e7');
+  assert.equal(macChange([e('a4:83:e7'), e('02:11:22', '', true), e('f0:00:00')]), 'changed \u00b7 was \u{1F512} 02:11:22, then a4:83:e7');
+});
+
+test('makerHtml: the lock explains itself in a tooltip, escaped; nothing for a known vendor', () => {
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;');
+  assert.match(makerHtml('02:11:22:33:44:55', '', esc), /^<span title="randomised address[^"]*">\u{1F512} 02:11:22<\/span>$/u);
+  assert.equal(makerHtml('a4:83:e7:00:00:01', '', esc), 'a4:83:e7');
+  assert.equal(makerHtml('a4:83:e7:00:00:01', 'Acme', esc), '');
 });
