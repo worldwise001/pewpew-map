@@ -1355,12 +1355,12 @@ class Handler(BaseHTTPRequestHandler):
                 res = lk.start_trace(ip)
                 if res.get("error"):
                     return self._json(res, 400)
-            return self._json(lk.trace(ip))
+            return self._json(lk.trace(ip, lk.origin_from(q)))
         if u.path == "/api/topology":
             topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
             return self._json({k: v for k, v in topo.items() if k != "names"})
         if u.path == "/api/routes":
-            return self._json(lk.routes())
+            return self._json(lk.routes(origin=lk.origin_from(q)))
         if u.path == "/api/infra":
             return self._json(self.infra.get() if self.infra else {"cables": [], "ixps": [], "facilities": [], "landings": []})
         if u.path == "/api/providers":

@@ -177,6 +177,20 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual([h["geo_conf"] for h in got], ["low", "high", "high"])
         self.assertEqual([h["geo_conf"] for h in self.lk.routes()["198.51.100.79"]["hops"][0]], ["low", "high", "high"])
 
+    def test_origin_rejects_a_hop_too_far_for_its_reply_time(self):
+        lon = {"lat": 51.5, "lon": -0.13, "radius": 20, "cc": "GB", "city": "London"}
+        sea = {"lat": 47.6, "lon": -122.3, "radius": 20, "cc": "US", "city": "Seattle"}
+        hops = [{"ttl": 1, "ip": "198.51.100.1", "rtt": 5.0, "name": "", "geo": lon, "geo_src": "geoip"},
+                {"ttl": 2, "ip": "198.51.100.2", "rtt": 100.0, "name": "", "geo": sea, "geo_src": "geoip"}]
+        self.store.save_trace({"ip": "198.51.100.80", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+        self.assertEqual([h["geo_src"] for h in self.lk.trace("198.51.100.80")["hops"]], ["geoip", "geoip"])
+        got = self.lk.trace("198.51.100.80", origin=(37.77, -122.42))["hops"]
+        self.assertEqual([h["geo_src"] for h in got], ["rtt", "geoip"])
+        self.assertEqual(len(self.lk.routes(origin=(37.77, -122.42))["198.51.100.80"]["path"]), 1)
+        self.assertEqual(self.lk.origin_from({"lat": "37.7", "lon": "-122.4"}), (37.7, -122.4))
+        for bad in ({}, {"lat": "x", "lon": "1"}, {"lat": "95", "lon": "1"}, {"lat": "1"}):
+            self.assertIsNone(self.lk.origin_from(bad))
+
     def test_routes_merge_and_skip_coarse(self):
         hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 12.0 if ttl == 5 else 1.0}
         self.store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done",
