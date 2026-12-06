@@ -18,6 +18,7 @@ A force-directed graph of LAN devices.
 - With MikroTik switches set up, packets hop device → switch → switch → router. See [MikroTik](mikrotik.md) (untested on real hardware).
 - Multicast and broadcast packets fan out to every member, not to a group address.
 - Labels show hostnames, not MAC vendors. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
+- A device whose MAC has no known vendor shows `unknown maker · a4:83:e7` (the first three octets) under its name, in its tooltip and in the MAC row of its panel. A locally administered MAC (second hex digit of the first octet is 2, 6, a or e: randomised or virtual) shows `private address` instead, because its prefix means nothing. A known vendor shows by name.
 
 ### Hits page
 
@@ -168,7 +169,7 @@ Saved routes (the `r` key, on by default) can be hovered and clicked on the glob
 
 - **Hover** a line to highlight the whole route. The tooltip shows the host, its network, the hop and router counts, inbound or outbound, and when it was traced.
 - **Click** a line that one route uses to open that host's page. Click a line shared by several routes to open the route chooser.
-- **Route chooser.** One row per route: destination name and address, network, hops and routers, in or out, and how long ago it was traced and last seen, most recently seen first. The stretch every listed route has in common is drawn bright. A line above the list says where that stretch starts and ends, such as `Home → Johannesburg · Gateway Communications (AS31713)`: each end is Home or a place with up to two networks there. Under it come the stretch's length (the sum of the great-circle distances of its segments) and the number of distinct public routers the listed routes show at the stretch's own places. Hover a row to draw its whole route. Click a row to open the host and its trace. A hop dot's panel ends with the same list, titled "Routes through here".
+- **Route chooser.** One row per route: destination name and address, network, hops and routers, in or out, and how long ago it was traced and last seen, most recently seen first. The stretch every listed route has in common is drawn bright. A line above the list says where that stretch starts and ends, such as `Home → Johannesburg · Gateway Communications (AS31713)`: each end is Home or a place with up to two networks there. Under it come the hop numbers the stretch covers (`hops 4–9`), the stretch's length (the sum of the great-circle distances of its segments) and the number of distinct public routers the listed routes show at the stretch's own places. An "in stretch" column gives each route's own hop range there (`hop 4–9`, or one number for a single hop). The numbers are the saved hops' TTLs at the stretch's own places, so they can differ between routes. Hover a row to draw its whole route. Click a row to open the host and its trace. A hop dot's panel ends with the same list, titled "Routes through here".
 - **Hosts with no place** are neither drawn nor listed.
 
 ### Your ISP and where traffic leaves it
