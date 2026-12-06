@@ -1721,12 +1721,12 @@ def main():
     data.add_argument("--auto-trace", type=int, default=12, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
                            "per --trace-refresh (default 12, at most 32; 0 = off; always off with --demo or --offline)")
-    data.add_argument("--retrace-active", type=int, default=10, metavar="MINUTES",
-                      help="trace a host again this often while it has live traffic, so busy paths stay fresh; also set in the "
-                           "settings panel (default 10; 0 = only the --trace-refresh interval)")
+    data.add_argument("--retrace-active", type=int, default=15, metavar="MINUTES",
+                      help="trace a busy host (1 MB or more in the last 10 minutes) again once its route is this old, so busy "
+                           "paths stay fresh; also set in the settings panel (default 15; 0 = busy hosts use --trace-refresh)")
     data.add_argument("--trace-refresh", type=int, default=60, metavar="MINUTES",
-                      help="trace any host again once its saved trace is this old, busy or not (default 60 = an hour; "
-                           "raise it, e.g. 1440 for a day, to trace less; hosts that never answer wait at least a day)")
+                      help="trace any other host again once its saved route is this old and it shows traffic again; idle hosts "
+                           "are left alone (default 60 = an hour; hosts that never answer wait at least a day)")
     data.add_argument("--trace-burst", type=int, default=600, metavar="SECONDS",
                       help="after start, trace faster for this long (4 more at a time, a start every 0.5 s) while "
                            "every host is new; 0 = no burst (default 600)")

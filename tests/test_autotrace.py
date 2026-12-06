@@ -140,17 +140,58 @@ class ActiveRefreshTest(unittest.TestCase):
         h = SimpleNamespace(kind="remote", bytes_in=5, bytes_out=0, geo=None, last=last)
         return SimpleNamespace(lock=threading.Lock(), hosts={"8.8.8.8": h})
 
-    def test_a_host_with_live_traffic_is_traced_again_sooner(self):
+    def make_busy(self, t, st):
+        """Two sweeps, the host moving BUSY_BYTES between them."""
+        t.candidates(st)
+        st.hosts["8.8.8.8"].bytes_in += autotrace.BUSY_BYTES
+        t.candidates(st)
+
+    def test_a_busy_host_is_traced_again_sooner(self):
         t = self.tracer(active_refresh=1800)
+        st = self.state(time.time() - 30)
         self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
-        t.candidates(self.state(time.time() - 30))
+        t.candidates(st)
+        self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)   # live, but a trickle: the idle interval
+        self.make_busy(t, st)
         self.assertEqual(t.refresh_for("8.8.8.8"), 1800)
-        t.candidates(self.state(time.time() - 3600))   # gone quiet: back to daily
+        t.candidates(self.state(time.time() - 3600))   # gone quiet: back to the long interval
         self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
+        self.assertNotIn("8.8.8.8", t.mark)
+
+    def test_the_window_rolls_over_but_still_remembers_the_last_one(self):
+        t = self.tracer(active_refresh=1800)
+        st = self.state(time.time())
+        self.make_busy(t, st)
+        ip = "8.8.8.8"
+        t0, b0, before = t.mark[ip]
+        t.mark[ip] = (t0 - t.active_window - 1, b0, before)   # the window has run out
+        t.candidates(st)
+        self.assertIn(ip, t.busy_ips)                          # its bytes count as the window before
+        t.mark[ip] = (t0 - t.active_window - 1, t.mark[ip][1], t.mark[ip][2])
+        t.candidates(st)
+        self.assertNotIn(ip, t.busy_ips)                       # a window with nothing in it, twice: quiet
+
+    def test_an_idle_host_with_a_saved_route_waits_for_traffic(self):
+        class Aged(FakeLookups):
+            age = 7200   # seconds since the saved route
+
+            def traced_recently(self, ip, max_age):
+                return self.age < max_age
+
+        lk = Aged()
+        t = autotrace.AutoTracer(lk, burst=0, refresh=3600)
+        self.assertEqual(t.sweep(self.state(time.time() - 3600)), 0)    # two hours old, idle: left alone
+        self.assertEqual(t.sweep(self.state(time.time() - 5)), 1)       # shows traffic again: traced
+        lk.age = float("inf")                                           # never traced: queued whatever it does
+        t.queued.clear()
+        t.heap.clear()
+        t.prefix_done.clear()
+        self.assertEqual(t.sweep(self.state(time.time() - 3600)), 1)
 
     def test_it_can_be_turned_off_and_is_bounded(self):
         t = self.tracer(active_refresh=1800)
-        t.candidates(self.state(time.time()))
+        self.make_busy(t, self.state(time.time()))
+        self.assertEqual(t.refresh_for("8.8.8.8"), 1800)
         self.assertEqual(t.set_active_refresh(0), 0)
         self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
         self.assertEqual(t.set_active_refresh(10 ** 6), 24 * 60)
@@ -160,7 +201,8 @@ class ActiveRefreshTest(unittest.TestCase):
         lk = FakeLookups()
         t = autotrace.AutoTracer(lk, burst=0, active_refresh=900)
         st = self.state(time.time())
-        t.prefix_done[t.key_of("8.8.8.8")] = time.time() - 1000   # traced 1000 s ago: fresh for a day, stale for an active path
+        self.make_busy(t, st)
+        t.prefix_done[t.key_of("8.8.8.8")] = time.time() - 1000   # traced 1000 s ago: fresh for a day, stale for a busy path
         self.assertEqual(t.sweep(st), 1)
         self.assertEqual(t.set_active_refresh(0), 0)
         t.queued.clear()
@@ -197,7 +239,7 @@ class NextUpTest(unittest.TestCase):
 class DefaultsTest(unittest.TestCase):
     def test_shipped_defaults(self):
         t = autotrace.AutoTracer(FakeLookups(), burst=0)
-        self.assertEqual((t.refresh // 60, t.active_refresh // 60, t.workers), (60, 10, 12))
+        self.assertEqual((t.refresh // 60, t.active_refresh // 60, t.workers), (60, 15, 12))
 
     def test_workers_are_bounded(self):
         self.assertEqual(autotrace.AutoTracer(FakeLookups(), workers=500, burst=0).workers, autotrace.MAX_WORKERS)
@@ -209,7 +251,7 @@ class EmptyTraceTest(unittest.TestCase):
     def test_a_host_whose_trace_came_back_empty_waits_a_day_even_when_busy(self):
         lk = FakeLookups()
         t = autotrace.AutoTracer(lk, refresh=3600, active_refresh=600)
-        t.active_ips = {"8.8.8.8"}
+        t.busy_ips = {"8.8.8.8"}
         self.assertEqual(t.refresh_for("8.8.8.8"), 600)
         lk.empty.add("8.8.8.8")
         self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)

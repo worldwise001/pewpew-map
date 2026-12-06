@@ -67,7 +67,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
   <button id="trunks" class="tog" title="Busy routes: the busiest middle sections shared by routes to different networks, drawn bright over the seen links (t). Use the list button to read them">▬ Busy routes</button>
   <button id="trunk-list" class="tog" title="List the busy routes">☰ Busy route list</button>
   <button id="bundles" class="tog" title="List the routers of each network in each city, seen across saved traceroutes: your ISP's way out of the house first">☰ Route bundles</button>
-  <label class="sel" title="Trace a host's path again this often while it has live traffic, so the paths you use stay fresh. Quiet hosts follow the refresh setting below">re-trace busy paths
+  <label class="sel" title="Trace a busy host's path (1 MB or more in the last 10 minutes) again once its route is this old, so the paths you use stay fresh. Other hosts follow the refresh setting below">re-trace busy paths
     <select id="retrace">
       <option value="0">refresh only</option>
       <option value="10">every 10 min</option>
@@ -77,7 +77,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
       <option value="120">every 2 hours</option>
     </select>
   </label>
-  <label class="sel" title="Trace any host again once its saved route is this old, busy or not (busy paths use the setting above if it is shorter)">refresh every route
+  <label class="sel" title="Trace any other host again once its saved route is this old and it shows traffic again; idle hosts are left alone (busy hosts use the setting above if it is shorter)">refresh every route
     <select id="refreshall">
       <option value="60">after 1 hour</option>
       <option value="360">after 6 hours</option>
