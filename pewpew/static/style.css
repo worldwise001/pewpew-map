@@ -44,6 +44,7 @@ button:hover { border-color: #2e4670; }
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-y: auto;
   backdrop-filter: blur(6px); padding: 14px 16px; z-index: 4; }
 #close { position: absolute; top: 8px; right: 8px; padding: 2px 8px; }
+#back { padding: 2px 8px; margin: -4px 0 8px; }
 #panel h2 { margin: 0 30px 2px 0; font-size: 16px; word-break: break-all; }
 #panel .sub { font-family: var(--mono); color: var(--dim); font-size: 12px; word-break: break-all; }
 #panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin: 16px 0 6px; }

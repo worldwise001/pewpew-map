@@ -665,8 +665,9 @@ function infraHit(wx, wy, tol) {
 }
 function showInfraItem(hit) {
   const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
-  select(null);
-  if (!x) return;
+  unselect();
+  if (!x) return select(null);
+  panelView(() => showInfraItem(hit));
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = `<h2>${esc(x.name)}<span class="tag">${hit.type === 'ix' ? 'IXP' : 'facility'}</span></h2>
     <div class="sub">${esc([x.city, x.cc].filter(Boolean).join(', '))}</div>
@@ -1257,6 +1258,7 @@ $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#approx').addEventListener('click', () => { setApprox(!S.approx); updateUnplaced(); });
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
+$('#back').addEventListener('click', panelBack);
 document.addEventListener('keydown', (e) => {
   if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
   const keys = Object.keys(MODES);
@@ -1273,6 +1275,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
   else if (e.key === 'Escape') select(null);
+  else if (e.key === 'Backspace' && !$('#panel').hidden) { e.preventDefault(); panelBack(); }
   else if (e.key === '0') { S.gz = 1; d3.select(cv).transition().duration(400).call(zoom.transform, d3.zoomIdentity); }
 });
 function buildLegend() {
@@ -1299,10 +1302,29 @@ function updateHint() {
 
 // ------------------------------------------------------------------ detail panel
 let panelTimer = null, panelReq = 0;
+// Back button: every view the panel shows is remembered as a function that reopens it. Opening a view
+// while the panel is up pushes the one on screen; back pops it; closing the panel forgets them all.
+const panelNav = { stack: [], cur: null, back: false };
+function panelView(reopen) {
+  if (!panelNav.back && panelNav.cur && !$('#panel').hidden) {
+    panelNav.stack.push(panelNav.cur);
+    if (panelNav.stack.length > 30) panelNav.stack.shift();
+  }
+  panelNav.cur = reopen;
+  $('#back').hidden = !panelNav.stack.length;
+}
+function panelBack() {
+  const prev = panelNav.stack.pop(); if (!prev) return;
+  panelNav.back = true;
+  try { prev(); } finally { panelNav.back = false; }
+  $('#back').hidden = !panelNav.stack.length;
+}
+function unselect() { S.sel = null; clearInterval(panelTimer); }   // clear the selection, keep the panel up
 function select(sel) {
   S.sel = sel;
   clearInterval(panelTimer);
-  if (!sel) { $('#panel').hidden = true; return; }
+  if (!sel) { $('#panel').hidden = true; panelNav.stack.length = 0; panelNav.cur = null; return; }
+  panelView(() => select(sel));
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
   if (sel.type === 'host') loadExtras(sel.ip);
@@ -1522,8 +1544,9 @@ function drawSpark(c, rate) {
 }
 function showHop(key) {
   const d = S.hopDots.get(key);
-  select(null);
-  if (!d) return;
+  unselect();
+  if (!d) return select(null);
+  panelView(() => showHop(key));
   S.sel = { type: 'hop', key };
   const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
   const src = { geoip: 'GeoIP', hostname: 'router name', 'IATA code': 'airport code in name', 'CLLI code': 'CLLI code in name', ix: 'IX facility', rdap: 'registry address' };
@@ -1559,8 +1582,9 @@ function renderPlace(sel) {
   $('#panel').scrollTop = scroll;
 }
 function showSwitch(sw) {
-  select(null);
-  if (!sw) return;
+  unselect();
+  if (!sw) return select(null);
+  panelView(() => showSwitch(sw));
   const ports = [...S.devices.values()].filter((d) => d.sw === sw && d.kind !== 'switch').sort((a, b) => String(a.port).localeCompare(String(b.port), undefined, { numeric: true }));
   const ups = [...(S.swAdj.get(sw.key) || [])].map((k) => S.devices.get(k));
   $('#panel').hidden = false;
