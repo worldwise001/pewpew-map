@@ -88,6 +88,10 @@ body.transparent, body.transparent canvas#map { background: transparent; }
 .keys b { display: inline-block; width: 8px; height: 8px; border-radius: 2px; margin-right: 4px; vertical-align: middle; }
 table.hops { width: 100%; border-collapse: collapse; font-size: 11px; }
 table.hops td { padding: 3px 4px; border-top: 1px solid #111d33; vertical-align: top; }
+table.hops tr.go { cursor: pointer; }
+table.hops tr.go:hover td { background: #16294a; }
+.tag.ix.guess { border-style: dashed; color: #d6c27a; }
+.tag[data-ix] { cursor: pointer; }
 table.hops tr.asb td { border-top: 1px solid #3b5998; }
 table.hops .ttl { color: var(--dim); text-align: right; width: 22px; font-family: var(--mono); }
 table.hops .ip { font-family: var(--mono); }
