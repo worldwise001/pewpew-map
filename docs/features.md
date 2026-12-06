@@ -116,6 +116,10 @@ It shows where each network carried your traffic between cities, as far as your 
 
 Click an edge to centre the map on it and open its panel. The panel shows the network and its AS number, the midpoint's coordinates, the two ends and the routes that use the edge. Click an end to open that place. "More detail" lists the routers at each end and the routing peers: the networks and routers seen just before and after the edge. Click a router for the traffic through it.
 
+## Saved routes
+
+Every saved traceroute stays on the map as a thin, faint line, whether or not its host has traffic now or is selected. Shared stretches are drawn once. Once you zoom in, small arrowheads show who started the connection: away from home for hosts you connected out to, toward home for hosts that connected in (it follows which direction has more packets).
+
 ## Route bundles
 
 `☰ Route bundles` (in the settings panel) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.

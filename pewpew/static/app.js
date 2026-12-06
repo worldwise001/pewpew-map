@@ -405,6 +405,7 @@ function onBatch(msg) {
     if (!hs || !hd) continue;
     const inbound = dir === 'in' || dir === 'scan';
     if (inbound) { inCount += n; (isRemote(hs) ? hs : hd).inb += n; }
+    else if (dir === 'out') { const r = isRemote(hs) ? hs : isRemote(hd) ? hd : null; if (r) r.outb = (r.outb || 0) + n; }
     const bump = Math.min(3, 0.4 + Math.log10(1 + bytes) * 0.35);
     hs.act += bump; hd.act += bump; hs.seen = hd.seen = now;
     hs.win = (hs.win || 0) + bytes; hd.win = (hd.win || 0) + bytes;   // bytes in the last minute or so (decays: see WIN_TAU)
@@ -1057,6 +1058,7 @@ const clusterLead = (c) => c.reduce((a, b) => (b.act > a.act || selHas(b.ip) ? b
 
 function drawLinksAndDots(now, k) {
   const sk = zs(k), selOn = !!S.sel;
+  drawSavedRoutes(k);
   for (const l of S.links.values()) {
     const r = linkVisible(l);
     if (!r) continue;
@@ -1290,6 +1292,41 @@ function drawProjectiles(now, sk) {
   ctx.globalCompositeOperation = 'source-over';
 }
 
+// Arrowheads show who started the connection: pointing away from home for outbound hosts, toward it for inbound ones.
+// Every saved traceroute stays on the map as a thin faint line, whether or not its host has traffic now or is selected:
+// a path you found out about does not disappear because its host went quiet. Shared stretches are drawn once.
+function drawSavedRoutes(k) {
+  if (!S.follow || !S.routes.size) return;
+  const selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [];
+  ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = 0.17;
+  for (const [ip, v] of S.routes) {
+    if (ip === selIp) continue;   // the selected host has its own, brighter trace
+    const pts = [S.home, ...v.path], h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
+    if (h?.ll && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);
+    for (let i = 1; i < pts.length; i++) {
+      const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]), akey = key + (inward ? 'i' : 'o');
+      if (!seen.has(key)) { seen.add(key); strokeArc(pts[i - 1], pts[i], 6); }
+      if (!seen.has(akey)) { seen.add(akey); arrows.push([pts[i - 1], pts[i], inward]); }
+    }
+  }
+  if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map
+    ctx.fillStyle = '#5eead4'; ctx.globalAlpha = 0.5; ctx.beginPath();
+    const L = 4 / k;
+    for (const [a, b, inward] of arrows) {
+      const t = inward ? 0.44 : 0.56, m = arcPoint(a, b, t), n = arcPoint(a, b, t + (inward ? -0.04 : 0.04));   // inbound heads home, outbound away
+      if (!m[2] || !n[2]) continue;
+      const dx = n[0] - m[0], dy = n[1] - m[1], d = Math.hypot(dx, dy);
+      if (d < 1e-9) continue;
+      const ux = dx / d, uy = dy / d;
+      ctx.moveTo(m[0] + ux * L, m[1] + uy * L);
+      ctx.lineTo(m[0] - ux * L * 0.6 - uy * L * 0.6, m[1] - uy * L * 0.6 + ux * L * 0.6);
+      ctx.lineTo(m[0] - ux * L * 0.6 + uy * L * 0.6, m[1] - uy * L * 0.6 - ux * L * 0.6);
+      ctx.closePath();
+    }
+    ctx.fill();
+  }
+  ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+}
 // ------------------------------------------------------------------ traceroute overlay
 function tracePoints(tr) {
   const pts = [{ ll: S.home, hop: null }];
