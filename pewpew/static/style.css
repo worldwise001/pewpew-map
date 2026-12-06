@@ -98,6 +98,12 @@ table.hops .ttl { color: var(--dim); text-align: right; width: 22px; font-family
 table.hops .ip { font-family: var(--mono); }
 table.hops .rtt { text-align: right; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .asn-link { color: #93c5fd; cursor: pointer; text-decoration: underline dotted; }
+.bdgs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
+.bdg { font: inherit; font-size: 11px; line-height: 1.5; padding: 0 8px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: #cbd5e1; cursor: pointer; }
+.bdg.info { color: #93c5fd; border-color: #1e3a8a; } .bdg.caution { color: #fde68a; border-color: #6b5313; background: #6b53131f; }
+.bdg.c-low { border-style: dashed; opacity: .7; } .bdg.muted { color: #94a3b8; }
+.bdg.more { color: #94a3b8; } .bdg.on, .bdg:hover { filter: brightness(1.25); } .bdg:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+.bdg-detail { font-size: 11px; color: #94a3b8; margin: 4px 0; padding: 4px 8px; border-left: 2px solid var(--line); }
 .tag { display: inline-block; font-size: 10px; padding: 0 6px; border-radius: 99px; border: 1px solid var(--line); margin: 1px 2px 1px 0; }
 .tag.bad { color: #fca5a5; border-color: #7f1d1d; }
 tr.e2 td { color: #fca5a5 !important; } tr.e1 td { color: #fde68a !important; }

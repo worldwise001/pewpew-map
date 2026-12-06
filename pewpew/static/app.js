@@ -1469,6 +1469,25 @@ function probableRows(d) {
     + row('datacenter', p.datacenter, dc.slice(0, 3).map((c) => c.name + (c.city ? ` (${c.city})` : '')).join(' · ') + (dc.length > 3 ? ` +${dc.length - 3} more` : '') + (dc.length ? ' (candidates)' : ''));
 }
 
+// Chips under a host/hop title (pewpew/badges.py), evidence on hover and on click (inline, not a new panel)
+function badgesSection(badges, key) {
+  const { shown, more, all } = orderBadges(badges, S.badgeAll === key ? 99 : 8);
+  if (!shown.length) return '';
+  const openLabel = S.badgeOpen && S.badgeOpen.key === key ? S.badgeOpen.label : null;
+  const chip = (b) => `<button type="button" class="bdg ${esc(b.tone)} c-${esc(b.confidence)}${b.label === openLabel ? ' on' : ''}" data-bdg="${esc(b.label)}" data-bdgkey="${esc(key)}"
+    title="${esc(b.title || '')}" aria-expanded="${b.label === openLabel}" aria-label="${esc(`${b.label}, ${b.confidence} confidence. ${b.title || ''}`)}">${esc(b.label)}</button>`;
+  const cur = all.find((b) => b.label === openLabel);
+  const detail = cur ? `<div class="bdg-detail">${esc(cur.detail || cur.title || '').replace(/\n/g, '<br>')}${/^https:\/\//.test(cur.href || '') ? ` · <a href="${esc(cur.href)}" target="_blank" rel="noopener">source</a>` : ''}</div>` : '';
+  return `<div class="bdgs" role="group" aria-label="Tags">${shown.map(chip).join('')}${more.length ? `<button type="button" class="bdg more" data-bdgmore="${esc(key)}">+${more.length}</button>` : ''}</div>${detail}`;
+}
+document.addEventListener('click', (e) => {
+  const c = e.target.closest && e.target.closest('[data-bdg], [data-bdgmore]');
+  if (!c) return;
+  if (c.dataset.bdgmore) S.badgeAll = c.dataset.bdgmore;
+  else S.badgeOpen = S.badgeOpen && S.badgeOpen.key === c.dataset.bdgkey && S.badgeOpen.label === c.dataset.bdg ? null : { key: c.dataset.bdgkey, label: c.dataset.bdg };
+  if (S.sel && S.sel.type === 'host') refreshPanel(); else if (S.sel && S.sel.type === 'hop') showHop(S.sel.key);
+});
+
 function networkSection(d) {
   if (!isRemote(d)) return '';
   const info = S.ipinfo.get(d.ip);
@@ -1591,6 +1610,7 @@ function renderHost(d, sel) {
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
   $('#panel-body').innerHTML = `
     <h2>${esc(title)}${kindBadge(d.kind)}</h2><div class="sub">${esc(d.ip)}</div>
+    ${badgesSection(d.badges, 'host:' + d.ip)}
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     <h3>Identity</h3><dl class="kv">
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
@@ -1654,6 +1674,7 @@ function showHop(key) {
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = `<h2>${esc(hopDotLabel(d))}<span class="tag">hop</span></h2>
     <div class="sub">traceroute location · ${d.ll[1].toFixed(2)}, ${d.ll[0].toFixed(2)}</div>
+    ${badgesSection(rs.flatMap((r) => r.badges || []), 'hop:' + key)}
     <h3>Routers here</h3><table class="hops"><tr><th>ttl</th><th>router</th><th>network</th><th>rtt</th></tr>
     ${rs.map((r) => `<tr><td>${esc(r.ttl ?? '')}</td><td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}</td>
       <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>

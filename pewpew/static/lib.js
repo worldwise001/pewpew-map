@@ -116,5 +116,21 @@ function createPanelNav(limit = 30) {
   };
 }
 
-if (typeof module !== 'undefined') module.exports = { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+// Badges under a host/hop title (built by pewpew/badges.py). Cautions first, then provider/cloud/network, then placement
+// quality; de-duplicated by label; at most `cap` shown, the rest behind "+N". Pure.
+const BADGE_RANK = { provider: 1, cloud: 2, network_type: 3, anonymizer: 3, exchange: 4, datacenter: 5, placement: 9 };
+const CONF_RANK = { high: 0, medium: 1, low: 2 };
+function orderBadges(badges, cap = 8) {
+  const seen = new Map();
+  for (const b of badges || []) {
+    if (!b || !b.label) continue;
+    const old = seen.get(b.label);
+    if (!old || (CONF_RANK[b.confidence] ?? 3) < (CONF_RANK[old.confidence] ?? 3)) seen.set(b.label, b);
+  }
+  const rank = (b) => (b.tone === 'caution' && b.kind !== 'placement' ? 0 : BADGE_RANK[b.kind] ?? 6);
+  const all = [...seen.values()].map((b, i) => [b, i]).sort((x, y) => rank(x[0]) - rank(y[0]) || x[1] - y[1]).map((x) => x[0]);
+  return { shown: all.slice(0, cap), more: all.slice(cap), all };
+}
+
+if (typeof module !== 'undefined') module.exports = { orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery };

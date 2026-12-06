@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -150,4 +150,25 @@ test('pingRulesOut: only a place the ping time makes impossible; never a stretch
   assert.equal(pingRulesOut([0, 0], [2100, 0], 20, 20, km), false);   // inside the slack
   assert.equal(pingRulesOut([0, 0], [1500, 0], 20, 20, km), false);   // 75% of the bound: kept
   assert.equal(pingRulesOut([0, 0], [5000, 0], null, 20, km), false); // no ping: no claim
+});
+
+test('orderBadges: cautions first, then provider/cloud/network, placement last; de-duplicated; capped with the rest kept', () => {
+  const b = (kind, label, tone = 'info', confidence = 'high') => ({ kind, label, tone, confidence });
+  const r = orderBadges([b('placement', 'GeoIP only', 'caution'), b('datacenter', 'possible datacenter (2)', 'info', 'low'), b('cloud', 'AWS us-east-2'),
+    b('provider', 'Amazon Web Services'), b('anonymizer', 'Tor exit', 'caution'), b('reputation', 'listed: level 2', 'caution', 'medium'),
+    b('network_type', 'datacenter'), b('provider', 'Amazon Web Services', 'info', 'low')]);
+  assert.deepEqual(r.shown.map((x) => x.label), ['Tor exit', 'listed: level 2', 'Amazon Web Services', 'AWS us-east-2', 'datacenter',
+    'possible datacenter (2)', 'GeoIP only']);   // one provider chip, the stronger one kept
+  assert.equal(r.shown.find((x) => x.label === 'Amazon Web Services').confidence, 'high');
+  assert.equal(r.more.length, 0);
+  const many = Array.from({ length: 11 }, (_, i) => b('provider', 'P' + i));
+  const c = orderBadges(many);
+  assert.equal(c.shown.length, 8);
+  assert.equal(c.more.length, 3);
+  assert.equal(c.all.length, 11);
+  assert.equal(orderBadges(many, 99).more.length, 0);
+});
+
+test('orderBadges: nothing in, nothing out', () => {
+  for (const x of [undefined, null, [], [null, {}]]) assert.deepEqual(orderBadges(x), { shown: [], more: [], all: [] });
 });
