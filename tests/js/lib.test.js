@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, nodeAt } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -706,4 +707,14 @@ test('nodeAt: the nearest positioned node within the pick radius, scaled by zoom
   assert.equal(nodeAt(nodes, 20, 0, 4), null);   // zoomed in the radius shrinks in world units: 4
   assert.equal(nodeAt(nodes, 3, 0, 4).key, 'a');
   assert.equal(nodeAt([], 0, 0, 1), null);
+});
+
+test('routeHops / lastHopOf: a saved route with no hops (a trace nothing answered) is not an error', () => {
+  for (const rt of [undefined, null, {}, { hops: [] }, { hops: [[]] }, { hops: [[], []] }, { hops: null }]) {
+    assert.deepEqual(routeHops(rt).length === 0 || routeHops(rt).every((g) => g.length === 0), true);
+    assert.equal(lastHopOf(rt), null);
+  }
+  const rt = { hops: [[{ ip: '192.0.2.1', ttl: 1 }], [{ ip: '192.0.2.2', ttl: 2 }, { ip: '192.0.2.3', ttl: 2 }], []] };
+  assert.equal(lastHopOf(rt).ip, '192.0.2.3');   // the last group that answered
+  assert.equal(routeHops(rt).length, 3);
 });

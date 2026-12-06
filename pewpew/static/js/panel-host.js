@@ -8,7 +8,7 @@ function renderHost(d, sel) {
   if (rtr) loadThrough(d.ip);
   const g = d.geo || {};
   const cl = g.cloud || {};
-  const rt = S.routes.get(d.ip), lastHop = rt && rt.hops[rt.hops.length - 1].slice(-1)[0];
+  const rt = S.routes.get(d.ip), lastHop = lastHopOf(rt);   // a saved route may have no hops at all (a trace nothing answered)
   const hh = S.hosts.get(d.ip);
   const geoTxt = [g.city, g.country || g.cc].filter(Boolean).join(', ');
   const loc = d.node_only && rtr ? [rtr.city, rtr.cc].filter(Boolean).join(', ') || 'on the path, city unknown'
@@ -62,6 +62,7 @@ function renderHost(d, sel) {
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
+    ${rt && !routeHops(rt).length ? '<div class="note">no traceroute answers yet</div>' : ''}
     ${trafficHtml}` }, ...(sel.dev === 'self' ? [{ html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : []), { html: packetsHtml }] }, esc);
   $('#panel-body').classList.toggle('pinned', !d.node_only);
   if (sel.dev === 'self') loadIsp(d.wan_ip);

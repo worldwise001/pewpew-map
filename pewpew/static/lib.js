@@ -753,7 +753,14 @@ function stretchFacts(stretch, group, routes, km) {
   }
   return { from: points[0], to: points[points.length - 1], points, km: len, routers, ttls, ttl: ttls.size ? [lo, hi] : null };
 }
+// A saved route's hop groups, always an array (a trace that returned nothing has none), and its last hop: the last answering
+// router of the last non-empty group, or null. The destination panel and the chooser read routes through these, never by index.
+const routeHops = (rt) => (rt && Array.isArray(rt.hops) ? rt.hops : []);
+function lastHopOf(rt) {
+  const gs = routeHops(rt).filter((g) => Array.isArray(g) && g.length);
+  return gs.length ? gs[gs.length - 1][gs[gs.length - 1].length - 1] || null : null;
+}
 
-if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, nodeAt, HANDOFF_KINDS };

@@ -23,7 +23,7 @@ function routeChooserHtml(ips, ttls) {   // ttls: per-route [lo, hi] hop numbers
     return { cls: 'go', attrs: ` data-node="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open ${esc(r.ip)} and its trace"`, cells: [
       `${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}`, ...withApps ? [appChips(appOf(r.ip), esc, 1)] : [],
       r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.asName)}` : '',
-      `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>`, ...ttls ? [ttls.has(r.ip) ? 'hop ' + ttlText(ttls.get(r.ip)) : ''] : [], r.inward ? '↙ in' : '↗ out',
+      r.hops ? `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>` : '<span class="note">no answers</span>', ...ttls ? [ttls.has(r.ip) ? 'hop ' + ttlText(ttls.get(r.ip)) : ''] : [], r.inward ? '↙ in' : '↗ out',
       r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };
   }) } }] }, esc);
 }
