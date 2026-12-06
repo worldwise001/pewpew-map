@@ -18,6 +18,13 @@ A force-directed graph of LAN devices.
 - With MikroTik switches set up, packets hop device → switch → switch → router. See [MikroTik](mikrotik.md) (untested on real hardware).
 - Multicast and broadcast packets fan out to every member, not to a group address.
 - Labels show hostnames, not MAC vendors. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
+- Out of the house, the graph continues through your ISP, to the right of the gateway. It appears once saved routes exist (`--auto-trace`), so the demo shows no ISP nodes.
+  - Round nodes are your ISP's own networks, by network and city. A long chain collapses into one `+n more` node that opens when you click it.
+  - The last column holds small squares for where traffic leaves the ISP: exchange, transit, peer, cloud / CDN and other, each with its destination count. These are the same guessed groups as in [Your ISP and where traffic leaves it](#your-isp-and-where-traffic-leaves-it).
+  - Links run from the gateway through the ISP nodes and the groups to the Internet node. Nodes and links get brighter and thicker with the recent traffic of the hosts behind them.
+  - The nodes sit at fixed places, so the layout doesn't jitter, and LAN devices keep clear of them.
+  - Click an ISP node or a group to open the route chooser for its destinations. Hover for the destination count. Click the Internet node to open the globe.
+  - Which ISP it is follows the same rules as the Home panel. The nodes refresh every 15 seconds and when routes load.
 - A device whose MAC has no known vendor shows just the first three octets, such as `a4:83:e7`, under its name, in its tooltip and in the MAC row of its panel. A locally administered MAC (second hex digit of the first octet is 2, 6, a or e: randomised or virtual) gets a lock in front, `🔒 a2:5c:91`, because its prefix does not name a maker. Hover the lock for that explanation. A known vendor shows by name.
 - A device's MAC follows what the packets show. For a local device (this machine, the gateway or a host you own) pewpew reads the source MAC of packets it already sees, with no probing or scanning. A different MAC replaces the current one only after 3 sightings in a row from the same IP, so a single odd packet can't flip it, and the router's MAC never counts as another host's. The vendor comes with the new MAC, and a vendor that arrives late for the same MAC is filled in. When the MAC changes, the device panel gets a "MAC changed" row such as `changed · was 🔒 02:11:22, then a4:83:e7 Acme`, listing up to 3 earlier prefixes, newest first, in the same format. Each host keeps its last 4 MACs. pewpew does not link IPv6 or privacy-rotating addresses by hostname.
 
