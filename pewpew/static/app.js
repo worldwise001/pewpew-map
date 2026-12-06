@@ -1653,7 +1653,7 @@ cv.addEventListener('click', (e) => {
     const selfDev = S.devices.get('self');
     return select(selfDev ? { type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' } : null);
   }
-  if (hit.type === 'internet') return switchView('global');
+  if (hit.type === 'internet') return showHandoffs();
   if (hit.type === 'ispnode') return clickIspNode(hit.id);
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
@@ -1730,7 +1730,7 @@ cv.addEventListener('mousemove', (e) => {
         `<span class="ip">${n.dests.size} destination${n.dests.size === 1 ? '' : 's'} · ${n.kind === 'handoff' ? 'where traffic leaves your ISP' : 'inside your ISP'} · click to choose one</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
-  else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
+  else if (hit.type === 'internet') html = '<b>Internet</b> — click to see where traffic leaves your ISP';
   tip.innerHTML = html; tip.style.display = 'block';
   tip.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 });
@@ -1864,7 +1864,7 @@ function buildLegend() {
 function updateHint() {
   $('#hint').innerHTML = S.view === 'global'
     ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · l locate me · 1/2/3 views · c colours · i inbound · r routes · 0 reset`
-    : 'drag to pan · click a device or link · click ☁ for the globe · 1/2/3 views · c colours · i inbound · 0 reset';
+    : 'drag to pan · click a device or link · click ☁ for where traffic leaves your ISP · 1/2/3 views · c colours · i inbound · 0 reset';
   if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML += `<br><span class="credit">${esc(S.infra.attribution)}</span>`;
 }
 
@@ -1881,6 +1881,7 @@ function panelBack() {
 function unselect() { S.sel = null; S.hi = null; S.stretch = null; S.hotRoutes = new Set(); S.litRoutes = new Set(); clearInterval(panelTimer); }   // clear the selection, keep the panel up
 function select(sel) {
   S.sel = sel; S.hi = null; S.stretch = null; S.hotRoutes = new Set(); S.litRoutes = new Set();
+  $('#panel-body').classList.remove('pinned');
   clearInterval(panelTimer);
   if (!sel) { $('#panel').hidden = true; panelNav.reset(); return; }
   panelView(() => select(sel));
@@ -2148,7 +2149,8 @@ function renderHost(d, sel) {
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
     <h3>Talking to <span class="empty">(click to jump)</span></h3>
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
-    <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}`;
+`;
+  const packetsHtml = d.node_only ? '' : `<div class="pk-last"><h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}</div>`;   // always the last thing in the panel
   $('#panel-body').innerHTML = panelHtml({
     title, tag: roles,   // destination, hop, anycast...: badges by the name
     at: d.node_only ? rtr?.ll || null : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
@@ -2164,7 +2166,8 @@ function renderHost(d, sel) {
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
-    ${trafficHtml}` }, ...(sel.dev === 'self' && sceneKey() !== 'home' ? [{ html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : [])] }, esc);
+    ${trafficHtml}` }, ...(sel.dev === 'self' ? [{ html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : []), { html: packetsHtml }] }, esc);
+  $('#panel-body').classList.toggle('pinned', !d.node_only);
   if (sel.dev === 'self') loadIsp(d.wan_ip);
   if (!d.node_only) drawSpark($('#spark'), d.rate);
 }
@@ -2344,13 +2347,8 @@ function treeRowsHtml(root, limit = 12) {
   walk(root, limit);
   return rows.join('');
 }
-function routesOutHtml() {
-  const isp = ispChoice();
-  if (!isp) return '<h3>Routes out from home</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
-  const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
-  lastTree = r.trunk;
-  const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
-  const handoff = kinds.map((k) => {
+function handoffTreeHtml(r, kinds) {
+  return kinds.map((k) => {
     const g = r.handoffs.get(k), open = S.treeOpen.has('h:' + k) || !S.treeOpen.has('-h:' + k);
     return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span>` +
       `<span class="note"> ${g.dests.size} dest · ${g.pk.toLocaleString()} pkts</span></div>` +
@@ -2358,6 +2356,39 @@ function routesOutHtml() {
         `<span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span>` +
         `<span class="note"> ${n.dests.size} dest</span></div>`).join('') + (g.nets.length > 10 ? `<div class="note" style="padding-left:14px">…and ${g.nets.length - 10} more</div>` : '') : '');
   }).join('');
+}
+// Clicking the Internet node: where traffic leaves the ISP, by what it hands off to; the globe is a button here.
+function showHandoffs() {
+  unselect();
+  panelView(() => showHandoffs());
+  S.sel = { type: 'handoffs' };
+  $('#panel').hidden = false;
+  renderHandoffs();
+}
+function renderHandoffs() {
+  if (S.sel?.type !== 'handoffs') return;
+  const isp = ispChoice(), scroll = $('#panel').scrollTop;
+  let body;
+  if (!isp) body = '<div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  else {
+    const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
+    lastTree = r.trunk;
+    const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
+    body = `<div class="sub">where traffic leaves <span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} (${esc(isp.how)})</div>` +
+      (kinds.length ? `<div class="tree">${handoffTreeHtml(r, kinds)}</div>` : '<div class="note">no routes leave it yet</div>') +
+      '<div class="note">Click a group or a network for its destinations. Handoff kinds are guessed from each network\'s type (exchange from the router\'s own exchange address), not from any contract.</div>';
+  }
+  $('#panel-body').innerHTML = `<h2>Where traffic leaves your ISP<span class="tag">internet</span></h2>${body}` +
+    '<div style="margin-top:14px"><button data-act2="globe" class="tog">🌐 Show on the globe</button></div>';
+  $('#panel').scrollTop = scroll;
+}
+const rerenderPanel = () => (S.sel?.type === 'handoffs' ? renderHandoffs() : S.sel && refreshPanel());
+function routesOutHtml() {
+  const isp = ispChoice();
+  if (!isp) return '<h3>Routes out from home</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
+  lastTree = r.trunk;
+  const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k)), handoff = handoffTreeHtml(r, kinds);
   return `<h3>Your ISP</h3><div><span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} <span class="chip" data-act2="isp" style="cursor:pointer" title="the wrong network? set the ASN yourself">correct…</span></div>
     <div class="note">${esc(isp.how)}${isp.how === 'set by you' ? '' : '; a guess, wrong behind a VPN, CGNAT or hidden hops'}</div>
     <h3>Inside it <span class="empty">(${r.trunk.dests.size} routes)</span></h3>
@@ -2368,6 +2399,7 @@ function routesOutHtml() {
 }
 $('#panel-body').addEventListener('click', (e) => {
   const tog = e.target.closest('[data-tog]'), br = e.target.closest('[data-branch]'), ho = e.target.closest('[data-handoff]'), fix = e.target.closest('[data-act2="isp"]');
+  if (e.target.closest('[data-act2="globe"]')) return switchView('global');
   if (fix) {
     const cur = ispChoice(), v = prompt("ASN of your ISP (a number like 64500; leave empty to work it out again)", cur ? cur.asn : '');
     if (v === null) return;
@@ -2378,7 +2410,7 @@ $('#panel-body').addEventListener('click', (e) => {
     const id = tog.dataset.tog, n = id.startsWith('h:') ? null : treeFind(lastTree, id);
     const open = id.startsWith('h:') ? S.treeOpen.has(id) || !S.treeOpen.has('-' + id) : S.treeOpen.has(id) || (n && n.depth === 0 && !S.treeOpen.has('-' + id));
     if (open) { S.treeOpen.delete(id); S.treeOpen.add('-' + id); } else { S.treeOpen.add(id); S.treeOpen.delete('-' + id); }
-    if (S.sel) refreshPanel();
+    rerenderPanel();
   } else if (br && lastTree) {
     const n = treeFind(lastTree, br.dataset.branch); if (!n) return;
     openRoutes('branch:' + n.id, [...n.dests], `inside your ISP, via ${n.as_name.split(' - ').pop() || 'AS' + n.asn}${n.city ? ' · ' + n.city : ''}`);
