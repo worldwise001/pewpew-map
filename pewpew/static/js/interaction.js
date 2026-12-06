@@ -271,14 +271,14 @@ cv.addEventListener('mousemove', (e) => {
   else if (hit.type === 'ispnode') {
     const n = S.ispNodes.find((x) => x.key === hit.id);
     const rt = `${n?.dests.size} route${n?.dests.size === 1 ? '' : 's'}`;
-    const ttl = n?.ttls?.length ? 'TTL ' + (n.ttls.length > 1 && n.kind === 'run' ? n.ttls[0] + '–' + n.ttls[n.ttls.length - 1] : n.ttls.join(', ')) : '';
-    if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through ${esc(n.net || 'your ISP')}<br><span class="ip">${esc(n.sub)} · ${ttl} · ${rt} · click to show them</span>`;
-    else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b><br><span class="ip">${n.beyond.slice(0, 4).map((x) => esc(x[0]) + ' (' + x[1] + ')').join(', ')}${n.beyond.length > 4 ? ', …' : ''} · where these routes leave your ISP · click to choose one</span>`;
+    const ttl = n?.ttls?.length ? 'TTL ' + (n.ttls.length > 1 && n.kind !== 'router' ? n.ttls[0] + '–' + n.ttls[n.ttls.length - 1] : n.ttls.join(', ')) : '';
+    if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through ${esc(n.net || 'your ISP')}<br><span class="ip">${esc(n.sub)} · ${ttl} · ${rt}${n.ips.length ? '<br>' + n.ips.map(esc).join(' → ') : ''}<br>click to show them</span>`;
+    else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">entered ${n.entries.slice(0, 3).map((e) => [e.city, e.name || e.ip, e.ttls.length ? 'TTL ' + e.ttls.join(', ') : ''].filter(Boolean).map(esc).join(' · ')).join(' ; ')}${n.entries.length > 3 ? ' ; …' : ''}<br>${ttl} · click to choose one</span>`;
     else if (n) html = `<b>${esc(n.net || n.name || n.ip)}</b>${n.unannounced ? ' <span class="ip">(unannounced)</span>' : ''}${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
       `<span class="ip">${esc(n.name)}${n.name ? ' · ' : ''}${n.as_name && !n.unannounced ? esc(n.as_name) + ' · ' : ''}${n.city ? esc(n.city) + ' · ' : ''}${ttl || 'TTL unknown'} · ${rt} · click to choose one</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
-  else if (hit.type === 'internet') html = '<b>Internet</b> — click to see where traffic leaves your ISP';
+  else if (hit.type === 'internet') html = '<b>Other</b> — traffic whose route never left your ISP’s routers or has no saved path; click to see where traffic leaves your ISP';
   tip.innerHTML = html; tip.style.display = 'block';
   tip.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 });

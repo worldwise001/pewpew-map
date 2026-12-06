@@ -63,8 +63,11 @@ function drawHomeLabels(z) {
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y + 12 * z.k;
     ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = n.kind === 'run' ? '#64748b' : '#cbd5e1';
     if (n.kind === 'router' && n.dests.size < 3 && S.ispNodes.length > 24 && z.k < 1.5) continue;   // in a big graph single-route routers are named on hover (or when zoomed in)
-    ctx.fillText(n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label, x, y + (n.r - 8) * z.k);
-    if (n.sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(n.sub, x, y + 13); }
+    const one = n.kind === 'router' && n.ip && (n.label + ' · ' + n.ip).length <= 34;   // network and address on one line when it fits, else the address below
+    const text = one ? n.label + ' · ' + n.ip : n.label;
+    ctx.fillText(text.length > 34 ? text.slice(0, 33) + '…' : text, x, y + (n.r - 8) * z.k);
+    const sub = n.kind === 'router' && n.ip && !one ? [n.ip, n.sub].filter(Boolean).join(' · ') : n.sub;
+    if (sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(sub, x, y + 13); }
   }
   for (const d of [...S.devices.values(), internetNode]) {
     if (d.x == null) continue;

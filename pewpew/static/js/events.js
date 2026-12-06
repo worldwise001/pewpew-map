@@ -72,7 +72,7 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
         S.proj.push({ v: 'g', a, b, t0, dur: Math.max(700, Math.min(2000, 600 + dist * 700)), color, size, err: e.err });
       }
     } else {
-      const nodes = homePath(ds, dd, gw);
+      const nodes = homePath(ds, dd, gw, isRemote(hs) ? hs : isRemote(hd) ? hd : null);
       if (!nodes) return;
       S.proj.push({ v: 'h', nodes, a: nodes[0], b: nodes[nodes.length - 1], t0, dur: 420 + 260 * (nodes.length - 1), color, size, err: e.err });
     }

@@ -85,19 +85,29 @@ function swPath(a, b) { // BFS over switch-to-switch links
   for (let k = b.key; k; k = prev.get(k)) out.unshift(S.devices.get(k));
   return out;
 }
-function homePath(da, db, gw) { // node sequence a packet takes on the home graph
+// What follows the gateway for traffic to remote host rh: its observed path through the ISP's nodes, ending at the network it
+// entered (or at Other when its route never left the ISP's routers). Nothing past the gateway for a host with no saved path.
+// With no ISP graph at all (or no host), straight to Other as before.
+function ispTail(rh) {
+  if (!rh || !S.ispNodes.length) return [internetNode];
+  const ns = (S.ispPaths.get(rh.ip) || []).map((k) => S.ispByKey.get(k)).filter(Boolean);
+  return ns.length && ns[ns.length - 1].kind === 'exit' ? ns : ns.length ? [...ns, internetNode] : [];
+}
+function homePath(da, db, gw, rh) { // node sequence a packet takes on the home graph; rh: the remote host, for the way out
   if (!da || !db || da === db) return null;
-  if (da === internetNode) { const p = homePath(db, da, gw); return p && p.reverse(); }
+  if (da === internetNode) { const p = homePath(db, da, gw, rh); return p && p.reverse(); }
   let target = db, tail = [];
   if (db === internetNode) {
-    if (!gw || da === gw || da.kind === 'owned') return [da, internetNode];
-    target = gw; tail = [internetNode];
+    if (da.kind === 'owned') return [da, internetNode];
+    tail = ispTail(rh);
+    if (!gw || da === gw) return tail.length ? [da, ...tail] : null;
+    target = gw;
   }
   const sa = swOf(da), sb = swOf(target);
   const mid = sa && sb ? swPath(sa, sb) : sa ? [sa] : sb ? [sb] : [];
   const out = [];
   for (const n of [da, ...mid, target, ...tail]) if (n && out[out.length - 1] !== n) out.push(n);
-  return out;
+  return out.length > 1 ? out : null;
 }
 // The way out of the house, past the gateway: the routers seen on the saved traces (ispRouterGraph), one node per router, joined
 // as the hops were seen, then one Internet end per distinct exit. They are ordinary nodes of the force simulation (draggable, pushed apart
@@ -111,7 +121,8 @@ function rebuildIspNodes() {
   const gw = gatewayDev(), isp = ispChoice();
   let g = null;
   if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen);
-  if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispSig = ''; setSimNodes(); return; }
+  if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispPaths = new Map(); S.ispByKey = new Map(); S.ispSig = ''; setSimNodes(); return; }
+  S.ispPaths = ispPaths(g);
   const byId = new Map([['gw', gw], ['internet', internetNode]]);
   const prev = new Map(S.ispNodes.map((n) => [n.key, n]));
   const span = g.maxDepth + 2;   // depths 1..maxDepth are routers, then the exits
@@ -119,7 +130,7 @@ function rebuildIspNodes() {
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
     const t = Math.min(1, n.depth / span), old = prev.get(n.id), nb = near.get(n.id);
-    const o = { ...n, key: n.id, depthT: n.depth,
+    const o = { ...n, key: n.id, isp: true, depthT: n.depth,
       tx: gw.fx + (internetNode.fx - gw.fx) * t + 70, ty: gw.fy + (internetNode.fy - gw.fy) * t,
       x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
       vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
@@ -127,6 +138,7 @@ function rebuildIspNodes() {
     o.color = ISP_COLOR[n.kind === 'router' && n.unannounced ? 'unannounced' : n.kind]; o.r = ispRadius(n);
     byId.set(n.id, o); return o;
   });
+  S.ispByKey = new Map(S.ispNodes.map((n) => [n.key, n]));
   S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), source: byId.get(l.a), target: byId.get(l.b), isp: true, dests: l.dests, act: 0 }));
   const sig = S.ispNodes.map((n) => n.key).join('|');
   setSimNodes();
@@ -137,7 +149,7 @@ const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.ge
 function clickIspNode(id) {
   const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
-  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label} (leaving ${n.from === 'gw' ? 'the gateway' : 'via ' + (S.ispNodes.find((x) => x.key === n.from)?.label || 'your ISP')})` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`);
+  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`);
 }
 function devLink(a, b, pair) {
   if (!a || !b || a === b) return null;
@@ -155,17 +167,20 @@ function rebuildDevLinks() {
   for (const l of S.links.values()) devLinksFor(l, gw);
 }
 function devLinksFor(l, gw) {
-  const path = homePath(devOf(l.a), devOf(l.b), gw);
+  const ha = S.hosts.get(l.a), hb = S.hosts.get(l.b);
+  let path = homePath(devOf(l.a), devOf(l.b), gw, ha && isRemote(ha) ? ha : hb && isRemote(hb) ? hb : null);
   if (!path) return [];
+  path = path.filter((n) => !n.isp);   // the ISP's links glow on their own; only the home side makes device links
+  if (path.length < 2) return [];
   const out = [];
   for (let i = 1; i < path.length; i++) out.push(devLink(path[i - 1], path[i], path.length === 2 ? [l.a, l.b] : null));
   return out;
 }
 const sim = d3.forceSimulation([])
-  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0)) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? 0.3 : l.structural ? 0.35 : 0.12)))
+  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? (l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0))) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? 0.3 : l.structural ? 0.35 : 0.12)))
   .force('ispx', d3.forceX((d) => d.tx ?? 0).strength((d) => (d.tx == null ? 0 : 0.05)))   // a gentle pull of the ISP nodes outward from the gateway, in columns
   .force('ispy', d3.forceY((d) => d.ty ?? 0).strength((d) => (d.ty == null ? 0 : 0.12)))
   .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))
-  .force('collide', d3.forceCollide((d) => (d.tx != null ? 14 + (d.r || 8) : 48)))
+  .force('collide', d3.forceCollide((d) => (d.tx != null ? (d.kind === 'exit' ? 34 : 14) + (d.r || 8) : 48)))
   .alphaDecay(0.02).velocityDecay(0.35).stop();
 
