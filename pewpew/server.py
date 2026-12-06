@@ -1495,6 +1495,13 @@ def parse_duration(s):
     return int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m.group(2)]
 
 
+def load_hints(paths):
+    try:
+        return pewpath.load(paths)
+    except (AttributeError, TypeError, KeyError, ValueError) as e:   # a file of valid JSON but the wrong shape
+        sys.exit(f"pewpew: bad --hints file ({type(e).__name__}: {e}); it must use the same schema as hints.json")
+
+
 def main():
     ap = argparse.ArgumentParser(prog="pewpew", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_argument_group("source")
@@ -1565,7 +1572,7 @@ def main():
     else:
         self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, ROOT)
-    HINTS = pewpath.load(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
+    HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
     EDGE_ASNS.update(HINTS.edge_asns)
     geo = Geo(city, asn, hints=HINTS)
     for e in HINTS.errors:

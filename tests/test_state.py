@@ -346,6 +346,19 @@ class BroadcastTickTest(unittest.TestCase):
         self.assertIn("198.51.100.1", q.get_nowait())   # the batch went out before housekeeping ran
 
 
+class LoadHintsTest(unittest.TestCase):
+    def test_wrong_shape_file_is_a_clean_error_not_a_traceback(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        path = os.path.join(tmp.name, "h.json")
+        with open(path, "w") as fh:
+            fh.write('{"asn": [1, 2]}')
+        with self.assertRaises(SystemExit) as cm:
+            server.load_hints([path])
+        self.assertIn("--hints", str(cm.exception))
+        self.assertIsNotNone(server.load_hints([]))
+
+
 class ExporterStatsTest(unittest.TestCase):
     def test_table_is_bounded_and_updates_in_place(self):
         ex = {}
