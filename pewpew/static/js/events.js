@@ -74,11 +74,13 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       if (!pp) { dbg('drop:no place and no placed hop'); return; }
       const known = pp.pts.length > 2 ? pp.pts : null, fade = pp.kind === 'fade' ? (rs ? 'in' : 'out') : null;
       dbg('path:' + pp.kind);
+      let fogT = null;   // where along the path hops did not reply (packets dim there)
+      if (known) { const r = fogRanges(pp.pts, routeFog(pp.pts, S.follow ? savedRoute(target) : null, target.ip), d3.geoDistance); if (r.length) fogT = rs ? r.map(([x, y]) => [1 - y, 1 - x]) : r; }
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
       const route = viaCables(known || [S.home, target.ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
         const P = makePath(rs ? route.slice().reverse() : route);
-        S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0, fade });
+        S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0, fade, fogT });
       } else {
         const dist = d3.geoDistance(a, b);
         S.proj.push({ v: 'g', a, b, t0, dur: Math.max(700, Math.min(2000, 600 + dist * 700)), color, size, err: e.err });

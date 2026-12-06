@@ -509,12 +509,12 @@ function segDist(px, py, ax, ay, bx, by) {
 function routesNear(polys, px, py, tol, eps = tol / 4) {
   const hits = [];
   for (const r of polys) {
-    let d = Infinity;
+    let d = Infinity, at = 0;
     for (let i = 1; i < r.pts.length; i++) {
       const a = r.pts[i - 1], b = r.pts[i];
-      if (a[2] && b[2]) d = Math.min(d, segDist(px, py, a[0], a[1], b[0], b[1]));
+      if (a[2] && b[2]) { const x = segDist(px, py, a[0], a[1], b[0], b[1]); if (x < d) { d = x; at = i; } }
     }
-    if (d <= tol) hits.push({ ip: r.ip, d, seen: r.seen || 0 });
+    if (d <= tol) hits.push({ ip: r.ip, d, seen: r.seen || 0, at });   // at: the sample segment nearest the pointer
   }
   if (!hits.length) return null;
   hits.sort((a, b) => a.d - b.d);
@@ -544,6 +544,40 @@ const packetPath = (home, v, h) => {
   if (Math.hypot((last[0] - h.ll[0]) * Math.cos(h.ll[1] * Math.PI / 180), last[1] - h.ll[1]) > 0.25) pts.push(h.ll);
   return { pts, kind: pts.length > 2 ? 'route' : 'direct' };
 };
+// Fog: where a saved route has hops that did not answer (or whose place is unknown) between two placed ones, or a missing tail up to
+// the destination, the line there is only a bridge. routeFog(pts, v, dest) takes the points a route is drawn through (home first, as
+// routePts gives them), v its saved route ({path, hops}: hops[i] are the hops at dot path[i]) and dest the destination's address, and
+// returns Map segment index i (the segment pts[i-1] -> pts[i], i >= 2: the first one leaves home) -> how many hops did not reply
+// there, or null when that is not known (a tail whose destination hop number was not saved). Gap lengths come from the hop numbers:
+// the numbers between two dots that no saved hop has. A segment ending at the placeholder or at nothing placed is never fog.
+function routeFog(pts, v, dest) {
+  const fog = new Map(), path = (v && v.path) || [], hops = (v && v.hops) || [];
+  if (!path.length || pts.length < 3) return fog;
+  const near = (ll) => { let bi = -1, bd = 0.6; path.forEach((p, i) => { const d = Math.hypot((p[0] - ll[0]) * Math.cos(ll[1] * Math.PI / 180), p[1] - ll[1]); if (d < bd) { bd = d; bi = i; } }); return bi; };
+  const ttls = hops.map((g) => (g || []).filter((h) => h && h.ttl != null).map((h) => +h.ttl)), covered = new Set(ttls.flat());
+  const hi = (i) => (ttls[i] && ttls[i].length ? Math.max(...ttls[i]) : null), lo = (i) => (ttls[i] && ttls[i].length ? Math.min(...ttls[i]) : null);
+  const missing = (a, b) => { let n = 0; for (let t = a + 1; t < b; t++) if (!covered.has(t)) n++; return n; };
+  for (let k = 2; k < pts.length; k++) {
+    if (!isDrawable(pts[k]) || !isDrawable(pts[k - 1])) continue;
+    const ia = near(pts[k - 1]), ib = near(pts[k]);
+    if (ia < 0) continue;
+    if (ib > ia) { const a = hi(ia), b = lo(ib), n = a != null && b != null ? missing(a, b) : 0; if (n > 0) fog.set(k, n); }
+    else if (ib < 0 && k === pts.length - 1) {   // the destination's own dot, past where the route stopped being placed
+      const dh = hops.flat().find((h) => h && h.ip === dest && h.ttl != null), a = hi(ia);
+      if (dh && a != null) { const n = missing(a, +dh.ttl); if (n > 0) fog.set(k, n); } else fog.set(k, null);
+    }
+  }
+  return fog;
+}
+// The stretches of a path (0..1 of its length) that are fog, for fading a packet inside them. dist(a, b) is the length of a segment.
+function fogRanges(pts, fog, dist) {
+  if (!fog || !fog.size) return [];
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.max(0.002, dist(pts[i - 1], pts[i])));
+  const total = cum[cum.length - 1], out = [];
+  for (const k of fog.keys()) out.push([cum[k - 1] / total, cum[k] / total]);
+  return out;
+}
 // ---- route chooser. A host is drawable and listable only when it has a place of its own: never a line to an unplaced one.
 const routeHostOk = (h) => isPlaced(h);
 // Rows for the chooser, one per route ending at a placed host, most recently heard from first. routes: Map ip -> saved
@@ -1201,6 +1235,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 
 // "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
-if (typeof module !== 'undefined') module.exports = { packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

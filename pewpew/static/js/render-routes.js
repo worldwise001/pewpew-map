@@ -8,20 +8,39 @@ function routePts(ip, v) {   // home, the saved path, then the host's own dot wh
   if (isPlaced(h) && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);   // an unplaced host's dot is a placeholder, never a line end
   return pts;
 }
+// Fog stands in for the line where hops did not reply: a soft grey band with slow puffs drifting along it. Cheap: three strokes,
+// the puffs one dashed stroke whose offset moves with time (nothing is allocated per frame).
+function drawFog(a, b, k, now, boost = 1) {
+  ctx.save(); ctx.lineCap = 'round'; ctx.strokeStyle = '#cbd5e1';
+  ctx.lineWidth = 9 / k; ctx.globalAlpha = 0.05 * boost; strokeArc(a, b, 6);
+  ctx.lineWidth = 5 / k; ctx.globalAlpha = 0.08 * boost; strokeArc(a, b, 6);
+  ctx.setLineDash([1 / k, 12 / k]); ctx.lineDashOffset = -(now / 90) / k; ctx.lineWidth = 6 / k; ctx.globalAlpha = 0.16 * boost; strokeArc(a, b, 6);
+  ctx.restore();
+}
+// The fog segments of a route drawn through `pts` (see routeFog), cached on the route until its points change.
+function fogOf(ip, v, pts) {
+  const sig = pts.length + '|' + llKey(pts[pts.length - 1]), c = v._fog;
+  if (c && c.sig === sig) return c.map;
+  const map = routeFog(pts, v, ip); v._fog = { sig, map }; return map;
+}
 function drawSavedRoutes(k) {
   if (!S.follow || !S.routes.size) return;
-  const selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [];
+  const selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [], fogSegs = [], now = performance.now();
   ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = 0.17;
   for (const [ip, v] of S.routes) {
     if (ip === selIp) continue;   // the selected host has its own, brighter trace
     if (S.hosts.has(ip) && !routeHostOk(S.hosts.get(ip))) continue;   // never a line to a host with no place
     const pts = routePts(ip, v), h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
+    const fog = fogOf(ip, v, pts);
     for (let i = 1; i < pts.length; i++) {
       const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]), akey = key + (inward ? 'i' : 'o');
+      if (fog.has(i)) { if (!seen.has(key)) { seen.add(key); fogSegs.push([pts[i - 1], pts[i]]); } continue; }   // fog, not a line (drawn below)
       if (!seen.has(key)) { seen.add(key); strokeArc(pts[i - 1], pts[i], 6); }
       if (!seen.has(akey)) { seen.add(akey); arrows.push([pts[i - 1], pts[i], inward]); }
     }
   }
+  for (const [a, b] of fogSegs) drawFog(a, b, k, now);
+  ctx.lineCap = 'round'; ctx.strokeStyle = '#5eead4';
   if (S.stretch && S.stretch.length) {   // the stretch every listed route shares
     ctx.lineWidth = 3.2 / k; ctx.globalAlpha = 0.55; ctx.strokeStyle = '#a7f3d0';
     for (const [a, b] of S.stretch) strokeArc(a, b, 6);
@@ -34,7 +53,13 @@ function drawSavedRoutes(k) {
     for (const ip of set) {
       const v = S.routes.get(ip); if (!v) continue;
       const pts = routePts(ip, v);
-      for (let i = 1; i < pts.length; i++) { const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]); if (!drawn.has(key)) { drawn.add(key); strokeArc(pts[i - 1], pts[i], 6); } }
+      const fog = fogOf(ip, v, pts);
+      for (let i = 1; i < pts.length; i++) {
+        const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]);
+        if (drawn.has(key)) continue;
+        drawn.add(key);
+        if (fog.has(i)) { const sw = ctx.strokeStyle; drawFog(pts[i - 1], pts[i], k, now, set === S.hotRoutes ? 4 : 2.5); ctx.strokeStyle = sw; } else strokeArc(pts[i - 1], pts[i], 6);
+      }
     }
   }
   if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map

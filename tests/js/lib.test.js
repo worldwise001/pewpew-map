@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1031,4 +1031,20 @@ test('packetPath: toward the destination as far as is known, gaps bridged, never
   assert.equal(packetPath(H, { path: [] }, host(D, { unknown: true })), null);
   assert.equal(packetPath(H, null, host(UNLOCATED)), null); assert.equal(packetPath(H, null, undefined), null);
   for (const r of [packetPath(H, { path: [A, UNLOCATED] }, host(D)), packetPath(H, null, host(D))]) assert.ok(r.pts.every(isDrawable));
+});
+
+test('routeFog: segments bridging hops that did not reply, middle and tail, never to the placeholder', () => {
+  const H = [0, 0], A = [10, 10], B = [20, 20], C = [30, 30], D = [40, 40], hp = (ip, ttl) => [{ ip, ttl }];
+  const v = { path: [A, B, C], hops: [hp('192.0.2.1', 2), [...hp('192.0.2.2', 3), ...hp('192.0.2.3', 4)], hp('192.0.2.4', 8)] };   // hops 5-7 never answered between B and C
+  const f = routeFog([H, A, B, C], v, '198.51.100.9');
+  assert.deepEqual([...f], [[3, 3]]);   // the B -> C segment: 3 hops did not reply
+  const tail = routeFog([H, A, B, C, D], { ...v, hops: [...v.hops, hp('198.51.100.9', 12)] }, '198.51.100.9');
+  assert.deepEqual([...tail], [[3, 3], [4, 3]]);   // the missing tail is hops 9-11 up to the destination at 12
+  assert.deepEqual([...routeFog([H, A, B, C, D], v, '198.51.100.9')], [[3, 3], [4, null]]);   // destination hop number not saved: a tail of unknown length
+  assert.equal(routeFog([H, A, B], v, 'x').size, 0);   // the first segment leaves home: never fog
+  assert.equal(routeFog([H, A, B, UNLOCATED], v, 'x').size, 0);   // nothing to the placeholder
+  assert.equal(routeFog([H, A, B, C], { path: [A, B, C], hops: [hp('a', 2), hp('b', 3), hp('c', 4)] }, 'x').size, 0);   // consecutive hop numbers: no gap
+  assert.equal(routeFog([H], null, 'x').size, 0);
+  assert.deepEqual(fogRanges([H, A, B, C], f, (a, b) => Math.abs(a[0] - b[0])).map((r) => r.map((x) => +x.toFixed(3))), [[0.667, 1]]);
+  assert.deepEqual(fogRanges([H, A], new Map(), () => 1), []);
 });
