@@ -755,12 +755,16 @@ function showInfraItem(hit) {
   unselect();
   if (!x) return select(null);
   panelView(() => showInfraItem(hit));
+  const cabs = cablesNear(x.lon, x.lat);
+  S.hi = { ix: hit.type === 'ix' ? hit.i : undefined, cables: new Set(cabs.map((c) => c[0])) };
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = `<h2>${esc(x.name)}<span class="tag">${hit.type === 'ix' ? 'IXP' : 'facility'}</span></h2>
     <div class="sub">${esc([x.city, x.cc].filter(Boolean).join(', '))}</div>
     <dl class="kv"><dt>${hit.type === 'ix' ? 'members' : 'networks'}</dt><dd>${x.nets.toLocaleString()}</dd>
     ${x.ixs ? `<dt>exchanges here</dt><dd>${x.ixs}</dd>` : ''}
     <dt>source</dt><dd><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a></dd></dl>
+    ${cabs.length ? `<h3>Undersea cables landing nearby</h3><table class="hops">${cabs.map(([n, km]) => `<tr><td>${esc(n)}</td><td class="rtt">${Math.round(km)} km</td></tr>`).join('')}</table>
+      <div class="note">Cables with an end within 400 km of this ${hit.type === 'ix' ? 'exchange' : 'facility'}'s city, highlighted on the map. A cable may land further out and reach the city overland, so this is a guide, not a route.</div>` : ''}
     <div class="sub">${hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).'
       : 'A carrier hotel / interconnection facility: where networks physically connect.'}</div>`;
 }
@@ -893,6 +897,7 @@ function drawGlobe(now) {
   ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawHubs(1);
+  drawInfraHighlight(1, d3.geoPath(ortho, ctx));
   drawLinksAndDots(now, 1);
   drawPing(1);
 }
@@ -906,6 +911,7 @@ function drawFlat(now, k) {
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawHubs(k);
+  drawInfraHighlight(k, null);
   drawLinksAndDots(now, k);
   drawPing(k);
 }
@@ -1409,9 +1415,9 @@ function panelBack() {
   try { prev(); } finally { panelNav.back = false; }
   $('#back').hidden = !panelNav.stack.length;
 }
-function unselect() { S.sel = null; clearInterval(panelTimer); }   // clear the selection, keep the panel up
+function unselect() { S.sel = null; S.hi = null; clearInterval(panelTimer); }   // clear the selection, keep the panel up
 function select(sel) {
-  S.sel = sel;
+  S.sel = sel; S.hi = null;
   clearInterval(panelTimer);
   if (!sel) { $('#panel').hidden = true; panelNav.stack.length = 0; panelNav.cur = null; return; }
   panelView(() => select(sel));
