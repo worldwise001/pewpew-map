@@ -167,6 +167,16 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual([h["geo_src"] for h in got], ["geoip", "rtt"])
         self.assertEqual(len(self.lk.routes()["198.51.100.78"]["path"]), 1)
 
+    def test_saved_hops_carry_a_confidence_and_routes_pass_it_on(self):
+        tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
+        hops = [{"ttl": 1, "ip": "198.51.100.1", "rtt": 1.0, "name": "", "geo": dict(tor), "geo_src": "geoip"},
+                {"ttl": 2, "ip": "198.51.100.2", "rtt": 2.0, "name": "ae1.yto20.example.net", "geo": dict(tor), "geo_src": "geoip"},
+                {"ttl": 3, "ip": "198.51.100.3", "rtt": 3.0, "name": "", "geo": dict(tor, loc_src="cloud"), "geo_src": "geoip"}]
+        self.store.save_trace({"ip": "198.51.100.79", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+        got = self.lk.trace("198.51.100.79")["hops"]
+        self.assertEqual([h["geo_conf"] for h in got], ["low", "high", "high"])
+        self.assertEqual([h["geo_conf"] for h in self.lk.routes()["198.51.100.79"]["hops"][0]], ["low", "high", "high"])
+
     def test_routes_merge_and_skip_coarse(self):
         hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 12.0 if ttl == 5 else 1.0}
         self.store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done",
