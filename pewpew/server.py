@@ -259,6 +259,7 @@ class Host:
         "names",
         "peers",
         "pkts",
+        "port_enc",
         "ports",
         "protos",
         "rate",
@@ -274,6 +275,7 @@ class Host:
         self.geo, self.asn = None, None
         self.bytes_in = self.bytes_out = self.pkts = 0
         self.protos, self.ports, self.peers = collections.Counter(), collections.Counter(), collections.Counter()
+        self.port_enc = collections.Counter()   # (service port, enc class) -> packets
         self.enc, self.errs, self.dirs = collections.Counter(), collections.Counter(), collections.Counter()
         self.label = ""
         self.hostname, self.hn_prio = "", 0
@@ -299,14 +301,30 @@ class Host:
                 "names": list(self.names)[-3:], "geo": self.geo, "asn": asn,
                 **({"name_src": "shodan"} if self.shodan_name and self.names and next(reversed(self.names)) == self.shodan_name else {})}
 
+    def port_states(self, limit=10):
+        """[[port, packets, state], ...] busiest first. state: "plain" when any of its traffic was in the clear (that is
+        the one to notice), "enc" when all of it was encrypted, else "unk" (unrecognised, or only control traffic)."""
+        out = []
+        for port, n in self.ports.most_common(limit):
+            plain, enc = self.port_enc[port, "plain"], self.port_enc[port, "enc"]
+            out.append([port, n, "plain" if plain else "enc" if enc else "unk"])
+        return out
+
     def detail(self):
         d = self.meta()
         d.update(names=list(self.names), bytes_in=self.bytes_in, bytes_out=self.bytes_out, pkts=self.pkts,
                  first=self.first, last=self.last, protos=self.protos.most_common(10),
-                 ports=self.ports.most_common(10), peers=self.peers.most_common(15),
+                 ports=self.port_states(10), peers=self.peers.most_common(15),
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
                  errs=self.errs.most_common(8), dirs=dict(self.dirs))
         return d
+
+
+def cities_payload():
+    """[[city, lon, lat, iata, icao], ...] from pewpath's gazetteer. The airport codes come with pewpath 0.4.2 and later;
+    with an older one they are empty strings and the map labels show the city alone."""
+    places = getattr(pewpath, "places", None)
+    return [[c["city"], c["lon"], c["lat"], c.get("iata", ""), c.get("icao", "")] for c in places()] if places else []
 
 
 def node_detail(lk, ip):
@@ -750,6 +768,7 @@ class State:
                     h.errs[r["errk"]] += n
                 if port:
                     h.ports[port] += n
+                    h.port_enc[port, r["enc"]] += n
                 h.recent.append(pkt)
                 if h.rate and h.rate[-1][0] == sec:
                     h.rate[-1][1] += ln
@@ -871,7 +890,7 @@ class State:
         """{ip: {in, out, pkts, last}} bytes received from / sent to each host (in = from it to us), for a panel that
         lists the hosts whose paths cross one router."""
         with self.lock:
-            return {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last}
+            return {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last, "ports": h.port_states(4)}
                     for ip in list(ips)[:limit] if (h := self.hosts.get(ip))}
 
     def host_meta(self, ips):
@@ -1419,7 +1438,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/providers":
             return self._json(providers.payload(self.refresher))
         if u.path == "/api/cities":
-            return self._json({"cities": [[c["city"], c["lon"], c["lat"]] for c in pewpath.places()] if hasattr(pewpath, "places") else []})
+            return self._json({"cities": cities_payload()})
         if u.path == "/api/placement":   # q = JSON [[ip, rtt_ms|null, [lon, lat]|null], ...], plus the user's own home
             return self._json(self._placement(q))
         if u.path == "/api/pops":

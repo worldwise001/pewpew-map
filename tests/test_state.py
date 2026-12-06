@@ -104,6 +104,14 @@ class StateTest(unittest.TestCase):
         self.st._refine_geo(h)
         self.assertTrue(self.st.geo_queue.empty())
 
+    def test_ports_say_whether_they_were_encrypted(self):
+        self.ingest(rec("192.168.1.10", "198.51.100.5", 50000, 443, proto="TLS"),
+                    rec("192.168.1.10", "198.51.100.5", 50001, 80, proto="HTTP"),
+                    rec("192.168.1.10", "198.51.100.5", 50002, 5222, proto="XMPP"))
+        got = {p: s for p, _n, s in self.st.hosts["198.51.100.5"].port_states()}
+        self.assertEqual((got[443], got[80], got[5222]), ("enc", "plain", "unk"))
+        self.assertEqual(self.st.host_traffic(["198.51.100.5"])["198.51.100.5"]["ports"][0][0], 443)
+
     def test_host_table_is_bounded_and_keeps_the_important_hosts(self):
         from unittest import mock
         with mock.patch.object(server, "HOSTS_MAX", 50):

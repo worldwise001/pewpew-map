@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  routes: new Map(), routes24: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -1968,16 +1968,16 @@ function renderHost(d, sel) {
   const nodeLocBy = d.node_only ? (rtr?.how || []).join(' · ') : '';   // a router: how its traceroute hop was placed
   const toHost = hh?.locBy === 'traceroute' && rt ? `${lastHop && lastHop.ix ? ` · ${lastHop.ix}` : ''}${rt.tail ? ` · ${rt.tail} hop${rt.tail > 1 ? 's' : ''} short` : ''}` : '';
   const placedBy = hh && isRemote(hh) ? locTag(hh)[1] + toHost : '';
-  const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
+  const portLab = (r) => `${{ enc: '🔒', plain: '❗' }[r[2]] || '❓'} ${r[0]}${PORTS[r[0]] ? ' ' + PORTS[r[0]] : ''}`;   // lock: encrypted, !: in the clear, ?: unknown
   const hl = S.hosts.get(d.ip);
   const others = destsThrough(d.ip); others.delete(d.ip);
   if (others.size && !rtr) loadThrough(d.ip);
   const thru = S.through.get(d.ip)?.t, ex = d.probable?.exchange?.value;
   const thruBytes = thru ? [...others].reduce((a, x) => a + (thru[x]?.in || 0) + (thru[x]?.out || 0), 0) : 0;
   const [prov, provHow, provKey] = providerOf(d, rtr?.ix);
+  const roles = nodeRoles({ local: isRemote(d) ? '' : d.kind, traffic: !d.node_only, router: !!rtr, paths: others.size,
+    ix: (ex && !Array.isArray(ex) && ex.name) || rtr?.ix || '', pop: !!hh?.pop, anycast: !!(g.anycast || hh?.anycast), edge: hh?.locBy === 'edge' });
   const summary = nodeSummary({ ip: d.ip, remote: isRemote(d), where: loc, how: (nodeLocBy || placedBy || '').split(' · ').filter(Boolean),
-    roles: nodeRoles({ local: isRemote(d) ? '' : d.kind, traffic: !d.node_only, router: !!rtr, paths: others.size,
-      ix: (ex && !Array.isArray(ex) && ex.name) || rtr?.ix || '', pop: !!hh?.pop, anycast: !!(g.anycast || hh?.anycast), edge: hh?.locBy === 'edge' }),
     paths: others.size, bytes: thruBytes ? fmtB(thruBytes) : null,
     rtts: rttsThrough(d.ip), pingMs: hh?.pingMs, provider: prov, providerHow: provHow, providerKey: provKey }, esc);
   const trafficHtml = d.node_only ? '' : `
@@ -1993,9 +1993,9 @@ function renderHost(d, sel) {
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
     <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}`;
   $('#panel-body').innerHTML = panelHtml({
-    title, tag: d.node_only ? (rtr ? 'router' : 'node') : d.kind,
+    title, tag: roles,   // destination, hop, anycast...: badges by the name
     at: d.node_only ? rtr?.ll || null : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
-    badges: badgesSection(d.badges, 'host:' + d.ip),
+    badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges(d.protos, esc)),
     sections: [{ kv: summary }, { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     ${d.label || d.names.length || d.mac || !d.node_only ? '<h3>Identity</h3>' : ''}<dl class="kv">
@@ -2104,9 +2104,10 @@ function routerSections(ip, dests) {
     .sort((a, b) => ((b.t?.in || 0) + (b.t?.out || 0)) - ((a.t?.in || 0) + (a.t?.out || 0)));
   const tot = rows.reduce((a, x) => [a[0] + (x.t?.in || 0), a[1] + (x.t?.out || 0)], [0, 0]);
   return [
-    { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it'], rows: rows.map((x) => ({
+    { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it', 'ports'], rows: rows.map((x) => ({
       cls: 'go', attrs: ` data-node="${esc(x.ip)}"`,
-      cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…'] })) } },
+      cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…',
+        portChips(x.t?.ports, esc, (p) => PORTS[p] || '', 3)] })) } },
     peers.length ? { h: `Routing peers seen in traceroutes (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
       cls: 'go', attrs: ` data-node="${esc(e.hop.ip)}"`,
       cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
@@ -2118,6 +2119,16 @@ function routerSections(ip, dests) {
 function openNode(ip) { selectIp(ip); }
 // Everything drawn at one spot: the panel lists each destination there, busiest first when opened.
 // The order then stays put (newcomers go last) so rows don't jump under the pointer.
+// The ports each host at a spot was reached on, with whether they were encrypted: asked for the hosts listed, once every 10 s.
+function loadPorts(sel) {
+  const stale = sel.ips.filter((ip) => !S.portsOf.has(ip) || Date.now() - S.portsOf.get(ip).at > 10000).slice(0, 200);
+  if (!stale.length || sel.portsAsked && Date.now() - sel.portsAsked < 3000) return;
+  sel.portsAsked = Date.now();
+  api('/api/through?ips=' + stale.map(encodeURIComponent).join(',')).then((t) => {
+    for (const ip of stale) S.portsOf.set(ip, { at: Date.now(), ports: (t[ip] || {}).ports || [] });
+    renderPlace(sel);
+  }).catch(() => {});
+}
 function renderPlace(sel) {
   if (S.sel !== sel) return;
   const c = clusters.get(sel.key) || sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
@@ -2128,13 +2139,15 @@ function renderPlace(sel) {
   const place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || [r0.city, r0.cc].filter(Boolean).join(', ') || 'this spot';
   const n = hs.length + rts.length, what = hs.length === n ? `${n} destination${n === 1 ? '' : 's'}` : `${n} node${n === 1 ? '' : 's'}`;
   const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => (r.how || [])[0] || 'GeoIP')))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
+  loadPorts(sel);
   const scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${esc(place)}</h2>
     <div class="sub">${what} identified · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
     ${hs.length ? `<table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
-        `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span></td></tr>`;
+        `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span>` +
+        `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}</td></tr>`;
     }).join('')}</table>` : ''}
     ${rts.length ? `<h3>Routers</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
       `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}</span></td></tr>`).join('')}</table>` : ''}

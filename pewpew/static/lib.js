@@ -199,7 +199,8 @@ function coordsHtml(ll) {
 // sections: {h, kv: [[key, valueHtml]]} | {h, table: {head: [text], rows: [{cls, attrs, cells: [html]}]}} | {h, chips: [{text, attrs}]}
 // | {note, cls} | {html}. Text goes through `esc`; `badges`, kv values, table cells and `html` are HTML the caller escaped.
 function panelHtml(m, esc) {
-  const out = [`<h2>${esc(m.title)}${m.tag ? `<span class="tag">${esc(m.tag)}</span>` : ''}</h2>`];
+  const tags = [].concat(m.tag || []).filter(Boolean);   // one tag, or several (what a node is)
+  const out = [`<h2>${esc(m.title)}${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</h2>`];
   if (m.sub) out.push(`<div class="sub">${esc(m.sub)}</div>`);
   if (m.at) out.push(coordsHtml(m.at));   // [lon, lat] of the thing
   if (m.badges) out.push(m.badges);
@@ -240,15 +241,29 @@ function latencyText(rtts, pingMs) {
   if (pingMs != null) parts.push(`ping ${ms(pingMs)} ms`);
   return parts.join(' · ') || 'not measured';
 }
-// kv rows for panelHtml. n: {ip, remote, where, how: [labels], roles: [..], paths, bytes: 'formatted' or null,
+// kv rows for panelHtml. n: {ip, remote, where, how: [labels], paths, bytes: 'formatted' or null,
 // rtts, pingMs, provider, providerHow}. Values come back escaped.
+// A port the way a list shows it: a lock when everything seen on it was encrypted, an exclamation mark when any of it was
+// in the clear, a question mark when we cannot tell. ports: [[port, packets, state], ...]; name(port) is its service name.
+function portChips(ports, esc, name = () => '', max = 4) {
+  const glyph = { enc: ['🔒', 'encrypted'], plain: ['❗', 'seen in the clear'], unk: ['❓', 'encryption unknown'] };
+  return (ports || []).slice(0, max).map(([port, n, state]) => {
+    const [g, what] = glyph[state] || glyph.unk, nm = name(port);
+    return `<span class="port" title="${esc(`${what} · ${Number(n).toLocaleString('en-US')} packets`)}">${g} ${esc(port)}${nm ? ' ' + esc(nm) : ''}</span>`;
+  }).join(' ');
+}
+// Badges for the packet and protocol types seen with a host: [[name, packets], ...] busiest first, the top few.
+function protoBadges(protos, esc, max = 6) {
+  const rows = (protos || []).filter((p) => p && p[1] > 0).slice(0, max);
+  return rows.length ? `<div class="bdgs" role="group" aria-label="Protocols seen">${rows.map(([name, n]) =>
+    `<span class="bdg proto" title="${esc(Number(n).toLocaleString('en-US'))} packets">${esc(name)}</span>`).join('')}</div>` : '';
+}
 function nodeSummary(n, esc) {
   const rows = [['IP', `<span class="ip">${esc(n.ip)}</span>`]];
   if (n.remote) {
-    rows.push(['location', esc(n.where || 'unknown')]);
-    rows.push(['located by', esc((n.how || []).join(' · ') || 'not placed yet')]);
+    const how = (n.how || []).join(' · ');   // what it is (destination, hop...) is a badge by the name, not a row
+    rows.push(['location', `${esc(n.where || 'unknown')} <span class="note">(${esc(how || 'not placed yet')})</span>`]);
   }
-  rows.push(['is', esc(n.roles.join(' · '))]);
   if (n.remote) {
     rows.push(['through it', esc(n.paths ? `${n.paths} other path${n.paths === 1 ? '' : 's'}${n.bytes ? ' · ' + n.bytes : ''}` : 'no other traffic seen')]);
     rows.push(['latency', esc(latencyText(n.rtts || [], n.pingMs))]);
@@ -397,4 +412,4 @@ function peerNetworks(side) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, protoBadges, portChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };

@@ -350,12 +350,13 @@ test('nodeSummary gives every remote node the same rows, escaped', () => {
   const esc = (s) => String(s).replace(/</g, '&lt;');
   const rows = nodeSummary({ ip: '192.0.2.1', remote: true, where: 'Toronto, CA', how: ['name: Toronto (CLLI code)'], roles: ['hop'],
     paths: 2, bytes: '3 MB', rtts: [5, 7], pingMs: null, provider: 'A<b' }, esc);
-  assert.deepEqual(rows.map((r) => r[0]), ['IP', 'location', 'located by', 'is', 'through it', 'latency', 'provider']);
-  assert.equal(rows[4][1], '2 other paths · 3 MB');
-  assert.match(rows[6][1], /A&lt;b/);
+  assert.deepEqual(rows.map((r) => r[0]), ['IP', 'location', 'through it', 'latency', 'provider']);
+  assert.equal(rows[2][1], '2 other paths · 3 MB');
+  assert.match(rows[4][1], /A&lt;b/);
+  assert.match(rows[1][1], /Toronto, CA <span class="note">\(name: Toronto \(CLLI code\)\)<\/span>/);   // where it is, and how we know, on one line
   const bare = nodeSummary({ ip: '192.0.2.2', remote: true, roles: ['destination'], paths: 0 }, esc);
-  assert.deepEqual(bare.map((r) => r[1]).slice(1), ['unknown', 'not placed yet', 'destination', 'no other traffic seen', 'not measured']);
-  assert.deepEqual(nodeSummary({ ip: '10.0.0.5', remote: false, roles: ['device'] }, esc).map((r) => r[0]), ['IP', 'is']);
+  assert.deepEqual(bare.map((r) => r[1]).slice(1), ['unknown <span class="note">(not placed yet)</span>', 'no other traffic seen', 'not measured']);
+  assert.deepEqual(nodeSummary({ ip: '10.0.0.5', remote: false, roles: ['device'] }, esc).map((r) => r[0]), ['IP']);
 });
 
 // ---- trunk edges (shape taken from live saved routes: first placed hop at ttl 8+, a busy Cleveland-Chicago pair on one network)
@@ -443,4 +444,26 @@ test('winSize: grows with the packets in the window, capped at 7 px', () => {
   assert.equal(winSize(undefined), 0);
   assert.ok(winSize(200) > winSize(20) && winSize(20) > 0);
   assert.equal(winSize(1e12), 7);
+});
+
+test('protoBadges: the busiest protocols seen with a host, as badges', () => {
+  const { protoBadges } = require('../../pewpew/static/lib.js');
+  const esc = (s) => String(s).replace(/</g, '&lt;');
+  const html = protoBadges([['TLS', 1200], ['QUIC', 30], ['DNS', 0], ['HTTP', 4], ['SSH', 3], ['ICMP', 2], ['TCP', 1], ['UDP', 1]], esc);
+  assert.deepEqual([...html.matchAll(/>([A-Z]+)<\/span>/g)].map((m) => m[1]), ['TLS', 'QUIC', 'HTTP', 'SSH', 'ICMP', 'TCP']);   // zero counts and the tail are left out
+  assert.match(html, /title="1,200 packets"/);
+  assert.equal(protoBadges([], esc), '');
+  assert.equal(protoBadges(undefined, esc), '');
+});
+
+test('portChips: a lock for encrypted, ! for in the clear, ? for unknown', () => {
+  const { portChips } = require('../../pewpew/static/lib.js');
+  const esc = (s) => String(s).replace(/</g, '&lt;');
+  const html = portChips([[443, 5000, 'enc'], [80, 12, 'plain'], [5222, 3, 'unk'], [1, 1, 'enc'], [2, 1, 'enc']], esc, (p) => ({ 443: 'https' })[p] || '', 3);
+  assert.match(html, /🔒 443 https/);
+  assert.match(html, /❗ 80/);
+  assert.match(html, /❓ 5222/);
+  assert.doesNotMatch(html, /🔒 1</);   // only the first three
+  assert.match(html, /title="seen in the clear · 12 packets"/);
+  assert.equal(portChips(undefined, esc), '');
 });
