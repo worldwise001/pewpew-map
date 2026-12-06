@@ -907,3 +907,32 @@ test('rateText / rateOf / sumRates: units roll over, idle is empty, tiny values 
   assert.deepEqual(rateOf(undefined), { pps: 0, bps: 0 });
   assert.deepEqual(sumRates(['a', 'b', 'c', 'zz'], hosts), { pps: 12, bps: 9600 });
 });
+
+test('ispRouterGraph: registry netnames of Amazon (AMAZO-4, AMAZON-02, AMAZO-ZIAD) all fold into the one Amazon cloud', () => {
+  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const via = (name) => ({ chain: [bell(2, '192.0.2.1'), { ttl: 3, ip: '198.51.100.7', owner: name }] });
+  const names = ['AMAZO-4', 'amazon-02', 'AMAZO-ZIAD', 'AMAZON-AES'];
+  const routes = new Map(names.map((n, i) => ['203.0.113.' + (90 + i), via(n)]));
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
+  const exits = g.nodes.filter((n) => n.kind === 'exit');
+  assert.deepEqual(exits.map((n) => [n.id, n.label, n.dests.size]), [['x:AS16509', 'Amazon (AS16509)', 4]]);
+  // a destination known by its network name alone is Amazon's too, and an unrelated name is not
+  const dead = { chain: [bell(2, '192.0.2.1')] };
+  const g2 = ispRouterGraph(new Map([['203.0.113.95', dead], ['203.0.113.96', dead]]), new Map([['203.0.113.95', { ll: [1, 1], asn: { asn: 1, name: 'AMAZO-4 - Example' } }], ['203.0.113.96', { ll: [1, 1], asn: { asn: 2, name: 'AMAZINGNET' } }]]), 577, () => 0, new Set(), 99, [], true);
+  assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS16509').dests], ['203.0.113.95']);
+  assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:other').dests], ['203.0.113.96']);
+});
+
+test('ispRouterGraph: a tail of silent hops after the last ISP router makes no nodes and does not break the trunk or the leaf', () => {
+  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const stars = Array.from({ length: 8 }, (_, i) => ({ ttl: 4 + i }));   // no address: nothing answered
+  const a = { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2'), ...stars] };
+  const b = { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2'), ...stars, { ttl: 12, ip: '198.51.100.9', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }] };
+  const routes = new Map([['203.0.113.1', a], ['203.0.113.2', b]]);
+  const hosts = new Map([['203.0.113.1', { ll: [1, 1], hostname: 'ec2-203-0-113-1.compute-1.amazonaws.com' }], ['203.0.113.2', { ll: [1, 1] }]]);
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'router').map((n) => n.id).sort(), ['r:L1', 'r:L2']);   // the silent hops are not nodes
+  assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS6939'));   // the leaf still hangs off the last answering hop
+  assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // as does the destination known only by its own network
+});

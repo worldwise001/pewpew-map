@@ -676,8 +676,10 @@ const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0]
 // edge addresses are still Amazon's, and they all stand for one node.
 const AMAZON_ASN = new Set(['16509', '14618', '8987', '38895']);
 // A destination that is Amazon's by what the map knows of the host: its ASN, a published AWS range, or an amazonaws.com name.
-const destAmazon = (h) => !!h && (AMAZON_ASN.has(String(h.asn?.asn ?? h.asn)) || h.geo?.cloud?.provider === 'aws' || /amazonaws\.com\b/i.test(`${h.hostname || ''} ${(h.names || []).join(' ')}`));
-const isAmazon = (h) => AMAZON_ASN.has(String(h.asn)) || /amazon|amazonaws|\baws\b/i.test(`${h.as_name || ''} ${h.owner || ''} ${h.name || ''}`);
+const destAmazon = (h) => !!h && (AMAZON_ASN.has(String(h.asn?.asn ?? h.asn)) || h.geo?.cloud?.provider === 'aws' || AMAZON_NAME.test(h.asn?.name || '') || /amazonaws\.com\b/i.test(`${h.hostname || ''} ${(h.names || []).join(' ')}`));
+// Registry network names of Amazon's: AMAZON-02, AMAZO-4, AMAZO-ZIAD ... (RDAP netnames and AS names): any word starting 'amazo'.
+const AMAZON_NAME = /(^|[^a-z0-9])amazo/i;
+const isAmazon = (h) => AMAZON_ASN.has(String(h.asn)) || AMAZON_NAME.test(`${h.as_name || ''} ${h.owner || ''}`) || /amazonaws\.com\b|\baws\b/i.test(h.name || '');
 // The way out of the house as the routers actually seen, for the home view's force graph. One node per router (by IP; one
 // per network and city when a hop has no address), linked in the order the hops were seen, so it is the observed tree of
 // paths out. The ISP's stretch is the run of hops at the start of a route that belong to the ISP's ASN or are unannounced
