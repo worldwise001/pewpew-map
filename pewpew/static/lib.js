@@ -751,6 +751,21 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
   }
   return { nodes: [...nodes.values()], links: [...out.values()], maxDepth };
 }
+// Put a synthetic WAN node between the gateway and everything beyond it (the first ISP hops, or an exit when no hop was
+// seen), so the router has one link out. g: an ispRouterGraph result; ip: the machine's public address ('' when unknown).
+// The node is not a router: kind 'wan', depth 0, carrying every destination. Returns a new graph; g unchanged when empty.
+function addWan(g, ip = '') {
+  if (!g || !g.nodes.length) return g;
+  const dests = new Set(), links = [];
+  for (const l of g.links) {
+    if (l.a !== 'gw') { links.push(l); continue; }
+    l.dests.forEach((d) => dests.add(d));
+    links.push({ a: 'wan', b: l.b, dests: l.dests });
+  }
+  if (!dests.size) return g;
+  const wan = { id: 'wan', kind: 'wan', depth: 0, ip, dests, pk: 0, ttls: [], label: 'WAN', sub: ip };
+  return { nodes: [wan, ...g.nodes], links: [{ a: 'gw', b: 'wan', dests }, ...links], maxDepth: g.maxDepth };
+}
 // The graph's nodes each destination passes, in path order: Map dest -> [node id, ...] from an ispRouterGraph result
 // (hops, collapsed runs, then the exit last). A destination in no node of the graph has no entry.
 function ispPaths(g) {
@@ -836,4 +851,4 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
 if (typeof module !== 'undefined') module.exports = { networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

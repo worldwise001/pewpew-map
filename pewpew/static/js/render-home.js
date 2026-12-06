@@ -31,6 +31,7 @@ function drawHome(now, k) {
     ctx.beginPath();
     if (n.kind === 'exit') ctx.rect(n.x - 9, n.y - 9, 18, 18); else ctx.arc(n.x, n.y, n.r, 0, 7);
     ctx.fill(); ctx.stroke();
+    if (n.kind === 'wan') { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 4, 0, 7); ctx.stroke(); ctx.setLineDash([]); }   // synthetic: not a router
     if (n.kind === 'run') { ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   }
   for (const d of [...S.devices.values(), internetNode]) {

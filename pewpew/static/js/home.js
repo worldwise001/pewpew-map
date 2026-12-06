@@ -113,23 +113,37 @@ function homePath(da, db, gw, rh) { // node sequence a packet takes on the home 
 // as the hops were seen, then one Internet end per distinct exit. They are ordinary nodes of the force simulation (draggable, pushed apart
 // like the rest), with a soft pull along the way from the gateway to the Internet node, deeper hops further along, and links
 // that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
-const ISP_COLOR = { router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', exit: '#38bdf8' };
-const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
+const ISP_COLOR = { wan: '#94a3b8', router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', exit: '#38bdf8' };
+const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'wan' ? 8 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
 function setSimNodes() { sim.nodes([...S.devices.values(), internetNode, ...S.ispNodes]); setSimLinks(); }
 function setSimLinks() { sim.force('link').links([...S.devLinks.values(), ...S.ispLinks]); }
+// The machine's public address, once, from the self host's detail (the server's CDN trace): it labels the WAN node and gives the
+// ISP guess when nothing else has. Shown only in this browser.
+async function ensureWan() {
+  const self = S.devices.get('self');
+  if (!self || S.wanAsking || S.wan || (S.wanAt && performance.now() - S.wanAt < 60000)) return;
+  S.wanAt = performance.now(); S.wanAsking = true;
+  try {
+    const d = await (await fetch('/api/host?ip=' + encodeURIComponent(self.primary), { signal: AbortSignal.timeout(8000) })).json();
+    if (d.wan_ip) { S.wan = d.wan_ip; loadIsp(d.wan_ip); rebuildIspNodes(); }
+  } catch { /* try again in a minute */ }
+  S.wanAsking = false;
+}
 function rebuildIspNodes() {
   const gw = gatewayDev(), isp = ispChoice();
   let g = null;
   if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen);
   if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispPaths = new Map(); S.ispByKey = new Map(); S.ispSig = ''; setSimNodes(); return; }
+  g = addWan(g, S.wan || '');
   S.ispPaths = ispPaths(g);
+  ensureWan();
   const byId = new Map([['gw', gw], ['internet', internetNode]]);
   const prev = new Map(S.ispNodes.map((n) => [n.key, n]));
   const span = g.maxDepth + 2;   // depths 1..maxDepth are routers, then the exits
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
-    const t = Math.min(1, n.depth / span), old = prev.get(n.id), nb = near.get(n.id);
+    const t = Math.min(1, (n.depth + (n.kind === 'wan' ? 0.5 : 0)) / span), old = prev.get(n.id), nb = near.get(n.id);
     const o = { ...n, key: n.id, isp: true, depthT: n.depth,
       tx: gw.fx + (internetNode.fx - gw.fx) * t + 70, ty: gw.fy + (internetNode.fy - gw.fy) * t,
       x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
@@ -148,6 +162,7 @@ setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15
 const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };
 function clickIspNode(id) {
   const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
+  if (n.kind === 'wan') { const me = S.devices.get('self'); return select(me ? { type: 'host', ip: me.primary, ips: me.ips, dev: 'self' } : null); }
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
   openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`);
 }
