@@ -608,7 +608,7 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
   if (parts.includes('base')) {
     c.lineWidth = 0.6 / k; c.strokeStyle = '#38bdf81f';
     if (gp) { c.beginPath(); gp(cablesGeo); c.stroke(); } else if (flatPaths.cables) c.stroke(flatPaths.cables);
-    const sk = Math.sqrt(k);
+    const sk = zs(k);
     c.fillStyle = '#a78bfa66';
     for (const f of S.infra.facilities) {
       const p = pt([f.lon, f.lat]); if (!p) continue;
@@ -703,7 +703,7 @@ function frame(now) {
     const z = S.zt[scene];
     ctx.setTransform(DPR * z.k, 0, 0, DPR * z.k, DPR * z.x, DPR * z.y);
     if (scene === 'flat') { drawFlat(now, z.k); drawTrace(now, z.k); } else { sim.tick(); clampNodes(); drawHome(now, z.k); }
-    drawProjectiles(now, scene === 'flat' ? Math.sqrt(z.k) : 1);
+    drawProjectiles(now, scene === 'flat' ? zs(z.k) : 1);
     ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
     if (scene === 'flat') drawGlobalLabels(z); else drawHomeLabels(z);
   }
@@ -821,7 +821,7 @@ function dotPos(h, k) {   // where a host's dot is drawn: its spot, or its seat 
 const clusterLead = (c) => c.reduce((a, b) => (b.act > a.act || selHas(b.ip) ? b : a));
 
 function drawLinksAndDots(now, k) {
-  const sk = Math.sqrt(k), selOn = !!S.sel;
+  const sk = zs(k), selOn = !!S.sel;
   for (const l of S.links.values()) {
     const r = linkVisible(l);
     if (!r) continue;
@@ -869,7 +869,7 @@ function hopDotLabel(d) {
   return r.city ? `${r.city}${r.cc ? ', ' + r.cc : ''}` : `${d.ll[1].toFixed(1)}, ${d.ll[0].toFixed(1)}`;
 }
 function drawHopDots(k) {
-  const s = 2.6 / Math.sqrt(k);
+  const s = 2.6 / zs(k);
   for (const d of S.hopDots.values()) {
     const p = pt(d.ll); if (!p) continue;
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
@@ -881,6 +881,8 @@ function drawHopDots(k) {
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
   }
 }
+// Marker size divisor for zoom k: markers grow gently (√k) up to 40×, then stay the same size on screen.
+function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
 function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
@@ -911,7 +913,7 @@ function drawHome(now, k) {
     if (!l.structural && l.e && (hiddenNow(l.e) || (S.inboundOnly && !(l.e.dir === 'in' || l.e.dir === 'scan')))) continue;
     const isSel = (selDev && (a.key === selDev || b.key === selDev)) || (S.sel?.type === 'flow' && l.pair && l.pair[0] === S.sel.a && l.pair[1] === S.sel.b);
     ctx.strokeStyle = alpha(l.e ? colorOf(l.e) : l.structural ? '#22d3ee' : '#64748b', isSel ? 0.8 : Math.min(0.6, (l.structural ? 0.22 : 0.12) + l.act * 0.15));
-    ctx.lineWidth = (isSel ? 2 : 1 + Math.min(3, l.act * 0.5)) / Math.sqrt(k);
+    ctx.lineWidth = (isSel ? 2 : 1 + Math.min(3, l.act * 0.5)) / zs(k);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
   for (const d of [...S.devices.values(), internetNode]) {
@@ -1026,28 +1028,28 @@ function drawTrace(now, k) {
   const seg = (now / 650) % Math.max(1, pts.length - 1), i = Math.floor(seg);
   if (pts[i + 1]) {
     const p = arcPoint(pts[i].ll, pts[i + 1].ll, seg - i);
-    if (p[2]) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 3.5 / Math.sqrt(k), 0, 7); ctx.fill(); }
+    if (p[2]) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 3.5 / zs(k), 0, 7); ctx.fill(); }
   }
   ctx.font = `${10 / k}px -apple-system, sans-serif`; ctx.textBaseline = 'middle';
   for (const p of pts) {
     if (!p.hop) continue;
     const s = pt(p.ll); if (!s) continue;
     ctx.fillStyle = p.hop.asn ? hashHue(p.hop.asn) : '#e2e8f0';
-    ctx.beginPath(); ctx.arc(s[0], s[1], 3 / Math.sqrt(k), 0, 7); ctx.fill();
+    ctx.beginPath(); ctx.arc(s[0], s[1], 3 / zs(k), 0, 7); ctx.fill();
     const lab = (p.hop.as_change || p.hop.ttl === 1 ? `${p.hop.ttl} AS${p.hop.asn || '?'}` : String(p.hop.ttl)) + (p.hop.ix ? ` · IX ${p.hop.ix.name}` : '');
     ctx.fillStyle = '#e2e8f0'; ctx.fillText(lab, s[0] + 6 / k, s[1] - 6 / k);
   }
 }
 
 // ------------------------------------------------------------------ interaction
-const zoom = d3.zoom().scaleExtent([0.4, 40])
+const zoom = d3.zoom().scaleExtent([0.4, 2000])
   .filter((e) => !e.shiftKey && (e.type !== 'mousedown' || e.button === 0))
   .on('zoom', (e) => {
     S.lastInteract = performance.now();
     const key = sceneKey();
     if (key === 'globe') {
       const prev = S.zt.globe;
-      if (e.transform.k !== prev.k) S.gz = Math.max(0.6, Math.min(12, e.transform.k));
+      if (e.transform.k !== prev.k) S.gz = Math.max(0.6, Math.min(2000, e.transform.k));
       else {
         const deg = 180 / (Math.PI * ortho.scale());
         S.rot[0] += (e.transform.x - prev.x) * deg * 1.2;
