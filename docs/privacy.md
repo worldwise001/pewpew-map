@@ -29,13 +29,12 @@ The `✎ Suggestions` pane (`GET /api/suggestions`) lists networks and names the
 
 The list holds only:
 
+- a reverse-DNS name from a saved route, and the location-like token in it
 - a network (ASN and name)
-- a hostname pattern
-- up to 4 public reverse-DNS sample names
-- a count of distinct addresses
-- generic reasons, such as "country-only place"
+- a traffic bucket (10%+, 5-10%, 2-5%, 1-2% or 0.1-1% of remote bytes), never an exact count
+- a count of paths or hosts
 
-It never holds IP addresses, packet or byte counts, times, ports, MACs, process names, LAN, own or local names, this machine's addresses (its public IP included), or names read from traffic (SNI, DNS). It cannot show which services you use. Names come only from saved traceroute hops and the reverse-DNS cache. An address spelled out in its own name is masked.
+It never holds IP addresses, exact byte or packet counts, ports, MACs, process names, LAN, own or local names, this machine's addresses (its public IP included), or names read from traffic (SNI, DNS). The pane shows how long a network has been seen, but that is not put in the issue. It cannot show which services you use. Names come only from saved traceroute hops and the reverse-DNS cache. An address spelled out in its own name is masked, and a residential name with the peer's address in it is left out.
 
 ## Network access
 
