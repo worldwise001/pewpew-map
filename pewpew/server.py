@@ -594,14 +594,18 @@ class State:
             hs, hd = self._host(src, ts), self._host(dst, ts)
             if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") and not hs.mac:
                 hs.mac, hs.vendor = r["smac"], r["vendor"]
-                if hs.kind != "gateway":   # the router's MAC fronts every routed packet: not one owner
+                # the router's MAC fronts every routed packet (other subnets too): not one device's
+                gw = self.hosts.get(self.gateway)
+                if hs.kind == "gateway":
+                    self.mac_owner.pop(r["smac"], None)
+                elif not (gw and gw.mac == r["smac"]):
                     self.mac_owner.setdefault(r["smac"], src)
                 if r["smac"] in self.mac_dhcp_name:
                     self._set_hostname(hs, self.mac_dhcp_name.pop(r["smac"]), 2)
                 self.dirty_meta.add(src)
                 self.persist_meta.add(src)
                 self._apply_topo_names(hs)
-            if r["dhcp_name"]:
+            if r["dhcp_name"] and sp in (68, 546):   # a client naming itself; servers echo the client's name back
                 self._set_hostname(hs, r["dhcp_name"], 2)
             if r["sni"] and hd.add_name(r["sni"]):
                 self.dirty_meta.add(dst)

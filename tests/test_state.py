@@ -144,6 +144,18 @@ class StateTest(unittest.TestCase):
         self.ingest(rec(me, target, 50001, 443, proto="TLSv1.3"))   # real traffic to the same host still counts
         self.assertIn(target, self.st.hosts)
 
+    def test_router_is_not_named_by_a_dhcp_reply_and_its_mac_owns_nobody_else(self):
+        me, gw, tv, routed = "192.168.1.10", "192.168.1.1", "192.168.1.44", "192.168.50.7"
+        rmac = "02:00:00:00:00:99"
+        # the DHCP server's reply echoes the client's hostname: that names the client, not the router
+        self.ingest(rec(gw, tv, 67, 68, proto="DHCP", tr="udp", smac=rmac, dhcp_name="speaker"))
+        self.assertEqual(self.st.hosts[gw].hostname, "")
+        self.ingest(rec(tv, gw, 68, 67, proto="DHCP", tr="udp", dhcp_name="speaker"))
+        self.assertEqual(self.st.hosts[tv].hostname, "speaker")
+        # a host on another subnet arrives with the router's MAC: it doesn't become that MAC's owner
+        self.ingest(rec(routed, me, 50000, 443, smac=rmac))
+        self.assertNotIn(rmac, self.st.mac_owner)
+
     def test_unspecified_source_is_the_device_that_owns_the_mac(self):
         mac = "02:00:00:00:00:01"
         self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, smac=mac))
