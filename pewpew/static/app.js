@@ -1538,6 +1538,13 @@ function togglePause() { S.paused = !S.paused; $('#pause').classList.toggle('on'
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 // Display settings live in a popover behind the gear; every control keeps its id and handler.
 function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); }
+// The home button: fly to where home is on the map and open home's own panel.
+function goHome() {
+  const selfDev = S.devices.get('self');
+  if (S.home) flyTo(S.home);
+  if (selfDev) select({ type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' });
+}
+$('#gohome').addEventListener('click', goHome);
 $('#gear').addEventListener('click', (e) => { e.stopPropagation(); setSettings($('#settings').hidden); });
 document.addEventListener('click', (e) => { if (!$('#settings').hidden && !e.target.closest('#settings')) setSettings(false); });
 $('#globe').addEventListener('click', toggleGlobe);
