@@ -6,6 +6,15 @@
 uv sync
 ```
 
+The third-party frontend files (d3, topojson-client, the basemaps) are not in git. Fetch them once after cloning, and again after a pin changes:
+
+```bash
+uv run python scripts/fetch_vendor.py           # download and verify
+uv run python scripts/fetch_vendor.py --check   # verify only; exit 1 if any file is missing or differs
+```
+
+`--force` downloads every file again. The script uses only the standard library, checks the npm registry's sha512 and the recorded sha256 of each file, reads only the listed tarball members, and runs nothing it downloads. It also writes the licence texts to `vendor/LICENSES/`. Without the files the server prints a WARNING at start that names this command and `--cdn`, and the page says so instead of drawing an empty map. Nothing falls back to the network silently.
+
 To work against a local pewpath checkout instead, run `uv pip install -e ../pewpath` afterwards.
 
 ## Run the tests
@@ -89,4 +98,10 @@ How the scheduler behaves:
 
 ## Vendored frontend files
 
-d3, topojson-client and the basemaps live in `pewpew/static/vendor/` and reach the wheel through package-data. [vendor/README.md](../pewpew/static/vendor/README.md) has the versions, sources, checksums and the update procedure. The pins for `--cdn` are in `pewpew/frontend.py` (`FILES`), and `tests/test_vendor.py` checks them against the vendored bytes, so update both together.
+d3, topojson-client and the basemaps live in `pewpew/static/vendor/` and reach the wheel through package-data, but git ignores them: `scripts/fetch_vendor.py` downloads them (see [Set up](#set-up)). [vendor/README.md](../pewpew/static/vendor/README.md) has the licences, hashes and the update procedure. To change a pin, update `scripts/fetch_vendor.py` and `pewpew/frontend.py` (`FILES`, used by `--cdn`) together; `tests/test_vendor.py` checks them against the vendored bytes. Those file checks are skipped on a tree without the files (CI and fresh clones), but the tests still check that `index.html` loads nothing from outside.
+
+Wheels from PyPI contain the files, so pip users need no extra step and the app works offline.
+
+## Releasing
+
+The release workflow fetches the files, runs `fetch_vendor.py --check`, builds, and confirms the wheel contains `static/vendor/world/countries-10m.json`, so a wheel is never published without them. For a manual release, run `uv run python scripts/fetch_vendor.py --check` before `uv build`.

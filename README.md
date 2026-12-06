@@ -40,6 +40,7 @@ From a clone, `uv run` does the setup:
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
+uv run python scripts/fetch_vendor.py   # d3 and the maps are not in git; pip and uv installs already have them
 uv run pewpew-map --demo
 ```
 
