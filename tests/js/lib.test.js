@@ -718,3 +718,39 @@ test('routeHops / lastHopOf: a saved route with no hops (a trace nothing answere
   assert.equal(lastHopOf(rt).ip, '192.0.2.3');   // the last group that answered
   assert.equal(routeHops(rt).length, 3);
 });
+
+test('suggestIssue: only ticked groups, a markdown table, cells made safe', () => {
+  const { suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY } = require('../../pewpew/static/lib.js');
+  const g1 = { asn: 64500, network: 'EXAMPLE-NET Example Networks', pattern: '*.example.net', count: 3, samples: ['a.core.example.net', 'b.core.example.net'], reasons: ['not placed (country only)', 'network type unknown'] };
+  const g2 = { asn: 64501, network: 'OTHER', pattern: '', count: 1, samples: [], reasons: ['anycast address with no place'] };
+  const picks = new Map();
+  assert.deepEqual(suggestIssue([g1, g2], picks), { title: '', body: '', count: 0 });   // default: nothing selected
+  assert.equal(suggestUrl(suggestIssue([g1, g2], picks)), null);
+  picks.set(suggestKey(g1), { on: true, guess: 'Frankfurt | "core"\n<b>x</b>' });
+  picks.set(suggestKey(g2), { on: false, guess: 'ignored' });
+  const issue = suggestIssue([g1, g2], picks);
+  assert.equal(issue.count, 1);
+  assert.equal(issue.title, 'Identification suggestions (1)');
+  assert.match(issue.body, /\| `\*\.example\.net` \(AS64500 EXAMPLE-NET Example Networks\) \| a\.core\.example\.net, b\.core\.example\.net \| Frankfurt \\\| "core" &lt;b&gt;x&lt;\/b&gt; \| not placed \(country only\); network type unknown \|/);
+  assert.doesNotMatch(issue.body, /OTHER|ignored/);
+  assert.equal(issue.body.split('\n').filter((l) => l.startsWith('|')).length, 3);   // header, rule, one row
+  picks.set(suggestKey(g2), { on: true, guess: '' });
+  assert.match(suggestIssue([g1, g2], picks).body, /\| AS64501 OTHER \| - \| - \| anycast/);
+});
+
+test('suggestUrl: prefilled new-issue link, none when the text is too long', () => {
+  const { suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY } = require('../../pewpew/static/lib.js');
+  const g = { asn: 64500, network: 'N', pattern: '*.example.net', samples: ['a.example.net'], reasons: ['x'] };
+  const picks = new Map([[suggestKey(g), { on: true, guess: 'Paris' }]]);
+  const u = new URL(suggestUrl(suggestIssue([g], picks)));
+  assert.equal(u.origin + u.pathname, 'https://github.com/worldwise001/pewpew-map/issues/new');
+  assert.equal(u.searchParams.get('title'), 'Identification suggestions (1)');
+  assert.match(u.searchParams.get('body'), /Paris/);
+  const long = suggestIssue([{ ...g, samples: ['a'.repeat(300)] }], new Map([[suggestKey(g), { on: true, guess: 'y'.repeat(150) }]]));
+  assert.ok(long.body.length < SUGGEST_MAX_BODY);   // cells are capped, so one group always fits
+  const many = Array.from({ length: 60 }, (_, i) => ({ ...g, asn: 65000 + i, samples: ['host' + 'z'.repeat(150) + '.example.net'], reasons: ['r'.repeat(100)] }));
+  const pk = new Map(many.map((x) => [suggestKey(x), { on: true, guess: 'g'.repeat(100) }]));
+  const big = suggestIssue(many, pk);
+  assert.ok(big.body.length > SUGGEST_MAX_BODY);
+  assert.equal(suggestUrl(big), null);
+});

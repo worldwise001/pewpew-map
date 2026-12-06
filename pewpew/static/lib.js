@@ -761,6 +761,35 @@ function lastHopOf(rt) {
   return gs.length ? gs[gs.length - 1][gs[gs.length - 1].length - 1] || null : null;
 }
 
+// ---- Suggestions pane: what the user may send back about networks and names the map could not identify. The page sends
+// nothing itself: these format text the person can read and edit, and build the link they open themselves.
+const SUGGEST_ISSUE_URL = 'https://github.com/worldwise001/pewpew-map/issues/new';
+const SUGGEST_MAX_BODY = 6000;   // GitHub refuses very long links: past this the text is copy-only
+const mdCell = (s, n = 160) => String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/[|`<>\\]/g, (c) => ({ '|': '\\|', '<': '&lt;', '>': '&gt;', '`': "'", '\\': '/' })[c]).trim().slice(0, n);
+const suggestKey = (g) => `${g.asn || 0}|${g.pattern || ''}`;
+const suggestWhat = (g) => {
+  const net = g.asn ? `AS${g.asn}${g.network ? ' ' + mdCell(g.network, 60) : ''}` : '';
+  return g.pattern ? `\`${g.pattern}\`${net ? ` (${net})` : ''}` : net || 'unknown network';
+};
+// groups: /api/suggestions groups; picks: Map suggestKey -> {on, guess}. Only ticked groups are included.
+function suggestIssue(groups, picks) {
+  const chosen = (groups || []).filter((g) => picks && picks.get(suggestKey(g))?.on);
+  if (!chosen.length) return { title: '', body: '', count: 0 };
+  const rows = chosen.map((g) => `| ${suggestWhat(g)} | ${mdCell((g.samples || []).join(', ')) || '-'} | ${mdCell(picks.get(suggestKey(g)).guess) || '-'} | ${mdCell((g.reasons || []).join('; '))} |`);
+  const body = `Suggestions from a pewpew-map user: networks and names the map could not identify. Public names and network facts only, reviewed and edited by hand.
+
+| Pattern or ASN | Sample public names | What I think it is | Why unidentified |
+|---|---|---|---|
+${rows.join('\n')}
+`;
+  return { title: `Identification suggestions (${chosen.length})`, body, count: chosen.length };
+}
+// The prefilled-issue link, or null when there is nothing to send or the text is too long for a link (copy it instead).
+function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
+  if (!issue || !issue.count || issue.body.length > SUGGEST_MAX_BODY) return null;
+  return `${base}?title=${encodeURIComponent(issue.title)}&body=${encodeURIComponent(issue.body)}`;
+}
+
 if (typeof module !== 'undefined') module.exports = { routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, nodeAt, HANDOFF_KINDS };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
