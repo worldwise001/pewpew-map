@@ -48,6 +48,10 @@ function openRoutes(key, ips, title) {
 function stretchHtml(stretch, ips) {
   const f = stretchFacts(stretch, ips, S.routes, kmBetween);
   if (!f) return '';
+  const e = stretchEnds(stretch, ips, S.routes), line = (what, m) => {
+    const c = commonEnd(m);
+    return c.top ? `<div class="note" title="${esc(what)}"><b>${what === 'before' ? 'before' : 'after'}:</b> ${esc(endText(c.top))}${c.others ? ` <span class="tag">+${c.others} other${c.others === 1 ? '' : 's'}</span>` : ''}${m.size > 1 && c.n < m.size ? ` · ${c.n} of ${m.size} routes` : ''}</div>` : '';
+  };
   const end = (ll) => {
     if (kmBetween(ll, S.home) < 1) return 'Home';
     const d = S.hopDots.get(llKey(ll));
@@ -56,7 +60,7 @@ function stretchHtml(stretch, ips) {
       .map((r) => `${(r.as_name || '').split(' - ').pop().replace(/,.*$/, '') || 'AS' + r.asn} (AS${r.asn})`);
     return [hopDotLabel(d).split(',')[0], ...nets.length ? [nets.join(' / ')] : []].join(' · ');
   };
-  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${f.ttl ? `hops ${esc(ttlText(f.ttl))} · ` : ''}${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div></div>`;
+  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${f.ttl ? `hops ${esc(ttlText(f.ttl))} · ` : ''}${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div>${line('before', e.before)}${line('after', e.after)}</div>`;
 }
 function renderRoutes(sel) {
   if (S.sel !== sel) return;
@@ -64,7 +68,7 @@ function renderRoutes(sel) {
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   loadPorts({ ips: live }, () => renderRoutes(sel));   // the likely-app column, from /api/through
   $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
-    stretchHtml(sel.stretch, live) + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
+    stretchHtml(sel.stretch, live) + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls, sel.stretch && stretchEnds(sel.stretch, live, S.routes).after) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
 }
 $('#panel-body').addEventListener('mouseover', (e) => {
