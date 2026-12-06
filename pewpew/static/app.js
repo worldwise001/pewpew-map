@@ -202,13 +202,10 @@ function placeGlobal(h) {
   const vague = !h.anycast && !g.cdn && !placedBy && (g.lat == null || +g.radius >= 500);
   const prov = typeof g.anycast === 'string' ? g.anycast : g.cdn || S.popAsn[asn];
   const knownPop = S.pops[prov] && S.pops[prov].lat != null ? S.pops[prov] : null;
-  // our own traceroute to it beats a centroid: use the last hop we could place, if it's in the
-  // same country (or it's a CDN, whose registry country means nothing)
-  let route = vague && !knownPop && S.routes.get(h.ip);
-  if (route) {
-    const lastHop = ((route.hops || []).slice(-1)[0] || [])[0];
-    if (lastHop && g.cc && lastHop.cc && lastHop.cc !== g.cc && !EDGE_ASN.has(asn)) route = null;
-  }
+  // our own traceroute to it beats a centroid ("somewhere in the US" is Kansas): use the last hop we could place,
+  // even in another country. The host is at least that close to where its path ended, which a country-level
+  // GeoIP record can't say.
+  const route = vague && !knownPop && S.routes.get(h.ip);
   h.edge = !h.anycast && !route && (!!g.edge || !!g.cdn || (vague && EDGE_ASN.has(asn)));
   h.pop = (h.anycast || h.edge) ? knownPop : null;
   h.locBy = h.pop ? 'pop' : h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
