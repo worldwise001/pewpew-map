@@ -1,14 +1,23 @@
 #!/usr/bin/env python3
-"""pewpew — live packet-capture "pew pew" map.
+"""pewpew — live "pew pew" network map.
 
-Runs tshark (libpcap) on an interface, aggregates packets into host/flow state,
-geolocates remote IPs offline via Wireshark's mmdbresolve + a MaxMind .mmdb,
-and streams batched events to the browser over Server-Sent Events.
+Sources (pick one with --source):
+  tshark  live capture on an interface (default; or a mirror/SPAN port)
+  pcap    replay a capture file (-r FILE)
+  tzsp    receive a MikroTik `/tool sniffer` TZSP stream, decode it with tshark
+  flow    NetFlow v5/v9/IPFIX collector (MikroTik RouterOS Traffic Flow); no tshark needed
+  demo    synthetic traffic
 
-Stdlib only. Usage:  python3 server.py [-i en0] [--port 8765] [--demo]
+Traffic is aggregated into host/flow state, classified (application, transport,
+encryption, errors), geolocated offline from MaxMind .mmdb files, streamed to the
+browser over Server-Sent Events, and rolled up into a windowed SQLite history.
+
+Stdlib only.  python3 server.py --help
 """
 import argparse
+import base64
 import collections
+import hmac
 import ipaddress
 import json
 import os
@@ -17,72 +26,62 @@ import random
 import re
 import shutil
 import socket
-from concurrent.futures import ThreadPoolExecutor
 import subprocess
 import sys
 import threading
 import time
+from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import collectors
+import geohint
+import mikrotik
+import pops
+from geo import Geo, find_dbs
+from lookups import Lookups
+from store import Store, default_path
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 STATIC = os.path.join(HERE, "static")
-WS_BIN = "/Applications/Wireshark.app/Contents/MacOS"
+MAC_WS_BIN = "/Applications/Wireshark.app/Contents/MacOS"
+COLLECTOR_UDP_PORTS = {2055, 4739, 9995, 9996, 6343, 37008}  # NetFlow, IPFIX, sFlow, TZSP
 
 FIELDS = [
     "frame.time_epoch", "frame.len",
     "eth.src", "eth.dst", "eth.src.oui_resolved",
-    "ip.src", "ip.dst", "ipv6.src", "ipv6.dst",
+    "ip.src", "ip.dst", "ipv6.src", "ipv6.dst", "ip.proto", "ipv6.nxt",
     "arp.src.proto_ipv4", "arp.dst.proto_ipv4",
-    "tcp.srcport", "tcp.dstport", "udp.srcport", "udp.dstport",
+    "tcp.srcport", "tcp.dstport", "udp.srcport", "udp.dstport", "tcp.flags.reset", "tcp.flags.syn", "tcp.flags.ack",
+    "icmp.type", "icmpv6.type",
     "_ws.col.protocol", "_ws.col.info",
-    "dns.flags.response", "dns.qry.name", "dns.a", "dns.aaaa",
+    "dns.flags.response", "dns.flags.rcode", "dns.qry.name", "dns.a", "dns.aaaa",
     "tls.handshake.extensions_server_name", "http.host", "dhcp.option.hostname",
 ]
 F = {name: i for i, name in enumerate(FIELDS)}
 
-# ---------------------------------------------------------------- helpers
+# ---------------------------------------------------------------- classification
+
+ENC_PROTOS = ("TLS", "SSL", "QUIC", "SSH", "WIREGUARD", "ESP", "DTLS", "OPENVPN", "ISAKMP", "GQUIC")
+ENC_PORTS = {22, 443, 465, 563, 636, 853, 989, 990, 992, 993, 994, 995, 500, 4500, 1194, 5061, 5223,
+             8443, 8883, 41641, 51820}
+PLAIN_PROTOS = ("HTTP", "DNS", "MDNS", "LLMNR", "NBNS", "SSDP", "DHCP", "NTP", "SNMP", "TELNET", "FTP",
+                "SMTP", "POP", "IMAP", "SYSLOG", "TFTP", "MQTT", "RTSP", "SIP", "LDAP", "BROWSER", "SMB", "NBSS")
+PLAIN_PORTS = {20, 21, 23, 25, 53, 67, 68, 69, 80, 110, 119, 123, 137, 138, 139, 143, 161, 162, 389, 445,
+               514, 554, 1883, 1900, 5060, 5353, 5355, 8000, 8008, 8080}
+CTL_PROTOS = ("ARP", "ICMP", "ICMPV6", "IGMP", "IGMPV2", "IGMPV3", "STP", "LLDP", "CDP", "VRRP", "OSPF")
+WARN_INFO = ("[TCP Retransmission]", "[TCP Fast Retransmission]", "[TCP Spurious Retransmission]",
+             "[TCP Dup ACK", "[TCP Previous segment not captured]", "[TCP Out-Of-Order]", "[TCP ZeroWindow",
+             "[TCP Window Full]")
+IP_PROTO = {1: "icmp", 2: "igmp", 6: "tcp", 17: "udp", 47: "gre", 50: "esp", 51: "ah", 58: "icmp", 132: "sctp"}
 
 
-def find_tool(name):
-    p = shutil.which(name)
-    if p:
-        return p
-    p = os.path.join(WS_BIN, name)
-    return p if os.path.exists(p) else None
-
-
-def find_mmdb(explicit):
-    cands = [explicit, os.environ.get("PEWPEW_MMDB"),
-             os.path.join(HERE, "GeoLite2-City.mmdb"),
-             "/usr/local/share/GeoIP/GeoLite2-City.mmdb",
-             "/opt/homebrew/share/GeoIP/GeoLite2-City.mmdb",
-             "/usr/share/GeoIP/GeoLite2-City.mmdb"]
-    for c in cands:
-        if c and os.path.exists(c):
-            return c
-    return None
-
-
-def classify(ip):
-    """-> 'local' | 'multicast' | 'remote'"""
-    try:
-        a = ipaddress.ip_address(ip)
-    except ValueError:
-        return "remote"
-    if a.is_multicast or ip == "255.255.255.255" or ip.endswith(".255"):
-        return "multicast"
-    if a.is_private or a.is_link_local or a.is_loopback or a.is_unspecified:
-        return "local"
-    return "remote"
-
-
-def category(proto, sport, dport):
+def app_category(proto, sport, dport):
     p = (proto or "").upper()
     ports = {sport, dport}
     if p in ("DNS", "MDNS", "LLMNR", "NBNS") or 53 in ports:
         return "dns"
-    if p == "QUIC" or (443 in ports and p == "UDP"):
+    if p.startswith("QUIC") or p == "GQUIC" or (443 in ports and p == "UDP"):
         return "quic"
     if p.startswith("TLS") or p == "SSL" or p.startswith("HTTP2") or (443 in ports and p == "TCP"):
         return "tls"
@@ -99,100 +98,180 @@ def category(proto, sport, dport):
     return "udp"
 
 
+def classify(r):
+    """Fill r['cat'], r['tr'], r['enc'], r['err'] (0 ok, 1 warning, 2 error), r['errk']."""
+    p = (r["proto"] or "").upper()
+    sp, dp = r["sport"], r["dport"]
+    ports = {sp, dp}
+    r["cat"] = app_category(p, sp, dp)
+    tr = r.get("tr")
+    if not tr:
+        tr = "l2" if p == "ARP" else IP_PROTO.get(r.get("ipproto") or 0) or ("tcp" if p == "TCP" else "other")
+    r["tr"] = tr
+    if p.startswith(ENC_PROTOS) or tr in ("esp", "ah") or (ports & ENC_PORTS and not p.startswith(PLAIN_PROTOS)):
+        enc = "enc"
+    elif p.startswith(PLAIN_PROTOS) or ports & PLAIN_PORTS:
+        enc = "plain"
+    elif p.startswith(CTL_PROTOS) or tr in ("icmp", "igmp", "l2"):
+        enc = "ctl"
+    else:
+        enc = "unk"
+    r["enc"] = enc
+    err, errk = r.get("err", 0), r.get("errk", "")
+    info = r.get("info", "")
+    if not err:
+        if r.get("rst"):
+            err, errk = 2, "TCP reset"
+        elif r.get("icmp_type") is not None:
+            t, v6 = r["icmp_type"], r.get("icmp6", False)
+            if (not v6 and t == 3) or (v6 and t == 1):
+                err, errk = 2, "ICMP unreachable"
+            elif (not v6 and t == 11) or (v6 and t == 3):
+                err, errk = 1, "TTL exceeded"
+            elif (not v6 and t == 12) or (v6 and t == 4):
+                err, errk = 2, "ICMP parameter problem"
+        if not err and r.get("rcode"):
+            err, errk = 2, {2: "DNS SERVFAIL", 3: "DNS NXDOMAIN", 5: "DNS REFUSED"}.get(r["rcode"], f"DNS rcode {r['rcode']}")
+        if not err and "[Malformed Packet" in info:
+            err, errk = 2, "malformed"
+        if not err:
+            for w in WARN_INFO:
+                if w in info:
+                    err, errk = 1, w.strip("[]").replace("TCP ", "TCP ")
+                    break
+    r["err"], r["errk"] = err, errk
+    return r
+
+
+def cast_of(dst, eth_dst=""):
+    """unicast 'u' | multicast 'm' | broadcast 'b' — from the destination MAC when known, else the IP."""
+    m = (eth_dst or "").lower()
+    if m == "ff:ff:ff:ff:ff:ff":
+        return "b"
+    if m.startswith(("01:00:5e", "33:33")):
+        return "m"
+    if dst == "255.255.255.255" or dst == "ff02::1" or (dst.endswith(".255") and "." in dst):
+        return "b"
+    try:
+        return "m" if ipaddress.ip_address(dst).is_multicast else "u"
+    except ValueError:
+        return "u"
+
+
+def ip_kind(ip):
+    try:
+        a = ipaddress.ip_address(ip)
+    except ValueError:
+        return "remote"
+    if a.is_multicast or ip == "255.255.255.255" or ip.endswith(".255"):
+        return "multicast"
+    if a.is_private or a.is_link_local or a.is_loopback or a.is_unspecified:
+        return "local"
+    return "remote"
+
+SERVICE_PORTS = ENC_PORTS | PLAIN_PORTS | {3306, 3389, 5432, 5900, 6379, 8006, 9090, 9100, 27017, 32400}
+
+
+def server_is_dst(sport, dport):
+    """Guess which side is the server from the port pair."""
+    if dport == sport:
+        return True
+    ds, ss = dport in SERVICE_PORTS or 0 < dport < 1024, sport in SERVICE_PORTS or 0 < sport < 1024
+    if ds != ss:
+        return ds
+    return dport <= sport if dport and sport else bool(dport)
+
+
+def port_label(port):
+    return str(port) if port in SERVICE_PORTS or 0 < port < 1024 else "other"
+
+# ---------------------------------------------------------------- helpers
+
+
+def find_tool(name):
+    p = shutil.which(name)
+    if p:
+        return p
+    p = os.path.join(MAC_WS_BIN, name)
+    return p if os.path.exists(p) else None
+
+
 def local_addrs(iface):
     ips, gw = set(), None
     try:
         out = subprocess.run(["ifconfig", iface], capture_output=True, text=True, timeout=3).stdout
-        for m in re.finditer(r"inet6? ([0-9a-f:.]+)", out):
-            ips.add(m.group(1).split("%")[0])
-    except Exception:
+        ips |= {m.split("%")[0] for m in re.findall(r"inet6? (?:addr:)?([0-9a-f:.]+)", out)}
+    except (OSError, subprocess.SubprocessError):
         pass
     try:
-        out = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True, timeout=3).stdout
-        m = re.search(r"gateway: (\S+)", out)
-        gw = m.group(1) if m else None
-    except Exception:
+        out = subprocess.run(["ip", "-o", "addr", "show", "dev", iface], capture_output=True, text=True, timeout=3).stdout
+        ips |= {m.split("/")[0] for m in re.findall(r"inet6? ([0-9a-f:./]+)", out)}
+    except (OSError, subprocess.SubprocessError):
         pass
+    for cmd, rx in ((["route", "-n", "get", "default"], r"gateway: (\S+)"), (["ip", "route", "show", "default"], r"via (\S+)")):
+        try:
+            m = re.search(rx, subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout)
+            if m:
+                gw = m.group(1)
+                break
+        except (OSError, subprocess.SubprocessError):
+            pass
     return ips, gw
 
-# ---------------------------------------------------------------- geo
 
-
-class Geo:
-    """Offline GeoIP via Wireshark's mmdbresolve (stdin/stdout protocol)."""
-
-    def __init__(self, mmdb):
-        self.cache, self.lock = {}, threading.Lock()
-        self.q = queue.Queue()
-        self.on_result = lambda ip, g: None
-        self.proc = None
-        tool = find_tool("mmdbresolve")
-        if mmdb and tool:
-            self.proc = subprocess.Popen([tool, "-f", mmdb], stdin=subprocess.PIPE,
-                                         stdout=subprocess.PIPE, text=True, bufsize=1)
-            threading.Thread(target=self._reader, daemon=True).start()
-            threading.Thread(target=self._writer, daemon=True).start()
-
-    def lookup(self, ip):
-        with self.lock:
-            if ip in self.cache:
-                return self.cache[ip]
-            self.cache[ip] = None  # pending
-        if self.proc:
-            self.q.put(ip)
-        return None
-
-    def _writer(self):
-        while True:
-            ip = self.q.get()
-            try:
-                self.proc.stdin.write(ip + "\n")
-                self.proc.stdin.flush()
-            except Exception:
-                return
-
-    def _reader(self):
-        cur, rec = None, {}
-        for line in self.proc.stdout:
-            line = line.rstrip("\n")
-            if line.startswith("[") and line.endswith("]"):
-                cur, rec = line[1:-1], {}
-            elif line.startswith("# End"):
-                if cur and cur != "init":
-                    g = {}
-                    if "location.latitude" in rec:
-                        g = {"lat": float(rec["location.latitude"]),
-                             "lon": float(rec["location.longitude"]),
-                             "radius": rec.get("location.accuracy_radius", "")}
-                    for k, src in (("country", "country.names.en"), ("cc", "country.iso_code"),
-                                   ("city", "city.names.en")):
-                        if rec.get(src):
-                            g[k] = rec[src]
-                    with self.lock:
-                        self.cache[cur] = g
-                    self.on_result(cur, g)
-                cur = None
-            elif cur and ": " in line:
-                k, v = line.split(": ", 1)
-                rec[k.strip()] = v.strip()
+def default_iface():
+    for cmd, rx in ((["route", "-n", "get", "default"], r"interface: (\S+)"), (["ip", "route", "show", "default"], r"dev (\S+)")):
+        try:
+            m = re.search(rx, subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout)
+            if m:
+                return m.group(1)
+        except (OSError, subprocess.SubprocessError):
+            pass
+    return "eth0"
 
 # ---------------------------------------------------------------- state
 
 
 class Host:
-    __slots__ = ("ip", "kind", "mac", "vendor", "names", "geo", "bytes_in", "bytes_out",
-                 "pkts", "protos", "ports", "peers", "first", "last", "recent", "rate")
+    __slots__ = (
+        "asn",
+        "bytes_in",
+        "bytes_out",
+        "dirs",
+        "enc",
+        "errs",
+        "first",
+        "geo",
+        "hn_prio",
+        "hostname",
+        "ip",
+        "kind",
+        "label",
+        "last",
+        "mac",
+        "names",
+        "peers",
+        "pkts",
+        "ports",
+        "protos",
+        "rate",
+        "recent",
+        "vendor",
+    )
 
     def __init__(self, ip, kind, ts):
         self.ip, self.kind = ip, kind
         self.mac = self.vendor = ""
         self.names = collections.OrderedDict()
-        self.geo = None
+        self.geo, self.asn = None, None
         self.bytes_in = self.bytes_out = self.pkts = 0
         self.protos, self.ports, self.peers = collections.Counter(), collections.Counter(), collections.Counter()
+        self.enc, self.errs, self.dirs = collections.Counter(), collections.Counter(), collections.Counter()
+        self.label = ""
+        self.hostname, self.hn_prio = "", 0
         self.first = self.last = ts
         self.recent = collections.deque(maxlen=100)
-        self.rate = collections.deque(maxlen=120)  # [sec, bytes, pkts]
+        self.rate = collections.deque(maxlen=120)
 
     def add_name(self, n):
         if n and n not in self.names:
@@ -203,34 +282,65 @@ class Host:
         return False
 
     def meta(self):
-        return {"ip": self.ip, "kind": self.kind, "mac": self.mac, "vendor": self.vendor,
-                "names": list(self.names)[-3:], "geo": self.geo}
+        asn = self.asn
+        if not asn and self.geo and self.geo.get("asn"):
+            asn = {"asn": self.geo["asn"], "name": self.geo.get("as_name", "")}
+        return {"ip": self.ip, "kind": self.kind, "mac": self.mac, "vendor": self.vendor, "label": self.label,
+                "hostname": self.hostname,
+                "names": list(self.names)[-3:], "geo": self.geo, "asn": asn}
 
     def detail(self):
         d = self.meta()
-        d.update(names=list(self.names), bytes_in=self.bytes_in, bytes_out=self.bytes_out,
-                 pkts=self.pkts, first=self.first, last=self.last,
-                 protos=self.protos.most_common(10), ports=self.ports.most_common(10),
-                 peers=self.peers.most_common(15), recent=list(self.recent)[::-1],
-                 rate=list(self.rate))
+        d.update(names=list(self.names), bytes_in=self.bytes_in, bytes_out=self.bytes_out, pkts=self.pkts,
+                 first=self.first, last=self.last, protos=self.protos.most_common(10),
+                 ports=self.ports.most_common(10), peers=self.peers.most_common(15),
+                 recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
+                 errs=self.errs.most_common(8), dirs=dict(self.dirs))
         return d
 
 
+# Content/edge networks whose addresses GeoIP often only knows at country level; traffic to
+# them almost always goes to a PoP close to you (Amazon/CloudFront, Akamai, Google, Microsoft,
+# Meta, Netflix, Edgecast, Apple, Twitter/X, Limelight/Edgio).
+EDGE_ASNS = {16509, 20940, 16625, 15169, 396982, 8075, 8068, 8069, 54113, 13335, 209242, 32934, 2906, 15133, 714, 6185, 13414, 22822}
+
+
 class State:
-    def __init__(self, geo, self_ips, gateway):
+    def __init__(self, geo, store, self_ips, gateway, exclude, watch=()):
         self.lock = threading.Lock()
-        self.hosts = {}
-        self.flows = {}
-        self.geo = geo
+        self.watch = list(watch)          # [(ip_network, label)]
+        self.m_traffic = collections.Counter()   # (dir, enc, tr) -> [pkts, bytes] via two counters
+        self.m_bytes = collections.Counter()
+        self.m_errs = collections.Counter()
+        self.m_inbound = collections.Counter()   # (cc, port label, dir) -> pkts
+        self.hosts, self.flows = {}, {}
+        self.geo, self.store = geo, store
         self.self_ips, self.gateway = self_ips, gateway
-        self.pending = collections.Counter()
-        self.pending_bytes = collections.Counter()
-        self.dirty_meta = set()
+        self.exclude = exclude            # dict: udp ports set, tcp ports-with-self set
+        self.pending = collections.defaultdict(lambda: [0, 0])
+        self.hits = collections.defaultdict(lambda: [0, 0])
+        self.dirty_meta, self.persist_meta = set(), set()
         self.clients = []
-        self.total_pkts = self.total_bytes = 0
+        self.total_pkts = self.total_bytes = self.excluded = 0
         self.dns_map = {}
-        self.rdns = None  # ThreadPoolExecutor when reverse DNS is enabled
-        geo.on_result = self._geo_done
+        self.rdns = None
+        self.topo_names = {"ip": {}, "mac": {}, "ip_mac": {}}
+        self.lookups = None                       # set by main(); enables registry (RDAP) location hints
+        self.geo_queue = queue.Queue(maxsize=2000)
+
+    # Hostname sources, weakest first: rDNS 1, DHCP option 2, mDNS 3, router lease/MNDP 4, explicit label 5.
+    def _set_hostname(self, h, name, prio):
+        name = (name or "").strip().rstrip(".")
+        if name and prio >= h.hn_prio and name != h.hostname:
+            h.hostname, h.hn_prio = name, prio
+            self.dirty_meta.add(h.ip)
+            self.persist_meta.add(h.ip)
+
+    def set_hostname(self, ip, name, prio):
+        with self.lock:
+            h = self.hosts.get(ip)
+            if h is not None:
+                self._set_hostname(h, name, prio)
 
     def _ptr(self, ip):
         try:
@@ -239,62 +349,203 @@ class State:
             return
         with self.lock:
             h = self.hosts.get(ip)
-            if h is not None and not h.names:
-                h.add_name(name)
-                self.dirty_meta.add(ip)
+            if h is None:
+                return
+            if h.kind == "remote":
+                if not h.names:
+                    h.add_name(name)
+                    self.dirty_meta.add(ip)
+                    self.persist_meta.add(ip)
+                self._refine_geo(h, name)
+            else:
+                self._set_hostname(h, name, 1)
 
-    def _geo_done(self, ip, g):
+    # GeoIP often only knows the country ("US" = a dot in Kansas). Better guesses, strongest first:
+    # the PTR name (lax17s55, sttlwa01, frankfurt), then the RDAP registrant's address. The UI adds
+    # two more it can see: our own traceroute's last hop, and "big CDN edge = near you".
+    def _refine_geo(self, h, ptr=None):
+        g = h.geo or {}
+        if g.get("anycast") or not geohint.is_coarse(g) or g.get("loc_src") in ("hostname", "registry"):
+            return
+        for name in ([ptr] if ptr else []) + list(h.names):
+            place, how = geohint.from_hostname(name)  # strong hints stand alone: the cc may be the registrant's
+            if not place and g.get("cc"):
+                place, how = geohint.from_hostname(name, g["cc"])
+            if place:
+                h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
+                             cc=place["cc"], loc_src="hostname", loc_how=how)
+                self.dirty_meta.add(h.ip)
+                return
+        if self.lookups and not self.lookups.offline:
+            try:
+                self.geo_queue.put_nowait(h.ip)
+            except queue.Full:
+                pass
+
+    def geo_worker(self):
+        seen = set()
+        while True:
+            ip = self.geo_queue.get()
+            if ip in seen:
+                continue
+            seen.add(ip)
+            with self.lock:
+                h = self.hosts.get(ip)
+                cc = (h.geo or {}).get("cc") if h else None
+            if h is None:
+                continue
+            # 1) big CDN / edge networks: the box you hit is a PoP near you, not the registry country
+            try:
+                a = self.lookups.asn_for([ip]).get(ip)
+            except Exception:
+                a = None
+            if a:
+                with self.lock:
+                    if not h.asn:
+                        h.asn = {"asn": a["asn"], "name": a.get("name", "")}
+                        self.dirty_meta.add(ip)
+                    if a["asn"] in EDGE_ASNS:
+                        h.geo = dict(h.geo or {}, edge=True, loc_src="edge")
+                        self.dirty_meta.add(ip)
+                        continue
+            # 2) registrant postal address (ARIN/RIPE/...): rough, but better than a centroid
+            place = self.lookups.registry_place(ip, cc)
+            if place:
+                with self.lock:
+                    g = h.geo or {}
+                    if geohint.is_coarse(g) and g.get("loc_src") != "hostname":
+                        h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
+                                     cc=place["cc"], loc_src="registry")
+                        self.dirty_meta.add(ip)
+            time.sleep(1.5)  # be polite to rdap.org / the RIRs
+
+    def _apply_topo_names(self, h):
+        mac = h.mac or self.topo_names["ip_mac"].get(h.ip, "")
+        if mac and not h.mac and h.kind in ("local", "gateway", "owned"):
+            h.mac = mac
+            self.dirty_meta.add(h.ip)
+        name = self.topo_names["ip"].get(h.ip) or (self.topo_names["mac"].get(mac) if mac else None)
+        if name:
+            self._set_hostname(h, name, 4)
+
+    def apply_topology(self, topo):
+        """Called by the MikroTik poller: learn IP->MAC and lease/MNDP names."""
         with self.lock:
-            h = self.hosts.get(ip)
-            if h:
-                h.geo = g
-                self.dirty_meta.add(ip)
+            names = topo.get("names", {})
+            ip_mac = topo.get("ip_mac", {})
+            self.topo_names = {"mac": dict(names), "ip_mac": dict(ip_mac),
+                               "ip": {ip: names[m] for ip, m in ip_mac.items() if m in names}}
+            for h in self.hosts.values():
+                if h.kind != "remote":
+                    self._apply_topo_names(h)
 
     def _host(self, ip, ts):
         h = self.hosts.get(ip)
         if h is None:
-            kind = classify(ip)
+            kind, label = ip_kind(ip), ""
             if ip in self.self_ips:
                 kind = "self"
             elif ip == self.gateway:
                 kind = "gateway"
+            if self.watch:
+                try:
+                    a = ipaddress.ip_address(ip)
+                    for net, lab in self.watch:
+                        if a in net:
+                            kind, label = "owned", lab or ""
+                            break
+                except ValueError:
+                    pass
             h = Host(ip, kind, ts)
+            h.label = label
+            if label:
+                h.hostname, h.hn_prio = label, 5
+            elif kind == "self":
+                h.hostname, h.hn_prio = socket.gethostname().split(".")[0], 5
             if ip in self.dns_map:
                 h.add_name(self.dns_map[ip])
             if kind == "remote":
                 h.geo = self.geo.lookup(ip)
-                if self.rdns and not h.names:
-                    self.rdns.submit(self._ptr, ip)
+            if kind != "multicast":
+                self._apply_topo_names(h)
+                coarse = kind == "remote" and geohint.is_coarse(h.geo) and not (h.geo or {}).get("anycast")
+                if self.rdns and ((not h.names and h.hn_prio < 3) or coarse):
+                    self.rdns.submit(self._ptr, ip)  # a coarse host wants its PTR for location hints
+                elif coarse:
+                    self._refine_geo(h)
             self.hosts[ip] = h
             self.dirty_meta.add(ip)
+            self.persist_meta.add(ip)
         return h
 
+    def is_excluded(self, r):
+        sp, dp, tr = r["sport"], r["dport"], r.get("tr")
+        if tr == "udp" and (sp in self.exclude["udp"] or dp in self.exclude["udp"]):
+            return True
+        if tr == "tcp" and (sp in self.exclude["tcp_self"] or dp in self.exclude["tcp_self"]) and \
+                (r["src"] in self.self_ips or r["dst"] in self.self_ips):
+            return True
+        return False
+
     def ingest(self, r):
-        ts, ln, src, dst = r["ts"], r["len"], r["src"], r["dst"]
-        cat = category(r["proto"], r["sport"], r["dport"])
+        if "enc" not in r:
+            classify(r)
+        if self.is_excluded(r):
+            self.excluded += 1
+            return
+        ts, ln, src, dst, n = r["ts"], r["len"], r["src"], r["dst"], r.get("n", 1)
+        sp, dp = r["sport"], r["dport"]
         with self.lock:
-            self.total_pkts += 1
+            self.total_pkts += n
             self.total_bytes += ln
-            for ip in r["answers"]:  # DNS answer: IP -> queried name
+            for ip in r["answers"]:
                 if len(self.dns_map) > 50000:
                     self.dns_map.clear()
                 self.dns_map[ip] = r["qname"]
-                if ip in self.hosts and self.hosts[ip].add_name(r["qname"]):
+                h = self.hosts.get(ip)
+                if h is None:
+                    continue
+                if r["qname"].endswith(".local") and h.kind != "remote":
+                    self._set_hostname(h, r["qname"][:-6], 3)   # mDNS announcement
+                elif h.add_name(r["qname"]):
                     self.dirty_meta.add(ip)
+                    self.persist_meta.add(ip)
             hs, hd = self._host(src, ts), self._host(dst, ts)
-            if r["smac"] and hs.kind in ("local", "self", "gateway") and not hs.mac:
+            if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") and not hs.mac:
                 hs.mac, hs.vendor = r["smac"], r["vendor"]
                 self.dirty_meta.add(src)
+                self.persist_meta.add(src)
+                self._apply_topo_names(hs)
+            if r["dhcp_name"]:
+                self._set_hostname(hs, r["dhcp_name"], 2)
             if r["sni"] and hd.add_name(r["sni"]):
                 self.dirty_meta.add(dst)
-            if r["dhcp_name"] and hs.add_name(r["dhcp_name"]):
-                self.dirty_meta.add(src)
+                self.persist_meta.add(dst)
             sec = int(ts)
-            pkt = [round(ts, 3), src, dst, r["proto"], ln, r["sport"], r["dport"], r["info"][:160]]
-            sp, dp = r["sport"], r["dport"]
-            port = min(sp, dp) if sp and dp else (sp or dp)
+            key = (src, dst) if src < dst else (dst, src)
+            f = self.flows.get(key)
+            # direction: who initiated, judged by which side owns the service port
+            ls, ld = hs.kind != "remote", hd.kind != "remote"
+            to_dst = server_is_dst(sp, dp)
+            port = (dp if to_dst else sp) if (sp or dp) else 0
+            if ls and ld:
+                d = "lan"
+            elif not ls and not ld:
+                d = "transit"
+            else:
+                initiator_remote = (not ls) if to_dst else (not ld)
+                d = "in" if initiator_remote else "out"
+                if d == "in" and r.get("tr") == "tcp" and to_dst and not ls:
+                    if r.get("syn_only_flow"):
+                        d = "scan"   # flow record: SYNs that never got an ACK back
+                    elif r.get("syn") and not r.get("ack") and (f is None or not f["ab" if dst == key[0] else "ba"]):
+                        d = "scan"   # packet: unanswered inbound SYN (so far)
+            r["dir"] = d
+            cast = cast_of(dst, r.get("dmac", ""))
+            pkt = [round(ts, 3), src, dst, r["proto"], ln, sp, dp, r["info"][:160], r["enc"],
+                   r["err"], r["errk"], d]
             for h, out in ((hs, True), (hd, False)):
-                h.pkts += 1
+                h.pkts += n
                 h.last = ts
                 if out:
                     h.bytes_out += ln
@@ -302,38 +553,79 @@ class State:
                 else:
                     h.bytes_in += ln
                     h.peers[src] += ln
-                h.protos[r["proto"]] += 1
+                h.protos[r["proto"]] += n
+                h.dirs[d] += n
+                h.enc[r["enc"]] += ln
+                if r["err"]:
+                    h.errs[r["errk"]] += n
                 if port:
-                    h.ports[port] += 1
+                    h.ports[port] += n
                 h.recent.append(pkt)
                 if h.rate and h.rate[-1][0] == sec:
                     h.rate[-1][1] += ln
-                    h.rate[-1][2] += 1
+                    h.rate[-1][2] += n
                 else:
-                    h.rate.append([sec, ln, 1])
-            key = (src, dst) if src < dst else (dst, src)
-            f = self.flows.get(key)
+                    h.rate.append([sec, ln, n])
             if f is None:
                 f = self.flows[key] = {"ab": 0, "ba": 0, "pkts": 0, "protos": collections.Counter(),
+                                       "enc": collections.Counter(), "errs": collections.Counter(),
                                        "recent": collections.deque(maxlen=100), "first": ts, "last": ts}
-            f["pkts"] += 1
+            f["pkts"] += n
             f["last"] = ts
             f["ab" if src == key[0] else "ba"] += ln
-            f["protos"][r["proto"]] += 1
+            f["protos"][r["proto"]] += n
+            f["enc"][r["enc"]] += ln
+            if r["err"]:
+                f["errs"][r["errk"]] += n
             f["recent"].append(pkt)
-            k = (src, dst, cat)
-            self.pending[k] += 1
-            self.pending_bytes[k] += ln
+            k = (src, dst, r["cat"], r["tr"], r["enc"], r["err"], d, cast)
+            e = self.pending[k]
+            e[0] += n
+            e[1] += ln
+            hh = self.hits[(sec // 60 * 60,) + k[:7] + (port,)]
+            hh[0] += n
+            hh[1] += ln
+            mk = (d, r["enc"], r["tr"])
+            self.m_traffic[mk] += n
+            self.m_bytes[mk] += ln
+            if r["err"]:
+                self.m_errs[r["errk"]] += n
+            if d in ("in", "scan"):
+                rem = hs if not ls else hd
+                self.m_inbound[((rem.geo or {}).get("cc") or "??", port_label(port), d)] += n
+
+    def set_names(self, ip, names=(), asn=None):
+        with self.lock:
+            h = self.hosts.get(ip)
+            if not h:
+                return
+            changed = any(h.add_name(n) for n in names if n)
+            if asn and h.asn != asn:
+                h.asn, changed = asn, True
+            if changed:
+                self.dirty_meta.add(ip)
+                self.persist_meta.add(ip)
 
     def flush(self):
         with self.lock:
-            ev = [[s, d, c, n, self.pending_bytes[(s, d, c)]] for (s, d, c), n in self.pending.items()]
+            ev = [[s, d, c, v[0], v[1], tr, enc, err, dr, ca] for (s, d, c, tr, enc, err, dr, ca), v in self.pending.items()]
             self.pending.clear()
-            self.pending_bytes.clear()
             meta = [self.hosts[ip].meta() for ip in self.dirty_meta if ip in self.hosts]
             self.dirty_meta.clear()
-            stats = {"pkts": self.total_pkts, "bytes": self.total_bytes, "hosts": len(self.hosts)}
+            stats = {"pkts": self.total_pkts, "bytes": self.total_bytes, "hosts": len(self.hosts),
+                     "excluded": self.excluded}
         return ev, meta, stats
+
+    def persist(self):
+        with self.lock:
+            rows = [k + tuple(v) for k, v in self.hits.items()]
+            self.hits.clear()
+            metas = [self.hosts[ip].meta() for ip in self.persist_meta if ip in self.hosts]
+            self.persist_meta.clear()
+        if rows:
+            self.store.add_hits(rows)
+        if metas:
+            self.store.upsert_meta(metas)
 
     def snapshot(self):
         with self.lock:
@@ -346,15 +638,19 @@ class State:
             h = self.hosts.get(ip)
             return h.detail() if h else None
 
+    def host_meta(self, ips):
+        with self.lock:
+            return {ip: self.hosts[ip].meta() for ip in ips if ip in self.hosts}
+
     def flow_detail(self, a, b):
         key = (a, b) if a < b else (b, a)
         with self.lock:
             f = self.flows.get(key)
             if not f:
                 return None
-            return {"a": self.hosts[key[0]].meta(), "b": self.hosts[key[1]].meta(),
-                    "ab": f["ab"], "ba": f["ba"], "pkts": f["pkts"], "first": f["first"], "last": f["last"],
-                    "protos": f["protos"].most_common(10), "recent": list(f["recent"])[::-1]}
+            return {"a": self.hosts[key[0]].meta(), "b": self.hosts[key[1]].meta(), "ab": f["ab"], "ba": f["ba"],
+                    "pkts": f["pkts"], "first": f["first"], "last": f["last"], "protos": f["protos"].most_common(10),
+                    "enc": dict(f["enc"]), "errs": f["errs"].most_common(8), "recent": list(f["recent"])[::-1]}
 
     def prune(self, max_age=1800):
         cutoff = time.time() - max_age
@@ -362,11 +658,137 @@ class State:
             for k in [k for k, f in self.flows.items() if f["last"] < cutoff]:
                 del self.flows[k]
             live = {ip for k in self.flows for ip in k}
-            for ip in [ip for ip, h in self.hosts.items()
-                       if h.last < cutoff and h.kind == "remote" and ip not in live]:
+            for ip in [ip for ip, h in self.hosts.items() if h.last < cutoff and h.kind == "remote" and ip not in live]:
                 del self.hosts[ip]
 
-# ---------------------------------------------------------------- capture
+    # ---- windowed "what's been hit"
+    HIT_GROUPS = ("host", "asn", "country", "device", "service", "pair")
+
+    def hits_report(self, window, group, direction="all", asn_resolver=None):
+        since = int(time.time() - window) // 60 * 60
+        self.persist()
+        rows = self.store.query_hits(since)
+        ips = {r[0] for r in rows} | {r[1] for r in rows}
+        meta = self.store.get_meta(ips)
+        meta.update(self.host_meta(ips))
+
+        def kind(ip):
+            m = meta.get(ip)
+            return m.get("kind") if m and m.get("kind") else ip_kind(ip)
+
+        if group == "asn" and asn_resolver:
+            missing = [ip for ip in ips if kind(ip) == "remote" and not (meta.get(ip) or {}).get("asn")]
+            for ip, a in asn_resolver(missing).items():
+                meta.setdefault(ip, {"ip": ip, "kind": "remote"})["asn"] = a
+                self.set_names(ip, (), a)
+
+        groups = {}
+        for src, dst, cat, tr, enc, err, d, port, pkts, nbytes, first, last in rows:
+            if direction != "all" and not (d == direction or (direction == "in" and d == "scan")):
+                continue
+            src_local, dst_local = kind(src) != "remote", kind(dst) != "remote"
+            subject = peer = None
+            if group == "pair":
+                key = " ⇄ ".join(sorted((src, dst)))
+            elif group == "device":
+                subject = src if src_local else dst if dst_local else None
+                if subject is None:
+                    continue
+                key = subject
+            elif group == "service":
+                if d not in ("in", "scan"):
+                    continue
+                subject = dst if dst_local else src
+                key = f"{subject}:{port}/{tr}" if port else f"{subject} ({tr})"
+            else:
+                subject = dst if not dst_local else src if not src_local else None
+                if subject is None:
+                    continue
+                if group == "asn":
+                    a = (meta.get(subject) or {}).get("asn") or {}
+                    key = f"AS{a['asn']}" if a.get("asn") else "unknown"
+                elif group == "country":
+                    key = ((meta.get(subject) or {}).get("geo") or {}).get("country") or "unknown"
+                else:
+                    key = subject
+            if subject:
+                peer = dst if subject == src else src
+            g = groups.get(key)
+            if g is None:
+                g = groups[key] = {"key": key, "pkts": 0, "bytes": 0, "out": 0, "in": 0, "first": first, "last": last,
+                                   "ips": set(), "peers": set(), "ports": collections.Counter(),
+                                   "cats": collections.Counter(), "enc": collections.Counter(),
+                                   "tr": collections.Counter(), "dirs": collections.Counter(), "errs": 0, "warns": 0}
+            if subject:
+                g["ips"].add(subject)
+                g["peers"].add(peer)
+                g["out" if subject == src else "in"] += nbytes
+            else:
+                g["ips"].update((src, dst))
+            g["pkts"] += pkts
+            g["bytes"] += nbytes
+            g["first"], g["last"] = min(g["first"], first), max(g["last"], last)
+            g["cats"][cat] += nbytes
+            g["enc"][enc] += nbytes
+            g["tr"][tr] += nbytes
+            g["dirs"][d] += pkts
+            if port:
+                g["ports"][port] += pkts
+            if err == 2:
+                g["errs"] += pkts
+            elif err == 1:
+                g["warns"] += pkts
+        out = []
+        for g in groups.values():
+            ips_ = sorted(g["ips"])
+            g["ip_count"], g["peer_count"] = len(ips_), len(g["peers"])
+            g["ips"], g["peers"] = ips_[:50], sorted(g["peers"])[:25]
+            g["ports"] = g["ports"].most_common(12)
+            for k in ("cats", "enc", "tr", "dirs"):
+                g[k] = dict(g[k])
+            if group in ("host", "device", "service"):
+                ip = ips_[0]
+                g["meta"] = meta.get(ip) or {"ip": ip, "kind": kind(ip)}
+            elif group == "pair":
+                g["meta"] = [meta.get(ip) or {"ip": ip, "kind": kind(ip)} for ip in ips_]
+            elif group == "asn":
+                g["meta"] = {"asn": next(((meta.get(ip) or {}).get("asn") for ip in ips_ if (meta.get(ip) or {}).get("asn")), None)}
+            out.append(g)
+        out.sort(key=lambda g: -g["bytes"])
+        rng = self.store.hits_range()
+        return {"window": window, "group": group, "dir": direction, "since": since, "rows": out[:2000],
+                "total_rows": len(out), "history": {"first": rng[0], "last": rng[1], "buckets": rng[2]}}
+
+    # ---- Prometheus exposition
+    def metrics(self, info):
+        def esc(v):
+            return str(v).replace("\\", "\\\\").replace('"', '\\"').replace("\n", " ")
+        with self.lock:
+            lines = ["# HELP pewpew_packets_total Packets seen, by direction/encryption/transport.",
+                     "# TYPE pewpew_packets_total counter"]
+            lines += [f'pewpew_packets_total{{dir="{d}",enc="{e}",transport="{t}"}} {v}' for (d, e, t), v in self.m_traffic.items()]
+            lines += ["# HELP pewpew_bytes_total Bytes seen, by direction/encryption/transport.",
+                      "# TYPE pewpew_bytes_total counter"]
+            lines += [f'pewpew_bytes_total{{dir="{d}",enc="{e}",transport="{t}"}} {v}' for (d, e, t), v in self.m_bytes.items()]
+            lines += ["# HELP pewpew_errors_total Packets flagged as errors or warnings, by kind.",
+                      "# TYPE pewpew_errors_total counter"]
+            lines += [f'pewpew_errors_total{{kind="{esc(k)}"}} {v}' for k, v in self.m_errs.items()]
+            lines += ["# HELP pewpew_inbound_packets_total Remote-initiated packets to local/owned hosts.",
+                      "# TYPE pewpew_inbound_packets_total counter"]
+            lines += [f'pewpew_inbound_packets_total{{country="{esc(c)}",port="{p}",dir="{d}"}} {v}'
+                      for (c, p, d), v in self.m_inbound.items()]
+            kinds = collections.Counter(h.kind for h in self.hosts.values())
+            lines += ["# HELP pewpew_hosts Hosts currently tracked, by kind.", "# TYPE pewpew_hosts gauge"]
+            lines += [f'pewpew_hosts{{kind="{k}"}} {v}' for k, v in kinds.items()]
+            lines += ["# HELP pewpew_excluded_packets_total Packets dropped as collector/UI traffic.",
+                      "# TYPE pewpew_excluded_packets_total counter", f"pewpew_excluded_packets_total {self.excluded}"]
+        lines += ["# HELP pewpew_exporter_packets_total Flow/TZSP datagrams received per exporter.",
+                  "# TYPE pewpew_exporter_packets_total counter"]
+        lines += [f'pewpew_exporter_packets_total{{exporter="{esc(ip)}"}} {e.get("packets", 0)}'
+                  for ip, e in info.get("exporters", {}).items()]
+        return "\n".join(lines) + "\n"
+
+# ---------------------------------------------------------------- sources
 
 
 def _int(s):
@@ -392,14 +814,26 @@ def parse_line(line):
         ts = float(c[F["frame.time_epoch"]])
     except ValueError:
         ts = time.time()
+    tcp = bool(c[F["tcp.srcport"]])
+    udp = bool(c[F["udp.srcport"]])
     r = {"ts": ts, "len": _int(c[F["frame.len"]]), "src": src, "dst": dst,
-         "smac": c[F["eth.src"]], "vendor": c[F["eth.src.oui_resolved"]],
+         "smac": first("eth.src"), "vendor": first("eth.src.oui_resolved"), "dmac": first("eth.dst"),
          "proto": c[F["_ws.col.protocol"]] or "?", "info": c[F["_ws.col.info"]],
          "sport": _int(c[F["tcp.srcport"]]) or _int(c[F["udp.srcport"]]),
          "dport": _int(c[F["tcp.dstport"]]) or _int(c[F["udp.dstport"]]),
+         "tr": "tcp" if tcp else "udp" if udp else None,
+         "ipproto": _int(c[F["ip.proto"]]) or _int(c[F["ipv6.nxt"]]),
+         "rst": c[F["tcp.flags.reset"]].split(",")[0] in ("1", "True"),
+         "syn": c[F["tcp.flags.syn"]].split(",")[0] in ("1", "True"),
+         "ack": c[F["tcp.flags.ack"]].split(",")[0] in ("1", "True"),
+         "rcode": _int(c[F["dns.flags.rcode"]]) if c[F["dns.flags.response"]].startswith(("1", "True")) else 0,
          "sni": first("tls.handshake.extensions_server_name") or first("http.host"),
          "dhcp_name": first("dhcp.option.hostname"), "answers": (), "qname": ""}
-    if c[F["dns.flags.response"]].startswith(("1", "True")):
+    if c[F["icmp.type"]]:
+        r["icmp_type"] = _int(c[F["icmp.type"]])
+    elif c[F["icmpv6.type"]]:
+        r["icmp_type"], r["icmp6"] = _int(c[F["icmpv6.type"]]), True
+    if r["rcode"] == 0 and c[F["dns.flags.response"]].startswith(("1", "True")):
         qn = first("dns.qry.name")
         ans = [a for a in (c[F["dns.a"]] + "," + c[F["dns.aaaa"]]).split(",") if a]
         if qn and ans:
@@ -407,42 +841,138 @@ def parse_line(line):
     return r
 
 
-def run_tshark(state, args):
+def tshark_cmd(args, iface=None, stdin=False):
     tshark = find_tool("tshark")
     if not tshark:
-        sys.exit("tshark not found (install Wireshark, or `brew install wireshark`)")
+        sys.exit("tshark not found: install Wireshark / tshark, or use --source flow")
     cmd = [tshark, "-l", "-n", "-N", "m", "-Q", "-T", "fields",
            "-E", "separator=/t", "-E", "occurrence=a", "-E", "aggregator=,"]
     for f in FIELDS:
         cmd += ["-e", f]
-    if args.pcap:
+    if args.pcap and not stdin:
         cmd += ["-r", args.pcap]
     else:
-        cmd += ["-i", args.iface]
-        if args.filter:
-            cmd += ["-f", args.filter]
+        cmd += ["-i", "-" if stdin else iface]
+        bpf = build_bpf(args) if not stdin else ""
+        if bpf:
+            cmd += ["-f", bpf]
+    return cmd
+
+
+def build_bpf(args):
+    parts = []
+    if args.filter:
+        parts.append(f"({args.filter})")
+    if not args.no_exclude:
+        ex = " or ".join(f"udp port {p}" for p in sorted(args.exclude_udp))
+        if ex:
+            parts.append(f"not ({ex})")
+    return " and ".join(parts)
+
+
+def pump(state, proc, pace=False):
+    last = None
+    for line in proc.stdout:
+        r = parse_line(line)
+        if not r:
+            continue
+        if pace:
+            if last is not None and r["ts"] > last:
+                time.sleep(min((r["ts"] - last) / pace, 1.0))
+            last = r["ts"]
+            r["ts"] = time.time()
+        state.ingest(r)
+
+
+def stderr_logger(proc, prefix):
+    for line in proc.stderr:
+        if isinstance(line, bytes):
+            line = line.decode(errors="replace")
+        line = line.rstrip()
+        if line and "Capturing on" not in line:
+            print(f"{prefix}: {line}", file=sys.stderr, flush=True)
+
+
+def run_tshark(state, args, info):
+    cmd = tshark_cmd(args, iface=args.iface)
     while True:
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True,
-                             errors="replace", bufsize=1)
-        threading.Thread(target=lambda: [print("tshark:", l.rstrip(), file=sys.stderr) for l in p.stderr],
-                         daemon=True).start()
-        last = None
-        for line in p.stdout:
-            r = parse_line(line)
-            if not r:
-                continue
-            if args.pcap:  # replay at (scaled) original pacing
-                if last is not None and r["ts"] > last:
-                    time.sleep(min((r["ts"] - last) / args.speed, 1.0))
-                last = r["ts"]
-                r["ts"] = time.time()
-            state.ingest(r)
+        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
+        threading.Thread(target=stderr_logger, args=(p, "tshark"), daemon=True).start()
+        pump(state, p, pace=args.speed if args.pcap else False)
         p.wait()
         if args.pcap:
             print("pcap replay finished; looping", flush=True)
             continue
         print(f"tshark exited ({p.returncode}); restarting in 3s", file=sys.stderr, flush=True)
         time.sleep(3)
+
+
+def allowed(addr, args):
+    return not args.allow_exporter or addr[0] in args.allow_exporter
+
+
+def run_tzsp(state, args, info):
+    """MikroTik sniffer stream -> strip TZSP -> pcap on tshark's stdin -> normal dissection."""
+    sock = collectors.udp_socket(args.listen, args.listen_port or 37008)
+    ex = info["exporters"]
+    while True:
+        p = subprocess.Popen(tshark_cmd(args, stdin=True), stdin=subprocess.PIPE, stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, text=False, bufsize=0)
+        out = open(p.stdout.fileno(), encoding="utf-8", errors="replace", closefd=False)
+        p_text = type("P", (), {"stdout": out})
+        threading.Thread(target=pump, args=(state, p_text), daemon=True).start()
+        # pass p explicitly: a lambda would read whichever tshark the loop has restarted by then
+        threading.Thread(target=stderr_logger, args=(p, "tshark"), daemon=True).start()
+        try:
+            p.stdin.write(collectors.PCAP_HEADER)
+            while True:
+                data, addr = sock.recvfrom(65535)
+                if not allowed(addr, args):
+                    continue
+                d = collectors.tzsp_decap(data)
+                e = ex.setdefault(addr[0], {"packets": 0, "dropped": 0, "last": 0})
+                e["last"] = time.time()
+                if not d or d[0] != 1:  # only Ethernet encapsulation
+                    e["dropped"] += 1
+                    continue
+                e["packets"] += 1
+                p.stdin.write(collectors.pcap_record(d[1]))
+        except (BrokenPipeError, OSError) as err:
+            print(f"tzsp: tshark pipe closed ({err}); restarting in 3s", file=sys.stderr, flush=True)
+            p.kill()
+            time.sleep(3)
+
+
+def run_flow(state, args, info):
+    sock = collectors.udp_socket(args.listen, args.listen_port or 2055)
+    fc = collectors.FlowCollector()
+    ex = info["exporters"]
+    while True:
+        data, addr = sock.recvfrom(65535)
+        if not allowed(addr, args):
+            continue
+        recs = fc.decode(data, addr)
+        e = ex.setdefault(addr[0], {"packets": 0, "records": 0, "last": 0})
+        e["packets"] += 1
+        e["records"] += len(recs)
+        e["last"] = time.time()
+        e["no_template"] = fc.stats["no_template"]
+        for rec in recs:
+            r = collectors.record_to_event(rec)
+            if r:
+                if rec.get("proto") in (1, 58) and rec.get("dport"):
+                    r["icmp_type"], r["icmp6"] = rec["dport"] >> 8, rec.get("proto") == 58
+                flags = rec.get("tcp_flags", 0)
+                if rec.get("proto") == 6 and flags & 0x04:
+                    r["rst"] = True
+                if rec.get("proto") == 6 and flags & 0x12 == 0x02:
+                    r["syn_only_flow"] = True
+                r["tr"] = collectors_tr(rec.get("proto"))
+                state.ingest(r)
+
+
+def collectors_tr(proto):
+    return IP_PROTO.get(proto or 0, "other")
 
 
 DEMO_REMOTE = [("142.250.72.14", "www.google.com"), ("140.82.112.4", "github.com"),
@@ -456,7 +986,7 @@ DEMO_REMOTE = [("142.250.72.14", "www.google.com"), ("140.82.112.4", "github.com
                ("41.191.232.5", "example.co.za"), ("203.13.161.80", "example.com.au")]
 
 
-def run_demo(state):
+def run_demo(state, args, info):
     me = next((ip for ip in sorted(state.self_ips) if "." in ip), "192.168.1.23")
     state.self_ips.add(me)
     gw = state.gateway or "192.168.1.1"
@@ -465,45 +995,63 @@ def run_demo(state):
     vend = ["Sonos", "Google", "Apple, Inc.", "Raspberry Pi", "Espressif", "Ubiquiti"]
     base = {"smac": "", "vendor": "", "sni": "", "dhcp_name": "", "answers": (), "qname": ""}
     while True:
-        r = random.random()
+        x = random.random()
         ts = time.time()
-        if r < 0.7:
+        if x < 0.68:
             ip, name = random.choice(DEMO_REMOTE)
-            proto, port = random.choice([("TLSv1.3", 443), ("TLSv1.3", 443), ("QUIC", 443), ("HTTP", 80), ("SSH", 22)])
+            proto, port, tr = random.choice([("TLSv1.3", 443, "tcp"), ("TLSv1.3", 443, "tcp"), ("QUIC", 443, "udp"),
+                                             ("HTTP", 80, "tcp"), ("SSH", 22, "tcp"), ("TCP", 8443, "tcp")])
             out = random.random() < 0.5
             src, dst = (me, ip) if out else (ip, me)
-            state.ingest({**base, "ts": ts, "len": random.randint(60, 1500), "src": src, "dst": dst,
-                          "smac": "02:00:00:00:00:01" if out else "", "vendor": "Apple, Inc." if out else "",
-                          "proto": proto, "info": f"{50000 if out else port} → {port if out else 50000} demo",
-                          "sport": 50000 if out else port, "dport": port if out else 50000,
-                          "sni": (name or "") if out else ""})
-        elif r < 0.8:
+            info_s = f"{50000 if out else port} → {port if out else 50000} demo"
+            if random.random() < 0.04:
+                info_s = "[TCP Retransmission] " + info_s
+            r = {**base, "ts": ts, "len": random.randint(60, 1500), "src": src, "dst": dst, "tr": tr,
+                 "smac": "02:00:00:00:00:01" if out else "", "proto": proto, "info": info_s,
+                 "sport": 50000 if out else port, "dport": port if out else 50000,
+                 "sni": (name or "") if out else "", "rst": random.random() < 0.01}
+        elif x < 0.74 and state.watch:
+            owned = str(next(state.watch[0][0].hosts(), state.watch[0][0].network_address))
+            ip = "%d.%d.%d.%d" % (random.choice([45, 61, 89, 103, 185, 193, 218]), random.randrange(256),
+                                  random.randrange(256), random.randrange(1, 255))
+            port = random.choice([22, 22, 23, 80, 443, 445, 3389, 5900, 8080, 6379])
+            r = {**base, "ts": ts, "len": 60, "src": ip, "dst": owned, "tr": "tcp", "proto": "TCP",
+                 "info": f"{random.randint(1025, 65535)} → {port} [SYN]", "sport": random.randint(1025, 65535),
+                 "dport": port, "syn": True, "ack": False}
+        elif x < 0.78:
             ip, name = random.choice(DEMO_REMOTE)
-            state.ingest({**base, "ts": ts, "len": 90, "src": gw, "dst": me, "proto": "DNS",
-                          "info": f"Standard query response A {name}", "sport": 53, "dport": 53001,
-                          "answers": [ip] if name else (), "qname": name or ""})
+            r = {**base, "ts": ts, "len": 90, "src": gw, "dst": me, "proto": "DNS", "tr": "udp",
+                 "info": f"Standard query response A {name}", "sport": 53, "dport": 53001,
+                 "answers": [ip] if name else (), "qname": name or "", "rcode": 3 if random.random() < 0.05 else 0}
         else:
             i = random.randrange(len(lan))
             dst = random.choice([me, gw, "224.0.0.251", "255.255.255.255", random.choice(lan)])
-            state.ingest({**base, "ts": ts, "len": random.randint(60, 400), "src": lan[i], "dst": dst,
-                          "smac": "02:00:00:00:01:%02x" % i, "vendor": vend[i],
-                          "proto": random.choice(["MDNS", "ARP", "SSDP", "UDP"]), "info": "demo lan chatter",
-                          "sport": 5353, "dport": 5353})
+            proto = random.choice(["MDNS", "ARP", "SSDP", "UDP"])
+            r = {**base, "ts": ts, "len": random.randint(60, 400), "src": lan[i], "dst": dst,
+                 "smac": "02:00:00:00:01:%02x" % i, "vendor": vend[i], "proto": proto,
+                 "tr": "l2" if proto == "ARP" else "udp", "info": "demo lan chatter", "sport": 5353, "dport": 5353}
+        state.ingest(r)
         time.sleep(random.expovariate(60))
+
+
+SOURCES = {"tshark": run_tshark, "pcap": run_tshark, "tzsp": run_tzsp, "flow": run_flow, "demo": run_demo}
 
 # ---------------------------------------------------------------- http
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = None
+    state = lookups = topology = pops = None
     info = {}
+    auth = None
     protocol_version = "HTTP/1.1"
+    server_version = "pewpew"
+    sys_version = ""
 
     def log_message(self, *a):
         pass
 
     def _json(self, obj, code=200):
-        b = json.dumps(obj).encode()
+        b = json.dumps(obj, default=list).encode()
         self.send_response(code)
         self.send_header("Content-Type", "application/json")
         self.send_header("Content-Length", str(len(b)))
@@ -511,20 +1059,105 @@ class Handler(BaseHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(b)
 
+    def _authorized(self):
+        if not self.auth:
+            return True
+        h = self.headers.get("Authorization", "")
+        if h.startswith("Basic "):
+            try:
+                given = base64.b64decode(h[6:]).decode()
+            except ValueError:
+                given = ""
+            if hmac.compare_digest(given.encode(), self.auth.encode()):
+                return True
+        self.send_response(401)
+        self.send_header("WWW-Authenticate", 'Basic realm="pewpew"')
+        self.send_header("Content-Length", "0")
+        self.end_headers()
+        return False
+
+    def _action_ok(self):
+        # Endpoints with outside effects need a custom header: browsers can't send it cross-site
+        # without a CORS preflight, which this server never approves.
+        if self.headers.get("X-Pewpew") == "1":
+            return True
+        self._json({"error": "missing X-Pewpew header"}, 403)
+        return False
+
     def do_GET(self):
+        if not self._authorized():
+            return
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
+        st, lk = self.state, self.lookups
         if u.path == "/events":
             return self._sse()
         if u.path == "/api/snapshot":
-            return self._json({**self.state.snapshot(), **self.info})
+            return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities()})
         if u.path == "/api/host":
-            d = self.state.host_detail(q.get("ip", ""))
+            d = st.host_detail(q.get("ip", ""))
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)
         if u.path == "/api/flow":
-            d = self.state.flow_detail(q.get("a", ""), q.get("b", ""))
+            d = st.flow_detail(q.get("a", ""), q.get("b", ""))
             return self._json(d or {"error": "unknown flow"}, 200 if d else 404)
-        path = "index.html" if u.path in ("/", "") else u.path.lstrip("/")
+        if u.path == "/api/trace":
+            if q.get("start") and not self._action_ok():
+                return
+            ip = q.get("ip", "")
+            if q.get("start"):
+                res = lk.start_trace(ip)
+                if res.get("error"):
+                    return self._json(res, 400)
+            return self._json(lk.trace(ip))
+        if u.path == "/api/topology":
+            topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
+            return self._json({k: v for k, v in topo.items() if k != "names"})
+        if u.path == "/api/routes":
+            return self._json(lk.routes())
+        if u.path == "/api/pops":
+            return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
+                               "me": self.pops.whereami() if self.pops else None})
+        if u.path == "/api/ipinfo":
+            if not self._action_ok():
+                return
+            d = lk.ip_info(q.get("ip", ""))
+            if d.get("asn") or d.get("rdns"):
+                st.set_names(d["ip"], [d.get("rdns")], d.get("asn"))
+            return self._json(d)
+        if u.path == "/api/asn":
+            if not self._action_ok():
+                return
+            try:
+                asn = int(q.get("asn", "").upper().removeprefix("AS"))
+            except ValueError:
+                return self._json({"error": "bad asn"}, 400)
+            return self._json(lk.asn_details(asn))
+        if u.path == "/api/shodan":
+            if not self._action_ok():
+                return
+            return self._json(lk.shodan(q.get("ip", "")))
+        if u.path == "/metrics":
+            b = st.metrics(self.info).encode()
+            self.send_response(200)
+            self.send_header("Content-Type", "text/plain; version=0.0.4")
+            self.send_header("Content-Length", str(len(b)))
+            self.end_headers()
+            self.wfile.write(b)
+            return
+        if u.path == "/api/hits":
+            try:
+                window = max(60, min(int(q.get("window", 3600)), self.info["retention"]))
+            except ValueError:
+                window = 3600
+            group = q.get("group", "host")
+            if group not in State.HIT_GROUPS:
+                group = "host"
+            direction = q.get("dir", "all")
+            if direction not in ("all", "in", "out", "scan", "lan"):
+                direction = "all"
+            resolver = lk.asn_for if group == "asn" and not lk.offline else None
+            return self._json(st.hits_report(window, group, direction, resolver))
+        path = {"/": "index.html", "": "index.html", "/hits": "hits.html"}.get(u.path, u.path.lstrip("/"))
         full = os.path.realpath(os.path.join(STATIC, path))
         if not full.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(full):
             return self._json({"error": "not found"}, 404)
@@ -536,6 +1169,7 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
         self.send_header("Cache-Control", "no-cache")
+        self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(b)
 
@@ -560,68 +1194,173 @@ class Handler(BaseHTTPRequestHandler):
             self.state.clients.remove(q)
 
 
-def broadcaster(state, interval):
+def broadcaster(state, interval, retention):
     n = 0
     while True:
         time.sleep(interval)
         n += 1
         ev, meta, stats = state.flush()
-        if not ev and not meta and n % 10:
-            continue
-        msg = "data: " + json.dumps({"ev": ev, "meta": meta, "stats": stats}) + "\n\n"
-        for q in list(state.clients):
+        if ev or meta or n % 10 == 0:
+            msg = "data: " + json.dumps({"ev": ev, "meta": meta, "stats": stats}) + "\n\n"
+            for q in list(state.clients):
+                try:
+                    q.put_nowait(msg)
+                except queue.Full:
+                    pass
+        if n % 100 == 0:          # every ~10 s: write the minute buckets + host meta
             try:
-                q.put_nowait(msg)
-            except queue.Full:
-                pass  # slow client: drop frame
-        if n % 600 == 0:
+                state.persist()
+            except Exception as e:
+                print(f"persist failed: {e}", file=sys.stderr)
+        if n % 6000 == 0:         # every ~10 min
             state.prune()
+            state.store.prune(retention)
+
+
+def auto_tracer(state, lookups, every):
+    """Background: trace the busiest remote host that has no recent trace, one at a time."""
+    last_bytes = {}
+    while True:
+        time.sleep(every)
+        with state.lock:
+            cand = []
+            for ip, h in state.hosts.items():
+                if h.kind != "remote":
+                    continue
+                total = h.bytes_in + h.bytes_out
+                cand.append((total - last_bytes.get(ip, 0), ip))
+                last_bytes[ip] = total
+        if lookups.running:
+            continue
+        for _delta, ip in sorted(cand, reverse=True)[:25]:
+            a = ipaddress.ip_address(ip)
+            if a.is_global and not lookups.traced_recently(ip):
+                lookups.start_trace(ip)
+                break
+
+
+def parse_duration(s):
+    m = re.fullmatch(r"(\d+)\s*([smhdw]?)", s.strip())
+    if not m:
+        raise argparse.ArgumentTypeError(f"bad duration {s!r} (e.g. 90m, 24h, 7d)")
+    return int(m.group(1)) * {"": 1, "s": 1, "m": 60, "h": 3600, "d": 86400, "w": 604800}[m.group(2)]
 
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("-i", "--iface", default=None, help="capture interface (default: default-route iface)")
-    ap.add_argument("-f", "--filter", default="", help="BPF capture filter, e.g. 'not port 22'")
-    ap.add_argument("-r", "--pcap", help="replay a pcap/pcapng file instead of live capture")
-    ap.add_argument("--speed", type=float, default=1.0, help="pcap replay speed multiplier")
-    ap.add_argument("--mmdb", help="GeoLite2-City.mmdb path (auto-detected)")
-    ap.add_argument("--port", type=int, default=8765)
-    ap.add_argument("--bind", default="127.0.0.1")
-    ap.add_argument("--no-rdns", action="store_true", help="don't reverse-DNS remote IPs without a name")
-    ap.add_argument("--demo", action="store_true", help="synthetic traffic, no capture")
+    src = ap.add_argument_group("source")
+    src.add_argument("--source", choices=sorted(SOURCES), help="traffic source (default: tshark, or pcap with -r)")
+    src.add_argument("-i", "--iface", help="capture interface for --source tshark (default: default-route iface)")
+    src.add_argument("-f", "--filter", default="", help="extra BPF capture filter, e.g. 'not port 22'")
+    src.add_argument("-r", "--pcap", help="replay a pcap/pcapng file")
+    src.add_argument("--speed", type=float, default=1.0, help="pcap replay speed multiplier")
+    src.add_argument("--listen", default="0.0.0.0", help="UDP listen address for flow/tzsp (default 0.0.0.0)")
+    src.add_argument("--listen-port", type=int, help="UDP port for flow (2055) / tzsp (37008)")
+    src.add_argument("--allow-exporter", action="append", default=[], metavar="IP",
+                     help="only accept flow/TZSP packets from this exporter (repeatable)")
+    src.add_argument("--exclude-port", action="append", type=int, default=[], metavar="PORT",
+                     help="also drop UDP traffic on this port (collector feeds are dropped by default)")
+    src.add_argument("--no-exclude", action="store_true", help="don't drop collector feeds / own UI traffic")
+    src.add_argument("--watch", action="append", default=[], metavar="IP[/LEN][=LABEL]",
+                     help="treat these public (or DNAT target) IPs/prefixes as yours, e.g. 203.0.113.7=web-vm")
+    src.add_argument("--demo", action="store_true", help="alias for --source demo")
+    web = ap.add_argument_group("web")
+    web.add_argument("--port", type=int, default=8765)
+    web.add_argument("--bind", default="127.0.0.1", help="use 0.0.0.0 to view from other machines (set --auth!)")
+    web.add_argument("--auth", default=os.environ.get("PEWPEW_AUTH", ""), metavar="USER:PASS",
+                     help="HTTP basic auth (or env PEWPEW_AUTH)")
+    topo = ap.add_argument_group("MikroTik topology (switch hops + hostnames)")
+    topo.add_argument("--mikrotik", action="append", default=[], metavar="URL",
+                      help="RouterOS v7 REST endpoint, e.g. https://pewpew@10.0.0.2 (repeatable; password from "
+                           "$PEWPEW_MIKROTIK_PASSWORD; also $PEWPEW_MIKROTIK=url,url)")
+    topo.add_argument("--mikrotik-insecure", action="store_true", help="skip TLS verification (self-signed certs)")
+    topo.add_argument("--mikrotik-every", type=parse_duration, default=60, metavar="DUR", help="poll interval (default 60s)")
+    data = ap.add_argument_group("data & lookups")
+    data.add_argument("--mmdb", action="append", default=[], metavar="PATH",
+                      help="GeoLite2-City / GeoLite2-ASN .mmdb (repeatable; also auto-detected)")
+    data.add_argument("--db", default=os.environ.get("PEWPEW_DB", default_path()), help="SQLite path")
+    data.add_argument("--retention", type=parse_duration, default=parse_duration("7d"),
+                      help="how long to keep hit history (e.g. 24h, 7d; default 7d)")
+    data.add_argument("--offline", action="store_true", help="no rDNS, whois, RDAP, PeeringDB, RIPEstat, Shodan or traceroute")
+    data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
+    data.add_argument("--auto-trace", nargs="?", type=parse_duration, const=20, default=0, metavar="EVERY",
+                      help="traceroute the busiest untraced remote hosts in the background (default every 20s)")
+    data.add_argument("--shodan", action="store_true",
+                      help="enable Shodan lookups (uses SHODAN_API_KEY from env, else keyless InternetDB)")
     args = ap.parse_args()
 
-    if not args.iface:
-        try:
-            out = subprocess.run(["route", "-n", "get", "default"], capture_output=True, text=True).stdout
-            args.iface = re.search(r"interface: (\S+)", out).group(1)
-        except Exception:
-            args.iface = "en0"
-    self_ips, gw = local_addrs(args.iface)
-    mmdb = find_mmdb(args.mmdb)
-    geo = Geo(mmdb)
-    print(f"geo db: {mmdb or 'NONE — remote hosts will be unlocated (pass --mmdb)'}", flush=True)
-    state = State(geo, self_ips, gw)
-    if not args.no_rdns and not args.demo:
-        state.rdns = ThreadPoolExecutor(max_workers=8)
-    Handler.state = state
-    Handler.info = {"iface": args.iface, "mode": "demo" if args.demo else ("pcap" if args.pcap else "live"),
-                    "geo": bool(mmdb)}
-
     if args.demo:
-        threading.Thread(target=run_demo, args=(state,), daemon=True).start()
-    else:
-        threading.Thread(target=run_tshark, args=(state, args), daemon=True).start()
-    threading.Thread(target=broadcaster, args=(state, 0.1), daemon=True).start()
+        args.source = "demo"
+    if not args.source:
+        args.source = "pcap" if args.pcap else "tshark"
+    if args.source == "pcap" and not args.pcap:
+        ap.error("--source pcap needs -r FILE")
+    args.iface = args.iface or default_iface()
+    args.exclude_udp = set() if args.no_exclude else (COLLECTOR_UDP_PORTS | set(args.exclude_port))
+    if args.bind not in ("127.0.0.1", "::1", "localhost") and not args.auth:
+        print("WARNING: listening beyond localhost without --auth; anyone who can reach this port sees your traffic map",
+              file=sys.stderr)
+
+    watch = []
+    for w in args.watch:
+        net, _, label = w.partition("=")
+        try:
+            watch.append((ipaddress.ip_network(net.strip(), strict=False), label.strip()))
+        except ValueError:
+            ap.error(f"bad --watch {w!r}")
+    self_ips, gw = local_addrs(args.iface)
+    city, asn = find_dbs(args.mmdb, HERE)
+    geo = Geo(city, asn)
+    store = Store(args.db)
+    state = State(geo, store, self_ips, gw,
+                  {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch)
+    if not args.no_rdns and not args.offline and args.source != "demo":
+        state.rdns = ThreadPoolExecutor(max_workers=8)
+    lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan)
+    state.lookups = lookups
+    if not args.offline:
+        threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
+
+    info = {"source": args.source, "mode": args.source, "iface": args.iface, "geo": bool(city), "asn_db": bool(asn),
+            "retention": args.retention, "exporters": {},
+            "listen": f"{args.listen}:{args.listen_port or {'flow': 2055, 'tzsp': 37008}.get(args.source, '')}"
+            if args.source in ("flow", "tzsp") else None,
+            "excluding": sorted(args.exclude_udp),
+            "watch": [{"net": str(n), "label": lab} for n, lab in watch]}
+    poller = mikrotik.from_env_and_args(args.mikrotik, args.mikrotik_insecure, args.mikrotik_every)
+    if poller:
+        poller.on_update = state.apply_topology
+        threading.Thread(target=poller.run, daemon=True).start()
+        print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
+    Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
+    Handler.topology = poller
+    if not args.offline:  # which CDN/anycast PoPs serve us: places anycast hosts where they really are
+        Handler.pops = pops.PopFinder(geo=geo)
+        threading.Thread(target=Handler.pops.run, daemon=True, name="pops").start()
+
+    print(f"geo:     {geo.describe()}")
+    print(f"db:      {args.db} (history {args.retention // 3600}h)")
+    print(f"lookups: {'offline' if args.offline else 'on demand'}"
+          f"{'; shodan ' + lookups.capabilities()['shodan_mode'] if args.shodan and not args.offline else ''}")
+    if args.source in ("flow", "tzsp"):
+        print(f"listen:  udp {info['listen']}  exporters: {', '.join(args.allow_exporter) or 'any'}")
+    if args.exclude_udp:
+        print(f"exclude: udp ports {sorted(args.exclude_udp)} + tcp/{args.port} to/from this host")
+
+    threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
+    threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
+    if args.auto_trace and not args.offline:
+        threading.Thread(target=auto_tracer, args=(state, lookups, args.auto_trace), daemon=True).start()
+        print(f"trace:   auto-tracing busy remote hosts every {args.auto_trace}s")
 
     srv = ThreadingHTTPServer((args.bind, args.port), Handler)
     srv.daemon_threads = True
-    print(f"pewpew → http://{args.bind}:{args.port}   iface={args.iface} gw={gw} mode={Handler.info['mode']}",
-          flush=True)
+    print(f"pewpew → http://{args.bind}:{args.port}   source={args.source}"
+          f"{' iface=' + args.iface if args.source == 'tshark' else ''} gw={gw}", flush=True)
     try:
         srv.serve_forever()
     except KeyboardInterrupt:
-        pass
+        state.persist()
 
 
 if __name__ == "__main__":

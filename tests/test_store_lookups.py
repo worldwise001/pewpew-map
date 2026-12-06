@@ -1,0 +1,133 @@
+import os
+import tempfile
+import time
+import unittest
+from unittest import mock
+
+import lookups
+from geo import Geo
+from lookups import Lookups, refine_hop_geo, valid_ip
+from store import Store
+
+
+class StoreTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.s = Store(os.path.join(self.tmp.name, "s.sqlite"))
+
+    def test_cache_and_ttl(self):
+        self.s.put("rdns", "1.1.1.1", {"name": "one.one.one.one"})
+        self.assertEqual(self.s.get("rdns", "1.1.1.1", 60)["name"], "one.one.one.one")
+        self.assertIsNone(self.s.get("rdns", "1.1.1.1", -1))
+        self.assertIsNone(self.s.get("rdns", "2.2.2.2", 60))
+
+    def test_traces(self):
+        now = time.time()
+        for i, status in enumerate(("done", "done", "error")):
+            self.s.save_trace({"ip": "9.9.9.9", "started": now + i, "finished": now + i, "status": status,
+                               "hops": [{"ttl": 1, "ip": "10.0.0.1"}]})
+        self.assertEqual(self.s.last_trace("9.9.9.9")["status"], "error")
+        latest = self.s.latest_traces(now - 10)
+        self.assertEqual(len(latest), 1)
+        self.assertEqual(latest[0][1], now + 1)   # newest *finished* trace
+        self.assertEqual(len(self.s.trace_history("9.9.9.9")), 3)
+        self.assertIsNone(self.s.last_trace("8.8.8.8"))
+
+    def test_hits_upsert_range_prune(self):
+        b = int(time.time()) // 60 * 60
+        row = (b, "10.0.0.1", "1.1.1.1", "tls", "tcp", "enc", 0, "out", 443, 2, 200)
+        self.s.add_hits([row])
+        self.s.add_hits([row])
+        rows = self.s.query_hits(b - 60)
+        self.assertEqual(rows[0][8:10], (4, 400))
+        self.assertEqual(self.s.hits_range()[2], 1)
+        self.s.add_hits([(b - 10 * 86400,) + row[1:]])
+        self.s.prune(86400)
+        self.assertEqual(self.s.hits_range()[2], 1)
+
+    def test_meta(self):
+        self.s.upsert_meta([{"ip": "1.1.1.1", "kind": "remote", "names": ["x"]}])
+        self.assertEqual(self.s.get_meta(["1.1.1.1", "2.2.2.2"])["1.1.1.1"]["names"], ["x"])
+
+
+class LookupsTest(unittest.TestCase):
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.store = Store(os.path.join(self.tmp.name, "l.sqlite"))
+        self.lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False)
+
+    def test_offline_behaviour(self):
+        self.assertFalse(self.lk.capabilities()["online"])
+        self.assertIn("offline", self.lk.asn_details(13335)["error"])
+        self.assertEqual(self.lk.rdns_cached("1.1.1.1"), "")
+        self.assertIsNone(self.lk.registry_place("1.1.1.1"))
+        self.assertIn("disabled", self.lk.shodan("1.1.1.1")["error"])
+        self.assertEqual(self.lk.ip_info("bogus"), {"error": "bad ip"})
+        self.assertIn("private", self.lk.ip_info("10.0.0.1")["note"])
+        self.assertEqual(self.lk.trace("1.2.3.4")["status"], "none")
+        self.assertIsNone(valid_ip("nope"))
+
+    def test_hop_lines(self):
+        t = {"ip": "1.1.1.1", "hops": []}
+        with mock.patch("threading.Thread"):
+            for line in ("traceroute to 1.1.1.1 (1.1.1.1), 30 hops max",
+                         " 1  192.168.1.1  1.234 ms", " 2  *", " 3  4.69.140.1  9.8 ms"):
+                self.lk._hop_line(t, line)
+        self.assertEqual([h["ttl"] for h in t["hops"]], [1, 2, 3])
+        self.assertTrue(t["hops"][0]["private"])
+        self.assertEqual((t["hops"][2]["ip"], t["hops"][2]["rtt"]), ("4.69.140.1", 9.8))
+        self.assertEqual(t["hops"][1]["ip"], "")
+
+    def test_refine_hop_geo(self):
+        h = refine_hop_geo({"name": "po4.yto20-0100-0002-01sw.ntwk.msn.net",
+                            "geo": {"lat": 51.5, "lon": -0.1, "radius": 1000, "cc": "GB"}})
+        self.assertEqual((h["geo"]["city"], h["geo_src"]), ("Toronto", "IATA code"))
+        precise = refine_hop_geo({"name": "lax1.example.net",
+                                  "geo": {"lat": 1, "lon": 2, "radius": 10, "city": "Somewhere"}})
+        self.assertEqual(precise["geo_src"], "geoip")
+        self.assertEqual(refine_hop_geo({"name": "", "geo": {}})["geo_src"], "geoip")
+
+    def test_routes_merge_and_skip_coarse(self):
+        hop = lambda ttl, ip, name, geo: {"ttl": ttl, "ip": ip, "name": name, "geo": geo, "rtt": 1.0}
+        self.store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done",
+                               "hops": [hop(1, "10.0.0.1", "", None),
+                                        hop(2, "4.0.0.1", "ae1.yyz01.example.net", {"cc": "CA", "radius": 1000,
+                                                                                    "lat": 56, "lon": -106}),
+                                        hop(3, "4.0.0.2", "ae2.yyz01.example.net", {"cc": "CA"}),
+                                        hop(4, "4.0.0.3", "", {"lat": 37.75, "lon": -97.8, "radius": 1000, "cc": "US"}),
+                                        hop(5, "4.0.0.4", "", {"lat": 40.7, "lon": -74.0, "radius": 20, "cc": "US",
+                                                               "city": "New York"})]})
+        r = self.lk.routes()["93.184.216.34"]
+        self.assertEqual(len(r["path"]), 2)                          # Toronto (2 routers), New York
+        self.assertEqual([h["ttl"] for h in r["hops"][0]], [2, 3])
+        self.assertEqual(r["hops"][1][0]["city"], "New York")
+        self.assertTrue(self.lk.traced_recently("93.184.216.34"))
+
+    def test_vcard_address_and_registry_place(self):
+        ent = {"roles": ["registrant"], "vcardArray": ["vcard", [
+            ["fn", {}, "text", "Example Org"],
+            ["adr", {"label": "1 Main St\nSeattle\nWA\n98101\nUnited States"}, "text", ["", "", "", "", "", "", ""]]]]}
+        self.assertIn("Seattle", Lookups._vcard(ent)["adr"])
+        online = Lookups(Geo(None, None), self.store, offline=False, shodan=False)
+        with mock.patch.object(lookups, "_http_json", return_value={"handle": "NET-1", "country": "US", "entities": [ent]}):
+            self.assertEqual(online.registry_place("4.0.0.9")["city"], "Seattle")
+        with mock.patch.object(lookups, "_http_json", return_value={"handle": "NET-2", "entities": []}):
+            self.assertIsNone(online.registry_place("4.0.0.10"))
+
+    def test_asn_cymru_and_relationship(self):
+        online = Lookups(Geo(None, None), self.store, offline=False, shodan=False)
+        rows = [["13335", "1.1.1.1", "1.1.1.0/24", "US", "arin", "2010-07-14", "CLOUDFLARENET - Cloudflare, Inc., US"]]
+        with mock.patch.object(lookups, "cymru_bulk", return_value=rows) as cb:
+            self.assertEqual(online.asn_for(["1.1.1.1", "10.0.0.1"])["1.1.1.1"]["asn"], 13335)
+            online.asn_for(["1.1.1.1"])          # cached: no second whois round-trip
+            self.assertEqual(cb.call_count, 1)
+        with mock.patch.object(online, "asn_details", return_value={"neighbours": {"all": {"174": "left", "64500": "right"}}}):
+            self.assertEqual(online.relationship(13335, 174), "upstream")
+            self.assertEqual(online.relationship(13335, 64500), "downstream")
+            self.assertEqual(online.relationship(13335, 1), "not adjacent")
+
+
+if __name__ == "__main__":
+    unittest.main()

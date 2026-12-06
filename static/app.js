@@ -1,27 +1,40 @@
-/* pewpew — live packet map. Canvas renderer, two views (home LAN graph / global map). */
+/* pewpew — live network map. Canvas renderer: home LAN graph, 3D globe, flat world map. */
 'use strict';
 
-const CAT = {
-  tls:  { c: '#38bdf8', l: 'TLS / HTTPS' },
-  quic: { c: '#a78bfa', l: 'QUIC' },
-  http: { c: '#fbbf24', l: 'HTTP' },
-  dns:  { c: '#34d399', l: 'DNS / mDNS' },
-  ssh:  { c: '#f472b6', l: 'SSH' },
-  icmp: { c: '#facc15', l: 'ICMP' },
-  lan:  { c: '#94a3b8', l: 'ARP / DHCP / SSDP' },
-  tcp:  { c: '#60a5fa', l: 'TCP other' },
-  udp:  { c: '#fb7185', l: 'UDP other' },
+// ------------------------------------------------------------------ colour modes
+const MODES = {
+  app: { label: 'application', key: (e) => e.cat, classes: {
+    tls: ['#38bdf8', 'TLS / HTTPS'], quic: ['#a78bfa', 'QUIC'], http: ['#fbbf24', 'HTTP'], dns: ['#34d399', 'DNS / mDNS'],
+    ssh: ['#f472b6', 'SSH'], icmp: ['#facc15', 'ICMP'], lan: ['#94a3b8', 'ARP / DHCP / SSDP'], tcp: ['#60a5fa', 'TCP other'],
+    udp: ['#fb7185', 'UDP other'] } },
+  transport: { label: 'transport', key: (e) => (['tcp', 'udp', 'icmp', 'l2'].includes(e.tr) ? e.tr : 'other'), classes: {
+    tcp: ['#60a5fa', 'TCP'], udp: ['#f59e0b', 'UDP'], icmp: ['#facc15', 'ICMP'], l2: ['#94a3b8', 'ARP / L2'],
+    other: ['#c084fc', 'other (GRE, ESP, IGMP…)'] } },
+  enc: { label: 'encryption', key: (e) => e.enc, classes: {
+    enc: ['#34d399', 'encrypted'], plain: ['#f97316', 'plaintext'], ctl: ['#94a3b8', 'control (ICMP/ARP)'],
+    unk: ['#a78bfa', 'unknown'] } },
+  health: { label: 'errors', key: (e) => ['ok', 'warn', 'err'][e.err] || 'ok', classes: {
+    ok: ['#38bdf8', 'ok'], warn: ['#facc15', 'warning (retransmit, TTL exceeded)'],
+    err: ['#ef4444', 'error (RST, unreachable, DNS fail)'] } },
+  cast: { label: 'cast', key: (e) => e.cast || 'u', classes: {
+    u: ['#38bdf8', 'unicast'], m: ['#c084fc', 'multicast (fan-out to group)'], b: ['#f59e0b', 'broadcast (fan-out to all)'] } },
+  dir: { label: 'direction', key: (e) => e.dir, classes: {
+    out: ['#38bdf8', 'outbound'], in: ['#34d399', 'inbound'], scan: ['#f43f5e', 'scan / probe'], lan: ['#94a3b8', 'LAN'],
+    transit: ['#a78bfa', 'transit'] } },
 };
-const KIND_COLOR = { self: '#38bdf8', gateway: '#f59e0b', local: '#a3e635', multicast: '#64748b',
+const KIND_COLOR = { self: '#38bdf8', gateway: '#f59e0b', local: '#a3e635', owned: '#f472b6', multicast: '#64748b', switch: '#22d3ee',
                      internet: '#c084fc', remote: '#f43f5e' };
+const ENC_KEYS = [['enc', '#34d399', 'encrypted'], ['plain', '#f97316', 'plaintext'], ['ctl', '#94a3b8', 'control'], ['unk', '#a78bfa', 'unknown']];
+const DIR_KEYS = [['out', '#38bdf8', 'out'], ['in', '#34d399', 'in'], ['scan', '#f43f5e', 'scan'], ['lan', '#94a3b8', 'LAN'], ['transit', '#a78bfa', 'transit']];
 const PORTS = { 20: 'ftp-data', 21: 'ftp', 22: 'ssh', 23: 'telnet', 25: 'smtp', 53: 'dns', 67: 'dhcp', 68: 'dhcp',
   80: 'http', 110: 'pop3', 123: 'ntp', 137: 'netbios', 138: 'netbios', 143: 'imap', 161: 'snmp', 443: 'https',
   445: 'smb', 465: 'smtps', 514: 'syslog', 546: 'dhcpv6', 547: 'dhcpv6', 554: 'rtsp', 587: 'submission',
-  853: 'dns-over-tls', 993: 'imaps', 995: 'pop3s', 1883: 'mqtt', 1900: 'ssdp', 3389: 'rdp', 3478: 'stun',
-  5223: 'apns', 5228: 'google-push', 5353: 'mdns', 5355: 'llmnr', 7000: 'airplay', 8008: 'chromecast',
-  8009: 'chromecast', 8080: 'http-alt', 8443: 'https-alt', 8883: 'mqtts', 32400: 'plex', 41641: 'tailscale',
-  51820: 'wireguard' };
-const TZ_HOME = { // rough default home location from browser timezone (shift-click map to set precisely)
+  853: 'dns-over-tls', 993: 'imaps', 995: 'pop3s', 1883: 'mqtt', 1900: 'ssdp', 3306: 'mysql', 3389: 'rdp',
+  3478: 'stun', 5223: 'apns', 5228: 'google-push', 5353: 'mdns', 5355: 'llmnr', 5432: 'postgres', 5900: 'vnc',
+  6379: 'redis', 7000: 'airplay', 8006: 'proxmox', 8008: 'chromecast', 8009: 'chromecast', 8080: 'http-alt',
+  8443: 'https-alt', 8883: 'mqtts', 9090: 'prometheus', 9100: 'node-exporter', 27017: 'mongodb', 32400: 'plex',
+  41641: 'tailscale', 51820: 'wireguard' };
+const TZ_HOME = {
   'America/Los_Angeles': [-122.4, 37.77], 'America/Denver': [-104.99, 39.74], 'America/Phoenix': [-112.07, 33.45],
   'America/Chicago': [-87.63, 41.88], 'America/New_York': [-74.0, 40.71], 'America/Toronto': [-79.38, 43.65],
   'America/Vancouver': [-123.12, 49.28], 'America/Anchorage': [-149.9, 61.2], 'Pacific/Honolulu': [-157.86, 21.3],
@@ -31,375 +44,644 @@ const TZ_HOME = { // rough default home location from browser timezone (shift-cl
   'Asia/Tokyo': [139.69, 35.68], 'Asia/Seoul': [126.98, 37.57], 'Asia/Shanghai': [121.47, 31.23],
   'Asia/Singapore': [103.82, 1.35], 'Asia/Kolkata': [77.21, 28.61], 'Australia/Sydney': [151.21, -33.87],
   'Pacific/Auckland': [174.76, -36.85] };
-const UNLOCATED = [-128, -52]; // southern Pacific — parking spot for IPs with no geo
+const UNLOCATED = [-128, -52];
+// big anycast networks, matched by ASN once Cymru/GeoLite2-ASN has answered
+const ANYCAST_ASN = new Set([13335, 209242, 54113, 19281, 3557, 36692]);
+// big content/edge networks: when GeoIP only knows the country, the box you're talking to is
+// almost always a PoP near you, not the country's centroid
+const EDGE_ASN = new Set([16509, 20940, 16625, 15169, 396982, 8075, 8068, 8069, 32934, 2906, 22822, 15133, 13414, 714, 6185]);
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtB = (n) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
 const fmtBits = (bps) => { const u = ['b', 'Kb', 'Mb', 'Gb']; let i = 0; while (bps >= 1000 && i < 3) { bps /= 1000; i++; } return (i ? bps.toFixed(1) : Math.round(bps)) + ' ' + u[i]; };
-const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? Math.round(s) + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : (s / 3600).toFixed(1) + 'h ago'; };
+const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? Math.round(s) + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? (s / 3600).toFixed(1) + 'h ago' : (s / 86400).toFixed(1) + 'd ago'; };
 const isV6 = (ip) => ip.includes(':');
+const alpha = (hex, a) => hex + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+const hashHue = (n) => `hsl(${(n * 137.508) % 360} 75% 62%)`;
+const api = (url) => fetch(url, { headers: { 'X-Pewpew': '1' } }).then((r) => r.json());
 
 // ------------------------------------------------------------------ state
+const params = new URLSearchParams(location.search);
+const EMBED = params.has('embed');
+const store = (k, d) => { if (EMBED) return d; try { return JSON.parse(localStorage.getItem('pewpew.' + k)) ?? d; } catch { return d; } };
+const save = (k, v) => { if (!EMBED) localStorage.setItem('pewpew.' + k, JSON.stringify(v)); };
 const S = {
-  view: localStorage.getItem('pewpew.view') || 'global',
-  hosts: new Map(),       // ip -> host
-  links: new Map(),       // "a|b" -> {a,b,act,last,cat}
-  devices: new Map(),     // home-view nodes
-  devLinks: new Map(),
-  proj: [], flashes: [],
-  hidden: new Set(JSON.parse(localStorage.getItem('pewpew.hidden') || '[]')),
-  sel: null, hover: null, paused: false, info: {},
-  zt: { home: d3.zoomIdentity, global: d3.zoomIdentity },
-  home: JSON.parse(localStorage.getItem('pewpew.home') || 'null')
-        || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
-  homeSet: !!localStorage.getItem('pewpew.home'),
-  buckets: new Map(), devDirty: true,
+  view: params.get('view') === 'home' ? 'home' : params.get('view') ? 'global' : store('view', 'global'),
+  globe: params.get('view') === 'flat' ? false : store('globe', true),
+  mode: params.get('color') in MODES ? params.get('color') : store('mode', 'app'),
+  inboundOnly: params.has('inbound') ? params.get('inbound') !== '0' : store('inbound', false),
+  spin: params.has('spin') ? params.get('spin') !== '0' : EMBED,
+  fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
+  hidden: store('hidden2', {}),
+  hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
+  proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
+  zt: { home: d3.zoomIdentity, flat: d3.zoomIdentity, globe: d3.zoomIdentity },
+  rot: [0, -20], gz: 1, lastInteract: 0,
+  home: store('home', null) || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
+  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', buckets: new Map(), devDirty: true,
+  ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
+  routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
-const homeNode = { gx: 0, gy: 0 };
+if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
+S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
 const internetNode = { key: 'internet', kind: 'internet', label: 'Internet', ips: [], act: 0 };
+const homeNode = { ll: S.home, gx: 0, gy: 0 };
+if (EMBED) document.body.classList.add('embed');
+if (params.get('bg') === 'transparent') document.body.classList.add('transparent');
 
-// ------------------------------------------------------------------ canvas & projection
+const sceneKey = () => (S.view === 'home' ? 'home' : S.globe ? 'globe' : 'flat');
+const isRemote = (h) => h && h.kind === 'remote';
+
+// ------------------------------------------------------------------ canvas & projections
 const cv = $('#map'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
-const projection = d3.geoNaturalEarth1();
-let world = null, landPath = null, borderPath = null, gratPath = null, spherePath = null;
+const flat = d3.geoNaturalEarth1();
+const ortho = d3.geoOrthographic().clipAngle(90).precision(0.5);
+let world110 = null, world50 = null, flatPaths = null;
 
 function resize() {
   DPR = window.devicePixelRatio || 1;
   W = innerWidth; H = innerHeight;
   cv.width = W * DPR; cv.height = H * DPR;
-  projection.fitExtent([[16, 56], [W - 16, H - 40]], { type: 'Sphere' });
-  const gp = d3.geoPath(projection);
-  spherePath = new Path2D(gp({ type: 'Sphere' }));
-  gratPath = new Path2D(gp(d3.geoGraticule10()));
-  if (world) {
-    landPath = new Path2D(gp(topojson.feature(world, world.objects.countries)));
-    borderPath = new Path2D(gp(topojson.mesh(world, world.objects.countries, (a, b) => a !== b)));
+  const top = EMBED ? 10 : 56;
+  flat.fitExtent([[16, top], [W - 16, H - 40]], { type: 'Sphere' });
+  const gp = d3.geoPath(flat);
+  flatPaths = { sphere: new Path2D(gp({ type: 'Sphere' })), grat: new Path2D(gp(d3.geoGraticule10())) };
+  const w = world50 || world110;
+  if (w) {
+    flatPaths.land = new Path2D(gp(topojson.feature(w, w.objects.countries)));
+    flatPaths.borders = new Path2D(gp(topojson.mesh(w, w.objects.countries, (a, b) => a !== b)));
   }
-  [homeNode.gx, homeNode.gy] = projection(S.home);
+  [homeNode.gx, homeNode.gy] = flat(S.home);
   for (const h of S.hosts.values()) placeGlobal(h);
-  internetNode.fx = W / 2; internetNode.fy = 100;
+  internetNode.fx = W / 2; internetNode.fy = EMBED ? 60 : 100;
   sim.force('x', d3.forceX(W / 2).strength(0.03)).force('y', d3.forceY(H / 2 + 40).strength(0.05));
   S.devDirty = true;
 }
+const globeR = () => Math.min(W, H - (EMBED ? 20 : 100)) * 0.43 * S.gz;
+function setupOrtho() {
+  ortho.rotate([S.rot[0], S.rot[1], 0]).scale(globeR()).translate([W / 2, H / 2 + (EMBED ? 0 : 18)]);
+}
+let landGeo = null, bordersGeo = null;
+function useWorld(w) {
+  landGeo = topojson.feature(w, w.objects.countries);
+  bordersGeo = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
+}
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then((r) => r.json())
+  .then((w) => { world110 = w; useWorld(w); resize(); }).catch(() => console.warn('world map failed to load'));
+fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then((r) => r.json())
+  .then((w) => { world50 = w; resize(); }).catch(() => {});
 
-fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json')
-  .then((r) => r.json()).then((w) => { world = w; resize(); })
-  .catch(() => console.warn('world map failed to load; drawing graticule only'));
+// Projector for the current global scene: screen-space points (globe) or world-space (flat).
+function pt(ll) { // -> [x, y] or null when hidden behind the globe
+  if (!S.globe) { const p = flat(ll); return p; }
+  if (d3.geoDistance(ll, [-S.rot[0], -S.rot[1]]) > Math.PI / 2) return null;
+  return ortho(ll);
+}
+function arcPoint(a, b, t) { // a,b: [lon,lat]; returns [x,y,visible] — straight paths, no lifted arcs
+  if (!S.globe) {
+    const pa = flat(a), pb = flat(b);
+    return [pa[0] + (pb[0] - pa[0]) * t, pa[1] + (pb[1] - pa[1]) * t, true];
+  }
+  const ll = d3.geoInterpolate(a, b)(t);  // great circle along the surface (the shortest path on a sphere)
+  const p = ortho(ll);
+  const front = Math.cos(d3.geoDistance(ll, [-S.rot[0], -S.rot[1]])) > 0;
+  return [p[0], p[1], front];
+}
 
 // ------------------------------------------------------------------ hosts
 function label(h) {
   if (!h) return '?';
+  if (h.label) return h.label;
+  if (!isRemote(h) && h.hostname) return h.hostname + (h.kind === 'self' ? ' (this machine)' : '');
   if (h.kind === 'self') return 'This machine';
   if (h.names && h.names.length) return h.names[h.names.length - 1];
-  if (h.vendor) return h.vendor;
+  if (h.vendor) return h.vendor + ' device';
   return h.ip;
 }
-
 function placeGlobal(h) {
-  if (h.kind !== 'remote') return;
-  const ll = (h.geo && h.geo.lat != null) ? [h.geo.lon, h.geo.lat] : UNLOCATED;
-  const key = ll[0].toFixed(1) + ',' + ll[1].toFixed(1);
-  if (h.bkey !== key) { // new location bucket -> spiral slot so co-located IPs don't stack exactly
-    h.bkey = key;
-    h.slot = S.buckets.get(key) || 0;
-    S.buckets.set(key, h.slot + 1);
+  if (!isRemote(h)) { h.ll = S.home; return; }
+  // anycast (Cloudflare, public resolvers, ...): you reach the PoP nearest you, so draw it by home
+  const g = h.geo || {}, asn = h.asn && h.asn.asn;
+  h.anycast = !!g.anycast || ANYCAST_ASN.has(asn);
+  const vague = !h.anycast && (g.lat == null || +g.radius >= 500);
+  // our own traceroute to it beats a country centroid: use the last hop we could place, if it's
+  // in the same country (or it's a CDN, whose registry country means nothing)
+  const prov = typeof g.anycast === 'string' ? g.anycast : S.popAsn[asn];
+  const knownPop = S.pops[prov] && S.pops[prov].lat != null ? S.pops[prov] : null;
+  let route = vague && !knownPop && S.routes.get(h.ip);  // the CDN's own answer beats our trace guess
+  if (route) {
+    const lastHop = ((route.hops || []).slice(-1)[0] || [])[0];
+    if (lastHop && g.cc && lastHop.cc && lastHop.cc !== g.cc && !EDGE_ASN.has(asn) && !ANYCAST_ASN.has(asn)) route = null;
   }
-  const p = projection(ll) || [0, 0];
-  const a = h.slot * 2.4, r = 1.6 * Math.sqrt(h.slot);
-  h.gx = p[0] + r * Math.cos(a); h.gy = p[1] + r * Math.sin(a);
+  h.edge = !h.anycast && !route && (!!g.edge || (vague && EDGE_ASN.has(asn)));
+  h.locBy = h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
+  h.coarse = (vague && !route && !h.edge) || g.loc_src === 'registry';  // hollow dot = a guess
+  // the PoP that actually serves us, when the CDN told us (see /api/pops)
+  h.pop = (h.anycast || h.edge || (vague && knownPop)) ? knownPop : null;
+  if (h.pop) h.locBy = 'pop';
+  const base = h.pop ? [h.pop.lon, h.pop.lat]
+    : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
+    : route ? route.path[route.path.length - 1]
+    : g.lat != null ? [g.lon, g.lat] : UNLOCATED;
+  const key = base[0].toFixed(1) + ',' + base[1].toFixed(1);
+  if (h.bkey !== key) { h.bkey = key; h.slot = S.buckets.get(key) || 0; S.buckets.set(key, h.slot + 1); }
+  const a = h.slot * 2.4, r = 0.25 * Math.sqrt(h.slot);
+  h.ll = [base[0] + r * Math.cos(a), base[1] + r * Math.sin(a)];
+  [h.gx, h.gy] = flat(h.ll);
 }
-
 function upsertHost(m) {
   let h = S.hosts.get(m.ip);
-  if (!h) { h = { act: 0, seen: 0 }; S.hosts.set(m.ip, h); }
-  const kindChanged = h.kind !== m.kind || h.mac !== m.mac || h.names?.length !== m.names?.length;
+  if (!h) { h = { act: 0, seen: 0, inb: 0 }; S.hosts.set(m.ip, h); }
+  const changed = h.kind !== m.kind || h.mac !== m.mac || h.names?.length !== m.names?.length || h.label !== m.label || h.hostname !== m.hostname;
   Object.assign(h, m);
   placeGlobal(h);
-  if (h.kind !== 'remote' && kindChanged) S.devDirty = true;
+  if (!isRemote(h) && changed) S.devDirty = true;
   return h;
 }
 
-// ------------------------------------------------------------------ home-view devices (merge a host's IPv6 addrs into its IPv4 node by MAC)
+// ------------------------------------------------------------------ home-view devices
 function rebuildDevices() {
   S.devDirty = false;
   const macOwner = new Map();
   for (const h of S.hosts.values())
-    if (h.kind !== 'remote' && h.kind !== 'self' && !isV6(h.ip) && h.mac && !macOwner.has(h.mac)) macOwner.set(h.mac, h.ip);
+    if (!isRemote(h) && h.kind !== 'self' && !isV6(h.ip) && h.mac && !macOwner.has(h.mac)) macOwner.set(h.mac, h.ip);
   const keyOf = (h) => {
-    if (h.kind === 'remote') return 'internet';
+    if (isRemote(h)) return 'internet';
     if (h.kind === 'self') return 'self';
-    if (h.kind === 'multicast') return isV6(h.ip) ? 'mcast6' : h.ip;
-    if (isV6(h.ip) && h.mac) return macOwner.get(h.mac) || 'mac:' + h.mac;
+    if (h.kind === 'multicast') return null;  // groups aren't places: packets fan out to members instead
+    if (isV6(h.ip) && h.mac && h.kind !== 'owned') return macOwner.get(h.mac) || 'mac:' + h.mac;
     return h.ip;
   };
-  const rank = { self: 4, gateway: 3, local: 2, multicast: 1 };
+  const rank = { self: 5, gateway: 4, owned: 3, local: 2 };
   for (const d of S.devices.values()) { d.ips = []; d.kind = null; }
+  const topo = S.topo;
+  if (topo) for (const sw of topo.switches) {
+    const k = 'sw:' + sw.id;
+    let d = S.devices.get(k);
+    if (!d) { d = { key: k, act: 0, x: W / 2 + (Math.random() - .5) * 120, y: H / 2 + (Math.random() - .5) * 120 }; S.devices.set(k, d); }
+    Object.assign(d, { ips: [], kind: 'switch', label: sw.name, sub: [sw.model, sw.ip].filter(Boolean).join(' · '), sw: d, info: sw });
+  }
   for (const h of S.hosts.values()) {
     const k = keyOf(h); h.dev = k;
-    if (k === 'internet') continue;
+    if (k === 'internet' || k === null) continue;
     let d = S.devices.get(k);
-    if (!d) {
-      d = { key: k, ips: [], act: 0, x: W / 2 + (Math.random() - .5) * 200, y: H / 2 + (Math.random() - .5) * 200 };
-      S.devices.set(k, d);
-    }
+    if (!d) { d = { key: k, ips: [], act: 0, seen: performance.now(), x: W / 2 + (Math.random() - .5) * 200, y: H / 2 + (Math.random() - .5) * 200 }; S.devices.set(k, d); }
     d.ips.push(h.ip);
-    if (!d.kind || rank[h.kind] > rank[d.kind]) d.kind = h.kind;
+    if (!d.kind || (rank[h.kind] || 0) > (rank[d.kind] || 0)) d.kind = h.kind;
   }
-  for (const [k, d] of S.devices) if (!d.ips.length) S.devices.delete(k);
+  for (const [k, d] of S.devices) if (!d.ips.length && d.kind !== 'switch') S.devices.delete(k);
+  S.swAdj = new Map();
+  if (topo) for (const l of topo.links) {
+    const a = 'sw:' + l.a, b = 'sw:' + l.b;
+    if (!S.swAdj.has(a)) S.swAdj.set(a, new Set()); if (!S.swAdj.has(b)) S.swAdj.set(b, new Set());
+    S.swAdj.get(a).add(b); S.swAdj.get(b).add(a);
+  }
   for (const d of S.devices.values()) {
+    if (d.kind === 'switch') continue;
     const hs = d.ips.map((ip) => S.hosts.get(ip));
+    d.sw = null; d.port = '';
+    if (topo) for (const h of hs) {
+      const mac = h.mac || (topo.ip_mac || {})[h.ip];
+      const at = mac && topo.attach[mac.toLowerCase()];
+      if (at) { d.sw = S.devices.get('sw:' + at.switch) || null; d.port = at.port; break; }
+    }
     const v4 = hs.find((h) => !isV6(h.ip)) || hs[0];
     d.primary = v4.ip;
-    const named = hs.find((h) => h.names && h.names.length);
-    if (d.kind === 'self') d.label = 'This machine';
-    else if (d.kind === 'gateway') d.label = 'Router' + (v4.vendor ? ' · ' + v4.vendor : '');
-    else if (d.key === 'mcast6') d.label = 'IPv6 multicast';
-    else if (d.kind === 'multicast') d.label = d.primary === '255.255.255.255' || d.primary.endsWith('.255') ? 'broadcast' : 'multicast ' + d.primary;
-    else d.label = named ? label(named) : (v4.vendor || d.primary);
-    d.sub = d.kind === 'self' || d.kind === 'gateway' ? d.primary : (d.label === d.primary ? '' : d.primary);
+    const named = hs.find((h) => h.label) || hs.find((h) => h.hostname) || hs.find((h) => h.names && h.names.length);
+    if (named) d.label = label(named);
+    else if (d.kind === 'self') d.label = 'This machine';
+    else if (d.kind === 'gateway') d.label = 'Router';
+    else d.label = v4.vendor ? v4.vendor + ' device' : d.primary;
+    d.sub = [d.label.includes(d.primary) ? '' : d.primary, named && v4.vendor ? v4.vendor : '', d.port && d.port !== 'self' ? '⇄ ' + d.port : '']
+      .filter(Boolean).join(' · ');
     if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); } else { d.fx = d.fy = null; }
   }
   rebuildDevLinks();
-  const nodes = [...S.devices.values(), internetNode];
-  sim.nodes(nodes);
+  sim.nodes([...S.devices.values(), internetNode]);
   sim.force('link').links([...S.devLinks.values()]);
-  sim.alpha(Math.max(sim.alpha(), 0.3)).restart();
+  sim.alpha(Math.max(sim.alpha(), 0.3));
 }
-
-function gatewayDev() { for (const d of S.devices.values()) if (d.kind === 'gateway') return d; return null; }
-
+const gatewayDev = () => { for (const d of S.devices.values()) if (d.kind === 'gateway') return d; return null; };
 function devOf(ip) {
   const h = S.hosts.get(ip);
   if (!h) return null;
-  if (h.kind === 'remote') return internetNode;
-  return S.devices.get(h.dev) || null;
+  return isRemote(h) ? internetNode : S.devices.get(h.dev) || null;
 }
-
+const swOf = (d) => (d && d.kind === 'switch' ? d : d && d.sw) || null;
+function swPath(a, b) { // BFS over switch-to-switch links
+  if (a === b) return [a];
+  const prev = new Map([[a.key, null]]), q = [a.key];
+  while (q.length) {
+    const k = q.shift();
+    if (k === b.key) break;
+    for (const n of S.swAdj.get(k) || []) if (!prev.has(n)) { prev.set(n, k); q.push(n); }
+  }
+  if (!prev.has(b.key)) return [a, b];
+  const out = [];
+  for (let k = b.key; k; k = prev.get(k)) out.unshift(S.devices.get(k));
+  return out;
+}
+function homePath(da, db, gw) { // node sequence a packet takes on the home graph
+  if (!da || !db || da === db) return null;
+  if (da === internetNode) { const p = homePath(db, da, gw); return p && p.reverse(); }
+  let target = db, tail = [];
+  if (db === internetNode) {
+    if (!gw || da === gw || da.kind === 'owned') return [da, internetNode];
+    target = gw; tail = [internetNode];
+  }
+  const sa = swOf(da), sb = swOf(target);
+  const mid = sa && sb ? swPath(sa, sb) : sa ? [sa] : sb ? [sb] : [];
+  const out = [];
+  for (const n of [da, ...mid, target, ...tail]) if (n && out[out.length - 1] !== n) out.push(n);
+  return out;
+}
 function devLink(a, b, pair) {
   if (!a || !b || a === b) return null;
   const k = a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key;
   let l = S.devLinks.get(k);
-  if (!l) { l = { key: k, source: a, target: b, act: 0, pair: null, cat: 'udp' }; S.devLinks.set(k, l); }
+  if (!l) { l = { key: k, source: a, target: b, act: 0, pair: null, e: null }; S.devLinks.set(k, l); }
   if (pair) l.pair = pair;
   return l;
 }
-
 function rebuildDevLinks() {
   S.devLinks.clear();
+  for (const d of S.devices.values()) if (d.kind !== 'switch' && d.sw) devLink(d, d.sw, null).structural = true;
+  for (const [a, ns] of S.swAdj) for (const b of ns) { const l = devLink(S.devices.get(a), S.devices.get(b), null); if (l) l.structural = true; }
   const gw = gatewayDev();
   for (const l of S.links.values()) devLinksFor(l, gw);
 }
-
 function devLinksFor(l, gw) {
-  const da = devOf(l.a), db = devOf(l.b);
-  if (!da || !db) return [];
-  if (da === internetNode || db === internetNode) {
-    const loc = da === internetNode ? db : da;
-    if (!gw || loc === gw) return [devLink(loc, internetNode, [l.a, l.b])];
-    return [devLink(loc, gw, [l.a, l.b]), devLink(gw, internetNode, null)];
-  }
-  return [devLink(da, db, [l.a, l.b])];
+  const path = homePath(devOf(l.a), devOf(l.b), gw);
+  if (!path) return [];
+  const out = [];
+  for (let i = 1; i < path.length; i++) out.push(devLink(path[i - 1], path[i], path.length === 2 ? [l.a, l.b] : null));
+  return out;
 }
-
 const sim = d3.forceSimulation([])
-  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => l.target === internetNode || l.source === internetNode ? 170 : 130).strength(0.12))
+  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.structural ? 0.35 : 0.12)))
   .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))
   .force('collide', d3.forceCollide(48))
-  .alphaDecay(0.02).velocityDecay(0.35)
-  .stop(); // ticked manually in the render loop
+  .alphaDecay(0.02).velocityDecay(0.35).stop();
 
 // ------------------------------------------------------------------ events
 function linkFor(s, d) {
   const k = s < d ? s + '|' + d : d + '|' + s;
   let l = S.links.get(k);
-  if (!l) { l = { k, a: s < d ? s : d, b: s < d ? d : s, act: 0, last: 0, cat: 'udp', cats: {} }; S.links.set(k, l); l.isNew = true; }
+  if (!l) { l = { k, a: s < d ? s : d, b: s < d ? d : s, act: 0, last: 0, e: null, errAct: 0, inb: false }; S.links.set(k, l); l.isNew = true; }
   return l;
 }
+const colorOf = (e) => (MODES[S.mode].classes[MODES[S.mode].key(e)] || ['#94a3b8'])[0];
+const hiddenNow = (e) => !!(S.hidden[S.mode] || []).includes(MODES[S.mode].key(e));
 
-let lastStats = null, statT = performance.now();
+let lastStats = null, statT = performance.now(), inCount = 0;
 function onBatch(msg) {
   for (const m of msg.meta) upsertHost(m);
   const now = performance.now();
   if (S.devDirty) rebuildDevices();
   const gw = gatewayDev();
-  for (const [s, d, cat, n, bytes] of msg.ev) {
+  for (const [s, d, cat, n, bytes, tr, enc, err, dir, cast] of msg.ev) {
+    const e = { s, d, cat, n, bytes, tr, enc, err, dir, cast: cast || 'u' };
     const hs = S.hosts.get(s), hd = S.hosts.get(d);
     if (!hs || !hd) continue;
+    const inbound = dir === 'in' || dir === 'scan';
+    if (inbound) { inCount += n; (isRemote(hs) ? hs : hd).inb += n; }
     const bump = Math.min(3, 0.4 + Math.log10(1 + bytes) * 0.35);
     hs.act += bump; hd.act += bump; hs.seen = hd.seen = now;
     const l = linkFor(s, d);
-    l.act += bump; l.last = now;
-    l.cats[cat] = (l.cats[cat] || 0) + n;
-    if (l.cats[cat] >= (l.cats[l.cat] || 0)) l.cat = cat;
-    let dl = [];
-    if (l.isNew) { l.isNew = false; dl = devLinksFor(l, gw); sim.force('link').links([...S.devLinks.values()]); sim.alpha(Math.max(sim.alpha(), .1)); }
-    else dl = devLinksFor(l, gw);
-    for (const x of dl) if (x) { x.act += bump; x.cat = l.cat; }
+    l.act += bump; l.last = now; l.e = e; if (err) l.errAct = Math.max(l.errAct, err); if (inbound) l.inb = true;
+    const dl = devLinksFor(l, gw);
+    if (l.isNew) { l.isNew = false; sim.force('link').links([...S.devLinks.values()]); sim.alpha(Math.max(sim.alpha(), .1)); }
+    for (const x of dl) if (x) { x.act += bump; x.e = e; }
     const ds = devOf(s), dd = devOf(d);
-    if (ds) ds.act += bump; if (dd) dd.act += bump;
-    if (S.paused || S.hidden.has(cat)) continue;
-    spawn(hs, hd, ds, dd, gw, cat, n, bytes, now);
+    if (ds) { ds.act += bump; ds.seen = now; } if (dd) { dd.act += bump; dd.seen = now; }
+    if (e.cast !== 'u' && ds) { if (!S.groups.has(d)) S.groups.set(d, new Set()); S.groups.get(d).add(ds.key); }
+    if (S.paused || hiddenNow(e) || (S.inboundOnly && !inbound)) continue;
+    if (e.cast !== 'u') { if (S.view === 'home' && ds) fanOut(e, ds, gw, now); continue; }
+    spawn(e, hs, hd, ds, dd, gw, now);
   }
-  // stats
   if (lastStats && now - statT > 900) {
     const dt = (now - statT) / 1000;
     $('#st-pps').textContent = Math.round((msg.stats.pkts - lastStats.pkts) / dt).toLocaleString();
     $('#st-bps').textContent = fmtBits((msg.stats.bytes - lastStats.bytes) * 8 / dt);
+    $('#st-in').textContent = Math.round(inCount / dt).toLocaleString();
     $('#st-hosts').textContent = msg.stats.hosts.toLocaleString();
-    lastStats = msg.stats; statT = now;
+    lastStats = msg.stats; statT = now; inCount = 0;
   } else if (!lastStats) { lastStats = msg.stats; statT = now; }
 }
 
 const MAX_PROJ = 2500;
-function spawn(hs, hd, ds, dd, gw, cat, n, bytes, now) {
-  const crowd = S.proj.length > MAX_PROJ * 0.6;
-  const count = crowd ? 1 : Math.min(n, 4);
+function spawn(e, hs, hd, ds, dd, gw, now) {
   if (S.proj.length > MAX_PROJ) return;
-  const size = Math.min(3.2, 1.1 + Math.log10(1 + bytes / n) * 0.55);
-  const color = CAT[cat].c;
+  const count = S.proj.length > MAX_PROJ * 0.6 ? 1 : Math.min(e.n, 4);
+  const size = Math.min(3.2, 1.1 + Math.log10(1 + e.bytes / e.n) * 0.55);
+  const color = colorOf(e);
   for (let i = 0; i < count; i++) {
     const t0 = now + Math.random() * 110;
     if (S.view === 'global') {
-      const rs = hs.kind === 'remote', rd = hd.kind === 'remote';
-      if (rs === rd) return; // global view only shows internet-bound traffic
-      const a = rs ? hs : homeNode, b = rd ? hd : homeNode;
-      const dist = Math.hypot(a.gx - b.gx, a.gy - b.gy);
-      S.proj.push({ v: 'g', a, b, t0, dur: Math.max(650, Math.min(1900, 500 + dist * 1.4)), color, size, hit: rd ? hd : null });
+      const rs = isRemote(hs), rd = isRemote(hd);
+      if (rs === rd) return;
+      const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
+      const route = routeFor(rs ? hs : hd);
+      if (route) {  // bounce through the traceroute hops (reversed for inbound)
+        const P = makePath(rs ? route.slice().reverse() : route);
+        S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0 });
+      } else {
+        const dist = d3.geoDistance(a, b);
+        S.proj.push({ v: 'g', a, b, t0, dur: Math.max(700, Math.min(2000, 600 + dist * 700)), color, size, err: e.err });
+      }
     } else {
-      if (!ds || !dd || ds === dd) return;
-      let via = null;
-      if ((ds === internetNode || dd === internetNode) && gw && ds !== gw && dd !== gw) via = gw;
-      S.proj.push({ v: 'h', a: ds, b: dd, via, t0, dur: via ? 1100 : 750, color, size });
+      const nodes = homePath(ds, dd, gw);
+      if (!nodes) return;
+      S.proj.push({ v: 'h', nodes, a: nodes[0], b: nodes[nodes.length - 1], t0, dur: 420 + 260 * (nodes.length - 1), color, size, err: e.err });
     }
   }
 }
-
-// ------------------------------------------------------------------ geometry helpers
-function ctrl(ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay, d = Math.hypot(dx, dy) || 1;
-  let nx = -dy / d, ny = dx / d;
-  if (ny > 0) { nx = -nx; ny = -ny; }
-  const lift = Math.min(d * 0.28, 160);
-  return [(ax + bx) / 2 + nx * lift, (ay + by) / 2 + ny * lift];
+// Multicast / broadcast: one copy per receiver, travelling sender -> switches -> each receiver.
+function fanOut(e, ds, gw, now) {
+  if (S.proj.length > MAX_PROJ) return;
+  let rx = [...S.devices.values()].filter((d) => d !== ds && d.kind !== 'switch');
+  if (e.cast === 'm') {
+    const members = S.groups.get(e.d);
+    const known = members ? rx.filter((d) => members.has(d.key)) : [];
+    if (known.length) rx = known;  // else: no IGMP knowledge -> flooded like broadcast
+  }
+  if (rx.length > 30) rx = rx.sort(() => Math.random() - 0.5).slice(0, 30);
+  const color = colorOf(e), t0 = now + Math.random() * 80;
+  S.flashes.push({ at: null, node: ds, t0: now, color, big: false, ring: true, p: { v: 'h' } });
+  for (const r of rx) {
+    const nodes = homePath(ds, r, gw);
+    if (nodes) S.proj.push({ v: 'h', nodes, a: ds, b: r, t0, dur: 420 + 260 * (nodes.length - 1), color, size: 1.3, err: e.err, cast: e.cast });
+  }
 }
-function bez(ax, ay, cx, cy, bx, by, t) {
-  const u = 1 - t;
-  return [u * u * ax + 2 * u * t * cx + t * t * bx, u * u * ay + 2 * u * t * cy + t * t * by];
+
+// ------------------------------------------------------------------ traceroute-following paths
+function routeFor(h) {
+  if (!S.follow || !h) return null;
+  const r = S.routes.get(h.ip) || (!isV6(h.ip) && S.routes24.get(h.ip.split('.').slice(0, 3).join('.')));
+  if (!r) return null;
+  const pts = [S.home, ...r.path];
+  const last = pts[pts.length - 1];
+  if (d3.geoDistance(last, h.ll) > 0.004) pts.push(h.ll);  // finish at the target's own dot
+  return pts.length > 2 ? pts : null;
+}
+function makePath(pts) {
+  const cum = [0];
+  for (let i = 1; i < pts.length; i++) cum.push(cum[i - 1] + Math.max(0.002, d3.geoDistance(pts[i - 1], pts[i])));
+  return { pts, cum, total: cum[cum.length - 1] };
+}
+function pathPoint(P, t) {
+  const d = t * P.total;
+  let i = 1;
+  while (i < P.cum.length - 1 && P.cum[i] < d) i++;
+  const seg = P.cum[i] - P.cum[i - 1];
+  const p = arcPoint(P.pts[i - 1], P.pts[i], seg ? (d - P.cum[i - 1]) / seg : 1);
+  p.push(i - 1);
+  return p;
+}
+// Home location, best first: shift-click (saved) > browser geolocation > server's guess
+// (GeoIP of the public IP, else nearest CDN PoP) > timezone. Coordinates are rounded to
+// ~10 km and only ever kept in this browser.
+const HOME_RANK = { 'set by you': 4, 'your location': 3, server: 2, 'timezone guess': 1 };
+function setHome(ll, src, persist) {
+  const rank = (x) => HOME_RANK[x] || HOME_RANK.server;
+  if (!persist && rank(src) < rank(S.homeSrc)) return;
+  S.home = [Math.round(ll[0] * 10) / 10, Math.round(ll[1] * 10) / 10];
+  S.homeSrc = src;
+  S.homeSet = src === 'set by you' || src === 'your location';
+  if (persist) save('home', S.home);
+  for (const h of S.hosts.values()) { if (!isRemote(h)) h.ll = S.home; else placeGlobal(h); }
+  [homeNode.gx, homeNode.gy] = flat(S.home); updateHint();
+}
+function locateHome(ask) {
+  if (S.homeSrc === 'set by you' && !ask) return;
+  if (!navigator.geolocation || !window.isSecureContext || EMBED) return;  // Grafana iframes / plain-http LAN: server guess
+  navigator.geolocation.getCurrentPosition(
+    (p) => setHome([p.coords.longitude, p.coords.latitude], 'your location', !!ask),
+    () => { /* denied or unavailable: keep the server's guess */ },
+    { maximumAge: 3600e3, timeout: 15000, enableHighAccuracy: false });
+}
+async function loadPops() {
+  try {
+    const r = await (await fetch('/api/pops')).json();
+    S.pops = r.pops || {}; S.popAsn = r.asn || {};
+    if (r.me && !params.has('lat')) setHome([r.me.lon, r.me.lat], r.me.src, false);
+    for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
+  } catch { /* server restarting */ }
+}
+async function loadRoutes() {
+  try {
+    const r = await (await fetch('/api/routes')).json();
+    S.routes.clear(); S.routes24.clear(); S.hopDots.clear();
+    for (const [ip, v] of Object.entries(r)) {
+      S.routes.set(ip, v);
+      // one clickable dot per traceroute location, shared by every route that passes it
+      v.path.forEach((ll, i) => {
+        const key = ll[0].toFixed(1) + ',' + ll[1].toFixed(1);
+        let d = S.hopDots.get(key);
+        if (!d) { d = { key, ll, routers: new Map(), dests: new Set() }; S.hopDots.set(key, d); }
+        for (const hop of (v.hops || [])[i] || []) if (hop.ip) d.routers.set(hop.ip, hop);
+        d.dests.add(ip);
+      });
+      if (!isV6(ip)) S.routes24.set(ip.split('.').slice(0, 3).join('.'), v);
+    }
+    for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
+  } catch { /* server restarting */ }
+}
+
+// ------------------------------------------------------------------ geometry
+function vertexTs(p) {  // t values where a multi-hop path turns
+  if (p.path) { if (!p.path.vts) p.path.vts = p.path.cum.slice(1, -1).map((c) => c / p.path.total); return p.path.vts; }
+  if (p.nodes) { const n = p.nodes.length - 1; return Array.from({ length: Math.max(0, n - 1) }, (_, i) => (i + 1) / n); }
+  return [];
 }
 function projPos(p, t) {
-  if (p.v === 'g') {
-    const c = ctrl(p.a.gx, p.a.gy, p.b.gx, p.b.gy);
-    return bez(p.a.gx, p.a.gy, c[0], c[1], p.b.gx, p.b.gy, t);
+  if (p.path) return pathPoint(p.path, t);
+  if (p.v === 'g') return arcPoint(p.a, p.b, t);
+  if (p.nodes) {
+    const segs = p.nodes.length - 1, f = Math.min(segs - 1e-9, t * segs), i = Math.floor(f), u = p.nodes[i], v = p.nodes[i + 1], tt = f - i;
+    return [u.x + (v.x - u.x) * tt, u.y + (v.y - u.y) * tt, true, i];
   }
-  if (p.via) {
-    const [u, v, tt] = t < 0.5 ? [p.a, p.via, t * 2] : [p.via, p.b, (t - 0.5) * 2];
-    return [u.x + (v.x - u.x) * tt, u.y + (v.y - u.y) * tt];
-  }
-  return [p.a.x + (p.b.x - p.a.x) * t, p.a.y + (p.b.y - p.a.y) * t];
+  return [p.a.x + (p.b.x - p.a.x) * t, p.a.y + (p.b.y - p.a.y) * t, true];
 }
 function segDist(px, py, ax, ay, bx, by) {
   const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
   const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
   return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
-const alpha = (hex, a) => hex + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
+function strokeArc(a, b, steps = 28) { // draws only the visible parts
+  let pen = false;
+  ctx.beginPath();
+  for (let i = 0; i <= steps; i++) {
+    const p = arcPoint(a, b, i / steps);
+    if (p[2]) { pen ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); pen = true; } else pen = false;
+  }
+  ctx.stroke();
+}
 
-// ------------------------------------------------------------------ render
+// ------------------------------------------------------------------ render loop
 let lastFrame = performance.now();
 function frame(now) {
   const dt = Math.min(0.1, (now - lastFrame) / 1000); lastFrame = now;
   const decay = Math.exp(-dt / 1.6);
   for (const h of S.hosts.values()) h.act *= decay;
-  for (const l of S.links.values()) l.act *= decay;
+  for (const l of S.links.values()) { l.act *= decay; l.errAct *= Math.exp(-dt / 6); }
   for (const d of S.devices.values()) d.act *= decay;
   for (const l of S.devLinks.values()) l.act *= decay;
   internetNode.act *= decay;
 
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H);
-  const z = S.zt[S.view];
-  ctx.setTransform(DPR * z.k, 0, 0, DPR * z.k, DPR * z.x, DPR * z.y);
-  if (S.view === 'global') drawGlobal(now, z.k); else { sim.tick(); clampNodes(); drawHome(now, z.k); }
-  drawProjectiles(now, z.k);
-  ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
-  if (S.view === 'global') drawGlobalLabels(z); else drawHomeLabels(z);
+  ctx.clearRect(0, 0, W, H);
+  if (!document.body.classList.contains('transparent')) { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); }
+  const scene = sceneKey();
+  if (scene === 'globe') {
+    if (S.spin && now - S.lastInteract > 4000 && !S.sel) S.rot[0] += dt * 4;
+    setupOrtho();
+    drawGlobe(now);
+    drawTrace(now, 1);
+    drawProjectiles(now, 1);
+    drawGlobalLabels(null);
+  } else {
+    const z = S.zt[scene];
+    ctx.setTransform(DPR * z.k, 0, 0, DPR * z.k, DPR * z.x, DPR * z.y);
+    if (scene === 'flat') { drawFlat(now, z.k); drawTrace(now, z.k); } else { sim.tick(); clampNodes(); drawHome(now, z.k); }
+    drawProjectiles(now, scene === 'flat' ? Math.sqrt(z.k) : 1);
+    ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+    if (scene === 'flat') drawGlobalLabels(z); else drawHomeLabels(z);
+  }
   requestAnimationFrame(frame);
 }
-
-function clampNodes() { // keep the LAN graph inside the viewport (below the top bar, above the legend)
+function clampNodes() {
   for (const d of S.devices.values()) {
     if (d.x == null) continue;
     d.x = Math.max(60, Math.min(W - 60, d.x));
-    d.y = Math.max(150, Math.min(H - 80, d.y));
+    d.y = Math.max(EMBED ? 60 : 150, Math.min(H - 80, d.y));
   }
 }
-
 function selHas(ip) {
   const s = S.sel; if (!s) return false;
   if (s.type === 'host') return s.ips ? s.ips.includes(ip) : s.ip === ip;
+  if (s.type === 'hop') return !!S.hopDots.get(s.key)?.dests.has(ip);  // highlight hosts whose route passes here
   return s.a === ip || s.b === ip;
 }
-
-function drawGlobal(now, k) {
-  ctx.fillStyle = '#060b17'; ctx.fill(spherePath);
-  ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#0f1c33'; ctx.stroke(gratPath);
-  if (landPath) {
-    ctx.fillStyle = '#122039'; ctx.fill(landPath);
-    ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(borderPath);
-  }
-  ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(spherePath);
-
-  // persistent arcs for recently active remote links
-  const selActive = !!S.sel;
-  for (const l of S.links.values()) {
-    const ha = S.hosts.get(l.a), hb = S.hosts.get(l.b);
-    if (!ha || !hb) continue;
-    const r = ha.kind === 'remote' ? ha : hb.kind === 'remote' ? hb : null;
-    if (!r || (ha.kind === 'remote' && hb.kind === 'remote')) continue;
-    const isSel = S.sel && (S.sel.type === 'flow' ? S.sel.a === l.a && S.sel.b === l.b : selHas(l.a) || selHas(l.b));
-    const a = selActive ? (isSel ? 0.75 : 0.03) : Math.min(0.45, 0.05 + l.act * 0.12);
-    if (a < 0.04 && !isSel) continue;
-    const c = ctrl(homeNode.gx, homeNode.gy, r.gx, r.gy);
-    ctx.beginPath(); ctx.moveTo(homeNode.gx, homeNode.gy); ctx.quadraticCurveTo(c[0], c[1], r.gx, r.gy);
-    ctx.strokeStyle = alpha(CAT[l.cat].c, a); ctx.lineWidth = (isSel ? 1.6 : 0.8) / k; ctx.stroke();
-  }
-  // remote endpoints
-  const idle = now - 10 * 60e3;
-  ctx.globalCompositeOperation = 'lighter';
-  for (const h of S.hosts.values()) {
-    if (h.kind !== 'remote' || h.seen < idle) continue;
-    const r = (1.6 + Math.min(4, h.act * 0.9)) / Math.sqrt(k);
-    const dim = selActive && !selHas(h.ip) && !(S.sel.type === 'host' && S.sel.peers?.has(h.ip));
-    ctx.fillStyle = alpha(h.geo && h.geo.lat != null ? '#f43f5e' : '#94a3b8', dim ? 0.25 : 0.9);
-    ctx.beginPath(); ctx.arc(h.gx, h.gy, r, 0, 7); ctx.fill();
-    if (h.act > 0.3 && !dim) {
-      ctx.fillStyle = alpha('#f43f5e', Math.min(0.35, h.act * 0.1));
-      ctx.beginPath(); ctx.arc(h.gx, h.gy, r * 3, 0, 7); ctx.fill();
-    }
-    if (selHas(h.ip)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(h.gx, h.gy, r + 4 / k, 0, 7); ctx.stroke(); }
-  }
-  // home
-  const pulse = 4 + 3 * Math.sin(now / 300);
-  ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(homeNode.gx, homeNode.gy, 3.5 / Math.sqrt(k), 0, 7); ctx.fill();
-  ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k;
-  ctx.beginPath(); ctx.arc(homeNode.gx, homeNode.gy, (6 + pulse) / Math.sqrt(k), 0, 7); ctx.stroke();
-  ctx.globalCompositeOperation = 'source-over';
+// Dots that haven't been hit lately fade out (toggle with the ◐ button / d key).
+const FADE_MS = 5 * 60e3, FADE_FLOOR = 0.12;
+const idleCut = () => S.fade ? performance.now() - 10 * 60e3 : -Infinity;
+function freshness(seen, now = performance.now()) {
+  if (!S.fade) return 1;
+  const t = Math.min(1, Math.max(0, (now - (seen || 0)) / FADE_MS));
+  return FADE_FLOOR + (1 - FADE_FLOOR) * (1 - t) * (1 - t);  // eases out: bright for a while, then dims
+}
+function linkVisible(l) {
+  const ha = S.hosts.get(l.a), hb = S.hosts.get(l.b);
+  if (!ha || !hb || isRemote(ha) === isRemote(hb)) return null;
+  if (S.inboundOnly && !l.inb) return null;
+  if (l.e && hiddenNow(l.e)) return null;
+  return isRemote(ha) ? ha : hb;
+}
+function linkColor(l) {
+  if (S.mode === 'health' && l.errAct > 0.3) return l.errAct > 1.3 ? '#ef4444' : '#facc15';
+  return l.e ? colorOf(l.e) : '#64748b';
+}
+function remoteDotColor(h) {
+  if (S.mode === 'dir' && h.inb) return '#f43f5e';
+  return h.geo && h.geo.lat != null ? '#f43f5e' : '#94a3b8';
 }
 
+function drawGlobe(now) {
+  const [cx, cy] = ortho.translate(), R = ortho.scale();
+  const glow = ctx.createRadialGradient(cx, cy, R * 0.95, cx, cy, R * 1.18);
+  glow.addColorStop(0, '#38bdf833'); glow.addColorStop(1, '#38bdf800');
+  ctx.fillStyle = glow; ctx.beginPath(); ctx.arc(cx, cy, R * 1.18, 0, 7); ctx.fill();
+  const shade = ctx.createRadialGradient(cx - R * 0.35, cy - R * 0.35, R * 0.1, cx, cy, R);
+  shade.addColorStop(0, '#0d1b33'); shade.addColorStop(1, '#050a16');
+  ctx.fillStyle = shade; ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.fill();
+  const gp = d3.geoPath(ortho, ctx);
+  ctx.beginPath(); gp(d3.geoGraticule10()); ctx.strokeStyle = '#13233f'; ctx.lineWidth = 0.5; ctx.stroke();
+  if (landGeo) {
+    ctx.beginPath(); gp(landGeo); ctx.fillStyle = '#16294a'; ctx.fill();
+    ctx.beginPath(); gp(bordersGeo); ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 0.5; ctx.stroke();
+  }
+  ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 1; ctx.stroke();
+  drawLinksAndDots(now, 1);
+}
+function drawFlat(now, k) {
+  ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.sphere);
+  ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#0f1c33'; ctx.stroke(flatPaths.grat);
+  if (flatPaths.land) {
+    ctx.fillStyle = '#122039'; ctx.fill(flatPaths.land);
+    ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(flatPaths.borders);
+  }
+  ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
+  drawLinksAndDots(now, k);
+}
+function drawLinksAndDots(now, k) {
+  const sk = Math.sqrt(k), selOn = !!S.sel;
+  for (const l of S.links.values()) {
+    const r = linkVisible(l);
+    if (!r) continue;
+    const isSel = S.sel && (S.sel.type === 'flow' ? S.sel.a === l.a && S.sel.b === l.b : selHas(l.a) || selHas(l.b));
+    const a = selOn ? (isSel ? 0.75 : 0.03) : Math.min(0.45, 0.05 + l.act * 0.12) * freshness(l.last, now);
+    if (a < 0.02 && !isSel) continue;
+    ctx.strokeStyle = alpha(linkColor(l), a); ctx.lineWidth = (isSel ? 1.6 : 0.8) / k;
+    const route = routeFor(r);
+    if (route) for (let i = 1; i < route.length; i++) strokeArc(route[i - 1], route[i], 10);
+    else strokeArc(S.home, r.ll, S.globe ? 24 : 16);
+  }
+  if (S.follow) drawHopDots(k);
+  ctx.globalCompositeOperation = 'lighter';
+  const cut = idleCut();
+  for (const h of S.hosts.values()) {
+    if (!isRemote(h) || h.seen < cut) continue;
+    if (S.inboundOnly && !h.inb) continue;
+    const p = pt(h.ll); if (!p) continue;
+    const r = (1.6 + Math.min(4, h.act * 0.9)) / sk;
+    const dim = selOn && !selHas(h.ip) && !(S.sel.type === 'host' && S.sel.peers?.has(h.ip));
+    const col = remoteDotColor(h), f = selHas(h.ip) ? 1 : freshness(h.seen, now);
+    ctx.fillStyle = alpha(col, (dim ? 0.25 : 0.9) * f);
+    ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
+    if (h.coarse) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1 / k; ctx.stroke(); } else ctx.fill();  // hollow = location is a guess
+    if (h.act > 0.3 && !dim) { ctx.fillStyle = alpha(col, Math.min(0.35, h.act * 0.1)); ctx.beginPath(); ctx.arc(p[0], p[1], r * 3, 0, 7); ctx.fill(); }
+    if (selHas(h.ip)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4 / k, 0, 7); ctx.stroke(); }
+  }
+  const hp = pt(S.home);
+  if (hp) {
+    const pulse = 4 + 3 * Math.sin(now / 300);
+    ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5 / sk, 0, 7); ctx.fill();
+    ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], (6 + pulse) / sk, 0, 7); ctx.stroke();
+  }
+  ctx.globalCompositeOperation = 'source-over';
+}
+function hopDotLabel(d) {
+  const r = [...d.routers.values()][0] || {};
+  return r.city ? `${r.city}${r.cc ? ', ' + r.cc : ''}` : `${d.ll[1].toFixed(1)}, ${d.ll[0].toFixed(1)}`;
+}
+function drawHopDots(k) {
+  const s = 2.6 / Math.sqrt(k);
+  for (const d of S.hopDots.values()) {
+    const p = pt(d.ll); if (!p) continue;
+    const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
+    const r = [...d.routers.values()][0];
+    ctx.fillStyle = r?.asn ? hashHue(r.asn) : '#cbd5e1';
+    ctx.globalAlpha = sel ? 1 : 0.75;
+    ctx.beginPath(); ctx.moveTo(p[0], p[1] - s * 1.3); ctx.lineTo(p[0] + s, p[1]); ctx.lineTo(p[0], p[1] + s * 1.3); ctx.lineTo(p[0] - s, p[1]); ctx.closePath(); ctx.fill();
+    ctx.globalAlpha = 1;
+    if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
+  }
+}
+function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
 function drawGlobalLabels(z) {
-  const sx = (x) => x * z.k + z.x, sy = (y) => y * z.k + z.y;
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
-  ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? 'HOME' : 'HOME (approx)', sx(homeNode.gx) + 12, sy(homeNode.gy));
-  const unloc = projection(UNLOCATED);
-  if (unloc) { ctx.fillStyle = '#475569'; ctx.font = '10px -apple-system, sans-serif'; ctx.fillText('unlocated IPs', sx(unloc[0]) - 30, sy(unloc[1]) + 22); }
-  const top = [...S.hosts.values()].filter((h) => h.kind === 'remote' && (h.act > 0.5 || selHas(h.ip)))
+  const hp = pt(S.home);
+  if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
+  const top = [...S.hosts.values()].filter((h) => isRemote(h) && (h.act > 0.5 || selHas(h.ip)) && (!S.inboundOnly || h.inb))
     .sort((a, b) => b.act - a.act).slice(0, 14);
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
   for (const h of top) {
-    const x = sx(h.gx) + 7, y = sy(h.gy) - 7;
+    const p = pt(h.ll); if (!p) continue;
+    const s = toScreen(p, z), x = s[0] + 7, y = s[1] - 7;
     if (placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
     placed.push([x, y]);
     const t = label(h);
@@ -407,14 +689,14 @@ function drawGlobalLabels(z) {
     ctx.fillStyle = selHas(h.ip) ? '#fff' : '#fda4af'; ctx.fillText(t, x, y);
   }
 }
-
 function drawHome(now, k) {
   const selDev = S.sel && S.sel.type === 'host' ? S.sel.dev : null;
   for (const l of S.devLinks.values()) {
     const a = l.source, b = l.target;
     if (a.x == null || b.x == null) continue;
-    const isSel = selDev && (a.key === selDev || b.key === selDev) || (S.sel?.type === 'flow' && l.pair && l.pair[0] === S.sel.a && l.pair[1] === S.sel.b);
-    ctx.strokeStyle = alpha(CAT[l.cat]?.c || '#64748b', isSel ? 0.8 : Math.min(0.6, 0.12 + l.act * 0.15));
+    if (!l.structural && l.e && (hiddenNow(l.e) || (S.inboundOnly && !(l.e.dir === 'in' || l.e.dir === 'scan')))) continue;
+    const isSel = (selDev && (a.key === selDev || b.key === selDev)) || (S.sel?.type === 'flow' && l.pair && l.pair[0] === S.sel.a && l.pair[1] === S.sel.b);
+    ctx.strokeStyle = alpha(l.e ? colorOf(l.e) : l.structural ? '#22d3ee' : '#64748b', isSel ? 0.8 : Math.min(0.6, (l.structural ? 0.22 : 0.12) + l.act * 0.15));
     ctx.lineWidth = (isSel ? 2 : 1 + Math.min(3, l.act * 0.5)) / Math.sqrt(k);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
@@ -422,119 +704,193 @@ function drawHome(now, k) {
     if (d.x == null) continue;
     const base = d.kind === 'self' ? 11 : d.kind === 'gateway' ? 12 : d === internetNode ? 16 : d.kind === 'multicast' ? 6 : 8;
     const col = KIND_COLOR[d.kind] || '#a3e635';
-    ctx.globalCompositeOperation = 'lighter';
+    // structural nodes (switches, self, gateway, internet) never fade; hosts dim when idle
+    const f = d.kind === 'switch' || d.kind === 'self' || d.kind === 'gateway' || d === internetNode || selDev === d.key
+      ? 1 : Math.max(0.3, freshness(d.seen, now));
+    ctx.globalAlpha = f;
     if (d.act > 0.2) {
+      ctx.globalCompositeOperation = 'lighter';
       ctx.fillStyle = alpha(col, Math.min(0.3, d.act * 0.06));
       ctx.beginPath(); ctx.arc(d.x, d.y, base + 4 + Math.min(10, d.act), 0, 7); ctx.fill();
+      ctx.globalCompositeOperation = 'source-over';
     }
-    ctx.globalCompositeOperation = 'source-over';
     ctx.fillStyle = '#0a1222'; ctx.strokeStyle = col; ctx.lineWidth = 2;
-    ctx.beginPath(); ctx.arc(d.x, d.y, base, 0, 7); ctx.fill(); ctx.stroke();
+    ctx.beginPath();
+    if (d.kind === 'switch') ctx.rect(d.x - 10, d.y - 7, 20, 14); else ctx.arc(d.x, d.y, base, 0, 7);
+    ctx.fill(); ctx.stroke();
+    if (d.kind === 'switch') { ctx.fillStyle = col; for (let i = -6; i <= 6; i += 4) ctx.fillRect(d.x + i - 1, d.y + 1, 2, 3); }
     if (d === internetNode) { ctx.fillStyle = col; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☁', d.x, d.y + 1); ctx.textAlign = 'left'; }
-    if (selDev === d.key || (S.sel?.type === 'host' && d === internetNode && false)) {
-      ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(d.x, d.y, base + 5, 0, 7); ctx.stroke();
-    }
+    if (selDev === d.key) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(d.x, d.y, base + 5, 0, 7); ctx.stroke(); }
+    ctx.globalAlpha = 1;
   }
 }
-
 function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const d of [...S.devices.values(), internetNode]) {
     if (d.x == null) continue;
     const x = d.x * z.k + z.x, y = d.y * z.k + z.y + (d === internetNode ? 20 : 14) * z.k;
-    ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = d.kind === 'multicast' ? '#64748b' : '#cbd5e1';
+    ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = d.kind === 'multicast' ? '#64748b' : d.kind === 'owned' ? '#f9a8d4' : '#cbd5e1';
     ctx.fillText(d.label.length > 28 ? d.label.slice(0, 27) + '…' : d.label, x, y);
     if (d.sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(d.sub, x, y + 13); }
   }
   ctx.textAlign = 'left';
 }
-
-function drawProjectiles(now, k) {
+function drawProjectiles(now, sk) {
   ctx.globalCompositeOperation = 'lighter';
-  const sk = S.view === 'global' ? Math.sqrt(k) : 1;
+  ctx.lineCap = 'round';
   let w = 0;
   for (let i = 0; i < S.proj.length; i++) {
     const p = S.proj[i];
     const t = (now - p.t0) / p.dur;
     if (t >= 1) {
-      const end = p.v === 'g' ? [p.b.gx, p.b.gy] : [p.b.x, p.b.y];
-      if (S.flashes.length < 400) S.flashes.push({ x: end[0], y: end[1], t0: now, color: p.color, v: p.v });
+      if (S.flashes.length < 400) S.flashes.push({ p, t0: now, color: p.err === 2 ? '#ef4444' : p.color, big: p.err === 2 });
       continue;
     }
     S.proj[w++] = p;
     if (t < 0) continue;
-    // trail
-    const tail = 0.14;
-    ctx.lineCap = 'round';
-    let prev = projPos(p, Math.max(0, t - tail));
-    for (let j = 1; j <= 5; j++) {
-      const tt = Math.max(0, t - tail + (tail * j) / 5);
-      const cur = projPos(p, tt);
-      ctx.strokeStyle = alpha(p.color, j / 6);
-      ctx.lineWidth = (p.size * (0.3 + j * 0.14)) / sk;
-      ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(cur[0], cur[1]); ctx.stroke();
+    const tail = 0.14, t0 = Math.max(0, t - tail);
+    // sample the tail, plus every hop vertex inside it, so the trail turns sharply at a hop
+    // instead of a chord cutting the corner (which reads as the packet curving around it)
+    const ts = [];
+    for (let j = 0; j <= 5; j++) ts.push(t0 + ((t - t0) * j) / 5);
+    for (const v of vertexTs(p)) if (v > t0 && v < t) ts.push(v);
+    ts.sort((x, y) => x - y);
+    let prev = projPos(p, ts[0]);
+    for (let j = 1; j < ts.length; j++) {
+      const cur = projPos(p, ts[j]), f = tail ? (ts[j] - t0) / tail : 1;
+      if (prev[2] && cur[2]) {
+        ctx.strokeStyle = alpha(p.color, 0.15 + 0.7 * f); ctx.lineWidth = (p.size * (0.3 + 0.7 * f)) / sk;
+        ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(cur[0], cur[1]); ctx.stroke();
+      }
       prev = cur;
     }
-    ctx.fillStyle = '#ffffffdd';
-    ctx.beginPath(); ctx.arc(prev[0], prev[1], (p.size * 0.7) / sk, 0, 7); ctx.fill();
+    if (prev[3] !== undefined && prev[3] !== (p.seg || 0) && S.flashes.length < 400) {
+      p.seg = prev[3];
+      if (p.path) S.flashes.push({ at: p.path.pts[prev[3]], t0: now, color: p.color, hop: true, p });
+      else if (p.nodes) S.flashes.push({ node: p.nodes[prev[3]], t0: now, color: p.color, hop: true, p });
+    }
+    if (prev[2]) {
+      ctx.fillStyle = p.err === 2 ? '#fecaca' : '#ffffffdd';
+      ctx.beginPath(); ctx.arc(prev[0], prev[1], (p.size * 0.7) / sk, 0, 7); ctx.fill();
+    }
   }
   S.proj.length = w;
   let fw = 0;
   for (const f of S.flashes) {
-    const t = (now - f.t0) / 450;
-    if (t >= 1 || (f.v === 'g') !== (S.view === 'global')) continue;
+    const t = (now - f.t0) / (f.big ? 700 : f.hop ? 300 : 450);
+    if (t >= 1 || (f.p.v === 'g') !== (S.view === 'global')) continue;
     S.flashes[fw++] = f;
-    ctx.strokeStyle = alpha(f.color, 0.7 * (1 - t)); ctx.lineWidth = 1.2 / sk;
-    ctx.beginPath(); ctx.arc(f.x, f.y, (2 + t * 10) / sk, 0, 7); ctx.stroke();
+    const end = f.node ? [f.node.x, f.node.y, true] : f.at ? pt(f.at) : projPos(f.p, 1);
+    if (!end || end[2] === false) continue;
+    ctx.strokeStyle = alpha(f.color, (f.hop ? 0.5 : 0.7) * (1 - t)); ctx.lineWidth = (f.big ? 2 : 1.2) / sk;
+    ctx.beginPath(); ctx.arc(end[0], end[1], (2 + t * (f.big ? 18 : f.ring ? 40 : f.hop ? 8 : 10)) / sk, 0, 7); ctx.stroke();
   }
   S.flashes.length = fw;
   ctx.globalCompositeOperation = 'source-over';
 }
 
+// ------------------------------------------------------------------ traceroute overlay
+function tracePoints(tr) {
+  const pts = [{ ll: S.home, hop: null }];
+  for (const h of tr.hops) if (h.geo && h.geo.lat != null) pts.push({ ll: [h.geo.lon, h.geo.lat], hop: h });
+  const tgt = S.hosts.get(tr.ip);
+  if (tgt && tgt.ll && (!pts.length || pts[pts.length - 1].hop?.ip !== tr.ip)) pts.push({ ll: tgt.ll, hop: { ip: tr.ip, ttl: '★' } });
+  return pts;
+}
+function drawTrace(now, k) {
+  if (!S.sel || S.sel.type !== 'host') return;
+  const tr = S.traces.get(S.sel.ip);
+  if (!tr || !tr.hops || !tr.hops.length) return;
+  const pts = tracePoints(tr);
+  ctx.lineWidth = 2 / k;
+  for (let i = 1; i < pts.length; i++) {
+    const asn = pts[i].hop?.asn;
+    ctx.strokeStyle = asn ? hashHue(asn) : '#e2e8f0';
+    ctx.setLineDash([4 / k, 3 / k]); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
+  }
+  // marching packet
+  const seg = (now / 650) % Math.max(1, pts.length - 1), i = Math.floor(seg);
+  if (pts[i + 1]) {
+    const p = arcPoint(pts[i].ll, pts[i + 1].ll, seg - i);
+    if (p[2]) { ctx.fillStyle = '#fff'; ctx.beginPath(); ctx.arc(p[0], p[1], 3.5 / Math.sqrt(k), 0, 7); ctx.fill(); }
+  }
+  ctx.font = `${10 / k}px -apple-system, sans-serif`; ctx.textBaseline = 'middle';
+  for (const p of pts) {
+    if (!p.hop) continue;
+    const s = pt(p.ll); if (!s) continue;
+    ctx.fillStyle = p.hop.asn ? hashHue(p.hop.asn) : '#e2e8f0';
+    ctx.beginPath(); ctx.arc(s[0], s[1], 3 / Math.sqrt(k), 0, 7); ctx.fill();
+    const lab = (p.hop.as_change || p.hop.ttl === 1 ? `${p.hop.ttl} AS${p.hop.asn || '?'}` : String(p.hop.ttl)) + (p.hop.ix ? ` · IX ${p.hop.ix.name}` : '');
+    ctx.fillStyle = '#e2e8f0'; ctx.fillText(lab, s[0] + 6 / k, s[1] - 6 / k);
+  }
+}
+
 // ------------------------------------------------------------------ interaction
-const zoom = d3.zoom().scaleExtent([0.5, 40])
+const zoom = d3.zoom().scaleExtent([0.4, 40])
   .filter((e) => !e.shiftKey && (e.type !== 'mousedown' || e.button === 0))
-  .on('zoom', (e) => { S.zt[S.view] = e.transform; });
+  .on('zoom', (e) => {
+    S.lastInteract = performance.now();
+    const key = sceneKey();
+    if (key === 'globe') {
+      const prev = S.zt.globe;
+      if (e.transform.k !== prev.k) S.gz = Math.max(0.6, Math.min(12, e.transform.k));
+      else {
+        const deg = 180 / (Math.PI * ortho.scale());
+        S.rot[0] += (e.transform.x - prev.x) * deg * 1.2;
+        S.rot[1] = Math.max(-85, Math.min(85, S.rot[1] - (e.transform.y - prev.y) * deg * 1.2));
+      }
+    }
+    S.zt[key] = e.transform;
+  });
 d3.select(cv).call(zoom).on('dblclick.zoom', null);
 
 function hitTest(mx, my) {
-  const z = S.zt[S.view];
-  const [wx, wy] = z.invert([mx, my]);
-  const tol = 9 / z.k;
-  if (S.view === 'global') {
-    if (Math.hypot(wx - homeNode.gx, wy - homeNode.gy) < tol * 1.3) return { type: 'home' };
+  const scene = sceneKey();
+  if (scene !== 'home') {
+    const z = scene === 'flat' ? S.zt.flat : null;
+    const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
+    const k = z ? z.k : 1, tol = 9 / k;
+    const hp = pt(S.home);
+    if (hp && Math.hypot(wx - hp[0], wy - hp[1]) < tol * 1.3) return { type: 'home' };
     let best = null, bd = tol;
-    const idle = performance.now() - 10 * 60e3;
+    const cut = idleCut();
     for (const h of S.hosts.values()) {
-      if (h.kind !== 'remote' || h.seen < idle) continue;
-      const d = Math.hypot(wx - h.gx, wy - h.gy);
+      if (!isRemote(h) || h.seen < cut || (S.inboundOnly && !h.inb)) continue;
+      const p = pt(h.ll); if (!p) continue;
+      const d = Math.hypot(wx - p[0], wy - p[1]);
       if (d < bd) { bd = d; best = h; }
     }
     if (best) return { type: 'host', ip: best.ip };
-    let bl = null; bd = 5 / z.k;
+    if (S.follow) {
+      let bh = null; bd = tol;
+      for (const d of S.hopDots.values()) {
+        const p = pt(d.ll); if (!p) continue;
+        const dd = Math.hypot(wx - p[0], wy - p[1]);
+        if (dd < bd) { bd = dd; bh = d; }
+      }
+      if (bh) return { type: 'hop', key: bh.key };
+    }
+    let bl = null; bd = 5 / k;
     for (const l of S.links.values()) {
       if (l.act < 0.05) continue;
-      const ha = S.hosts.get(l.a), hb = S.hosts.get(l.b);
-      const r = ha?.kind === 'remote' ? ha : hb?.kind === 'remote' ? hb : null;
-      if (!r || (ha.kind === 'remote' && hb.kind === 'remote')) continue;
-      const c = ctrl(homeNode.gx, homeNode.gy, r.gx, r.gy);
-      let prev = [homeNode.gx, homeNode.gy];
-      for (let i = 1; i <= 16; i++) {
-        const p = bez(homeNode.gx, homeNode.gy, c[0], c[1], r.gx, r.gy, i / 16);
-        const d = segDist(wx, wy, prev[0], prev[1], p[0], p[1]);
-        if (d < bd) { bd = d; bl = l; }
+      const r = linkVisible(l); if (!r) continue;
+      let prev = null;
+      for (let i = 0; i <= 16; i++) {
+        const p = arcPoint(S.home, r.ll, i / 16);
+        if (prev && p[2] && prev[2]) { const d = segDist(wx, wy, prev[0], prev[1], p[0], p[1]); if (d < bd) { bd = d; bl = l; } }
         prev = p;
       }
     }
-    if (bl) return { type: 'flow', a: bl.a, b: bl.b };
-    return null;
+    return bl ? { type: 'flow', a: bl.a, b: bl.b } : null;
   }
+  const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
   let best = null, bd = 20 / Math.max(1, z.k) + 6;
   for (const d of [...S.devices.values(), internetNode]) {
     const dd = Math.hypot(wx - d.x, wy - d.y);
     if (dd < bd) { bd = dd; best = d; }
   }
   if (best === internetNode) return { type: 'internet' };
+  if (best && best.kind === 'switch') return { type: 'switch', dev: best.key };
   if (best) return { type: 'host', ip: best.primary, ips: best.ips, dev: best.key };
   let bl = null; bd = 6 / z.k;
   for (const l of S.devLinks.values()) {
@@ -542,20 +898,19 @@ function hitTest(mx, my) {
     const d = segDist(wx, wy, l.source.x, l.source.y, l.target.x, l.target.y);
     if (d < bd) { bd = d; bl = l; }
   }
-  if (bl) return { type: 'flow', a: bl.pair[0] < bl.pair[1] ? bl.pair[0] : bl.pair[1], b: bl.pair[0] < bl.pair[1] ? bl.pair[1] : bl.pair[0] };
+  if (bl) { const [a, b] = bl.pair[0] < bl.pair[1] ? bl.pair : [bl.pair[1], bl.pair[0]]; return { type: 'flow', a, b }; }
   return null;
 }
 
 let downAt = null;
-cv.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; });
+cv.addEventListener('pointerdown', (e) => { downAt = [e.clientX, e.clientY]; S.lastInteract = performance.now(); });
 cv.addEventListener('click', (e) => {
-  if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return; // was a drag
+  if (downAt && Math.hypot(e.clientX - downAt[0], e.clientY - downAt[1]) > 4) return;
   if (e.shiftKey && S.view === 'global') {
-    const [wx, wy] = S.zt.global.invert([e.clientX, e.clientY]);
-    const ll = projection.invert([wx, wy]);
+    const scene = sceneKey();
+    const ll = scene === 'globe' ? ortho.invert([e.clientX, e.clientY]) : flat.invert(S.zt.flat.invert([e.clientX, e.clientY]));
     if (ll && isFinite(ll[0])) {
-      S.home = ll; S.homeSet = true; localStorage.setItem('pewpew.home', JSON.stringify(ll));
-      [homeNode.gx, homeNode.gy] = projection(ll); updateHint();
+      setHome(ll, 'set by you', true);
     }
     return;
   }
@@ -566,6 +921,8 @@ cv.addEventListener('click', (e) => {
     return select(selfDev ? { type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' } : null);
   }
   if (hit.type === 'internet') return switchView('global');
+  if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
+  if (hit.type === 'hop') return showHop(hit.key);
   select(hit);
 });
 cv.addEventListener('mousemove', (e) => {
@@ -575,61 +932,93 @@ cv.addEventListener('mousemove', (e) => {
   if (!hit) { tip.style.display = 'none'; return; }
   let html = '';
   if (hit.type === 'host') {
-    const h = S.hosts.get(hit.ip);
-    const dev = hit.dev && S.devices.get(hit.dev);
-    const geo = h?.geo && (h.geo.city || h.geo.country) ? ' · ' + esc([h.geo.city, h.geo.country].filter(Boolean).join(', ')) : '';
-    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>`;
-  } else if (hit.type === 'flow') {
-    html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>`;
-  } else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
-  else if (hit.type === 'internet') html = '<b>Internet</b> — click for global view';
+    const h = S.hosts.get(hit.ip), dev = hit.dev && S.devices.get(hit.dev);
+    const g = h?.geo, geo = g && (g.city || g.country) ? ' · ' + esc([g.city, g.country].filter(Boolean).join(', ')) : '';
+    const asn = h?.asn ? `<br><span class="ip">AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}</span>` : '';
+    const inb = h?.inb ? `<br><span class="scan">${h.inb.toLocaleString()} inbound packets</span>` : '';
+    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${inb}`;
+  } else if (hit.type === 'flow') html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>`;
+  else if (hit.type === 'hop') {
+    const d = S.hopDots.get(hit.key);
+    if (d) {
+      const rs = [...d.routers.values()];
+      html = `<b>${esc(hopDotLabel(d))}</b> · traceroute hop<br>` + rs.slice(0, 3).map((r) =>
+        `<span class="ip">${esc(r.name || r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}</span>`).join('<br>') +
+        `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
+    }
+  }
+  else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
+  else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
   tip.innerHTML = html; tip.style.display = 'block';
-  tip.style.left = Math.min(innerWidth - 260, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  tip.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 });
 cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; });
 
+function applyZoom() { d3.select(cv).call(zoom.transform, S.zt[sceneKey()]); }
 function switchView(v) {
-  S.view = v; localStorage.setItem('pewpew.view', v);
+  S.view = v; save('view', v);
   S.proj.length = 0; S.flashes.length = 0;
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
-  d3.select(cv).call(zoom.transform, S.zt[v]);
-  updateHint();
+  $('#globe').style.display = v === 'global' ? '' : 'none';
+  applyZoom(); updateHint();
 }
+function toggleGlobe() {
+  S.globe = !S.globe; save('globe', S.globe);
+  S.proj.length = 0; S.flashes.length = 0;
+  $('#globe').classList.toggle('on', S.globe);
+  $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
+  applyZoom(); updateHint();
+}
+function setMode(m) { S.mode = m; save('mode', m); $('#color').value = m; buildLegend(); }
+function toggleInbound() { S.inboundOnly = !S.inboundOnly; save('inbound', S.inboundOnly); $('#inbound').classList.toggle('on', S.inboundOnly); S.proj.length = 0; }
+function setFade(v) {
+  S.fade = v; save('fade', v);
+  $('#fade').classList.toggle('on', v);
+  $('#fade').textContent = v ? '◐ Fade idle' : '● Keep bright';
+}
+function togglePause() { S.paused = !S.paused; $('#pause').classList.toggle('on', S.paused); $('#pause').textContent = S.paused ? '▶' : '❚❚'; }
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+$('#globe').addEventListener('click', toggleGlobe);
+$('#color').addEventListener('change', (e) => setMode(e.target.value));
+$('#inbound').addEventListener('click', toggleInbound);
+$('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#pause').addEventListener('click', togglePause);
-function togglePause() {
-  S.paused = !S.paused;
-  $('#pause').classList.toggle('on', S.paused);
-  $('#pause').textContent = S.paused ? '▶ Resume' : '❚❚ Pause';
-}
+$('#close').addEventListener('click', () => select(null));
 document.addEventListener('keydown', (e) => {
-  if (e.target.tagName === 'INPUT') return;
+  if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
+  const keys = Object.keys(MODES);
   if (e.key === '1' || e.key === 'h') switchView('home');
   else if (e.key === '2' || e.key === 'g') switchView('global');
+  else if (e.key === '3' || e.key === 'f') { if (S.view !== 'global') switchView('global'); toggleGlobe(); }
+  else if (e.key === 'c') setMode(keys[(keys.indexOf(S.mode) + 1) % keys.length]);
+  else if (e.key === 'i') toggleInbound();
+  else if (e.key === 'a') S.spin = !S.spin;
+  else if (e.key === 'd') setFade(!S.fade);
+  else if (e.key === 'l') locateHome(true);
+  else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
   else if (e.key === 'Escape') select(null);
-  else if (e.key === '0') d3.select(cv).transition().duration(400).call(zoom.transform, d3.zoomIdentity);
+  else if (e.key === '0') { S.gz = 1; d3.select(cv).transition().duration(400).call(zoom.transform, d3.zoomIdentity); }
 });
-$('#close').addEventListener('click', () => select(null));
-
 function buildLegend() {
   const el = $('#legend'); el.innerHTML = '';
-  for (const [k, v] of Object.entries(CAT)) {
+  const hidden = new Set(S.hidden[S.mode] || []);
+  for (const [k, [c, l]] of Object.entries(MODES[S.mode].classes)) {
     const s = document.createElement('span');
-    s.innerHTML = `<i style="background:${v.c};box-shadow:0 0 6px ${v.c}"></i>${v.l}`;
-    s.classList.toggle('off', S.hidden.has(k));
+    s.innerHTML = `<i style="background:${c};box-shadow:0 0 6px ${c}"></i>${esc(l)}`;
+    s.classList.toggle('off', hidden.has(k));
     s.onclick = () => {
-      S.hidden.has(k) ? S.hidden.delete(k) : S.hidden.add(k);
-      s.classList.toggle('off', S.hidden.has(k));
-      localStorage.setItem('pewpew.hidden', JSON.stringify([...S.hidden]));
+      hidden.has(k) ? hidden.delete(k) : hidden.add(k);
+      S.hidden[S.mode] = [...hidden]; save('hidden2', S.hidden);
+      s.classList.toggle('off', hidden.has(k));
     };
     el.appendChild(s);
   }
 }
 function updateHint() {
   $('#hint').innerHTML = S.view === 'global'
-    ? `scroll/drag to zoom & pan · click a dot or arc for details · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · 1/2 switch view · 0 reset zoom`
-    : 'drag to pan · click a device or link for details · click ☁ for global · 1/2 switch view · 0 reset zoom';
+    ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · l locate me · 1/2/3 views · c colours · i inbound · r routes · 0 reset`
+    : 'drag to pan · click a device or link · click ☁ for the globe · 1/2/3 views · c colours · i inbound · 0 reset';
 }
 
 // ------------------------------------------------------------------ detail panel
@@ -640,103 +1029,190 @@ function select(sel) {
   if (!sel) { $('#panel').hidden = true; return; }
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
+  if (sel.type === 'host') loadExtras(sel.ip);
   refreshPanel();
   panelTimer = setInterval(() => { if (!S.paused) refreshPanel(); }, 1000);
 }
-
+function loadExtras(ip) {
+  const h = S.hosts.get(ip);
+  if (isRemote(h) && S.caps.online && !S.ipinfo.has(ip)) {
+    S.ipinfo.set(ip, { loading: true });
+    api(`/api/ipinfo?ip=${encodeURIComponent(ip)}`).then((d) => S.ipinfo.set(ip, d)).catch(() => S.ipinfo.delete(ip));
+  }
+  if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); });
+}
 async function refreshPanel() {
   const sel = S.sel; if (!sel) return;
   const id = ++panelReq;
-  const url = sel.type === 'host' ? `/api/host?ip=${encodeURIComponent(sel.ip)}`
-    : `/api/flow?a=${encodeURIComponent(sel.a)}&b=${encodeURIComponent(sel.b)}`;
+  const url = sel.type === 'host' ? `/api/host?ip=${encodeURIComponent(sel.ip)}` : `/api/flow?a=${encodeURIComponent(sel.a)}&b=${encodeURIComponent(sel.b)}`;
   let d;
   try { d = await (await fetch(url)).json(); } catch { return; }
+  const tr = sel.type === 'host' ? S.traces.get(sel.ip) : null;
+  if (tr && tr.status === 'running') { try { S.traces.set(sel.ip, await api(`/api/trace?ip=${encodeURIComponent(sel.ip)}`)); } catch { /* keep last */ } }
   if (id !== panelReq || S.sel !== sel) return;
-  if (d.error) { $('#panel-body').innerHTML = `<div class="empty">${esc(d.error)}</div>`; return; }
+  if (d.error) { $('#panel-body').innerHTML = `<div class="empty">${esc(d.error)} (it may have aged out)</div>`; return; }
   const scroll = $('#panel').scrollTop;
-  if (sel.type === 'host') { sel.peers = new Set(d.peers.map((p) => p[0])); renderHost(d, sel); }
-  else renderFlow(d);
+  if (sel.type === 'host') { sel.peers = new Set(d.peers.map((p) => p[0])); renderHost(d, sel); } else renderFlow(d);
   $('#panel').scrollTop = scroll;
 }
-
 function bars(rows, fmt, cls = '', key = (r) => r[0], lab = (r) => r[0]) {
   if (!rows.length) return '<div class="empty">none yet</div>';
   const max = Math.max(...rows.map((r) => r[1]));
-  return '<div class="bars">' + rows.map((r) =>
-    `<div class="${cls}" data-ip="${esc(key(r))}"><span class="lbl" title="${esc(lab(r))}">${esc(lab(r))}</span>` +
+  return '<div class="bars">' + rows.map((r) => `<div class="${cls}" data-ip="${esc(key(r))}"><span class="lbl" title="${esc(lab(r))}">${esc(lab(r))}</span>` +
     `<span class="b" style="width:${(100 * r[1] / max).toFixed(1)}%"></span><span class="n">${fmt(r[1])}</span></div>`).join('') + '</div>';
 }
-
+function stack(obj, keys, fmt = fmtB) {
+  const total = Object.values(obj || {}).reduce((a, b) => a + b, 0);
+  if (!total) return '<div class="empty">none yet</div>';
+  const parts = keys.filter(([k]) => obj[k]);
+  return `<div class="stack">${parts.map(([k, c]) => `<i style="width:${(100 * obj[k] / total).toFixed(2)}%;background:${c}" title="${k}"></i>`).join('')}</div>` +
+    `<div class="keys">${parts.map(([k, c, l]) => `<span><b style="background:${c}"></b>${l} ${Math.round(100 * obj[k] / total)}% · ${fmt(obj[k])}</span>`).join('')}</div>`;
+}
 function pktTable(rows, me) {
   if (!rows.length) return '<div class="empty">no packets yet</div>';
-  return '<table class="pk">' + rows.slice(0, 60).map(([ts, s, d, proto, len, sp, dp, info]) => {
+  return '<table class="pk">' + rows.slice(0, 60).map(([ts, s, d, proto, len, sp, dp, info, enc, err, errk, dir]) => {
     const out = me ? me.includes(s) : null;
-    const dir = me ? (out ? '<span class="out">↑</span>' : '<span class="in">↓</span>') : '';
+    const arrow = dir === 'scan' ? '<span class="scan">⇲</span>' : me ? (out ? '<span class="out">↑</span>' : '<span class="in">↓</span>') : '';
     const peer = me ? (out ? d : s) : `${s} → ${d}`;
     const t = new Date(ts * 1000).toTimeString().slice(0, 8);
-    return `<tr><td>${t}</td><td>${dir}</td><td>${esc(proto)}</td><td>${len}</td><td class="info">${esc(me ? label(S.hosts.get(peer)) || peer : peer)}<br>${esc(info)}</td></tr>`;
+    const lock = enc === 'enc' ? '🔒' : enc === 'plain' ? '⚠︎' : '';
+    return `<tr class="e${err || 0}"><td>${t}</td><td>${arrow}</td><td>${esc(proto)} ${lock}</td><td>${len}</td><td class="info">${esc(me ? label(S.hosts.get(peer)) || peer : peer)}${errk ? ' · <b>' + esc(errk) + '</b>' : ''}<br>${esc(info)}</td></tr>`;
   }).join('') + '</table>';
 }
+const kindBadge = (kind) => `<span class="badge" style="color:${KIND_COLOR[kind] || '#94a3b8'}">${esc(kind)}</span>`;
 
-function kindBadge(kind) {
-  const c = KIND_COLOR[kind] || '#94a3b8';
-  return `<span class="badge" style="color:${c}">${esc(kind)}</span>`;
+function networkSection(d) {
+  if (!isRemote(d)) return '';
+  const info = S.ipinfo.get(d.ip);
+  const asn = (info && info.asn) || d.asn;
+  let html = '<div class="sect"><h3>Network</h3><dl class="kv">';
+  if (asn) html += `<dt>ASN</dt><dd><span class="asn-link" data-asn="${esc(asn.asn)}">AS${esc(asn.asn)}</span> ${esc(asn.name || '')}${asn.prefix ? ` · ${esc(asn.prefix)}` : ''}</dd>`;
+  if (info && info.rdns) html += `<dt>rDNS</dt><dd>${esc(info.rdns)}</dd>`;
+  const r = info && info.rdap;
+  if (r && r.found) {
+    html += `<dt>owner</dt><dd>${esc([r.name, ...(r.orgs || [])].filter(Boolean).join(' · '))}</dd>`;
+    if (r.cidr && r.cidr.length) html += `<dt>net</dt><dd>${esc(r.cidr.join(', '))}${r.country ? ' · ' + esc(r.country) : ''}</dd>`;
+    if (r.abuse && r.abuse.length) html += `<dt>abuse</dt><dd>${esc(r.abuse.join(', '))}</dd>`;
+    if (r.registration) html += `<dt>registered</dt><dd>${esc(r.registration)}</dd>`;
+  }
+  html += '</dl>';
+  if (info && info.loading) html += '<div class="note">looking up…</div>';
+  if (!S.caps.online) html += '<div class="note">online lookups are off (--offline)</div>';
+  if (info && info.rdap_error) html += `<div class="note">RDAP: ${esc(info.rdap_error)}</div>`;
+  if (S.asnOpen) html += asnSection(S.asnOpen);
+  if (S.caps.shodan) html += shodanSection(d.ip);
+  return html + '</div>';
 }
-
+function asnSection(asn) {
+  const a = S.asn.get(asn);
+  if (!a || a.loading) return '<div class="note">loading peering info…</div>';
+  if (a.error) return `<div class="note">${esc(a.error)}</div>`;
+  let html = `<h3>AS${esc(asn)} ${esc(a.name || '')}</h3>`;
+  const p = a.peeringdb;
+  if (p && p.found) {
+    html += `<dl class="kv"><dt>type</dt><dd>${esc(p.type || '?')}${p.scope ? ' · ' + esc(p.scope) : ''}</dd>
+      <dt>policy</dt><dd>${esc(p.policy || '?')}${p.ratio ? ' · ' + esc(p.ratio) : ''}</dd>
+      <dt>traffic</dt><dd>${esc(p.traffic || '?')}</dd><dt>prefixes</dt><dd>v4 ${esc(p.prefixes4 ?? '?')} · v6 ${esc(p.prefixes6 ?? '?')}</dd>
+      ${p.website ? `<dt>web</dt><dd>${esc(p.website)}</dd>` : ''}</dl>`;
+    if (p.ixs.length) html += `<h3>Exchanges (${p.ixs.length})</h3>` + bars(p.ixs.map((x) => [x.name, x.speed]), (n) => (n >= 1000 ? n / 1000 + 'G' : n + 'M'));
+    if (p.facilities.length) html += `<h3>Facilities (${p.facilities.length})</h3><div class="note">${p.facilities.map(esc).join(' · ')}</div>`;
+  } else if (p) html += '<div class="note">not in PeeringDB</div>';
+  const n = a.neighbours;
+  if (n) {
+    html += `<h3>BGP neighbours (${n.total}: ${n.left} upstream-side, ${n.right} downstream-side)</h3>`;
+    html += bars(n.top.map((x) => [x.asn, x.power || 0, x]), (v) => 'power ' + v, 'asnrow', (r) => r[0],
+      (r) => `${r[2].type === 'left' ? '↑' : r[2].type === 'right' ? '↓' : '·'} AS${r[0]} ${r[2].name || ''}`);
+  }
+  if (a.errors && a.errors.length) html += `<div class="note">${a.errors.map(esc).join('<br>')}</div>`;
+  return html;
+}
+function shodanSection(ip) {
+  const s = S.shodan.get(ip);
+  if (!s) return `<div class="actions"><button data-act="shodan">Shodan ${S.caps.shodan_mode === 'api' ? '' : '(InternetDB)'}</button></div>`;
+  if (s.loading) return '<div class="note">asking Shodan…</div>';
+  if (s.error) return `<div class="note">${esc(s.error)}</div>`;
+  if (!s.found) return '<div class="note">Shodan: nothing known about this IP</div>';
+  return `<h3>Shodan</h3><dl class="kv">
+    <dt>open ports</dt><dd>${(s.ports || []).map((p) => `<span class="tag">${p}${PORTS[p] ? ' ' + PORTS[p] : ''}</span>`).join('') || '—'}</dd>
+    ${s.hostnames?.length ? `<dt>hostnames</dt><dd>${s.hostnames.slice(0, 6).map(esc).join('<br>')}</dd>` : ''}
+    ${s.tags?.length ? `<dt>tags</dt><dd>${s.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</dd>` : ''}
+    ${s.org ? `<dt>org</dt><dd>${esc(s.org)}${s.isp ? ' · ' + esc(s.isp) : ''}</dd>` : ''}
+    ${s.os ? `<dt>os</dt><dd>${esc(s.os)}</dd>` : ''}
+    ${s.vulns?.length ? `<dt>CVEs</dt><dd>${s.vulns.slice(0, 20).map((v) => `<span class="tag bad">${esc(v)}</span>`).join('')}</dd>` : ''}
+    ${s.cpes?.length ? `<dt>CPE</dt><dd class="note">${s.cpes.slice(0, 8).map(esc).join('<br>')}</dd>` : ''}
+    ${s.last_update ? `<dt>scanned</dt><dd>${esc(s.last_update)}</dd>` : ''}</dl>`;
+}
+function traceSection(ip) {
+  if (!S.caps.trace) return '';
+  const t = S.traces.get(ip);
+  let html = '<div class="sect"><h3>Path</h3><div class="actions">';
+  html += t && t.status === 'running' ? '<button disabled>tracing…</button>' : `<button data-act="trace">${t ? 'Re-trace' : 'Trace route'}</button>`;
+  if (t && t.started) html += `<span class="note">${t.cached ? 'saved' : 'ran'} ${ago(t.started)}${t.history && t.history.length > 1 ? ` · ${t.history.length} runs stored` : ''}</span>`;
+  html += '</div>';
+  if (t && t.hops && t.hops.length) {
+    html += '<table class="hops">' + t.hops.map((h) => {
+      const g = h.geo || {};
+      const where = [g.city, g.cc].filter(Boolean).join(', ');
+      const as = h.asn ? `<span class="asn-link" data-asn="${h.asn}" style="color:${hashHue(h.asn)}">AS${h.asn}</span> ${esc((h.as_name || '').slice(0, 28))}` : h.private ? '<span class="note">private</span>' : h.owner ? `<span class="note">${esc(h.owner)} (unannounced)</span>` : '';
+      const rel = h.rel ? `<br><span class="tag rel-${esc(h.rel.replace(' ', '-'))}" title="BGP relationship from the previous network (RIPEstat)">→ ${esc(h.rel)}</span>` : '';
+      const ix = h.ix ? `<br><span class="tag ix" title="hop is on an IXP peering LAN (PeeringDB)">IX: ${esc(h.ix.name)}${h.ix.city ? ' · ' + esc(h.ix.city) : ''}</span>` : '';
+      return `<tr class="${h.as_change ? 'asb' : ''}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
+        `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
+    }).join('') + '</table><div class="note">Router locations come from GeoIP and are often only approximate (registered HQ).</div>';
+  } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
+  return html + '</div>';
+}
 function renderHost(d, sel) {
   const dev = sel.dev && S.devices.get(sel.dev);
   const title = dev ? dev.label : label(d);
   const g = d.geo || {};
-  const loc = [g.city, g.country].filter(Boolean).join(', ');
+  const how = { traceroute: 'placed at the last traceroute hop', edge: 'CDN edge — placed near you',
+    hostname: 'from its reverse-DNS name', registry: "registrant's address (rough)", country: 'country only, approximate' }[d.locBy || S.hosts.get(d.ip)?.locBy || g.loc_src];
+  const hh = S.hosts.get(d.ip);
+  const loc = hh?.pop ? `${hh.pop.city} — the ${hh.pop.provider} PoP serving you (${hh.pop.code}); registered ${g.country || '?'}`
+    : g.anycast || hh?.anycast ? `anycast — served from the PoP nearest you (registered ${g.country || '?'})`
+    : [g.city, g.country].filter(Boolean).join(', ') + (how ? ` (${how})` : '');
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
-  const html = `
-    <h2>${esc(title)}${kindBadge(d.kind)}</h2>
-    <div class="sub">${esc(d.ip)}</div>
-    ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) =>
-      `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
-    <h3>Identity</h3>
-    <dl class="kv">
+  $('#panel-body').innerHTML = `
+    <h2>${esc(title)}${kindBadge(d.kind)}</h2><div class="sub">${esc(d.ip)}</div>
+    ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
+    <h3>Identity</h3><dl class="kv">
+      ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
       ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</dd>` : ''}
-      ${d.kind === 'remote' ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}${g.radius ? ` <span class="empty">(±${esc(g.radius)} km)</span>` : ''}</dd>` : ''}
-      <dt>first seen</dt><dd>${ago(d.first)}</dd>
-      <dt>last seen</dt><dd>${ago(d.last)}</dd>
-    </dl>
-    <h3>Traffic · last 60s</h3>
-    <canvas class="spark" id="spark"></canvas>
-    <dl class="kv" style="margin-top:6px">
-      <dt>sent</dt><dd><span class="out">↑</span> ${fmtB(d.bytes_out)}</dd>
-      <dt>received</dt><dd><span class="in">↓</span> ${fmtB(d.bytes_in)}</dd>
-      <dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd>
-    </dl>
+      ${isRemote(d) ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}${g.radius && !hh?.pop && !hh?.edge && !hh?.anycast ? ` <span class="empty">(±${esc(g.radius)} km)</span>` : ''}</dd>` : ''}
+      <dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd></dl>
+    ${networkSection(d)}
+    ${isRemote(d) ? traceSection(d.ip) : ''}
+    <h3>Traffic · last 60s</h3><canvas class="spark" id="spark"></canvas>
+    <dl class="kv" style="margin-top:6px"><dt>sent</dt><dd><span class="out">↑</span> ${fmtB(d.bytes_out)}</dd>
+      <dt>received</dt><dd><span class="in">↓</span> ${fmtB(d.bytes_in)}</dd><dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd></dl>
+    <h3>Direction (packets)</h3>${stack(d.dirs, DIR_KEYS, (n) => n.toLocaleString())}
+    <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
+    ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
     <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
     <h3>Talking to <span class="empty">(click to jump)</span></h3>
-    ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const h = S.hosts.get(r[0]); const l = label(h); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
+    ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
     <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}`;
-  $('#panel-body').innerHTML = html;
   drawSpark($('#spark'), d.rate);
 }
-
 function renderFlow(d) {
   const la = label(d.a), lb = label(d.b);
   $('#panel-body').innerHTML = `
-    <h2>${esc(la)} ⇄ ${esc(lb)}</h2>
-    <div class="sub">${esc(d.a.ip)} ⇄ ${esc(d.b.ip)}</div>
+    <h2>${esc(la)} ⇄ ${esc(lb)}</h2><div class="sub">${esc(d.a.ip)} ⇄ ${esc(d.b.ip)}</div>
     <h3>Endpoints <span class="empty">(click to jump)</span></h3>
     <div class="chips"><span class="chip" data-switch-host="${esc(d.a.ip)}">${esc(la)}</span><span class="chip" data-switch-host="${esc(d.b.ip)}">${esc(lb)}</span></div>
-    <h3>Volume</h3>
-    <dl class="kv">
-      <dt>${esc(la).slice(0, 14)} →</dt><dd>${fmtB(d.ab)}</dd>
-      <dt>← ${esc(lb).slice(0, 14)}</dt><dd>${fmtB(d.ba)}</dd>
-      <dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd>
-      <dt>active</dt><dd>${ago(d.first)} → ${ago(d.last)}</dd>
-    </dl>
+    <h3>Volume</h3><dl class="kv">
+      <dt>${esc(la).slice(0, 14)} →</dt><dd>${fmtB(d.ab)}</dd><dt>← ${esc(lb).slice(0, 14)}</dt><dd>${fmtB(d.ba)}</dd>
+      <dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd><dt>active</dt><dd>${ago(d.first)} → ${ago(d.last)}</dd></dl>
+    <h3>Encryption</h3>${stack(d.enc, ENC_KEYS)}
+    ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
     <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
     <h3>Recent packets</h3>${pktTable(d.recent, null)}`;
 }
-
 function drawSpark(c, rate) {
+  if (!c) return;
   const w = c.clientWidth, h = c.clientHeight;
   c.width = w * DPR; c.height = h * DPR;
   const g = c.getContext('2d'); g.scale(DPR, DPR);
@@ -746,47 +1222,109 @@ function drawSpark(c, rate) {
   const max = Math.max(1, ...vals);
   g.beginPath(); g.moveTo(0, h);
   vals.forEach((v, i) => g.lineTo((i / (N - 1)) * w, h - 3 - (v / max) * (h - 8)));
-  g.lineTo(w, h); g.closePath();
-  g.fillStyle = '#38bdf833'; g.fill();
-  g.strokeStyle = '#38bdf8'; g.lineWidth = 1.2; g.stroke();
-  g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif';
-  g.fillText('peak ' + fmtBits(max * 8) + '/s', 6, 12);
+  g.lineTo(w, h); g.closePath(); g.fillStyle = '#38bdf833'; g.fill(); g.strokeStyle = '#38bdf8'; g.lineWidth = 1.2; g.stroke();
+  g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif'; g.fillText('peak ' + fmtBits(max * 8) + '/s', 6, 12);
 }
-
+function showHop(key) {
+  const d = S.hopDots.get(key);
+  select(null);
+  if (!d) return;
+  S.sel = { type: 'hop', key };
+  const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
+  const src = { geoip: 'GeoIP', hostname: 'router name', 'IATA code': 'airport code in name', 'CLLI code': 'CLLI code in name', ix: 'IX facility', rdap: 'registry address' };
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = `<h2>${esc(hopDotLabel(d))}<span class="tag">hop</span></h2>
+    <div class="sub">traceroute location · ${d.ll[1].toFixed(2)}, ${d.ll[0].toFixed(2)}</div>
+    <h3>Routers here</h3><table class="hops"><tr><th>ttl</th><th>router</th><th>network</th><th>rtt</th></tr>
+    ${rs.map((r) => `<tr><td>${esc(r.ttl ?? '')}</td><td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}</td>
+      <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>
+    <div class="sub">located by ${esc([...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', '))}</div>
+    <h3>On the path to</h3><div class="chips">${[...d.dests].map((ip) => `<span class="chip" data-goto="${esc(ip)}">${esc(S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip)}</span>`).join('')}</div>`;
+  $('#panel-body').querySelectorAll('[data-goto]').forEach((el) => el.addEventListener('click', () => select({ type: 'host', ip: el.dataset.goto })));
+}
+function showSwitch(sw) {
+  select(null);
+  if (!sw) return;
+  const ports = [...S.devices.values()].filter((d) => d.sw === sw && d.kind !== 'switch').sort((a, b) => String(a.port).localeCompare(String(b.port), undefined, { numeric: true }));
+  const ups = [...(S.swAdj.get(sw.key) || [])].map((k) => S.devices.get(k));
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = `<h2>${esc(sw.label)}${kindBadge('switch')}</h2><div class="sub">${esc(sw.sub)}</div>
+    <h3>Uplinks</h3>${ups.length ? ups.map((u) => `<div class="chip">${esc(u.label)}</div>`).join(' ') : '<div class="empty">none seen</div>'}
+    <h3>Ports (${ports.length} devices)</h3><table class="hops">${ports.map((d) => `<tr><td class="ip">${esc(d.port)}</td><td><span class="peer" data-ip="${esc(d.primary)}"><span class="lbl">${esc(d.label)}</span></span><br><span class="note">${esc(d.primary)}</span></td></tr>`).join('')}</table>
+    ${S.topo?.errors?.length ? `<div class="note">${S.topo.errors.map(esc).join('<br>')}</div>` : ''}
+    <div class="note">polled ${S.topo?.polled ? ago(S.topo.polled) : '—'} from the RouterOS REST API</div>`;
+}
+async function loadTopology() {
+  try {
+    const t = await (await fetch('/api/topology')).json();
+    if (t.disabled) return;
+    S.topo = t; S.devDirty = true;
+  } catch { /* retry next round */ }
+}
+function selectIp(ip) {
+  const h = S.hosts.get(ip);
+  const dev = h && !isRemote(h) ? S.devices.get(h.dev) : null;
+  select(dev ? { type: 'host', ip, ips: dev.ips, dev: dev.key } : { type: 'host', ip });
+}
 $('#panel-body').addEventListener('click', (e) => {
+  const act = e.target.closest('[data-act]');
+  if (act && S.sel) {
+    const ip = S.sel.ip;
+    if (act.dataset.act === 'trace') {
+      S.traces.set(ip, { status: 'running', hops: [], started: Date.now() / 1000 });
+      api(`/api/trace?ip=${encodeURIComponent(ip)}&start=1`).then((t) => S.traces.set(ip, t.error ? { status: 'error', error: t.error, hops: [] } : t));
+      setTimeout(loadRoutes, 20000); setTimeout(loadRoutes, 45000);
+    } else if (act.dataset.act === 'shodan') {
+      S.shodan.set(ip, { loading: true });
+      api(`/api/shodan?ip=${encodeURIComponent(ip)}`).then((s) => S.shodan.set(ip, s)).catch((err) => S.shodan.set(ip, { error: String(err) }));
+    }
+    refreshPanel(); return;
+  }
+  const asnEl = e.target.closest('[data-asn], .asnrow');
+  if (asnEl) {
+    const asn = +(asnEl.dataset.asn || asnEl.dataset.ip);
+    S.asnOpen = S.asnOpen === asn && asnEl.dataset.asn ? null : asn;
+    if (S.asnOpen && !S.asn.has(asn)) {
+      S.asn.set(asn, { loading: true });
+      api(`/api/asn?asn=${asn}`).then((a) => { S.asn.set(asn, a); refreshPanel(); });
+    }
+    refreshPanel(); return;
+  }
   const sw = e.target.closest('[data-switch]');
   if (sw) { S.sel.ip = sw.dataset.switch; refreshPanel(); return; }
   const sh = e.target.closest('[data-switch-host], .peer');
-  if (sh) {
-    const ip = sh.dataset.switchHost || sh.dataset.ip;
-    const h = S.hosts.get(ip);
-    const dev = h && h.kind !== 'remote' ? S.devices.get(h.dev) : null;
-    select(dev ? { type: 'host', ip, ips: dev.ips, dev: dev.key } : { type: 'host', ip });
-  }
+  if (sh) selectIp(sh.dataset.switchHost || sh.dataset.ip);
 });
 
 // ------------------------------------------------------------------ boot
 async function loadSnapshot() {
   const snap = await (await fetch('/api/snapshot')).json();
-  S.info = snap;
+  S.info = snap; S.caps = snap.caps || {};
   for (const m of snap.hosts) upsertHost(m);
   for (const [a, b] of snap.flows) linkFor(a, b).isNew = false;
   rebuildDevices();
   const mode = $('#mode');
-  mode.textContent = `${snap.mode}${snap.mode === 'live' ? ' · ' + snap.iface : ''}${snap.geo ? '' : ' · no geo db'}`;
+  const src = snap.source === 'tshark' ? 'live · ' + snap.iface : snap.source === 'flow' || snap.source === 'tzsp' ? `${snap.source} · ${snap.listen}` : snap.source;
+  mode.textContent = src + (snap.geo ? '' : ' · no geo db');
+  mode.title = `excluding udp ${(snap.excluding || []).join(', ')}` + (snap.watch?.length ? `\nwatching ${snap.watch.map((w) => w.net + (w.label ? '=' + w.label : '')).join(', ')}` : '');
   mode.className = 'pill ' + (snap.geo ? 'live' : 'warn');
+  const want = new URLSearchParams(location.hash.slice(1)).get('ip');
+  if (want && S.hosts.has(want)) { if (isRemote(S.hosts.get(want))) switchView('global'); selectIp(want); }
 }
-
 function connect() {
   const es = new EventSource('/events');
   es.onopen = () => loadSnapshot().catch(console.error);
   es.onmessage = (e) => { try { onBatch(JSON.parse(e.data)); } catch (err) { console.error(err); } };
   es.onerror = () => { const m = $('#mode'); m.textContent = 'reconnecting…'; m.className = 'pill warn'; };
 }
-
 addEventListener('resize', resize);
-buildLegend();
-resize();
-switchView(S.view);
-connect();
+$('#color').value = S.mode;
+$('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
+$('#inbound').classList.toggle('on', S.inboundOnly);
+setFade(S.fade);
+buildLegend(); resize(); switchView(S.view); connect();
+loadRoutes(); setInterval(loadRoutes, 20000);
+loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);
+locateHome(false);
+loadTopology(); setInterval(loadTopology, 30000);
 requestAnimationFrame(frame);

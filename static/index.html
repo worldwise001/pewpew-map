@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="utf-8">
-<title>pewpew — live packet map</title>
+<title>pewpew — live network map</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
 <link rel="icon" href="data:,">
@@ -15,17 +15,32 @@
 <header id="bar">
   <div class="brand"><span class="dot"></span>pewpew</div>
   <div class="seg" role="tablist">
-    <button data-view="home" title="Home network (1)">⌂ Home network</button>
-    <button data-view="global" title="Global (2)">◍ Global</button>
+    <button data-view="home" title="Home network (1)">⌂ Home</button>
+    <button data-view="global" title="Internet (2)">◍ Internet</button>
   </div>
+  <button id="globe" class="tog" title="Globe / flat map (3)">🌐 Globe</button>
+  <label class="sel" title="Colour packets by (c)">colour
+    <select id="color">
+      <option value="app">application</option>
+      <option value="transport">transport</option>
+      <option value="enc">encryption</option>
+      <option value="health">errors</option>
+      <option value="dir">direction</option>
+      <option value="cast">unicast / multicast / broadcast</option>
+    </select>
+  </label>
+  <button id="inbound" class="tog" title="Only show remote-initiated traffic (i)">⇲ Inbound only</button>
+  <button id="fade" class="tog" title="Fade dots that haven't been hit recently, or keep them all bright (d)">◐ Fade idle</button>
   <div class="stats">
     <span><b id="st-pps">0</b> pkt/s</span>
     <span><b id="st-bps">0 b</b>/s</span>
+    <span><b id="st-in">0</b> in/s</span>
     <span><b id="st-hosts">0</b> hosts</span>
   </div>
   <div class="right">
+    <a href="/hits" class="btn" title="What's been hit, over a time window">☰ Hits</a>
     <span id="mode" class="pill">connecting…</span>
-    <button id="pause" title="Pause (space)">❚❚ Pause</button>
+    <button id="pause" title="Pause (space)">❚❚</button>
   </div>
 </header>
 

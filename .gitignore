@@ -1,6 +1,28 @@
 __pycache__/
 *.pyc
-*.mmdb
+.venv/
+venv/
+
+# captures and data: may contain your traffic
 *.pcap
 *.pcapng
+*.sqlite
+*.sqlite-*
+*.db
+
+# GeoIP databases (licensed separately; bring your own)
+*.mmdb
+
+# local config / secrets
+.env
+*.env
+pewpew.conf
+contrib/systemd/pewpew.env
+
+# tooling
+.coverage
+.coverage.*
+coverage.xml
+htmlcov/
+.ruff_cache/
 .DS_Store
