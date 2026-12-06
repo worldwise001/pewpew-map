@@ -75,6 +75,12 @@ class OpenServerTest(HTTPTest):
         self.assertEqual(code, 200)
         self.assertIn("private", json.loads(body)["note"])
 
+    def test_asn_must_be_a_real_asn_number(self):
+        for bad in ("-1", "0", "4294967296", "x", "AS"):
+            with self.subTest(asn=bad):
+                self.assertEqual(self.get(f"/api/asn?asn={bad}", {"X-Pewpew": "1"})[0], 400)
+        self.assertEqual(self.get("/api/asn?asn=AS13335", {"X-Pewpew": "1"})[0], 200)
+
     def test_read_only_endpoints(self):
         for path in ("/api/routes", "/api/topology", "/api/pops", "/api/hits?window=3600&group=asn",
                      "/api/hits?group=bogus&dir=bogus&window=x", "/api/trace?ip=1.1.1.1"):

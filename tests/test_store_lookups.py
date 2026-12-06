@@ -87,6 +87,14 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(self.lk.trace("1.2.3.4")["status"], "none")
         self.assertIsNone(valid_ip("nope"))
 
+    def test_concurrent_traces_are_capped(self):
+        self.lk.offline = False
+        with mock.patch.object(self.lk, "_run_trace"):   # nothing actually runs, so they all stay "running"
+            results = [self.lk.start_trace(f"198.51.100.{i}") for i in range(lookups.MAX_TRACES + 3)]
+        self.assertEqual(sum(bool(r.get("ok")) for r in results), lookups.MAX_TRACES)
+        self.assertIn("too many", results[-1]["error"])
+        self.assertEqual(self.lk.start_trace("198.51.100.0"), {"ok": True})   # one already running is not an error
+
     def test_hop_lines(self):
         t = {"ip": "1.1.1.1", "hops": []}
         with mock.patch("threading.Thread"):

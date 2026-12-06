@@ -1324,6 +1324,8 @@ class Handler(BaseHTTPRequestHandler):
                 asn = int(q.get("asn", "").upper().removeprefix("AS"))
             except ValueError:
                 return self._json({"error": "bad asn"}, 400)
+            if not 0 < asn < 2**32:   # each distinct number costs upstream requests and a cache row
+                return self._json({"error": "bad asn"}, 400)
             return self._json(lk.asn_details(asn))
         if u.path == "/api/shodan":
             if not self._action_ok():

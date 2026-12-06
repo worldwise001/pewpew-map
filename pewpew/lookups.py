@@ -33,6 +33,7 @@ UA = "pewpew-packet-map"
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
 REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")
 DAY = 86400
+MAX_TRACES = 16   # traceroutes running at once (each is a process, a pty and a few threads)
 
 
 def valid_ip(ip):
@@ -209,6 +210,8 @@ class Lookups:
         with self.lock:
             if ip in self.running:
                 return {"ok": True}
+            if len(self.running) >= MAX_TRACES:
+                return {"error": "too many traceroutes running; try again shortly"}
             t = self.running[ip] = {"ip": ip, "status": "running", "hops": [], "started": time.time(),
                                     "finished": None, "error": ""}
         threading.Thread(target=self._run_trace, args=(t, a.version, max_hops), daemon=True).start()
