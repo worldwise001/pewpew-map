@@ -1113,3 +1113,21 @@ test('viaIsp: destinations grouped by the last ISP step they passed; those with 
   assert.deepEqual(rows.map((r) => [r.id, r.steps, r.dests]), [['r:L1', 1, ['c']], ['r:L2', 2, ['b']], ['r:L3', 3, ['a']], ['', 0, ['z']]]);
   assert.equal(rows[2].sub, '192.0.2.3');
 });
+
+test('ispRouterGraph: a trace that dies inside the ISP, to an Amazon destination, still leaves towards one Amazon cloud', () => {
+  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const dead = { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2')] };   // nothing past Bell answered
+  const routes = new Map([['203.0.113.80', dead], ['203.0.113.81', dead], ['203.0.113.82', dead], ['203.0.113.83', dead]]);
+  const hosts = new Map([
+    ['203.0.113.80', { ll: [1, 1], asn: { asn: 14618, name: 'AMAZON-AES - Amazon.com, Inc., US' } }],
+    ['203.0.113.81', { ll: [1, 1], geo: { cloud: { provider: 'aws', service: 'EC2' } } }],
+    ['203.0.113.82', { ll: [1, 1], hostname: 'ec2-203-0-113-82.compute-1.amazonaws.com' }],
+    ['203.0.113.83', { ll: [1, 1] }]]);   // unknown: stays in Other
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
+  const am = g.nodes.find((n) => n.id === 'x:AS16509'), other = g.nodes.find((n) => n.id === 'x:other');
+  assert.equal(am.label, 'Amazon (AS16509)');
+  assert.deepEqual([...am.dests].sort(), ['203.0.113.80', '203.0.113.81', '203.0.113.82']);
+  assert.deepEqual([...other.dests], ['203.0.113.83']);
+  assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // off the last Bell hop, one edge
+  assert.equal(g.links.filter((l) => l.b === 'x:AS16509').length, 1);
+});

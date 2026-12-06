@@ -675,6 +675,8 @@ const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0]
 // Amazon's networks, by what a hop says about itself (its ASN, AS name, owner or hostname): its unannounced routers and its
 // edge addresses are still Amazon's, and they all stand for one node.
 const AMAZON_ASN = new Set(['16509', '14618', '8987', '38895']);
+// A destination that is Amazon's by what the map knows of the host: its ASN, a published AWS range, or an amazonaws.com name.
+const destAmazon = (h) => !!h && (AMAZON_ASN.has(String(h.asn?.asn ?? h.asn)) || h.geo?.cloud?.provider === 'aws' || /amazonaws\.com\b/i.test(`${h.hostname || ''} ${(h.names || []).join(' ')}`));
 const isAmazon = (h) => AMAZON_ASN.has(String(h.asn)) || /amazon|amazonaws|\baws\b/i.test(`${h.as_name || ''} ${h.owner || ''} ${h.name || ''}`);
 // The way out of the house as the routers actually seen, for the home view's force graph. One node per router (by IP; one
 // per network and city when a hop has no address), linked in the order the hops were seen, so it is the observed tree of
@@ -742,6 +744,12 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       link(prev, n.id, dest); prev = n.id; i++;
     }
     const next = hs[i];
+    if (!next && destAmazon(hosts.get(dest))) {   // the trace died inside the ISP, but the destination itself is Amazon's: it left towards Amazon
+      const xa = node('x:AS16509', { kind: 'exit', asn: 16509, net: 'Amazon (AS16509)', entries: new Map() });
+      touch(xa, dest, w, []);
+      link(prev, xa.id, dest);
+      continue;
+    }
     if (!next) {   // never left the ISP's own routers, or no usable hop at all: the catch-all, hung off the gateway (WAN)
       const xo = node('x:other', { kind: 'exit', asn: null, net: 'Other', other: true, entries: new Map() });
       touch(xo, dest, w, []);
