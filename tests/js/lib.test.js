@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -935,4 +935,56 @@ test('ispRouterGraph: a tail of silent hops after the last ISP router makes no n
   assert.deepEqual(g.nodes.filter((n) => n.kind === 'router').map((n) => n.id).sort(), ['r:L1', 'r:L2']);   // the silent hops are not nodes
   assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS6939'));   // the leaf still hangs off the last answering hop
   assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // as does the destination known only by its own network
+});
+
+test('ispRouterGraph (layers): steps of 2..cap routers expand into one node per router, larger ones stay one node until toggled, with a "more" node past the cap', () => {
+  const b = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const he = { ttl: 9, ip: '198.51.100.1', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' };
+  const mk = (i, mid, last) => [`203.0.113.${i}`, { chain: [b(2, '192.0.2.1'), b(3, mid), b(4, last), he] }];
+  const routes = new Map([mk(1, '192.0.2.10', '192.0.2.20'), mk(2, '192.0.2.11', '192.0.2.21'), mk(3, '192.0.2.10', '192.0.2.22'), mk(4, '192.0.2.10', '192.0.2.23'), mk(5, '192.0.2.11', '192.0.2.24')]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 3 });
+  const ids = g.nodes.filter((n) => n.kind !== 'exit').map((n) => n.id).sort();
+  // step 1: one router (a plain step node); step 2: two routers (expanded); step 3: five routers (over the cap: one node)
+  assert.deepEqual(ids, ['r:192.0.2.10', 'r:192.0.2.11', 'r:L1', 'r:L3']);
+  const has = (a, b) => g.links.some((l) => l.a === a && l.b === b);
+  assert.ok(has('r:L1', 'r:192.0.2.10') && has('r:L1', 'r:192.0.2.11') && has('r:192.0.2.10', 'r:L3') && has('r:192.0.2.11', 'r:L3'));   // observed paths only
+  const r10 = g.nodes.find((n) => n.id === 'r:192.0.2.10');
+  assert.deepEqual([r10.layer, r10.label, r10.sub, r10.dests.size], [2, '192.0.2.10', '', 3]);
+  assert.equal(g.nodes.find((n) => n.id === 'r:L3').n, 5);
+  assert.equal(g.links.filter((l) => l.b === 'x:AS6939').length, 1);
+  // toggle step 3 open: the busiest 3 routers show, the other 2 are one "more" node that lists them
+  const t = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 3, toggled: new Set([3]) });
+  const l3 = t.nodes.filter((n) => n.layer === 3);
+  assert.equal(l3.filter((n) => n.kind === 'router').length, 3);
+  const more = l3.find((n) => n.kind === 'more');
+  assert.deepEqual([more.label, more.ips.length, more.dests.size], ['+2 more', 2, 2]);
+  // toggle step 2 closed: it collapses to one node
+  const c = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 3, toggled: new Set([2]) });
+  assert.ok(c.nodes.some((n) => n.id === 'r:L2' && n.n === 2));
+});
+
+test('ispLayers: rows stacked upward by step and centred on the trunk, routers ordered under their predecessors, clouds on the top row, stable under insertion', () => {
+  const nd = (id, layer, kind = 'router') => ({ id, kind, layer, dests: new Set(['d']), ttls: [] });
+  const L = (a, b) => ({ a, b, dests: new Set(['d']) });
+  const mk = (extra = []) => ({ nodes: [nd('wan', 0, 'wan'), nd('r:a', 1), nd('r:b', 2), nd('r:c', 2), nd('r:d', 3), nd('m:L3', 3, 'more'), nd('x:A', 4, 'exit'), nd('x:B', 4, 'exit'), ...extra],
+    links: [L('wan', 'r:a'), L('r:a', 'r:b'), L('r:a', 'r:c'), L('r:b', 'r:d'), L('r:c', 'm:L3'), L('r:d', 'x:A'), L('m:L3', 'x:B')] });
+  const sp = ispLayers(mk(), { x: 400, y: 600 }, 400, { w: 800, top: 40, margin: 40, minGap: 34 });
+  assert.deepEqual([sp.get('wan').x, sp.get('wan').y], [400, 600]);
+  assert.equal(sp.get('r:a').x, 400);   // a one-router row sits on the trunk
+  assert.ok(sp.get('r:a').y < 600 && sp.get('r:b').y < sp.get('r:a').y && sp.get('r:d').y < sp.get('r:b').y && sp.get('r:b').y === sp.get('r:c').y);
+  assert.ok(sp.get('r:b').x < 400 && sp.get('r:c').x > 400 && Math.abs(sp.get('r:b').x + sp.get('r:c').x - 800) < 1e-9);   // two routers, centred
+  assert.ok(sp.get('r:d').x < sp.get('m:L3').x);   // the "more" node is last
+  assert.ok(sp.get('x:A').y < sp.get('r:d').y && sp.get('x:A').y === sp.get('x:B').y);   // clouds on the top row
+  assert.ok(sp.get('x:A').x < sp.get('x:B').x);   // ordered under their parents
+  // a wide row still fits the box
+  const wide = { nodes: [nd('wan', 0, 'wan'), ...Array.from({ length: 9 }, (_, i) => nd('r:' + i, 1))], links: Array.from({ length: 9 }, (_, i) => L('wan', 'r:' + i)) };
+  const sw = ispLayers(wide, { x: 300, y: 300 }, 300, { w: 600, top: 40, margin: 30 });
+  const xs = [...sw.values()].map((p) => p.x);
+  assert.ok(Math.min(...xs) >= 30 - 1e-9 && Math.max(...xs) <= 570 + 1e-9);
+  // inserting a router in one row leaves other rows and the trunk where they were
+  const sp2 = ispLayers({ nodes: [...mk().nodes, nd('r:bb', 2)], links: [...mk().links, L('r:a', 'r:bb')] }, { x: 400, y: 600 }, 400, { w: 800, top: 40, margin: 40, minGap: 34 });
+  assert.equal(sp2.get('r:a').x, sp.get('r:a').x);
+  assert.equal(sp2.get('r:d').y, sp.get('r:d').y);
+  assert.deepEqual([...ispLayers(mk(), { x: 400, y: 600 }, 400, { w: 800, top: 40, margin: 40, minGap: 34 })], [...sp]);   // same graph, same spots
 });
