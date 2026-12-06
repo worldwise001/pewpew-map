@@ -83,7 +83,7 @@ const S = {
   zt: { home: d3.zoomIdentity, flat: d3.zoomIdentity, globe: d3.zoomIdentity },
   rot: [0, -20], gz: 1, lastInteract: 0,
   home: store('home', null) || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
-  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', buckets: new Map(), devDirty: true,
+  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', fan: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
@@ -192,9 +192,8 @@ function placeGlobal(h) {
     : route ? route.path[route.path.length - 1]
     : g.lat != null ? [g.lon, g.lat] : UNLOCATED;
   const key = base[0].toFixed(1) + ',' + base[1].toFixed(1);
-  if (h.bkey !== key) { h.bkey = key; h.slot = S.buckets.get(key) || 0; S.buckets.set(key, h.slot + 1); }
-  const a = h.slot * 2.4, r = 0.25 * Math.sqrt(h.slot);
-  h.ll = [base[0] + r * Math.cos(a), base[1] + r * Math.sin(a)];
+  h.bkey = key;   // hosts with the same key stack on one dot; clicking it fans them out (see dotPos)
+  h.ll = base;
   [h.gx, h.gy] = flat(h.ll);
 }
 // a host the map can show right now (country-only hosts are hidden unless "approximate" is on)
@@ -540,7 +539,6 @@ setInterval(() => {
   if (cutoff <= 0) return;
   for (const [k, l] of S.links) if (l.last < cutoff) S.links.delete(k);
   for (const [ip, h] of S.hosts) if (isRemote(h) && h.seen < cutoff && !selHas(ip)) S.hosts.delete(ip);
-  if (S.buckets.size > 5000) S.buckets.clear();
 }, 60e3);
 
 // ------------------------------------------------------------------ infrastructure overlay
@@ -796,6 +794,32 @@ function drawFlat(now, k) {
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawLinksAndDots(now, k);
 }
+// Hosts placed at the same spot (one city, one PoP) share a single dot with a count. Clicking it fans
+// them out around the spot so each can be inspected; clicking empty map folds them back.
+let clusters = new Map();   // location key -> visible hosts there, rebuilt every frame
+const visibleRemote = (h, cut) => isRemote(h) && h.seen >= cut && shown(h) && (!S.inboundOnly || h.inb);
+function rebuildClusters(cut) {
+  clusters = new Map();
+  for (const h of S.hosts.values()) {
+    if (!visibleRemote(h, cut)) continue;
+    let c = clusters.get(h.bkey);
+    if (!c) clusters.set(h.bkey, c = []);
+    c.push(h);
+  }
+  for (const c of clusters.values()) if (c.length > 1) c.sort((a, b) => (a.ip < b.ip ? -1 : 1));  // stable fan order
+  if (S.fan && !clusters.has(S.fan)) S.fan = null;
+}
+const clusterOf = (h) => clusters.get(h.bkey);
+const isFanned = (h) => S.fan === h.bkey && (clusterOf(h)?.length || 0) > 1;
+function dotPos(h, k) {   // where a host's dot is drawn: its spot, or its seat in a fanned-out cluster
+  const p = pt(h.ll); if (!p) return null;
+  if (!isFanned(h)) return p;
+  const i = clusterOf(h).indexOf(h), rr = (18 + 12 * Math.sqrt(i)) / k, a = i * 2.39996;  // sunflower spiral
+  return [p[0] + rr * Math.cos(a), p[1] + rr * Math.sin(a)];
+}
+// the dot that stands for a folded cluster: its busiest host
+const clusterLead = (c) => c.reduce((a, b) => (b.act > a.act || selHas(b.ip) ? b : a));
+
 function drawLinksAndDots(now, k) {
   const sk = Math.sqrt(k), selOn = !!S.sel;
   for (const l of S.links.values()) {
@@ -812,11 +836,18 @@ function drawLinksAndDots(now, k) {
   if (S.follow) drawHopDots(k);
   ctx.globalCompositeOperation = 'lighter';
   const cut = idleCut();
-  for (const h of S.hosts.values()) {
-    if (!isRemote(h) || h.seen < cut || !shown(h)) continue;
-    if (S.inboundOnly && !h.inb) continue;
-    const p = pt(h.ll); if (!p) continue;
-    const r = (1.6 + Math.min(4, h.act * 0.9)) / sk;
+  rebuildClusters(cut);
+  if (S.fan) {   // spokes from the shared spot to each fanned-out dot
+    const c = clusters.get(S.fan), p0 = c && pt(c[0].ll);
+    if (p0) {
+      ctx.strokeStyle = '#94a3b855'; ctx.lineWidth = 0.8 / k; ctx.beginPath();
+      for (const h of c) { const p = dotPos(h, k); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p[0], p[1]); }
+      ctx.stroke();
+    }
+  }
+  for (const c of clusters.values()) for (const h of (c.length > 1 && S.fan !== c[0].bkey ? [clusterLead(c)] : c)) {
+    const p = dotPos(h, k); if (!p) continue;
+    const r = (1.6 + Math.min(4, (c.length > 1 && !isFanned(h) ? c.reduce((a, x) => a + x.act, 0) : h.act) * 0.9)) / sk;
     const dim = selOn && !selHas(h.ip) && !(S.sel.type === 'host' && S.sel.peers?.has(h.ip));
     const col = remoteDotColor(h), f = selHas(h.ip) ? 1 : freshness(h.seen, now);
     ctx.fillStyle = alpha(col, (dim ? 0.25 : 0.9) * f);
@@ -855,16 +886,19 @@ function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
-  const top = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (h.act > 0.5 || selHas(h.ip)) && (!S.inboundOnly || h.inb))
-    .sort((a, b) => b.act - a.act).slice(0, 14);
+  const k = z ? z.k : 1;
+  const top = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (h.act > 0.5 || selHas(h.ip) || isFanned(h)) && (!S.inboundOnly || h.inb))
+    .filter((h) => { const c = clusterOf(h); return !c || c.length < 2 || isFanned(h) || clusterLead(c) === h; })
+    .sort((a, b) => isFanned(b) - isFanned(a) || b.act - a.act).slice(0, S.fan ? 40 : 14);
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
   for (const h of top) {
-    const p = pt(h.ll); if (!p) continue;
+    const p = dotPos(h, k); if (!p) continue;
     const s = toScreen(p, z), x = s[0] + 7, y = s[1] - 7;
-    if (placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
+    if (!isFanned(h) && placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
     placed.push([x, y]);
-    const t = `${label(h)} · ${locTag(h)[0]}`;
+    const c = clusterOf(h), more = c && c.length > 1 && !isFanned(h) ? ` +${c.length - 1}` : '';
+    const t = isFanned(h) ? label(h) : `${label(h)}${more} · ${locTag(h)[0]}`;
     ctx.fillStyle = '#04060cbb'; ctx.fillRect(x - 2, y - 7, ctx.measureText(t).width + 4, 14);
     ctx.fillStyle = selHas(h.ip) ? '#fff' : '#fda4af'; ctx.fillText(t, x, y);
   }
@@ -1030,17 +1064,21 @@ function hitTest(mx, my) {
     const z = scene === 'flat' ? S.zt.flat : null;
     const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
     const k = z ? z.k : 1, tol = 9 / k;
-    const hp = pt(S.home);
-    if (hp && Math.hypot(wx - hp[0], wy - hp[1]) < tol * 1.3) return { type: 'home' };
+    const hp = pt(S.home), homeD = hp ? Math.hypot(wx - hp[0], wy - hp[1]) : Infinity;
     let best = null, bd = tol;
     const cut = idleCut();
+    rebuildClusters(cut);
     for (const h of S.hosts.values()) {
-      if (!isRemote(h) || h.seen < cut || !shown(h) || (S.inboundOnly && !h.inb)) continue;
-      const p = pt(h.ll); if (!p) continue;
-      const d = Math.hypot(wx - p[0], wy - p[1]);
+      if (!visibleRemote(h, cut)) continue;
+      const p = dotPos(h, k); if (!p) continue;
+      const d = Math.hypot(wx - p[0], wy - p[1]) - (isFanned(h) ? tol * 0.5 : 0);  // fanned dots win over what's under them
       if (d < bd) { bd = d; best = h; }
     }
-    if (best) return { type: 'host', ip: best.ip };
+    if (homeD < tol * 1.3 && homeD <= bd) return { type: 'home' };   // nearest wins: CDN/edge dots sit close to home
+    if (best) {
+      const c = clusterOf(best);
+      return c && c.length > 1 && !isFanned(best) ? { type: 'cluster', key: best.bkey, n: c.length } : { type: 'host', ip: best.ip };
+    }
     if (S.follow) {
       let bh = null; bd = tol;
       for (const d of S.hopDots.values()) {
@@ -1097,7 +1135,8 @@ cv.addEventListener('click', (e) => {
     return;
   }
   const hit = hitTest(e.clientX, e.clientY);
-  if (!hit) return select(null);
+  if (!hit) { S.fan = null; return select(null); }
+  if (hit.type === 'cluster') { S.fan = hit.key; return; }
   if (hit.type === 'home') {
     const selfDev = S.devices.get('self');
     return select(selfDev ? { type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' } : null);
@@ -1135,6 +1174,12 @@ cv.addEventListener('mousemove', (e) => {
         `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => r.geo_src || 'geoip'))].join(', '))}</span>` +
         `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
     }
+  }
+  else if (hit.type === 'cluster') {
+    const c = clusters.get(hit.key) || [];
+    html = `<b>${c.length} hosts here</b> · click to spread them out<br>` +
+      c.slice().sort((a, b) => b.act - a.act).slice(0, 6).map((h) => `<span class="ip">${esc(label(h))}</span>`).join('<br>') +
+      (c.length > 6 ? `<br><span class="ip">…and ${c.length - 6} more</span>` : '');
   }
   else if (hit.type === 'ix' || hit.type === 'fac') {
     const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
