@@ -344,6 +344,19 @@ class GeoHintStateTest(unittest.TestCase):
         self.assertEqual((g["city"], g["loc_src"]), ("Toronto", "hostname"))
         self.assertEqual(geo.lookup.return_value["radius"], 1000)   # the shared GeoIP cache entry is untouched
 
+    def test_he_router_lands_in_toronto_not_florida(self):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        geo = mock.Mock()
+        geo.lookup.return_value = {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}
+        st = server.State(geo, Store(os.path.join(tmp.name, "he.sqlite")), {"192.168.1.10"}, None,
+                          {"udp": set(), "tcp_self": set()})
+        st.ingest(rec("192.168.1.10", "216.66.24.130", 50000, 443))
+        with mock.patch("socket.gethostbyaddr", return_value=("hundredgige0-0-0-7.core3.tor2.he.net", [], [])):
+            st._ptr("216.66.24.130")
+        self.assertEqual(st.host_meta(["216.66.24.130"])["216.66.24.130"]["geo"]["city"], "Toronto")
+
     def test_strong_ptr_name_beats_precise_wrong_geoip(self):
         from unittest import mock
         tmp = tempfile.TemporaryDirectory()

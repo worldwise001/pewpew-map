@@ -4,7 +4,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pewpew import cloud, geohint, hints
+import pewpath
+
+from pewpew import cloud
 from pewpew.geo import Geo
 
 AWS = {"prefixes": [
@@ -67,39 +69,27 @@ class CloudTest(unittest.TestCase):
 
 
 class HintsTest(unittest.TestCase):
-    def tearDown(self):
-        geohint.RULES = None
+    """The hints schema and shipped rules are tested in pewpath; here: pewpew builds its prefix table from them."""
 
-    def test_shipped_file_is_generic_and_valid(self):
-        h = hints.Hints().load([hints.DEFAULT_FILES[0]])
-        self.assertEqual(h.errors, [])
-        self.assertTrue(h.rules and h.edge_asns)
-        self.assertEqual(h.prefixes, [])   # shipped hints never pin specific addresses
-
-    def test_rules_asns_and_prefixes(self):
+    def test_prefix_hints_beat_geoip(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "mine.json")
             with open(p, "w") as fh:
-                json.dump({"asn": {"AS64500": {"kind": "edge"}, "64501": {"city": "Toronto", "cc": "CA"}, "x": {}},
-                           "prefix": {"203.0.113.0/24": {"lat": 1.5, "lon": 2.5, "label": "my vps"},
-                                      "198.51.100.0/24": {"city": "Nowhere"}},
-                           "hostname": [{"pattern": "^site-([a-z]{3})\\d", "iata": 1}, {"pattern": "("}]}, fh)
-            h = hints.load([p])
-        self.assertIn(64500, h.edge_asns)
-        self.assertEqual(h.asn_places[64501]["city"], "Toronto")
-        self.assertEqual(len(h.errors), 3)          # bad asn, unknown city, bad regex
-        self.assertEqual(geohint.from_hostname("site-fra2.example.net")[0]["city"], "Frankfurt")
-        self.assertEqual(geohint.from_hostname("derp21b.tailscale.com")[0]["city"], "Toronto")
-        g = Geo(None, None)
-        g.hints = h
+                json.dump({"prefix": {"203.0.113.0/24": {"lat": 1.5, "lon": 2.5, "label": "my vps"}}}, fh)
+            h = pewpath.load([p])
+        self.assertEqual(h.errors, ())
+        g = Geo(None, None, hints=h)
         hit = g.lookup("203.0.113.9")
         self.assertEqual((hit["lat"], hit["loc_src"]), (1.5, "hint"))
+        self.assertNotIn("loc_src", Geo(None, None).lookup("203.0.113.9"))   # default hints pin nothing
 
-    def test_shipped_rules(self):
-        hints.load()
-        for name, city in (("derp15c.tailscale.com", "Johannesburg"), ("uschi6-vip-xdc-fx-104.aaplimg.com", "Chicago"),
-                           ("ec2-3-14-210-135.us-east-2.compute.amazonaws.com", "Columbus")):
-            self.assertEqual(geohint.from_hostname(name)[0]["city"], city)
+    def test_extra_hints_file_reaches_hostname_rules(self):
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "mine.json")
+            with open(p, "w") as fh:
+                json.dump({"hostname": [{"pattern": "^site-([a-z]{3})\\d", "iata": 1}]}, fh)
+            h = pewpath.load([p])
+        self.assertEqual(pewpath.from_hostname("site-fra2.example.net", hints=h)[0]["city"], "Frankfurt")
 
 
 if __name__ == "__main__":

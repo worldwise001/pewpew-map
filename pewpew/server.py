@@ -34,7 +34,10 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import autotrace, cloud, collectors, geohint, hints, infra, mikrotik, pops
+import pewpath
+from pewpath import geohint
+
+from . import autotrace, cloud, collectors, infra, mikrotik, pops
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -303,11 +306,11 @@ class Host:
 # Not cloud *hosting* ASNs (AWS 16509/14618, GCP 396982, Azure 8075): VMs live in a region, which
 # cloud.py places from the providers' published ranges.
 EDGE_ASNS = {15169, 54113, 13335, 209242, 32934, 714, 6185}   # plus every "kind": "edge" ASN in hints.json
-HINTS = hints.Hints()
 
 
 class State:
-    def __init__(self, geo, store, self_ips, gateway, exclude, watch=()):
+    def __init__(self, geo, store, self_ips, gateway, exclude, watch=(), hints=None):
+        self.hints = hints or pewpath.hints.default()   # pewpath.Hints, passed explicitly to every inference
         self.lock = threading.Lock()
         self.watch = list(watch)          # [(ip_network, label)]
         self.m_traffic = collections.Counter()   # (dir, enc, tr) -> [pkts, bytes] via two counters
@@ -377,16 +380,16 @@ class State:
         if not geohint.is_coarse(g):
             # a precise-looking GeoIP fix is often the owner's registered address: a strong reverse-DNS
             # name (core3.tor2.he.net) that puts the host somewhere else wins
-            place, how = geohint.from_hostname(ptr) if ptr else (None, None)
+            place, how = pewpath.from_hostname(ptr, hints=self.hints) if ptr else (None, None)
             if place and geohint.contradicts(g, place):
                 h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
                              cc=place["cc"], loc_src="hostname", loc_how=how)
                 self.dirty_meta.add(h.ip)
             return
         for name in ([ptr] if ptr else []) + list(h.names):
-            place, how = geohint.from_hostname(name)  # strong hints stand alone: the cc may be the registrant's
+            place, how = pewpath.from_hostname(name, hints=self.hints)  # strong hints stand alone: the cc may be the registrant's
             if not place and g.get("cc"):
-                place, how = geohint.from_hostname(name, g["cc"])
+                place, how = pewpath.from_hostname(name, g["cc"], hints=self.hints)
             if place:
                 h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
                              cc=place["cc"], loc_src="hostname", loc_how=how)
@@ -429,7 +432,7 @@ class State:
                             h.asn = {"asn": a["asn"], "name": a.get("name", "")}
                             self.dirty_meta.add(ip)
                         g = h.geo or {}
-                        ap = HINTS.asn_places.get(a["asn"]) if a else None
+                        ap = self.hints.asn_places.get(a["asn"]) if a else None
                         if ap and geohint.is_coarse(g) and g.get("loc_src") in (None, "country", "edge"):
                             h.geo = dict(g, lat=ap["lat"], lon=ap["lon"], radius=100, city=ap["city"], cc=ap["cc"],
                                          loc_src="asn")
@@ -1281,7 +1284,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(self.infra.get() if self.infra else {"cables": [], "ixps": [], "facilities": [], "landings": []})
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
-                               "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(HINTS.anycast_asns),
+                               "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(lk.hints.anycast_asns),
                                "me": self.pops.whereami() if self.pops else None})
         if u.path == "/api/ipinfo":
             if not self._action_ok():
@@ -1461,21 +1464,19 @@ def main():
     else:
         self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, ROOT)
-    geo = Geo(city, asn)
-    global HINTS
-    HINTS = hints.load(args.hints)
+    HINTS = pewpath.load(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
     EDGE_ASNS.update(HINTS.edge_asns)
-    geo.hints = HINTS
+    geo = Geo(city, asn, hints=HINTS)
     for e in HINTS.errors:
         print(f"hints: {e}", file=sys.stderr)
     store = Store(args.db)
     state = State(geo, store, self_ips, gw,
-                  {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch)
+                  {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch, hints=HINTS)
     if args.source == "demo":
         state.self_name = "demo-laptop"
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
-    lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan)
+    lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS)
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
