@@ -121,6 +121,29 @@ class StateTest(unittest.TestCase):
         self.ingest(rec("192.168.1.44", me, 5353, 5353, proto="MDNS", tr="udp", qname="tv.local", answers=["192.168.1.44"]))
         self.assertNotIn((me, "192.168.1.44"), self.st.client_dns)
 
+    def test_own_traceroute_packets_are_left_off_the_map(self):
+        me, target, hop = "192.168.1.10", "93.184.216.34", "198.51.100.7"
+        probe = rec(me, target, 50000, 33435, proto="UDP", tr="udp")
+        reply = rec(hop, me, proto="ICMP", tr=None, icmp_type=11)
+        done = rec(target, me, proto="ICMP", tr=None, icmp_type=3)
+
+        class Lk:
+            targets = set()
+            offline = True
+
+            def tracing_targets(self):
+                return self.targets
+        self.st.lookups = Lk()
+        self.ingest(probe, reply, done)               # no trace running: ordinary traffic
+        self.assertIn(hop, self.st.hosts)
+        self.st = server.State(Geo(None, None), self.store, {me}, "192.168.1.1", {"udp": set(), "tcp_self": set()}, [])
+        Lk.targets = {target}
+        self.st.lookups = Lk()
+        self.ingest(probe, reply, done)
+        self.assertEqual((self.st.excluded, sorted(self.st.hosts)), (3, []))
+        self.ingest(rec(me, target, 50001, 443, proto="TLSv1.3"))   # real traffic to the same host still counts
+        self.assertIn(target, self.st.hosts)
+
     def test_unspecified_source_is_the_device_that_owns_the_mac(self):
         mac = "02:00:00:00:00:01"
         self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, smac=mac))

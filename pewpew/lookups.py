@@ -155,6 +155,7 @@ class Lookups:
         self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
         self.lock = threading.Lock()
         self.running = {}      # ip -> live trace dict
+        self.ended = {}        # ip -> when its last trace finished (a short while, for stray replies)
         self.as_names = {}
         self.tool4 = shutil.which("traceroute") or "/usr/sbin/traceroute"
         self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
@@ -390,6 +391,16 @@ class Lookups:
         t["id"] = self.store.save_trace(t)
         with self.lock:
             self.running.pop(t["ip"], None)
+            now = time.time()
+            self.ended[t["ip"]] = now
+            for ip in [ip for ip, at in self.ended.items() if now - at > 120]:
+                del self.ended[ip]
+
+    def tracing_targets(self, grace=8):
+        """IPs we are tracing now or finished tracing within `grace` seconds: their probes and replies are ours."""
+        now = time.time()
+        with self.lock:
+            return set(self.running) | {ip for ip, at in self.ended.items() if now - at < grace}
 
     def _hop_line(self, t, line):
         m = HOP_RE.match(line)
