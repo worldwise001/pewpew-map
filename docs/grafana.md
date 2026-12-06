@@ -12,7 +12,7 @@
 
 ## Globe panel
 
-The globe panel is an iframe. Grafana only renders it with `disable_sanitize_html = true` under `[panels]` in `grafana.ini`.
+The globe panel is an iframe. Grafana renders it only with `disable_sanitize_html = true` under `[panels]` in `grafana.ini`.
 
 The iframe URL accepts:
 
@@ -26,6 +26,8 @@ The iframe URL accepts:
 | `bg=transparent` | transparent background |
 | `routes=0` | don't follow traceroute paths |
 | `fade=0` | don't fade idle dots |
-| `infra=0` | no cables, IXPs and facilities overlay |
+| `infra=1`, `infra=0` | cables, IXPs and facilities overlay on or off |
+| `backbone=1`, `backbone=0` | observed backbone routes overlay on or off |
+| `approx=1`, `approx=0` | show or hide unplaced (country-only) hosts |
 
-To pin the home location in the embed, add `lat` and `lon`: see [Home location](configuration.md#home-location).
+Without a parameter, each overlay keeps the choice saved in that browser. To pin the home location in the embed, add `lat` and `lon`: see [Home location](configuration.md#home-location).

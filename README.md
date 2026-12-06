@@ -6,16 +6,16 @@
 [![Python](https://img.shields.io/pypi/pyversions/pewpew-map)](https://pypi.org/project/pewpew-map/)
 [![License: MIT](https://img.shields.io/github/license/worldwise001/pewpew-map)](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE)
 
-A live "pew pew" map of your network. Every packet or flow is drawn as a shot flying between your home and where it went.
+A live "pew pew" map of your network. pewpew draws every packet or flow as a shot flying between your home and the host at the other end.
 
 > [!WARNING]
-> **Experimental, and written almost entirely by an AI (Claude) under human direction.** It has unit tests and has been run against real traffic (tshark capture), but it hasn't had a careful human review. **The MikroTik options (IPFIX/NetFlow from Traffic Flow, the TZSP stream, the REST topology poller) haven't been tested on real hardware yet.** Read the code before pointing it at anything you care about, and don't expose it to the internet.
+> **Experimental, and written almost entirely by an AI (Claude) under human direction.** It has unit tests and has run against real traffic (tshark capture), but no human has reviewed it carefully. **Nobody has tested the MikroTik options on real hardware yet** (IPFIX/NetFlow from Traffic Flow, the TZSP stream, the REST topology poller). Read the code before you point it at anything you care about, and don't expose it to the internet.
 
 ![Globe view with demo traffic](https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/globe.jpg)
 
 It has three views:
 
-- **Internet**: remote hosts on a 3D globe or a flat world map, with shots following the traceroute path when one is known.
+- **Internet**: remote hosts on a 3D globe or a flat world map. Shots follow the traceroute path when pewpew knows one.
 - **Home**: a graph of the devices on your LAN.
 - **Hits**: what was hit over a window from 15 minutes to 7 days.
 
@@ -34,7 +34,7 @@ uv tool install pewpew-map    # or: pipx install pewpew-map, pip install pewpew-
 pewpew-map --demo
 ```
 
-Open <http://127.0.0.1:8765> to look around with made-up traffic. Stop it with **Ctrl-C**. Python 3.10 or later; [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
+Open <http://127.0.0.1:8765> to look around with made-up traffic. Stop it with **Ctrl-C**. pewpew needs Python 3.10 or later; [uv](https://docs.astral.sh/uv/) fetches one if you don't have it.
 
 From a clone, `uv run` does the setup:
 
@@ -43,7 +43,7 @@ git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
 uv run pewpew-map --demo
 ```
 
-To watch your own traffic, install `tshark` (part of Wireshark) and run `pewpew-map`. It captures on the interface that holds your default route, and needs capture rights. Pick another with `-i`, for example `pewpew-map -i en0`.
+To watch your own traffic, install `tshark` (part of Wireshark) and run `pewpew-map`. It needs capture rights, and captures on the interface that holds your default route. Pick another with `-i`, for example `pewpew-map -i en0`.
 
 To place remote hosts on the map, download the free MaxMind GeoLite2 City and ASN databases and pass them in:
 
@@ -68,7 +68,7 @@ Reference, to look something up:
 
 Background, to understand what you see:
 
-- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, colour modes, homelab inbound mode, overlays
+- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels, colour modes, homelab inbound mode, the infrastructure and backbone overlays
 - [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md): why a dot is where it is, and the hints file
 - [Privacy and security](https://github.com/worldwise001/pewpew-map/blob/main/docs/privacy.md): what is stored and what leaves your machine
 

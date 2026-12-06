@@ -123,7 +123,7 @@ It uses every database it finds in these places, in this order:
 - the directory in `PEWPEW_GEOIP_DIR`
 - the usual system GeoIP directories (`/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP`, `/usr/share/GeoIP`, `/var/lib/GeoIP`)
 
-You can give several City databases, for example GeoLite2 and a second provider's file. pewpew looks an address up in each. Where they agree the place is more credible; where they disagree by more than 300 km it is not drawn as precise.
+You can give several City databases, for example GeoLite2 and a second provider's file. pewpew looks an address up in each. Agreement makes the place more credible. When they disagree by more than 300 km, pewpew does not draw the place as precise.
 
 ## Keys
 
@@ -158,4 +158,4 @@ pewpew uses, best first:
 
 Press `l` to ask the browser for your location again.
 
-To pin home from the URL instead (handy for a Grafana embed or a shared screenshot), add `?lat=37.77&lon=-122.42`.
+To pin home from the URL instead, add `?lat=37.77&lon=-122.42`. This suits a Grafana embed or a shared screenshot.

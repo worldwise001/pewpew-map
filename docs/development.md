@@ -31,7 +31,7 @@ uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/gith
 
 ## Frontend code layout
 
-Frontend logic that can be pure (marker scale, device labels, panel back-stack, ...) lives in `pewpew/static/lib.js`. It is loaded by `index.html` before `app.js` and `require`d by the tests.
+Frontend logic that can be pure lives in `pewpew/static/lib.js`: marker scale, device labels, the panel back-stack, badge order, backbone edges. `index.html` loads it before `app.js`, and the tests `require` it.
 
 ## CI
 
@@ -54,7 +54,7 @@ Notes for AI coding agents: [AGENTS.md](../AGENTS.md).
 
 ## Reference data sources
 
-Slow-changing reference data (cables, IXPs, provider datacenters) is kept fresh by one scheduler, `pewpew/refresh.py`. A source is four things:
+One scheduler, `pewpew/refresh.py`, keeps slow-changing reference data fresh (cables, IXPs, provider datacenters). A source is a name, a `fetch`, a `build` and a TTL:
 
 ```python
 from . import refresh
@@ -69,10 +69,20 @@ SOURCE = refresh.Source("my-source", fetch, build, ttl=refresh.DEFAULT_TTL, vers
                         note="who is contacted, for docs")
 ```
 
-To add one: define `SOURCE` in its module, add it to the list passed to `refresh.Refresher(...)` in `server.py` (only when it should run: never with `--offline`, and say in `docs/privacy.md` what it sends), read it with `refresher.get("my-source")`, and add a row to `docs/privacy.md`. Route PeeringDB calls through `lookups.PeeringDB`.
+To add a source:
 
-- The raw payload is stored in the SQLite `cache` table (kind `source`, key `name:v<version>`) with its fetch time, and rebuilt at startup, so improving `build` (or upgrading pewpath) reinterprets old data without refetching. Bump `version` only when the raw shape changes; old rows are then ignored.
-- One source is fetched per tick, after a random start-up delay. A failure keeps the previous object, backs off exponentially (5 min doubling to 6 h) and never retries in a loop. Payloads over 64 MB are refused.
-- A long, polite crawl (the opt-in `cable-details` source) saves its own progress and raises `refresh.Partial(message, delay)` after each chunk: the scheduler shows the message as the status and comes back after `delay` seconds, without counting a failure or backing off. Any other exception is a failure.
-- Tests never touch the network: build a `Refresher` with a fake store, a fake clock, a fake rng and fake sources, and call `tick()` (see `tests/test_refresh.py`). Stub `lookups.PeeringDB.get` for PeeringDB sources.
-- `/api/info` reports `sources`: name, ttl, fetched_at, age, stale, ok, error, fails, next_due, note. `stale` is true when the stored copy is older than the source's ttl (default `refresh.DEFAULT_TTL`, 7 days); the stale copy keeps being served while a refresh is pending or failing.
+1. Define `SOURCE` in its module.
+2. Add it to the list passed to `refresh.Refresher(...)` in `server.py`, only when it should run. It must never run with `--offline`.
+3. Read it with `refresher.get("my-source")`.
+4. Add a row to `docs/privacy.md` that says what it sends and to whom.
+
+Route PeeringDB calls through `lookups.PeeringDB`, so they share its rate limit.
+
+How the scheduler behaves:
+
+
+- **Storage.** It stores the raw payload in the SQLite `cache` table (kind `source`, key `name:v<version>`) with its fetch time, and rebuilds the object at startup. A better `build`, or a pewpath upgrade, then reinterprets old data without refetching. Bump `version` only when the raw shape changes; old rows are then ignored.
+- **Pace.** It fetches one source per tick, after a random start-up delay. A failure keeps the previous object and backs off exponentially (5 min, doubling to 6 h). It never retries in a loop, and it refuses payloads over 64 MB.
+- **Long crawls.** A crawl such as the opt-in `cable-details` source saves its own progress and raises `refresh.Partial(message, delay)` after each chunk. The scheduler shows the message as the status and comes back after `delay` seconds, without counting a failure. Any other exception is a failure.
+- **Tests.** Tests never touch the network. Build a `Refresher` with a fake store, clock, rng and sources, then call `tick()` (see `tests/test_refresh.py`). Stub `lookups.PeeringDB.get` for PeeringDB sources.
+- **Status.** `/api/info` reports `sources`: name, ttl, fetched_at, age, stale, ok, error, fails, next_due, note. `stale` is true when the stored copy is older than the source's ttl (default `refresh.DEFAULT_TTL`, 7 days). pewpew keeps serving the stale copy while a refresh is pending or failing.

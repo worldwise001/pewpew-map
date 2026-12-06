@@ -18,7 +18,7 @@ pipx install pewpew-map       # or with pipx
 pip install pewpew-map        # or into the current environment
 ```
 
-From a checkout, with uv (it sets up the environment, pewpath included, on first use):
+From a checkout, with uv. It sets up the environment, pewpath included, on first use:
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
@@ -33,7 +33,7 @@ python3 -m venv .venv && . .venv/bin/activate
 pip install .
 ```
 
-In a checkout, `python3 server.py` and `python3 -m pewpew` are the same thing as the `pewpew-map` command once the package is installed. To edit the code, use `pip install -e .` or `uv sync`.
+Once the package is installed, `python3 server.py` and `python3 -m pewpew` in a checkout do the same as the `pewpew-map` command. To edit the code, use `pip install -e .` or `uv sync`.
 
 ## Start it
 
@@ -61,7 +61,7 @@ pewpew-map --source tzsp                          # MikroTik /tool sniffer strea
 
 Without `-i`, live capture uses the interface that holds the default route.
 
-Router-side setup for `flow` and `tzsp` is in [MikroTik](mikrotik.md). None of the MikroTik options have been tested on real hardware.
+Router-side setup for `flow` and `tzsp` is in [MikroTik](mikrotik.md). Nobody has tested the MikroTik options on real hardware yet.
 
 ## Place hosts on the map
 
