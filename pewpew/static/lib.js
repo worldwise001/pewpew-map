@@ -282,7 +282,7 @@ function bundleRoutes(routes) {
   for (const [dest, v] of routes) {
     let first = true;
     for (const g of (v && v.hops) || []) for (const h of g || []) {
-      if (!h || !h.ip || h.private || !h.asn) continue;
+      if (!h || !h.ip || h.private || !h.asn || h.ip === dest) continue;   // the last hop is the destination, not a router
       if (first) { firsts.set(h.asn, (firsts.get(h.asn) || 0) + 1); first = false; }
       const key = `${h.asn}|${h.city || ''}|${h.cc || ''}`;
       let b = out.get(key);

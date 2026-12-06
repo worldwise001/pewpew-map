@@ -556,7 +556,8 @@ async function loadRoutes() {
         const key = ll[0].toFixed(1) + ',' + ll[1].toFixed(1);
         let d = S.hopDots.get(key);
         if (!d) { d = { key, ll, routers: new Map(), dests: new Set() }; S.hopDots.set(key, d); }
-        for (const hop of (v.hops || [])[i] || []) if (hop.ip) d.routers.set(hop.ip, hop);
+        // the last hop of a trace is the destination answering, not a router: flagged, until another path crosses it
+        for (const hop of (v.hops || [])[i] || []) if (hop.ip) { if (hop.ip !== ip) d.routers.set(hop.ip, hop); else if (!d.routers.has(ip)) d.routers.set(ip, { ...hop, dest: true }); }
         d.dests.add(ip);
       });
       v.dasn = S.hosts.get(ip)?.asn?.asn;
@@ -1443,7 +1444,7 @@ function nodesAt(mx, my) {
       // a router was probably hit when a host whose saved route crosses it was heard from: its last-seen is theirs
       let last = 0;
       for (const ip of d.dests) last = Math.max(last, S.hosts.get(ip)?.seen || 0);
-      for (const r of d.routers.values()) if (!seen.has(r.ip)) { seen.add(r.ip); out.routers.push({ ...r, lastSeen: last }); }
+      for (const r of d.routers.values()) if (!seen.has(r.ip) && !r.dest) { seen.add(r.ip); out.routers.push({ ...r, lastSeen: last }); }
     }
     out.routers.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0) || (a.ttl || 0) - (b.ttl || 0));
   }
@@ -1993,7 +1994,7 @@ function renderHost(d, sel) {
   const thru = S.through.get(d.ip)?.t, ex = d.probable?.exchange?.value;
   const thruBytes = thru ? [...others].reduce((a, x) => a + (thru[x]?.in || 0) + (thru[x]?.out || 0), 0) : 0;
   const [prov, provHow, provKey] = providerOf(d, rtr?.ix);
-  const roles = nodeRoles({ local: isRemote(d) ? '' : d.kind, traffic: !d.node_only, router: !!rtr, paths: others.size,
+  const roles = nodeRoles({ local: isRemote(d) ? '' : d.kind, traffic: !d.node_only || !!rtr?.dest, router: !!rtr && !rtr.dest, paths: others.size,
     ix: (ex && !Array.isArray(ex) && ex.name) || rtr?.ix || '', pop: !!hh?.pop, anycast: !!(g.anycast || hh?.anycast), edge: hh?.locBy === 'edge' });
   const summary = nodeSummary({ ip: d.ip, remote: isRemote(d), where: loc, how: (nodeLocBy || placedBy || '').split(' · ').filter(Boolean),
     paths: others.size, bytes: thruBytes ? fmtB(thruBytes) : null,

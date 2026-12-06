@@ -467,3 +467,9 @@ test('portChips: a lock for encrypted, ! for in the clear, ? for unknown', () =>
   assert.match(html, /title="seen in the clear · 12 packets"/);
   assert.equal(portChips(undefined, esc), '');
 });
+
+test('bundleRoutes: the destination answering as the last hop is not a router', () => {
+  const routes = new Map([['16.1.1.1', { hops: [[{ ip: '198.51.100.11', ttl: 2, asn: 577, city: 'Toronto', cc: 'CA' }], [{ ip: '16.1.1.1', ttl: 13, asn: 16509, city: 'Ashburn', cc: 'US' }]] }]]);
+  const { bundles } = bundleRoutes(routes);
+  assert.deepEqual(bundles.map((b) => b.asn), [577]);
+});
