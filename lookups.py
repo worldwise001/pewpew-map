@@ -45,15 +45,52 @@ class LookupError_(Exception):
     pass
 
 
-def _http_json(url, timeout=8, redact=None):
-    req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept": "application/json, application/rdap+json"})
+class PeeringDB:
+    """One gate for every PeeringDB request in the process. Anonymous clients are rate-limited
+    hard, so requests are spaced out and a 429 pauses all of them (Retry-After, else 15 min).
+    PEERINGDB_API_KEY (env only) raises the limits."""
+    SPACING = 2.0
+    lock = threading.Lock()
+    last = 0.0
+    blocked_until = 0.0
+
+    @classmethod
+    def get(cls, path, timeout=30):
+        with cls.lock:
+            now = time.time()
+            if now < cls.blocked_until:
+                raise LookupError_(f"rate-limited; retrying after {time.strftime('%H:%M', time.localtime(cls.blocked_until))}")
+            wait = cls.last + cls.SPACING - now
+            if wait > 0:
+                time.sleep(wait)
+            cls.last = time.time()
+        key = os.environ.get("PEERINGDB_API_KEY")
+        return _http_json("https://www.peeringdb.com/api/" + path, timeout, redact=key,
+                          headers={"Authorization": f"Api-Key {key}"} if key else None, on_http_error=cls._on_error)
+
+    @classmethod
+    def _on_error(cls, e):
+        if e.code == 429:
+            try:
+                delay = int(e.headers.get("Retry-After") or 900)
+            except ValueError:
+                delay = 900
+            cls.blocked_until = time.time() + min(max(delay, 60), 6 * 3600)
+
+
+def _http_json(url, timeout=8, redact=None, headers=None, on_http_error=None):
+    hdrs = {"User-Agent": UA, "Accept": "application/json, application/rdap+json", **(headers or {})}
+    req = urllib.request.Request(url, headers=hdrs)
     try:
         with urllib.request.urlopen(req, timeout=timeout) as r:
             return json.loads(r.read().decode("utf-8", "replace"))
     except urllib.error.HTTPError as e:
-        if e.code == 404:
-            return None
-        msg = f"HTTP {e.code} {e.reason}"
+        with e:
+            if e.code == 404:
+                return None
+            if on_http_error:
+                on_http_error(e)
+            msg = f"HTTP {e.code} {e.reason}"
     except (urllib.error.URLError, OSError, ValueError) as e:
         msg = str(getattr(e, "reason", e))
     if redact:
@@ -319,9 +356,9 @@ class Lookups:
         raw = self.store.get("ixdb", "all", DAY)
         if raw is None and not self.offline:
             try:
-                ix = {x["id"]: x for x in (_http_json("https://www.peeringdb.com/api/ix?fields=id,name,city,country", 30) or {}).get("data", [])}
-                lans = {x["id"]: x["ix_id"] for x in (_http_json("https://www.peeringdb.com/api/ixlan?fields=id,ix_id", 30) or {}).get("data", [])}
-                pfx = (_http_json("https://www.peeringdb.com/api/ixpfx?fields=prefix,ixlan_id", 30) or {}).get("data", [])
+                ix = {x["id"]: x for x in (PeeringDB.get("ix?fields=id,name,city,country") or {}).get("data", [])}
+                lans = {x["id"]: x["ix_id"] for x in (PeeringDB.get("ixlan?fields=id,ix_id") or {}).get("data", [])}
+                pfx = (PeeringDB.get("ixpfx?fields=prefix,ixlan_id") or {}).get("data", [])
                 raw = []
                 for p in pfx:
                     x = ix.get(lans.get(p.get("ixlan_id")))
@@ -517,7 +554,7 @@ class Lookups:
 
     def _pdb(self, asn, info):
         try:
-            d = _http_json(f"https://www.peeringdb.com/api/net?asn={int(asn)}&depth=2")
+            d = PeeringDB.get(f"net?asn={int(asn)}&depth=2", timeout=8)
         except LookupError_ as e:
             info["errors"].append(f"PeeringDB: {e}")
             return
