@@ -2,7 +2,7 @@
 // Run with `node --test` (no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
 
@@ -628,4 +628,11 @@ test('deviceNaming: an unknown maker is named by its OUI, a private MAC says so,
   const p = deviceNaming({ kind: 'local', port: 'ether2' }, [{ ip: '192.0.2.31', hostname: 'phone', mac: '3e:00:00:00:00:01', names: [] }], label, isV6);
   assert.equal(p.sub, '192.0.2.31 \u00b7 private address \u00b7 \u21c4 ether2');
   assert.equal(deviceNaming({ kind: 'local' }, [{ ip: '192.0.2.32', mac: 'a4:83:e7:00:00:01', vendor: 'Acme' }], label, isV6).sub, '192.0.2.32');
+});
+
+test('macChange: says what the MAC was before, by prefix, or private address', () => {
+  const e = (oui, vendor = '', priv = false) => ({ oui, vendor, private: priv });
+  assert.equal(macChange(undefined), ''); assert.equal(macChange([e('a4:83:e7')]), '');
+  assert.equal(macChange([e('a4:83:e7', 'Acme'), e('02:11:22', '', true)]), 'changed \u00b7 was a4:83:e7 Acme');
+  assert.equal(macChange([e('a4:83:e7'), e('02:11:22', '', true), e('f0:00:00')]), 'changed \u00b7 was private address, then a4:83:e7');
 });

@@ -26,6 +26,13 @@ function makerNote(mac, vendor) {
   if ('26ae'.includes(o[0][1])) return 'private address';   // the locally-administered bit: a phone's per-network address, a VM
   return `unknown maker \u00b7 ${o.slice(0, 3).join(':')}`;
 }
+// The device panel's "MAC changed" line from the server's short history (oldest first, current last: {oui, vendor, private,
+// last}). '' when it never changed. Previous MACs read by their prefix ("a4:83:e7 Acme"), a randomised one as "private address".
+function macChange(macs) {
+  if (!macs || macs.length < 2) return '';
+  const was = (e) => (e.private ? 'private address' : e.oui) + (e.vendor ? ' ' + e.vendor : '');
+  return 'changed \u00b7 was ' + macs.slice(0, -1).reverse().map(was).join(', then ');
+}
 function deviceNaming(d, hs, label, isV6) {
   const v4 = hs.find((h) => !isV6(h.ip)) || hs[0];
   const primary = v4.ip;
@@ -633,6 +640,6 @@ function stretchFacts(stretch, group, routes, km) {
   return { from: points[0], to: points[points.length - 1], points, km: len, routers, ttls, ttl: ttls.size ? [lo, hi] : null };
 }
 
-if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };
