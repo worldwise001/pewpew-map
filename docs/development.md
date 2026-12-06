@@ -31,7 +31,7 @@ uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/gith
 
 ## Frontend code layout
 
-Frontend logic that can be pure lives in `pewpew/static/lib.js`: marker scale, device labels, the panel back-stack, badge order, backbone edges. `index.html` loads it before `app.js`, and the tests `require` it.
+Frontend logic that can be pure lives in `pewpew/static/lib.js`: marker scale, device labels, the panel back-stack, badge order, backbone edges. `index.html` loads it before `js/*.js`, and the tests `require` it. The page code is split by area into classic scripts under `pewpew/static/js/` (file map in [static-files.md](static-files.md)).
 
 ## CI
 

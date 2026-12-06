@@ -25,7 +25,7 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 | `pewpew/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
 | `pewpew/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
 | `pewpew/store.py` | SQLite cache and the per-minute history rollup |
-| `pewpew/static/` | `app.js` (map, globe, LAN graph), `hits.js` (hits page) |
+| `pewpew/static/` | `js/*.js` (map, globe, LAN graph; one file per area, see docs/static-files.md), `lib.js` (pure helpers), `hits.js` (hits page) |
 
 Hostname/hop location inference (gazetteer, `hints.json`, `place`, `place_path`, `annotate_shared_ixs`) lives in the separate [pewpath](https://github.com/worldwise001/pewpath) library, which is stateless: pewpew builds one `Hints` at startup (`pewpath.load(--hints files)`) and passes `hints=` explicitly. Fix gazetteer or generic-hint problems in pewpath, not here.
 
@@ -49,7 +49,7 @@ node --test    # frontend unit tests in tests/js (node:test, no dependencies)
 uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/github-actions --metrics=off --error
 ```
 
-Pure frontend helpers live in `pewpew/static/lib.js` (loaded by the page before `app.js`) so `tests/js` can `require` them; keep new testable logic there.
+Pure frontend helpers live in `pewpew/static/lib.js` (loaded by the page before `js/*.js`) so `tests/js` can `require` them; keep new testable logic there.
 
 Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/test_pops.py` do. CI enforces a coverage floor; see `pyproject.toml`. Every workflow `uses:` stays pinned to a full commit SHA with a `# vX` comment (Dependabot updates them).
 

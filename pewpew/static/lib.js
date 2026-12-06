@@ -1,4 +1,4 @@
-/* pewpew — pure helpers shared by the page (a classic script loaded before app.js) and the Node tests
+/* pewpew — pure helpers shared by the page (a classic script loaded before js/*.js) and the Node tests
    (tests/js/, `node --test`). No DOM, no d3: anything environment-specific is passed in. */
 'use strict';
 
@@ -9,7 +9,7 @@ function dotPx(k, full) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1
 // Click radius in screen px: generous when zoomed out, where dots are points and crowd together (a click then lists
 // everything under it), settling to 9 px by k = 10. The markers keep the positions they were reported at.
 function hitPx(k) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, k)) / Math.log2(10))); return 20 - 11 * t; }
-// Extra marker radius in px for `packets` seen in the sliding window (decayed, see WIN_TAU in app.js): 20 packets ~ +0.7,
+// Extra marker radius in px for `packets` seen in the sliding window (decayed, see WIN_TAU in js/render-core.js): 20 packets ~ +0.7,
 // 200 ~ +2.3, 20 000 ~ +6.6, never more than 7.
 const winSize = (packets) => Math.min(7, Math.log10(1 + (packets || 0) / 20) * 2.2);
 function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }

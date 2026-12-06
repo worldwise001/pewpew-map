@@ -78,7 +78,7 @@ class OpenServerTest(HTTPTest):
         self.assertEqual(self.get("/api/flow?a=192.168.1.10&b=93.184.216.34")[0], 200)
 
     def test_info_reports_autotrace_status(self):
-        # app.js polls /api/info for the trace-queue button; without the route the button never appeared
+        # the page (js/panel-queue.js) polls /api/info for the trace-queue button; without the route the button never appeared
         code, _, body = self.get("/api/info")
         self.assertEqual(code, 200)
         info = json.loads(body)
@@ -133,7 +133,8 @@ class OpenServerTest(HTTPTest):
         self.assertIn(b"pewpew", body)
         self.assertEqual(headers["X-Content-Type-Options"], "nosniff")
         self.assertEqual(self.get("/hits")[0], 200)
-        self.assertEqual(self.get("/app.js")[0], 200)
+        self.assertEqual(self.get("/js/boot.js")[0], 200)
+        self.assertEqual(self.get("/app.js")[0], 404)   # split into js/*.js
         for evil in ("/../server.py", "/%2e%2e/server.py", "/static/../../etc/passwd", "/nope.txt"):
             with self.subTest(path=evil):
                 self.assertEqual(self.get(evil)[0], 404)

@@ -47,7 +47,8 @@ STATIC = os.path.join(HERE, "static")
 def static_rev():
     """A short id of the page files and this server process: an open page compares it between polls and offers a reload after a restart."""
     try:
-        return "%x" % hash(tuple((n, os.stat(os.path.join(STATIC, n)).st_mtime_ns) for n in sorted(os.listdir(STATIC))))
+        files = sorted(os.path.join(d, n) for d, _, ns in os.walk(STATIC) for n in ns)
+        return "%x" % hash(tuple((f, os.stat(f).st_mtime_ns) for f in files))
     except OSError:
         return ""
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py

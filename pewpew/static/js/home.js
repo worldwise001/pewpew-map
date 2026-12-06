@@ -1,0 +1,164 @@
+'use strict';
+// home.js: home-view devices (LAN graph)
+// ------------------------------------------------------------------ home-view devices
+function rebuildDevices() {
+  S.devDirty = false;
+  const macOwner = new Map();
+  // A MAC identifies one device, except the router's (it fronts routed traffic from other subnets) and any
+  // MAC seen on several IPv4 addresses (repeaters, proxies): those never merge hosts.
+  const macN = new Map();
+  for (const h of S.hosts.values()) if (!isRemote(h) && !isV6(h.ip) && h.mac) macN.set(h.mac, (macN.get(h.mac) || 0) + 1);
+  for (const h of S.hosts.values()) if (h.kind === 'gateway' && h.mac && !isV6(h.ip)) macOwner.set(h.mac, h.ip);
+  for (const h of S.hosts.values())
+    if (!isRemote(h) && h.kind !== 'self' && !isV6(h.ip) && h.mac && !macOwner.has(h.mac) && macN.get(h.mac) === 1) macOwner.set(h.mac, h.ip);
+  const keyOf = (h) => {
+    if (isRemote(h)) return 'internet';
+    if (h.kind === 'self') return 'self';
+    if (h.kind === 'multicast') return null;  // groups aren't places: packets fan out to members instead
+    if (isV6(h.ip) && h.mac && h.kind !== 'owned') return macOwner.get(h.mac) || 'mac:' + h.mac;
+    return h.ip;
+  };
+  const rank = { self: 5, gateway: 4, owned: 3, local: 2 };
+  for (const d of S.devices.values()) { d.ips = []; d.kind = null; }
+  const topo = S.topo;
+  if (topo) for (const sw of topo.switches) {
+    const k = 'sw:' + sw.id;
+    let d = S.devices.get(k);
+    if (!d) { d = { key: k, act: 0, x: W / 2 + (Math.random() - .5) * 120, y: H / 2 + (Math.random() - .5) * 120 }; S.devices.set(k, d); }
+    Object.assign(d, { ips: [], kind: 'switch', label: sw.name, sub: [sw.model, sw.ip].filter(Boolean).join(' · '), sw: d, info: sw });
+  }
+  for (const h of S.hosts.values()) {
+    const k = keyOf(h); h.dev = k;
+    if (k === 'internet' || k === null) continue;
+    let d = S.devices.get(k);
+    if (!d) { d = { key: k, ips: [], act: 0, seen: performance.now(), x: W / 2 + (Math.random() - .5) * 200, y: H / 2 + (Math.random() - .5) * 200 }; S.devices.set(k, d); }
+    d.ips.push(h.ip);
+    if (!d.kind || (rank[h.kind] || 0) > (rank[d.kind] || 0)) d.kind = h.kind;
+  }
+  for (const [k, d] of S.devices) if (!d.ips.length && d.kind !== 'switch') S.devices.delete(k);
+  S.swAdj = new Map();
+  if (topo) for (const l of topo.links) {
+    const a = 'sw:' + l.a, b = 'sw:' + l.b;
+    if (!S.swAdj.has(a)) S.swAdj.set(a, new Set()); if (!S.swAdj.has(b)) S.swAdj.set(b, new Set());
+    S.swAdj.get(a).add(b); S.swAdj.get(b).add(a);
+  }
+  for (const d of S.devices.values()) {
+    if (d.kind === 'switch') continue;
+    const hs = d.ips.map((ip) => S.hosts.get(ip));
+    d.sw = null; d.port = '';
+    if (topo) for (const h of hs) {
+      const mac = h.mac || (topo.ip_mac || {})[h.ip];
+      const at = mac && topo.attach[mac.toLowerCase()];
+      if (at) { d.sw = S.devices.get('sw:' + at.switch) || null; d.port = at.port; break; }
+    }
+    Object.assign(d, deviceNaming(d, hs, label, isV6));
+    if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); } else { d.fx = d.fy = null; }
+  }
+  rebuildDevLinks();
+  rebuildIspNodes();   // sets the nodes and every link of the simulation
+  sim.alpha(Math.max(sim.alpha(), 0.3));
+}
+const gatewayDev = () => { for (const d of S.devices.values()) if (d.kind === 'gateway') return d; return null; };
+function devOf(ip) {
+  const h = S.hosts.get(ip);
+  if (!h) return null;
+  return isRemote(h) ? internetNode : S.devices.get(h.dev) || null;
+}
+const swOf = (d) => (d && d.kind === 'switch' ? d : d && d.sw) || null;
+function swPath(a, b) { // BFS over switch-to-switch links
+  if (a === b) return [a];
+  const prev = new Map([[a.key, null]]), q = [a.key];
+  while (q.length) {
+    const k = q.shift();
+    if (k === b.key) break;
+    for (const n of S.swAdj.get(k) || []) if (!prev.has(n)) { prev.set(n, k); q.push(n); }
+  }
+  if (!prev.has(b.key)) return [a, b];
+  const out = [];
+  for (let k = b.key; k; k = prev.get(k)) out.unshift(S.devices.get(k));
+  return out;
+}
+function homePath(da, db, gw) { // node sequence a packet takes on the home graph
+  if (!da || !db || da === db) return null;
+  if (da === internetNode) { const p = homePath(db, da, gw); return p && p.reverse(); }
+  let target = db, tail = [];
+  if (db === internetNode) {
+    if (!gw || da === gw || da.kind === 'owned') return [da, internetNode];
+    target = gw; tail = [internetNode];
+  }
+  const sa = swOf(da), sb = swOf(target);
+  const mid = sa && sb ? swPath(sa, sb) : sa ? [sa] : sb ? [sb] : [];
+  const out = [];
+  for (const n of [da, ...mid, target, ...tail]) if (n && out[out.length - 1] !== n) out.push(n);
+  return out;
+}
+// The way out of the house, past the gateway: the routers seen on the saved traces (ispRouterGraph), one node per router, joined
+// as the hops were seen, then the handoff groups. They are ordinary nodes of the force simulation (draggable, pushed apart
+// like the rest), with a soft pull along the way from the gateway to the Internet node, deeper hops further along, and links
+// that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
+const ISP_COLOR = { router: '#5eead4', run: '#64748b', 'exchange': '#c084fc', 'transit': '#60a5fa', 'peer': '#f472b6', 'cloud / CDN': '#fbbf24', 'other': '#94a3b8' };
+const ispRadius = (n) => (n.kind === 'run' ? 7 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
+function setSimNodes() { sim.nodes([...S.devices.values(), internetNode, ...S.ispNodes]); setSimLinks(); }
+function setSimLinks() { sim.force('link').links([...S.devLinks.values(), ...S.ispLinks]); }
+function rebuildIspNodes() {
+  const gw = gatewayDev(), isp = ispChoice();
+  let g = null;
+  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen);
+  if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispSig = ''; setSimNodes(); return; }
+  const byId = new Map([['gw', gw], ['internet', internetNode]]);
+  const prev = new Map(S.ispNodes.map((n) => [n.key, n]));
+  const span = g.maxDepth + 2;   // depths 1..maxDepth are routers, then the handoffs, then the Internet
+  const near = new Map();   // a new node first appears next to a neighbour that is already placed
+  for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
+  S.ispNodes = g.nodes.map((n) => {
+    const t = Math.min(1, n.depth / span), old = prev.get(n.id), nb = near.get(n.id);
+    const o = { ...n, key: n.id, depthT: n.depth,
+      tx: gw.fx + (internetNode.fx - gw.fx) * t + 70, ty: gw.fy + (internetNode.fy - gw.fy) * t,
+      x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
+      vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
+    if (old) { o.fx = old.fx; o.fy = old.fy; }   // keeps a drag pin
+    o.color = ISP_COLOR[n.kind === 'handoff' ? n.handoff : n.kind]; o.r = ispRadius(n);
+    byId.set(n.id, o); return o;
+  });
+  S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), source: byId.get(l.a), target: byId.get(l.b), isp: true, dests: l.dests, act: 0 }));
+  const sig = S.ispNodes.map((n) => n.key).join('|');
+  setSimNodes();
+  if (sig !== S.ispSig) { S.ispSig = sig; sim.alpha(Math.max(sim.alpha(), 0.3)); }
+}
+setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15000);
+const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };
+function clickIspNode(id) {
+  const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
+  if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
+  openRoutes('home:' + id, [...n.dests], n.kind === 'handoff' ? `handed off to ${n.handoff}` : `through your ISP's router ${n.label}${n.sub ? ' · ' + n.sub : ''}`);
+}
+function devLink(a, b, pair) {
+  if (!a || !b || a === b) return null;
+  const k = a.key < b.key ? a.key + '|' + b.key : b.key + '|' + a.key;
+  let l = S.devLinks.get(k);
+  if (!l) { l = { key: k, source: a, target: b, act: 0, pair: null, e: null }; S.devLinks.set(k, l); }
+  if (pair) l.pair = pair;
+  return l;
+}
+function rebuildDevLinks() {
+  S.devLinks.clear();
+  for (const d of S.devices.values()) if (d.kind !== 'switch' && d.sw) devLink(d, d.sw, null).structural = true;
+  for (const [a, ns] of S.swAdj) for (const b of ns) { const l = devLink(S.devices.get(a), S.devices.get(b), null); if (l) l.structural = true; }
+  const gw = gatewayDev();
+  for (const l of S.links.values()) devLinksFor(l, gw);
+}
+function devLinksFor(l, gw) {
+  const path = homePath(devOf(l.a), devOf(l.b), gw);
+  if (!path) return [];
+  const out = [];
+  for (let i = 1; i < path.length; i++) out.push(devLink(path[i - 1], path[i], path.length === 2 ? [l.a, l.b] : null));
+  return out;
+}
+const sim = d3.forceSimulation([])
+  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0)) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? 0.3 : l.structural ? 0.35 : 0.12)))
+  .force('ispx', d3.forceX((d) => d.tx ?? 0).strength((d) => (d.tx == null ? 0 : 0.05)))   // a gentle pull of the ISP nodes outward from the gateway, in columns
+  .force('ispy', d3.forceY((d) => d.ty ?? 0).strength((d) => (d.ty == null ? 0 : 0.12)))
+  .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))
+  .force('collide', d3.forceCollide((d) => (d.tx != null ? 14 + (d.r || 8) : 48)))
+  .alphaDecay(0.02).velocityDecay(0.35).stop();
+

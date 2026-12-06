@@ -1,0 +1,33 @@
+# Frontend files
+
+`pewpew/static/index.html` loads, as classic `<script>` tags (no bundler, no modules; top-level `const`/`let`/`function` are shared globals), d3 and topojson from a CDN, then `lib.js`, then the files below **in this order**. Order matters: a top-level `const` used at load time must come from an earlier file. Each file starts with `'use strict'`.
+
+| File | Owns |
+|---|---|
+| `lib.js` | pure helpers, tested by `tests/js` |
+| `js/modes.js` | colour modes, palettes, `KIND_COLOR`, constants |
+| `js/state.js` | shared state `S` |
+| `js/canvas.js` | canvas, resize, projections |
+| `js/hosts.js` | host records, placement |
+| `js/home.js` | Home view devices (LAN graph) |
+| `js/events.js` | event batches from the server |
+| `js/paths.js` | traceroute-following paths |
+| `js/geometry.js` | geometry helpers |
+| `js/infra.js` | infrastructure overlay (exchanges, cables) |
+| `js/render-core.js` | frame loop, fade, globe base layer, `drawGlobe`/`drawFlat` |
+| `js/render-hosts.js` | clusters, links, dots, name labels |
+| `js/render-home.js` | Home view drawing, projectiles |
+| `js/render-routes.js` | saved traceroute lines |
+| `js/trace.js` | traceroute overlay |
+| `js/interaction.js` | hit testing, click, hover, controls |
+| `js/panel.js` | detail panel core, shared sections |
+| `js/panel-host.js` | host panel |
+| `js/panel-hop.js` | hop / router panel |
+| `js/panel-chooser.js` | spot ports, route chooser |
+| `js/panel-isp.js` | Home / ISP panel, handoffs |
+| `js/panel-spot.js` | routes-out, stretch, spot (stacked) panel |
+| `js/panel-queue.js` | trace queue, switch, topology, `selectIp` |
+| `js/routes.js` | observed backbone routes |
+| `js/boot.js` | startup and timers |
+
+`hits.js` belongs to the separate hits page. Packaging: `pyproject.toml` package-data includes `static/js/*`. `static_rev()` in `server.py` walks subdirectories.

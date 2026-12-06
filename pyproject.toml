@@ -34,7 +34,7 @@ build-backend = "setuptools.build_meta"
 packages = ["pewpew"]
 
 [tool.setuptools.package-data]
-pewpew = ["static/*"]
+pewpew = ["static/*", "static/js/*"]
 
 [tool.ruff]
 line-length = 150

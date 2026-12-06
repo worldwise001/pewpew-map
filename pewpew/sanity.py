@@ -25,7 +25,7 @@ from pewpath import geohint
 
 DAY = 86400
 KEEP = 30 * DAY                     # traces older than this go (store.TRACE_KEEP is the same floor)
-PLACEHOLDER = (-128.0, -52.0)       # where the map parks a host it cannot place (app.js UNLOCATED)
+PLACEHOLDER = (-128.0, -52.0)       # where the map parks a host it cannot place (js/modes.js UNLOCATED)
 DETOUR_KM = 2500                    # a path that goes this far out and nearly back is a placement mistake
 NOTES = ("no response", "unplaced", "at 0,0", "at placeholder", "backtrack")
 
