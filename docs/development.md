@@ -42,6 +42,10 @@ uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/gith
 
 Frontend logic that can be pure lives in `pewpew/static/lib.js`: marker scale, device labels, the panel back-stack, badge order, backbone edges. `index.html` loads it before `js/*.js`, and the tests `require` it. The page code is split by area into classic scripts under `pewpew/static/js/` (file map in [static-files.md](static-files.md)).
 
+## Debugging packets in the browser
+
+`pewDebug` in the browser console shows counts of what happened to each event: events received, packets drawn, and each reason one was dropped. `pewDebug.reset()` clears them.
+
 ## CI
 
 [ci.yml](../.github/workflows/ci.yml) runs:
