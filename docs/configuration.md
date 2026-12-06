@@ -25,7 +25,7 @@ The usual system GeoIP directories are checked too. Without them, the map still 
 ```
 --watch IP[/LEN][=LABEL]   your public IPs / DNAT targets (homelab inbound view)
 --bind 0.0.0.0 --auth user:pass   view from other machines (also $PEWPEW_AUTH)
---auto-trace [EVERY]       traceroute the busiest hosts in the background (off by default)
+--auto-trace N             background traceroutes, N at a time (default 2; 0 = off; off with --demo/--offline)
 --mikrotik URL             RouterOS REST endpoint for switch topology and hostnames (repeatable)
 --retention 7d             history kept for /hits
 --offline                  no outbound lookups at all (see Privacy)

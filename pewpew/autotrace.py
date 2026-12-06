@@ -1,0 +1,134 @@
+"""Background traceroutes: map as many paths as possible without flooding the network.
+
+Every few seconds the busiest remote hosts without a recent trace are queued (busiest first).
+Workers pop the queue and run one traceroute each, a few at a time with a pause between starts.
+Addresses in the same /24 (IPv4) or /48 (IPv6) almost always share their path, so one trace per
+prefix per day stands for all of them. Results land in SQLite and feed /api/routes and the hop dots.
+"""
+import heapq
+import ipaddress
+import itertools
+import threading
+import time
+
+DAY = 86400
+
+
+def prefix_of(ip):
+    a = ipaddress.ip_address(ip)
+    return str(ipaddress.ip_network(f"{ip}/{24 if a.version == 4 else 48}", strict=False))
+
+
+class AutoTracer:
+    def __init__(self, lookups, workers=2, gap=3.0, refresh=DAY, max_queue=5000, wait=120):
+        self.lookups, self.workers, self.gap, self.refresh = lookups, workers, gap, refresh
+        self.max_queue, self.wait = max_queue, wait
+        self.heap, self.queued, self.seq = [], set(), itertools.count()
+        self.prefix_done = {}               # prefix -> when we last traced into it
+        self.lock = threading.Lock()
+        self.wake = threading.Condition(self.lock)
+        self.last_start = 0.0
+        self.done = self.skipped = 0
+
+    # ---- feeding the queue
+    def candidates(self, state):
+        """(bytes, ip) for remote, globally routed hosts, busiest first."""
+        with state.lock:
+            hosts = [(h.bytes_in + h.bytes_out, ip) for ip, h in state.hosts.items() if h.kind == "remote"]
+        out = []
+        for b, ip in sorted(hosts, reverse=True):
+            try:
+                if ipaddress.ip_address(ip).is_global:
+                    out.append((b, ip))
+            except ValueError:
+                continue
+        return out
+
+    def enqueue(self, ip, weight=0):
+        """Queue ip unless it (or its prefix) was traced recently. Returns True if queued."""
+        now = time.time()
+        pfx = prefix_of(ip)
+        with self.lock:
+            if ip in self.queued or now - self.prefix_done.get(pfx, 0) < self.refresh:
+                return False
+            if len(self.heap) >= self.max_queue:
+                return False
+            self.queued.add(ip)
+            heapq.heappush(self.heap, (-weight, next(self.seq), ip))
+            self.wake.notify()
+        return True
+
+    def sweep(self, state, limit=200):
+        n = 0
+        for b, ip in self.candidates(state)[:limit]:
+            if self.lookups.traced_recently(ip, self.refresh):
+                with self.lock:
+                    self.prefix_done.setdefault(prefix_of(ip), time.time())
+                continue
+            n += self.enqueue(ip, b)
+        return n
+
+    # ---- running traces
+    def next_ip(self, timeout=None):
+        with self.lock:
+            while not self.heap:
+                if not self.wake.wait(timeout):
+                    return None
+            _w, _s, ip = heapq.heappop(self.heap)
+            self.queued.discard(ip)
+            pfx = prefix_of(ip)
+            if time.time() - self.prefix_done.get(pfx, 0) < self.refresh:
+                self.skipped += 1           # a neighbour in the same prefix got traced while this one waited
+                return ""
+            self.prefix_done[pfx] = time.time()
+            pause = self.last_start + self.gap - time.time()
+            self.last_start = max(time.time(), self.last_start + self.gap)
+        if pause > 0:
+            time.sleep(pause)
+        return ip
+
+    def run_one(self, ip):
+        if self.lookups.traced_recently(ip, self.refresh):
+            self.skipped += 1
+            return
+        r = self.lookups.start_trace(ip)
+        if r.get("error"):
+            return
+        deadline = time.time() + self.wait
+        while time.time() < deadline:
+            with self.lookups.lock:
+                if ip not in self.lookups.running:
+                    break
+            time.sleep(0.5)
+        self.done += 1
+
+    def worker(self):
+        while True:
+            ip = self.next_ip()
+            if ip:
+                try:
+                    self.run_one(ip)
+                except Exception:
+                    pass
+
+    def status(self):
+        with self.lock:
+            return {"workers": self.workers, "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
+                    "prefixes": len(self.prefix_done)}
+
+    def start(self, state, sweep_every=10):
+        for i in range(self.workers):
+            threading.Thread(target=self.worker, daemon=True, name=f"autotrace-{i}").start()
+
+        def feeder():
+            while True:
+                try:
+                    self.sweep(state)
+                    with self.lock:   # forget old prefixes so the table stays bounded
+                        cutoff = time.time() - self.refresh
+                        for p in [p for p, t in self.prefix_done.items() if t < cutoff]:
+                            del self.prefix_done[p]
+                except Exception:
+                    pass
+                time.sleep(sweep_every)
+        threading.Thread(target=feeder, daemon=True, name="autotrace-feed").start()

@@ -34,7 +34,7 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import cloud, collectors, geohint, hints, infra, mikrotik, pops
+from . import autotrace, cloud, collectors, geohint, hints, infra, mikrotik, pops
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -1141,7 +1141,7 @@ class QuietServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = infra = None
+    state = lookups = topology = pops = infra = tracer = None
     info = {}
     auth = None
     protocol_version = "HTTP/1.1"
@@ -1194,7 +1194,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/events":
             return self._sse()
         if u.path == "/api/snapshot":
-            return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities()})
+            return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
+                               "autotrace": self.tracer.status() if self.tracer else None})
         if u.path == "/api/host":
             d = st.host_detail(q.get("ip", ""))
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)
@@ -1322,28 +1323,6 @@ def broadcaster(state, interval, retention):
             state.store.prune(retention)
 
 
-def auto_tracer(state, lookups, every):
-    """Background: trace the busiest remote host that has no recent trace, one at a time."""
-    last_bytes = {}
-    while True:
-        time.sleep(every)
-        with state.lock:
-            cand = []
-            for ip, h in state.hosts.items():
-                if h.kind != "remote":
-                    continue
-                total = h.bytes_in + h.bytes_out
-                cand.append((total - last_bytes.get(ip, 0), ip))
-                last_bytes[ip] = total
-        if lookups.running:
-            continue
-        for _delta, ip in sorted(cand, reverse=True)[:25]:
-            a = ipaddress.ip_address(ip)
-            if a.is_global and not lookups.traced_recently(ip):
-                lookups.start_trace(ip)
-                break
-
-
 def parse_duration(s):
     m = re.fullmatch(r"(\d+)\s*([smhdw]?)", s.strip())
     if not m:
@@ -1390,8 +1369,9 @@ def main():
                       help="how long to keep hit history (e.g. 24h, 7d; default 7d)")
     data.add_argument("--offline", action="store_true", help="no rDNS, whois, RDAP, PeeringDB, RIPEstat, Shodan or traceroute")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
-    data.add_argument("--auto-trace", nargs="?", type=parse_duration, const=20, default=0, metavar="EVERY",
-                      help="traceroute the busiest untraced remote hosts in the background (default every 20s)")
+    data.add_argument("--auto-trace", type=int, default=2, metavar="N",
+                      help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
+                           "per day (default 2; 0 = off; always off with --demo or --offline)")
     data.add_argument("--shodan", action="store_true",
                       help="enable Shodan lookups (uses SHODAN_API_KEY from env, else keyless InternetDB)")
     args = ap.parse_args()
@@ -1475,9 +1455,10 @@ def main():
 
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
-    if args.auto_trace and not args.offline:
-        threading.Thread(target=auto_tracer, args=(state, lookups, args.auto_trace), daemon=True).start()
-        print(f"trace:   auto-tracing busy remote hosts every {args.auto_trace}s")
+    if args.auto_trace > 0 and not args.offline and args.source != "demo":  # demo: real traces would reveal your path
+        Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace)
+        Handler.tracer.start(state)
+        print(f"trace:   auto-tracing busy remote hosts, {args.auto_trace} at a time, one per /24 per day")
 
     srv = QuietServer((args.bind, args.port), Handler)
     srv.daemon_threads = True
