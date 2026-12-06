@@ -665,6 +665,10 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
 // Every hop of a saved route in TTL order: the full chain when the server sent one, else the placed hops.
 const hopSeq = (v) => (v && v.chain && v.chain.length ? v.chain : ((v && v.hops) || []).flat().filter(Boolean));
 const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0] : String(h.owner || h.as_name || ''));
+// Amazon's networks, by what a hop says about itself (its ASN, AS name, owner or hostname): its unannounced routers and its
+// edge addresses are still Amazon's, and they all stand for one node.
+const AMAZON_ASN = new Set(['16509', '14618', '8987', '38895']);
+const isAmazon = (h) => AMAZON_ASN.has(String(h.asn)) || /amazon|amazonaws|\baws\b/i.test(`${h.as_name || ''} ${h.owner || ''} ${h.name || ''}`);
 // The way out of the house as the routers actually seen, for the home view's force graph. One node per router (by IP; one
 // per network and city when a hop has no address), linked in the order the hops were seen, so it is the observed tree of
 // paths out. The ISP's stretch is the run of hops at the start of a route that belong to the ISP's ASN or are unannounced
@@ -677,6 +681,8 @@ const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0]
 // 'router'|'run'|'exit', depth, ip, name, net, unannounced, asn, as_name, city, cc, ttls: sorted, dests: Set, pk, label, sub,
 // ids and ips (run), entries (exit: [{ip, name, city, ttls}], where the network was entered)}; link end 'gw' is the gateway. Routes to hosts with no
 // known place are left out (routeHostOk).
+// The addresses of a collapsed run for its grey line: the first alone, or first .. last when that stays short.
+const runIps = (ips) => (ips.length < 2 ? ips[0] || '' : `${ips[0]} – ${ips[ips.length - 1]}`.length <= 34 ? `${ips[0]} – ${ips[ips.length - 1]}` : ips[0]);
 function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3, names = []) {
   const nodes = new Map(), links = new Map();
   const node = (id, init) => {
@@ -701,7 +707,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
   const toks = (s) => (String(s || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter((t) => !STOP.has(t));
   const fam = new Set(names.flatMap(toks));
   for (const [, v] of routes) for (const h of hopSeq(v)) if (String(h.asn) === String(isp)) toks(h.as_name).forEach((t) => fam.add(t));
-  const ours = (h) => String(h.asn) === String(isp) || (!h.asn && !h.ix) || toks(`${h.as_name || ''} ${h.owner || ''}`).some((t) => [...fam].some((f) => t.startsWith(f)));
+  const ours = (h) => !isAmazon(h) && (String(h.asn) === String(isp) || (!h.asn && !h.ix) || toks(`${h.as_name || ''} ${h.owner || ''}`).some((t) => [...fam].some((f) => t.startsWith(f))));
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const w = weightOf(dest) || 0, hs = [];
@@ -710,8 +716,14 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       const key = h.ip || `${h.asn}|${h.city}`, last = hs[hs.length - 1];
       if (last && last.key === key) last.ttls.push(h.ttl); else hs.push({ key, h, ttls: [h.ttl] });
     }
+    // An unannounced router after an Amazon one, or in the tail of a route to an AWS address, is Amazon's too.
+    const aws = hosts.get(dest)?.geo?.cloud?.provider === 'aws';
+    let lastAnn = -1;
+    hs.forEach((x, j) => { x.amz = isAmazon(x.h); if (x.h.asn && !x.amz) lastAnn = j; });
+    hs.forEach((x, j) => { if (!x.amz && !x.h.asn && !x.h.ix && ((j && hs[j - 1].amz) || (aws && lastAnn >= 0 && j > lastAnn))) x.amz = true; });
+    const netOf = (x) => (x.amz ? 'AS16509' : x.h.asn ? 'AS' + x.h.asn : hopNet(x.h) || 'unknown');
     let prev = 'gw', i = 0;
-    while (i < hs.length && ours(hs[i].h)) {
+    while (i < hs.length && !hs[i].amz && ours(hs[i].h)) {
       const { key, h, ttls } = hs[i];
       const n = node('r:' + key, { kind: 'router', ip: h.ip || '', name: h.name || '', net: hopNet(h), unannounced: !h.asn, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '' });
       touch(n, dest, w, ttls, i + 1);
@@ -724,11 +736,11 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       link('gw', xo.id, dest);
       continue;
     }
-    const nk = next.h.asn ? 'AS' + next.h.asn : hopNet(next.h) || 'unknown';
-    const name = (next.h.asn ? String(next.h.as_name || '').split(' - ').pop().replace(/,.*$/, '') + ` (AS${next.h.asn})` : hopNet(next.h) || 'unknown network').trim();
-    const xn = node('x:' + nk, { kind: 'exit', asn: next.h.asn, net: name, entries: new Map() });
+    const nk = netOf(next);
+    const name = next.amz ? 'Amazon (AS16509)' : (next.h.asn ? String(next.h.as_name || '').split(' - ').pop().replace(/,.*$/, '') + ` (AS${next.h.asn})` : hopNet(next.h) || 'unknown network').trim();
+    const xn = node('x:' + nk, { kind: 'exit', asn: next.amz ? 16509 : next.h.asn, net: name, entries: new Map() });
     const run = [];   // the hops of that network where the route enters it
-    for (let j = i; j < hs.length && (hs[j].h.asn ? 'AS' + hs[j].h.asn : hopNet(hs[j].h) || 'unknown') === nk; j++) run.push(hs[j]);
+    for (let j = i; j < hs.length && netOf(hs[j]) === nk; j++) run.push(hs[j]);
     touch(xn, dest, w, run.flatMap((r) => r.ttls));
     link(prev, xn.id, dest);
     const en = xn.entries.get(next.key) || { ip: next.h.ip || '', name: next.h.name || '', city: next.h.city || '', ttls: new Set() };
@@ -742,7 +754,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       n.entries = [...n.entries.values()].map((e) => ({ ...e, ttls: [...e.ttls].sort((x, y) => x - y) })).sort((x, y) => (x.ttls[0] ?? 99) - (y.ttls[0] ?? 99));
       n.label = n.net;
       n.sub = `${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}`;
-    } else { n.label = n.net || n.ip || `AS${n.asn}`; n.sub = [n.city, n.unannounced ? 'unannounced' : ''].filter(Boolean).join(' · '); }
+    } else { n.label = n.net || n.ip || `AS${n.asn}`; n.sub = n.net && n.ip ? n.ip : ''; }   // the network (or the address alone) is the title; the address is the grey line under it
     n.ttls = [...n.ttls].sort((x, y) => x - y);
   }
   const outs = new Map(), ins = new Map();
@@ -768,7 +780,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     const id = 'c:' + run[0].id, ttls = [...new Set(run.flatMap((r) => r.ttls))].sort((x, y) => x - y);
     const cities = [...new Set(run.map((r) => r.city).filter(Boolean))];
     nodes.set(id, { id, kind: 'run', depth: run[0].depth, ids: run.map((r) => r.id), ips: run.map((r) => r.ip).filter(Boolean), n: run.length, ttls, dests: run[0].dests, pk: run[0].pk, asn: run[0].asn, as_name: run[0].as_name, net: run[0].net, unannounced: run[0].unannounced,
-      label: `${run.length} routers`, sub: [run[0].net, cities.length > 2 ? `${cities[0]} … ${cities[cities.length - 1]}` : cities.join(' → ')].filter(Boolean).join(' · '), cities });
+      label: `${run[0].net ? run[0].net + ' · ' : ''}${run.length} routers`, sub: runIps(run.map((r) => r.ip).filter(Boolean)), cities });
     for (const r of run) { nodes.delete(r.id); alias.set(r.id, id); }
   }
   const out = new Map();
@@ -809,7 +821,8 @@ function linkPull(act, max = 8) {
 // the pinned router and WAN, which is a fixed solid line at full opacity (its width alone follows traffic).
 function ispLinkAlpha(act, backbone = false) { return backbone ? 1 : Math.min(0.75, 0.25 + (+act || 0) * 0.05); }
 // A tidy tree over the way-out graph, rooted at the WAN node: each node hangs from its busiest incoming link (most
-// destinations, then the smaller id), siblings run busiest first (then by id), so the order only changes when the routes do.
+// destinations, then the smaller id), siblings run in a stable order (first TTL seen, then id), so a new node only shifts
+// the nodes after it and traffic never reorders anything.
 // Leaves take consecutive slots and a parent sits at the middle of its children, so no two nodes of one level are closer than
 // one unit. Returns Map id -> {level, off, parent}: level counts outward from the root (0), off is the sideways position in
 // units, the root at 0. Nodes the root cannot reach are left out.
@@ -824,8 +837,8 @@ function ispTree(g, root = 'wan') {
   }
   const kids = new Map();
   for (const [c, p] of parent) { if (!kids.has(p)) kids.set(p, []); kids.get(p).push(c); }
-  const size = (id) => byId.get(id).dests.size;
-  for (const ks of kids.values()) ks.sort((a, b) => size(b) - size(a) || (a < b ? -1 : 1));
+  const ttl = (id) => byId.get(id).ttls?.[0] ?? 99;   // a stable order: the TTL a node was first seen at, then its id
+  for (const ks of kids.values()) ks.sort((a, b) => ttl(a) - ttl(b) || (a < b ? -1 : 1));
   const out = new Map(), seen = new Set([root]);
   let slot = 0;
   const place = (id, level) => {
@@ -838,6 +851,19 @@ function ispTree(g, root = 'wan') {
   place(root, 0);
   const mid = out.get(root).off;
   for (const v of out.values()) v.off -= mid;
+  return out;
+}
+// Fixed screen positions for the tree from ispTree, growing UPWARD from the WAN node: a node `level` steps above it, `off` units
+// to the side (centred on `cx`). The spacings shrink from `dx`/`dy` (to a floor) so the tree fits `box` {w, top, margin}: wide
+// enough for its leaves, tall enough for its depth, never above `top`. A pure function of the tree, so equal trees give equal
+// spots. Returns Map id -> {x, y}.
+function ispTreeSpots(tree, wan, cx, box, dx = 90, dy = 56) {
+  const offs = [...tree.values()].map((t) => t.off), lv = Math.max(1, ...[...tree.values()].map((t) => t.level));
+  const span = Math.max(1, Math.max(...offs, 0) - Math.min(...offs, 0)), mid = offs.length ? (Math.min(...offs) + Math.max(...offs)) / 2 : 0;
+  const sx = Math.max(34, Math.min(dx, ((box.w || 800) - 2 * (box.margin || 80)) / span));
+  const sy = Math.max(26, Math.min(dy, (wan.y - (box.top ?? 60)) / lv));
+  const out = new Map();
+  for (const [id, t] of tree) out.set(id, { x: cx + (t.off - mid) * sx, y: wan.y - t.level * sy });
   return out;
 }
 // Where the WAN node sits: `dist` away from the gateway gw ({x, y}) towards the outward anchor ({x, y}); the gateway's own
@@ -980,4 +1006,4 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
 if (typeof module !== 'undefined') module.exports = { stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

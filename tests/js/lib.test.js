@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -692,10 +692,10 @@ test('ispRouterGraph: a long single-path run collapses until opened, but never a
   const routes = new Map([['198.51.100.1', { hops }], ['198.51.100.2', { hops }]]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
   const g = ispRouterGraph(routes, hosts, 64500);
-  assert.deepEqual(g.nodes.map((n) => [n.kind, n.label]).filter((x) => x[0] !== 'exit').sort(), [['router', 'NET-B'], ['router', 'NET-B'], ['run', '3 routers']]);   // NET-B's two routers stay: a run of 2
+  assert.deepEqual(g.nodes.map((n) => [n.kind, n.label]).filter((x) => x[0] !== 'exit').sort(), [['router', 'NET-B'], ['router', 'NET-B'], ['run', 'NET-A · 3 routers']]);   // NET-B's two routers stay: a run of 2
   const run = g.nodes.find((n) => n.kind === 'run');
   assert.deepEqual(run.ttls, [2, 3, 5]);   // the TTL gap at 4 is not invented
-  assert.match(run.sub, /NET-A/); assert.equal(run.dests.size, 2); assert.deepEqual(run.ips, ['192.0.2.1', '192.0.2.2', '192.0.2.3']);
+  assert.match(run.label, /NET-A/); assert.equal(run.sub, '192.0.2.1 – 192.0.2.3'); assert.equal(run.dests.size, 2); assert.deepEqual(run.ips, ['192.0.2.1', '192.0.2.2', '192.0.2.3']);
   assert.ok(g.links.find((l) => l.a === 'gw' && l.b === run.id));
   assert.ok(g.links.find((l) => l.a === run.id && l.b === 'r:192.0.2.4'));
   const o = ispRouterGraph(routes, hosts, 64500, () => 0, new Set(['r:192.0.2.1']));
@@ -967,4 +967,70 @@ test('stretchEnds / commonEnd / endText: the hops just before and after a shared
   assert.equal(e2.before.get('198.51.100.9').ip, '192.0.2.1'); assert.equal(e2.before.get('198.51.100.9').via, 3);   // hops 3-5 gave no answer
   assert.deepEqual(e2.after.get('198.51.100.9'), { dest: true });
   assert.deepEqual(stretchEnds([], group, routes), { before: new Map(), after: new Map() });
+});
+
+test('ispRouterGraph: Amazon\'s unannounced and announced routers are one cloud node, whatever else the ISP shows', () => {
+  const bell = { ttl: 2, ip: '192.0.2.37', owner: 'EXAMPLE-ICN21' };
+  const amz = (ttl, ip, extra) => ({ ttl, ip, ...extra });
+  const a = { chain: [bell, amz(5, '198.51.100.10', { owner: 'AMAZON-02' }), amz(6, '198.51.100.11'), amz(7, '198.51.100.12', { asn: 16509, as_name: 'AMAZON-02 - Amazon.com, Inc., US' })] };
+  const b = { chain: [bell, amz(4, '198.51.100.20', { name: 'ae1.edge.compute.amazonaws.com' }), amz(5, '198.51.100.21', { asn: 14618, as_name: 'AMAZON-AES - Amazon.com, Inc., US' })] };
+  // an unannounced tail to an address AWS publishes (cloud fact on the host) is Amazon's too
+  const c = { chain: [bell, { ttl: 3, ip: '192.0.2.99', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }, amz(4, '198.51.100.30')] };
+  const routes = new Map([['203.0.113.60', a], ['203.0.113.61', b], ['203.0.113.62', c]]);
+  const hosts = new Map([['203.0.113.60', { ll: [1, 1] }], ['203.0.113.61', { ll: [1, 1] }], ['203.0.113.62', { ll: [1, 1], geo: { cloud: { provider: 'aws' } } }]]);
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 3, ['BACOM - Bell Canada, CA']);
+  const exits = g.nodes.filter((n) => n.kind === 'exit');
+  const am = exits.filter((n) => n.net === 'Amazon (AS16509)');
+  assert.equal(am.length, 1);   // one central node, not one per hop or per ASN
+  assert.deepEqual([...am[0].dests].sort(), ['203.0.113.60', '203.0.113.61']);
+  assert.ok(!g.nodes.some((n) => n.kind === 'router' && /^r:198\.51\.100\.[12]/.test(n.id)));   // no scattered Amazon hops
+  assert.ok(g.links.find((l) => l.a === 'r:192.0.2.37' && l.b === am[0].id));
+  assert.ok(exits.some((n) => n.net.startsWith('Hurricane')));
+  assert.ok(!exits.some((n) => n.net === 'unknown network'));
+});
+
+test('ispRouterGraph: a hop\'s title is its network, its address the grey line under it; no "unannounced"; no name means the address alone', () => {
+  const chain = [{ ttl: 2, ip: '192.0.2.37', owner: 'EXAMPLE-ICN21' }, { ttl: 3, ip: '192.0.2.38' }, { ttl: 4, ip: '198.51.100.2', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }];
+  const g = ispRouterGraph(new Map([['203.0.113.70', { chain }]]), new Map([['203.0.113.70', { ll: [1, 1] }]]), 577, () => 0, new Set(), 3, []);
+  const n = Object.fromEntries(g.nodes.map((x) => [x.id, x]));
+  assert.deepEqual([n['r:192.0.2.37'].label, n['r:192.0.2.37'].sub], ['EXAMPLE-ICN21', '192.0.2.37']);
+  assert.deepEqual([n['r:192.0.2.38'].label, n['r:192.0.2.38'].sub], ['192.0.2.38', '']);
+  assert.ok(!g.nodes.some((x) => /unannounced/i.test(x.label + x.sub)));
+});
+
+test('ispRouterGraph: a collapsed run is titled network and count, with its first address (or the range) beneath', () => {
+  const run = [1, 2, 3, 4].map((i) => ({ ttl: i, ip: '192.0.2.' + i, asn: 64500, as_name: 'NET-A - Net A, CA' }));
+  const g = ispRouterGraph(new Map([['203.0.113.71', { chain: [...run, { ttl: 9, ip: '198.51.100.9', asn: 6939, as_name: 'HE' }] }]]), new Map([['203.0.113.71', { ll: [1, 1] }]]), 64500, () => 0, new Set(), 3, []);
+  const r = g.nodes.find((x) => x.kind === 'run');
+  assert.deepEqual([r.label, r.sub], ['NET-A · 4 routers', '192.0.2.1 – 192.0.2.4']);
+});
+
+test('ispTreeSpots: grows upward from WAN, siblings spread evenly, parents centred, fitted to the box; a new node moves only what must move', () => {
+  const nd = (id, ttl, dests = ['d']) => ({ id, ttls: [ttl], dests: new Set(dests) });
+  const mk = (leaves) => {
+    const nodes = [nd('wan', 0), nd('a', 1), nd('b', 2), ...leaves.map(([id]) => nd(id, 3))];
+    const links = [{ a: 'wan', b: 'a', dests: new Set(['d']) }, { a: 'a', b: 'b', dests: new Set(['d']) }, ...leaves.map(([id, p]) => ({ a: p, b: id, dests: new Set(['d']) }))];
+    return { nodes, links };
+  };
+  const t1 = ispTree(mk([['x:A', 'b'], ['x:C', 'b']]));
+  const s1 = ispTreeSpots(t1, { x: 400, y: 500 }, 400, { w: 800, top: 60 });
+  assert.equal(s1.get('wan').y, 500);
+  assert.ok(s1.get('a').y < 500 && s1.get('b').y < s1.get('a').y && s1.get('x:A').y < s1.get('b').y);   // deeper is higher
+  assert.equal(s1.get('b').x, (s1.get('x:A').x + s1.get('x:C').x) / 2);   // a parent over its children
+  assert.ok(s1.get('x:A').y >= 60);
+  // insert a leaf in the middle (x:B sorts between): the nodes left of it keep their place relative to each other
+  const t2 = ispTree(mk([['x:A', 'b'], ['x:B', 'b'], ['x:C', 'b']]));
+  const s2 = ispTreeSpots(t2, { x: 400, y: 500 }, 400, { w: 800, top: 60 });
+  assert.equal(s2.get('x:B').x, s2.get('b').x);   // it takes the middle
+  assert.ok(s2.get('x:C').x - s2.get('x:A').x > s1.get('x:C').x - s1.get('x:A').x - 1e-9);   // the siblings after it shift sideways
+  assert.equal(s2.get('wan').x, s1.get('wan').x);   // the trunk stays put (wan, a, b share a column)
+  assert.equal(s2.get('a').x, s2.get('b').x);
+  // the same tree gives the same spots; a tiny box still fits
+  assert.deepEqual([...ispTreeSpots(t2, { x: 400, y: 500 }, 400, { w: 800, top: 60 })], [...s2]);
+  const tight = ispTreeSpots(t2, { x: 100, y: 200 }, 100, { w: 300, top: 40, margin: 40 });
+  assert.ok([...tight.values()].every((p) => p.y >= 40 - 1e-9 || p.y >= 200 - 3 * 56));
+  // insertion order of sibling leaves with different first TTLs: a node seen earlier stays left
+  const early = mk([['x:Z', 'b']]); early.nodes.find((n) => n.id === 'x:Z').ttls = [1];
+  const t3 = ispTree({ nodes: [...early.nodes, nd('x:A', 3)], links: [...early.links, { a: 'b', b: 'x:A', dests: new Set(['d']) }] });
+  assert.ok(t3.get('x:Z').off < t3.get('x:A').off);
 });
