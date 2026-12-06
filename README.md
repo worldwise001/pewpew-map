@@ -116,6 +116,14 @@ Details and what leaves your machine: [docs/privacy.md](docs/privacy.md).
   - long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.
 - **Where did this dot come from?** Labels carry a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …), and the tooltip says how each host or hop was located.
 
+## To do
+
+- **Which switch port and access point each device is on.** Today this comes only from MikroTik switches over REST, which hasn't been tested on hardware. Possible sources:
+  - [ ] MikroTik Wi-Fi client list: device → AP and radio, with signal (fits the existing poller)
+  - [ ] LLDP/CDP announcements already in the capture: the switch and port of the capturing machine
+  - [ ] SNMP on managed switches: device → port and switch-to-switch links on most vendors
+  - [ ] Wi-Fi controller APIs (UniFi, Omada, OpenWrt): device → AP, band and signal
+
 ## Docs
 
 - [Configuration](docs/configuration.md): sources, GeoIP, flags, keys, home location
