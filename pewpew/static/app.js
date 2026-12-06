@@ -2327,12 +2327,26 @@ function openRoutes(key, ips, title) {
   const pts = routeRows(ips, S.routes, S.hosts).map((r) => routePts(r.ip, S.routes.get(r.ip)));
   select({ type: 'routes', key, ips, lit: true, stretch: sharedStretch(pts), title });
 }
+// Where the stretch common to the listed routes starts and ends, how long it is and how many routers lie on it.
+function stretchHtml(stretch, ips) {
+  const f = stretchFacts(stretch, ips, S.routes, kmBetween);
+  if (!f) return '';
+  const end = (ll) => {
+    if (kmBetween(ll, S.home) < 1) return 'Home';
+    const d = S.hopDots.get(llKey(ll));
+    if (!d) return `${ll[1].toFixed(1)}, ${ll[0].toFixed(1)}`;
+    const nets = [...new Map([...d.routers.values()].filter((r) => r.asn).map((r) => [r.asn, r])).values()].slice(0, 2)
+      .map((r) => `${(r.as_name || '').split(' - ').pop().replace(/,.*$/, '') || 'AS' + r.asn} (AS${r.asn})`);
+    return [hopDotLabel(d).split(',')[0], ...nets.length ? [nets.join(' / ')] : []].join(' · ');
+  };
+  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div></div>`;
+}
 function renderRoutes(sel) {
   if (S.sel !== sel) return;
   S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
-    routeChooserHtml(live) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
+    stretchHtml(sel.stretch, live) + routeChooserHtml(live) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
 }
 $('#panel-body').addEventListener('mouseover', (e) => {
