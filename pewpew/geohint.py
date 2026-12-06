@@ -172,7 +172,8 @@ def from_hostname(name, expect_cc=None):
                 if len(tok) >= 6 and tok[:6] in CLLI:
                     cands.append((3, CLLI[tok[:6]], "CLLI code"))
                 if tok in WORDS and len(tok) < 4:
-                    cands.append((1, WORDS[tok], "hostname"))
+                    # numbered ("tor1", Hurricane Electric's Toronto) is a site code; bare ("tor") is just a word
+                    cands.append((2 if raw != tok else 1, WORDS[tok], "hostname"))
                 if len(tok) == 3 and tok in IATA:
                     # "lax1", "fra-3", "ord" as a whole token: airport-code convention
                     # numbered ("lax1", "yto20") is the airport-code convention; a bare 3-letter label
