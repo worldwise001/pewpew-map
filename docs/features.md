@@ -80,7 +80,7 @@ Off by default. Turn it on with `≋ Infra` or `n`.
 
 - Submarine cables, lit up while they carry your traffic.
 - Internet exchanges, drawn as amber rings sized by member count.
-- The busiest interconnection facilities, drawn as purple squares.
+- The 2000 busiest interconnection facilities (datacenters), drawn as purple squares.
 - Click an exchange or facility for details and its PeeringDB page.
 - Long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.
 

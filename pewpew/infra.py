@@ -8,7 +8,7 @@ The result is compacted for the browser:
   cables:     [{name, color, lines: [[[lon, lat], ...], ...]}]   coordinates rounded to 0.01 degrees
   landings:   [[lon, lat, name], ...]
   ixps:       [{name, city, cc, lon, lat, nets, url}]             exchanges with >= MIN_IX_NETS members
-  facilities: [{name, city, cc, lon, lat, nets, ixs, url}]        the TOP_FACILITIES busiest carrier hotels
+  facilities: [{name, city, cc, lon, lat, nets, ixs, url}]        the TOP_FACILITIES busiest carrier hotels (by networks present)
 """
 import json
 import threading
@@ -21,7 +21,7 @@ from . import lookups
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 WEEK = 7 * 86400
 MIN_IX_NETS = 25
-TOP_FACILITIES = 200
+TOP_FACILITIES = 2000
 
 URLS = {
     "cables": "https://www.submarinecablemap.com/api/v3/cable/cable-geo.json",
@@ -97,7 +97,7 @@ class Infra:
     def load(self):
         if self.offline:
             return None
-        cached = self.store.get("infra", "v1", WEEK) if self.store else None
+        cached = self.store.get("infra", "v2", WEEK) if self.store else None
         if cached is None:
             self.errors = {}
             raw = {}
@@ -110,7 +110,7 @@ class Infra:
                 return None
             cached = compact(raw)
             if self.store and not self.errors:
-                self.store.put("infra", "v1", cached)
+                self.store.put("infra", "v2", cached)
         with self.lock:
             self.data = cached
         return cached
