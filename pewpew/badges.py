@@ -55,7 +55,7 @@ def from_facts(facts, placement=True):
         n = f["network_type"]
         t, d = n["value"], n.get("detail")
         label = d if t == "other" and d else t
-        if label and not (label == "datacenter" and any(b["label"] == "datacenter address" for b in out)):
+        if label and not (label == "datacenter" and (any(b["label"] == "datacenter address" for b in out) or f.get("datacenter"))):
             out.append(_b("network_type", label + ("?" if n["confidence"] == "low" else ""), "info", n))
     if f.get("datacenter") and not edge:   # an edge address sits in a PoP near you, whatever datacenters are in that city
         c = f["datacenter"]["value"]

@@ -29,6 +29,11 @@ class BadgesTest(unittest.TestCase):
         self.assertNotIn("provider", b)
         self.assertNotIn("datacenter", b)   # an edge PoP is not in any one of the datacenters in its city
 
+    def test_datacenter_candidates_replace_the_vague_datacenter_chip(self):
+        f = {"network_type": {"value": "datacenter", "confidence": "low", "how": ["a"]},
+             "datacenter": {"value": [{"name": "A"}, {"name": "B"}], "confidence": "medium", "how": ["b"]}}
+        self.assertEqual([b["label"] for b in badges.from_facts(f)], ["possible datacenter (2 candidates)"])
+
     def test_full_set_and_wording(self):
         b = self.by_kind(F)
         self.assertEqual(b["anonymizer"]["label"], "Tor exit")
@@ -37,7 +42,7 @@ class BadgesTest(unittest.TestCase):
         self.assertNotIn("provider", b)   # the cloud chip already names the provider
         self.assertEqual(b["cloud"]["label"], "AWS us-east-2")
         self.assertEqual(b["exchange"]["label"], "IXP: Example-IX")
-        self.assertEqual(b["network_type"]["label"], "datacenter")
+        self.assertNotIn("network_type", b)   # the datacenter chip says it better
         self.assertEqual(b["datacenter"]["label"], "possible datacenter: Example DC")
         self.assertEqual(b["datacenter"]["href"], "https://www.peeringdb.com/fac/1")
         self.assertEqual((b["placement"]["label"], b["placement"]["tone"]), ("GeoIP only", "caution"))

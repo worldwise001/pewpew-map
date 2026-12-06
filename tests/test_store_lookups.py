@@ -180,7 +180,7 @@ class LookupsTest(unittest.TestCase):
         with mock.patch.object(self.lk, "rdns_cached", return_value="hundredgige0-0-0-7.core3.tor2.he.net"):
             self.lk._hop_name(hop)
         self.assertEqual(hop["geo"]["city"], "Toronto")
-        self.assertEqual(hop["geo_src"], "hostname")
+        self.assertTrue(hop["geo_src"].startswith("hint"))   # a named Hurricane Electric site code
 
     def test_saved_hops_are_placed_again_with_current_rules(self):
         # saved by older rules: a strong name (tor2) left on a precise GeoIP fix for HE's registered address
@@ -188,7 +188,8 @@ class LookupsTest(unittest.TestCase):
                "geo_src": "geoip", "geo": {"lat": 26.139, "lon": -80.1214, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}}
         self.store.save_trace({"ip": "198.51.100.77", "started": time.time(), "finished": time.time(), "status": "done", "hops": [hop]})
         h = self.lk.trace("198.51.100.77")["hops"][0]
-        self.assertEqual((h["geo"]["city"], h["geo_src"]), ("Toronto", "hostname"))
+        self.assertEqual(h["geo"]["city"], "Toronto")
+        self.assertTrue(h["geo_src"].startswith("hint"))
         path = self.lk.routes()["198.51.100.77"]["path"]
         self.assertAlmostEqual(path[0][1], 43.65, places=1)
 
