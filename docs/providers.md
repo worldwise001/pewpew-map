@@ -1,24 +1,46 @@
-# Provider datacenters
+# Provider datacenters, facts and badges
 
-pewpew keeps a read-only list of the facilities where big compute, service and CDN providers are known to be present. It is the data side of "which datacenter could this provider's host be in".
+Reference for two things: the list of facilities where big cloud and CDN providers are present, and the facts and badges pewpew shows for an address.
 
-It is a list of **candidates**, not a placement. PeeringDB records the facilities where a network chose to peer. Providers also run private campuses that never appear there, and nothing in the list says which facility a given IP is in. Treat it as "this provider is known to be in these places", for example to bound a guess made from round-trip times or to explain a GeoIP hint. Never treat it as a precise location.
+pewpew keeps a read-only list of the facilities where big compute, service and CDN providers are known to be present. Read it as "this provider is in these places", never as where a host is:
+
+- PeeringDB records the facilities where a network chose to peer. Providers also run private campuses that never appear there.
+- Nothing in the list says which facility a given IP is in.
+
+For that reason pewpew does not guess a host's datacenter from this list. It serves the list at `/api/providers`.
 
 ## Source and refresh
 
-- PeeringDB `netfac` (network present in a facility) joined to `fac` (name, city, country, coordinates), fetched through the same rate-limited PeeringDB client as everything else (spaced requests, a 429 pauses all of them).
-- About four requests per refresh. The raw rows are cached in the SQLite DB, refreshed after 7 days and rebuilt at startup. The shared refresh scheduler (see [Development](development.md#reference-data-sources)) does the fetching: serial, with backoff after an error.
-- Off with `--offline` and `--demo`. `PEERINGDB_API_KEY` raises PeeringDB's limits but is not needed.
+- **Source.** PeeringDB `netfac` (a network is present in a facility) joined to `fac` (name, city, country, coordinates).
+- **Fetching.** About four requests per refresh, through pewpew's one rate-limited PeeringDB client: requests are spaced out, and a 429 pauses all of them. The shared scheduler runs it, one source at a time, and backs off after an error ([Development](development.md#reference-data-sources)).
+- **Caching.** pewpew stores the raw rows in the SQLite DB, refreshes them after 7 days and rebuilds the list from them at startup.
+- **Off** with `--offline` and `--demo`. `PEERINGDB_API_KEY` raises PeeringDB's limits but is not needed.
 
 ## Providers
 
-The curated list is `PROVIDERS` in `pewpew/providers.py` (ASN to display name): AWS (16509, 14618), Google (15169, 396982), Microsoft (8075, 8068), Oracle (31898), Cloudflare (13335), Fastly (54113), Akamai (20940, 16625), Akamai Connected Cloud, formerly Linode (63949), DigitalOcean (14061), OVHcloud (16276) and Hetzner (24940). An ASN with no facilities in PeeringDB is simply absent from the answer. Add an ASN to the dict to cover another provider.
+The list is `PROVIDERS` in `pewpew/providers.py`, a dict of ASN to display name:
 
-The same rows are built into a `pewpath.datasets.Facilities` (`by_asn`, `near`) for later inference; `/api/info` reports the source's age and status under `sources`.
+| Provider | ASNs |
+|---|---|
+| AWS | 16509, 14618 |
+| Google | 15169, 396982 |
+| Microsoft | 8075, 8068 |
+| Oracle | 31898 |
+| Cloudflare | 13335 |
+| Fastly | 54113 |
+| Akamai | 20940, 16625 |
+| Akamai Connected Cloud (formerly Linode) | 63949 |
+| DigitalOcean | 14061 |
+| OVHcloud | 16276 |
+| Hetzner | 24940 |
+
+To cover another provider, add its ASN to the dict. An ASN with no facilities in PeeringDB is absent from the answer.
+
+pewpew also builds the rows into a `pewpath.datasets.Facilities` object (`by_asn`, `near`). `/api/info` reports the source's age and status under `sources`.
 
 ## `GET /api/providers`
 
-Same auth and Host checks as the other endpoints.
+The endpoint has the same auth and Host checks as the others.
 
 ```json
 {"providers": {"16509": {"name": "Amazon (AWS)",
@@ -28,32 +50,62 @@ Same auth and Host checks as the other endpoints.
  "attribution": "Provider facilities: PeeringDB."}
 ```
 
-Keys are ASNs as strings; facilities are sorted by name and coordinates are rounded to 0.001 degrees. While the first fetch is pending or failing, `providers` is empty and `loading` and `errors` are added.
+- Keys are ASNs as strings.
+- Facilities are sorted by name, and coordinates are rounded to 0.001 degrees.
+- While the first fetch is pending or failing, `providers` is empty and the answer gains `loading` and `errors`.
 
 ## What an address probably is
 
-`/api/host` adds `probable`, the output of `pewpath.describe_ip` for a remote host, and the host panel shows one short line per fact (the evidence is in the hover text). Hops from `/api/trace` and `/api/routes` get a `provider`, shown under the network in the hop panel.
+`/api/host` answers for any public address: a host you talk to, or a router on a traceroute. Its `probable` key holds the output of `pewpath.describe_ip` for that address. The panel shows one short line per fact, with the evidence in the hover text. Hops from `/api/trace` and `/api/routes` get a `provider`, which the hop panel shows under the network.
 
 | Fact | Evidence |
 |---|---|
 | `provider` | published cloud ranges, then the origin ASN (a public table in pewpath's `hints.json`; AWS 16509 and 14618 are one provider), the registry name, reverse DNS |
 | `cloud` | AWS, Google Cloud, Oracle, DigitalOcean and Linode published ranges: provider, service, region |
 | `exchange` | the address is inside an exchange's peering LAN (PeeringDB), which is exact |
-| `datacenter` | candidate facilities of the provider near the place, never a single claim |
 
-Each fact carries a `confidence` (`high`, `medium`, `low`). GeoIP stays a weak hint: it is often stale and IPv4 space is resold, so a datacenter list built on GeoIP alone is `low`. Facts without evidence are absent. The data comes from three scheduler sources: `peeringdb-providers`, `peeringdb-exchanges` and `cloud-ranges`, all refreshed after 7 days and shown under `sources` in `/api/info`.
+Each fact carries a `confidence`: `high`, `medium` or `low`. A fact without evidence is absent. The data comes from three scheduler sources, `peeringdb-providers`, `peeringdb-exchanges` and `cloud-ranges`. Each is refreshed after 7 days and listed under `sources` in `/api/info`.
+
+Every fact, with its evidence and the shape of its value: [Facts from `describe_ip`](https://github.com/worldwise001/pewpath/blob/main/docs/facts.md) in pewpath.
 
 ### Anonymizers, blocklists and network type
 
 | Fact | Evidence |
 |---|---|
-| `anonymizer` | the address is on a published Tor exit or relay list (high), or a VPN range list (medium, with the list's name). A hosting provider alone gives "datacenter address" (low): it says nothing about VPN use |
-| `reputation` | which FireHOL blocklists list it (`level 1`: fewest false positives; `level 2`: attacks in about the last 48 hours; `level 3`: the last 30 days). Worded "listed", never "malicious": blocklists have false positives, shared addresses (CGNAT, mobile) and stale entries |
-| `network_type` | `residential`, `mobile`, `datacenter` or `other` (business, education, backbone in the detail). Strongest first: Tor/VPN lists and cloud ranges, the hosting flag in pewpath's provider table, mobile carrier ASNs and reverse DNS, PeeringDB `info_type`, consumer-style reverse DNS (dynamic, dhcp, dsl, cable...). An access ISP alone is only a low-confidence "residential or business access", and mobile addresses are shared and rotate, so they stay at medium |
+| `anonymizer` | The address is on a published Tor exit or relay list (high), or on a VPN range list (medium, with the list's name). A hosting provider alone gives "datacenter address" (low), which says nothing about VPN use. |
+| `reputation` | The FireHOL blocklists that list it. Level 1 has the fewest false positives, level 2 covers attacks in about the last 48 hours, and level 3 the last 30 days. pewpew says "listed", never "malicious", because blocklists have false positives, shared addresses (CGNAT, mobile) and stale entries. |
+| `network_type` | `residential`, `mobile`, `datacenter` or `other` (the detail says business, education or backbone). Evidence, strongest first: Tor and VPN lists and cloud ranges, the hosting flag in pewpath's provider table, mobile carrier ASNs and reverse DNS, PeeringDB `info_type`, consumer-style reverse DNS (dynamic, dhcp, dsl, cable). |
 
-Evidence ages are in each fact's `how` ("Tor exit list fetched 2h ago"). A Tor exit in an access ISP is a datacenter address, not a home connection. `100.64.0.0/10` is carrier-grade NAT space, never a public address, so it is not a signal. Public ASN classification datasets (Stanford ASdb, CAIDA) are not used: their licences were not verified for runtime download.
+Notes on reading these:
+
+- Each fact's `how` gives the age of its evidence ("Tor exit list fetched 2h ago").
+- A Tor exit in an access ISP is a datacenter address, not a home connection.
+- An access ISP alone gives only a low-confidence "residential or business access".
+- Mobile stays at medium, because mobile addresses are shared and rotate.
+- `100.64.0.0/10` is carrier-grade NAT space, never a public address, so pewpew does not treat it as a signal.
+- pewpew does not use the public ASN classification datasets (Stanford ASdb, CAIDA), because nobody has verified their licences for runtime download.
 
 ### Badges
 
-`/api/host` also has `badges` (and hops from `/api/trace` and `/api/routes` have a short one): chips under the host or hop title, each `{kind, label, tone, confidence, title, detail?, href?}`. Cautions (Tor, VPN, listed, GeoIP only, `edge?`) come first, then provider, cloud and network, then placement quality. The two placement badges are `GeoIP only` (a low-confidence place that rests on GeoIP alone) and `edge?` (listed as an edge network by ASN, with no ping yet to confirm it). Low-confidence chips are dimmed with a dashed border and say "probable" or "possible". Click a chip for its evidence; at most 8 show, with "+N" for the rest. Colour-by and filter by badge are not implemented.
+Badges are the chips under a host, router or hop title. `/api/host` returns them as `badges`, and hops from `/api/trace` and `/api/routes` carry a shorter list. Each badge is `{kind, label, tone, confidence, title, detail?, href?}`.
+
+| Badge | Meaning |
+|---|---|
+| `Tor exit`, `Tor relay`, `VPN: <list>`, `proxy list` | the address is on that published list |
+| `listed: level N` | the FireHOL blocklists that list it |
+| `datacenter address` | a hosting provider's address; says nothing about VPN use |
+| provider name | the provider, prefixed `probably` at low confidence |
+| `AWS us-east-1` and the like | cloud provider and region, or the service for an edge address |
+| `IXP: <name>`, `probable IXP: <names>` | on an exchange's peering LAN, or a guess from two networks' shared exchanges |
+| `residential`, `mobile`, `datacenter`, … | network type, with a `?` at low confidence |
+| `GeoIP only` | a low-confidence place that rests on GeoIP alone |
+| `edge?` | listed as an edge network by ASN, with no ping yet to confirm it |
+
+How the page shows them:
+
+- Cautions come first (Tor, VPN, proxy, listed), then provider, cloud, network type and exchange, then the placement badges (`GeoIP only`, `edge?`).
+- A low-confidence chip is dimmed, with a dashed border.
+- Click a chip for its evidence.
+- At most 8 show; `+N` stands for the rest.
+- You cannot colour or filter the map by badge yet.
 
