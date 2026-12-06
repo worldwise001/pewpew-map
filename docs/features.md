@@ -8,16 +8,16 @@ An overview of what pewpew shows and how to drive it. The full key list is in [C
 
 A 3D globe or a flat map.
 
-- Each remote host is a dot. Shots fly from home to it, following the real traceroute path when one is known.
-- Each traceroute hop is a clickable ◆ showing its routers, ASNs, RTTs and the hosts routed through it.
+- Each remote host is a dot. Shots fly from home to it, and follow the traceroute path when pewpew knows one.
+- Each traceroute hop is a ◆. Click it for its routers, networks, round-trip times and the hosts routed through it.
 
 ### Home
 
 A force-directed graph of LAN devices.
 
-- With MikroTik switches configured, packets hop device → switch → switch → router. See [MikroTik](mikrotik.md) (untested on real hardware).
-- Multicast and broadcast fan out to every member rather than flying to a group address.
-- Devices are labelled by hostname, not by MAC vendor. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
+- With MikroTik switches set up, packets hop device → switch → switch → router. See [MikroTik](mikrotik.md) (untested on real hardware).
+- Multicast and broadcast packets fan out to every member, not to a group address.
+- Labels show hostnames, not MAC vendors. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
 
 ### Hits page
 
@@ -25,18 +25,26 @@ A force-directed graph of LAN devices.
 
 - Group by host, ASN, country, device, service or pair.
 - Filter by direction.
-- The history is a SQLite rollup per minute.
+- pewpew stores the history in SQLite, rolled up per minute.
 
 ### Detail panel
 
-Click anything for a live detail panel:
+Click anything on the map to open its panel. A host's panel shows:
 
-- names, location and how it was worked out
-- ASN, network owner (RDAP) and BGP neighbours/peering (PeeringDB, RIPEstat)
-- a live traceroute with IX and AS-relationship tags
-- optional Shodan, plus ports, protocols, peers and recent packets
+- its names, its place and how pewpew worked the place out
+- its network: ASN, owner (RDAP), BGP neighbours and peering (PeeringDB, RIPEstat)
+- a live traceroute, tagged with exchanges and AS relationships
+- ports, protocols, peers and recent packets, plus Shodan if you enabled it
 
-Panels for hosts, switches, exchanges, facilities and cable landings share one header: title, kind, address, coordinates and badges. Click a hop row in a traceroute to centre the map on it and open its panel. Press `Backspace` to go back.
+Every panel has the same header: title, kind, address, coordinates and badges. That holds for hosts, routers, switches, exchanges, facilities, cable landings and backbone edges.
+
+A router on a traceroute opens the same panel as a host, because pewpew looks it up the same way. It has no traffic of its own, so its panel shows the traffic of the hosts routed through it and its routing peers: the routers seen just before and after it on your saved traceroutes.
+
+To move between panels:
+
+- Click a hop row in a traceroute to centre the map on that place and open its panel.
+- Click `details ›` next to a router to open the router.
+- Press `Backspace` to go back, and `Esc` to close.
 
 ## Colour modes
 
@@ -51,16 +59,16 @@ Press `c` to cycle through these:
 
 ## Homelab inbound mode
 
-For watching what reaches services you host.
+Use this to watch what reaches the services you host.
 
 - Mark your public IPs (or DNAT targets) with `--watch 203.0.113.7=web-vm`.
 - Press `i` to show only remote-initiated traffic.
 - Unanswered SYNs show as scans.
-- With MikroTik IPFIX NAT fields, the panel shows which internal host a DNAT'd flow was forwarded to.
+- With MikroTik IPFIX NAT fields, the panel shows which internal host received a DNAT'd flow.
 
 ## Host placement
 
-GeoIP often only knows the country, which puts US addresses on a dot in Kansas. pewpew prefers these sources:
+GeoIP often knows only the country, which puts US addresses on one dot in Kansas. pewpew prefers these sources:
 
 - cloud-region ranges
 - CDN PoPs
@@ -68,33 +76,46 @@ GeoIP often only knows the country, which puts US addresses on a dot in Kansas. 
 - traceroutes
 - a shared [hints.json](https://github.com/worldwise001/pewpath/blob/main/pewpath/hints.json), shipped in pewpath
 
-Hosts it can only place by country are hidden. Every dot says how it was placed: labels carry a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …), and the tooltip says how each host or hop was located. Details: [How hosts are placed](locations.md).
+pewpew hides hosts it can place only by country. Every dot says how pewpew placed it: the label ends with a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …) and the tooltip gives the evidence. Details: [How hosts are placed](locations.md).
 
 ## Map display
 
 - **Fade idle dots.** Dots that haven't been hit recently fade out. Toggle `◐ Fade idle` / `● Keep bright`, or press `d`.
-- **Hub cities.** Major interconnection and cloud hubs (Ashburn, Frankfurt, Singapore, …) are marked with faint diamonds, so a dot near one reads at a glance.
+- **Hub cities.** Faint diamonds mark the big interconnection and cloud hubs (Ashburn, Frankfurt, Singapore, …), so you can tell at a glance that a dot sits near one.
 - **Many hosts, one place.** Hosts at the same spot share one dot labelled `+N`. Click it to list every destination there.
 
 ## Internet infrastructure overlay
 
 Off by default. Turn it on with `≋ Infra` or `n`.
 
-- Submarine cables, lit up while they carry your traffic.
-- Cable landing areas: small cyan diamonds, shown once you zoom in. Click one for the cables that come ashore there (click a cable to highlight just that one), exchanges and facilities within 50 km, and a link to TeleGeography's page. A landing is a town, not a station building, and which cables land there is approximate (cables whose route ends within 5 km) unless you start pewpew with `--cable-details`, which fetches each cable's own page for the exact list, RFS year, length and owners.
-- Internet exchanges, drawn as amber dots sized by member count.
-- The 2000 busiest interconnection facilities (datacenters), drawn as purple squares.
-- Click an exchange or facility for details and its PeeringDB page.
-- Long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.
+It draws four things:
+
+- **Submarine cables.** A cable lights up while it carries your traffic.
+- **Cable landings.** Small cyan diamonds, shown once you zoom in.
+- **Internet exchanges.** Amber dots, sized by member count.
+- **Facilities.** Purple squares for the 2000 busiest interconnection datacenters.
+
+Click an exchange or facility for its details and its PeeringDB page.
+
+Click a landing for the cables that come ashore there, the exchanges and facilities within 50 km, and a link to TeleGeography's page. Click a cable in that list to highlight it alone. Two limits apply:
+
+- A landing is a town, not a station building.
+- The cable list is a guess: it holds the cables whose route ends within 5 km. Start pewpew with `--cable-details` to fetch each cable's own page instead, which gives the exact list plus the RFS year, length and owners.
+
+With the overlay on, a shot that crosses an ocean follows the most plausible submarine cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet took.
 
 ## Observed backbone routes
 
-Off by default. Turn it on with `⌁ Backbone` or `b` (the choice is remembered; `?backbone=1` forces it on).
+Off by default. Turn it on with `⌁ Backbone` or `b`. pewpew remembers the choice, and `?backbone=1` in the URL forces it on.
 
-- Thin dashed lines between places that consecutive routers of one network occupied on your saved traceroutes, coloured by network. Busier edges (more routes) are thicker and brighter. Edges inside one place, private hops and hops with no known network or place are skipped.
-- These are **inferred**, not fibre paths: a traceroute shows where routers are, not the cable between them, and router places from GeoIP can be wrong. The line is a great circle between the two places.
-- Click an edge to centre the map on it and open its panel: network and AS number, the midpoint's coordinates, the two ends (click one to open that location), and the routes using it. "More detail" lists the routers at the ends and the observed routing peers: networks and routers seen just before and after the edge. Click a router for the traffic through it.
-- It needs traceroutes: they come from background traces (`--auto-trace`) and are not made with `--demo`, so the demo map shows no edges.
+It shows where each network carried your traffic between cities, as far as your saved traceroutes can tell.
+
+- **What an edge is.** When two consecutive routers of one network sit in different places on a traceroute, pewpew draws a thin dashed line between those places, coloured by network. An edge used by more routes is thicker and brighter.
+- **What is skipped.** Edges inside one place, private hops, and hops with no known network or place.
+- **Edges are inferred, not fibre paths.** A traceroute shows where routers are, not the cable between them, and a router's GeoIP place can be wrong. The line is a great circle between the two places.
+- **It needs traceroutes.** They come from background traces (`--auto-trace`), which never run with `--demo`, so the demo map shows no edges.
+
+Click an edge to centre the map on it and open its panel. The panel shows the network and its AS number, the midpoint's coordinates, the two ends and the routes that use the edge. Click an end to open that place. "More detail" lists the routers at each end and the routing peers: the networks and routers seen just before and after the edge. Click a router for the traffic through it.
 
 ## Where the context comes from
 
@@ -114,4 +135,4 @@ What each lookup sends, and how often: [Privacy and security](privacy.md).
 
 ## Grafana
 
-pewpew has a Prometheus `/metrics` endpoint and an embeddable view (`?embed=1`). A dashboard and scrape config are in [contrib/grafana](../contrib/grafana); setup is in [Grafana](grafana.md).
+pewpew serves Prometheus metrics at `/metrics` and an embeddable view at `?embed=1`. [contrib/grafana](../contrib/grafana) holds a dashboard and a scrape config. Setup: [Grafana](grafana.md).
