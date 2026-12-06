@@ -11,7 +11,6 @@ F = {
     "cloud": {"value": {"provider": "aws", "service": "EC2", "region": "us-east-2"}, "confidence": "high", "how": ["range"]},
     "exchange": {"value": {"name": "Example-IX"}, "confidence": "high", "how": ["peering LAN"]},
     "network_type": {"value": "datacenter", "confidence": "high", "how": ["cloud"], "detail": "cloud"},
-    "datacenter": {"value": [{"name": "Example DC", "url": "https://www.peeringdb.com/fac/1"}], "confidence": "low", "how": ["candidate"]},
     "place": {"value": {"city": "X"}, "confidence": "low", "how": ["GeoIP fix (a hint: may be stale)"]},
 }
 
@@ -22,17 +21,10 @@ class BadgesTest(unittest.TestCase):
 
     def test_cdn_edge_address_is_one_clear_chip(self):
         f = {"cloud": {"value": {"provider": "aws", "region": "GLOBAL", "service": "CLOUDFRONT"}, "confidence": "high", "how": ["x"]},
-             "provider": {"value": "Amazon Web Services", "confidence": "high", "how": ["y"]},
-             "datacenter": {"value": [{"name": "A DC"}, {"name": "B DC"}], "confidence": "medium", "how": ["z"]}}
+             "provider": {"value": "Amazon Web Services", "confidence": "high", "how": ["y"]}}
         b = self.by_kind(f)
         self.assertEqual(b["cloud"]["label"], "AWS Cloudfront")   # not "AWS GLOBAL"
         self.assertNotIn("provider", b)
-        self.assertNotIn("datacenter", b)   # an edge PoP is not in any one of the datacenters in its city
-
-    def test_datacenter_candidates_replace_the_vague_datacenter_chip(self):
-        f = {"network_type": {"value": "datacenter", "confidence": "low", "how": ["a"]},
-             "datacenter": {"value": [{"name": "A"}, {"name": "B"}], "confidence": "medium", "how": ["b"]}}
-        self.assertEqual([b["label"] for b in badges.from_facts(f)], ["possible datacenter (2 candidates)"])
 
     def test_full_set_and_wording(self):
         b = self.by_kind(F)
@@ -42,9 +34,7 @@ class BadgesTest(unittest.TestCase):
         self.assertNotIn("provider", b)   # the cloud chip already names the provider
         self.assertEqual(b["cloud"]["label"], "AWS us-east-2")
         self.assertEqual(b["exchange"]["label"], "IXP: Example-IX")
-        self.assertNotIn("network_type", b)   # the datacenter chip says it better
-        self.assertEqual(b["datacenter"]["label"], "possible datacenter: Example DC")
-        self.assertEqual(b["datacenter"]["href"], "https://www.peeringdb.com/fac/1")
+        self.assertEqual(b["network_type"]["label"], "datacenter")
         self.assertEqual((b["placement"]["label"], b["placement"]["tone"]), ("GeoIP only", "caution"))
         for x in badges.from_facts(F):
             self.assertNotRegex(x["label"].lower(), "malicious|is a vpn")
@@ -68,14 +58,11 @@ class BadgesTest(unittest.TestCase):
     def test_low_confidence_is_marked(self):
         f = {"network_type": {"value": "residential", "confidence": "low", "how": ["access ISP"], "detail": "residential or business access"},
              "provider": {"value": "Example", "confidence": "low", "how": ["name"]},
-             "exchange": {"value": ["A", "B", "C"], "confidence": "low", "how": ["guess"]},
-             "datacenter": {"value": [{"name": "A"}, {"name": "B"}], "confidence": "low", "how": ["c"]}}
+             "exchange": {"value": ["A", "B", "C"], "confidence": "low", "how": ["guess"]}}
         b = self.by_kind(f)
         self.assertEqual(b["network_type"]["label"], "residential?")
         self.assertEqual(b["provider"]["label"], "probably Example")
         self.assertEqual(b["exchange"]["label"], "probable IXP: A, B")
-        self.assertEqual(b["datacenter"]["label"], "possible datacenter (2 candidates)")
-        self.assertNotIn("href", b["datacenter"])
 
     def test_hosting_and_vpn_and_dedupe(self):
         f = {"anonymizer": {"value": {"kind": "hosting"}, "confidence": "low", "how": ["datacenter address: Hetzner is a hosting provider"]},

@@ -88,7 +88,6 @@ class DescribeTest(unittest.TestCase):
         f = probable.describe_host(host, loaded())
         self.assertEqual(f["provider"]["value"], "Amazon Web Services")
         self.assertEqual(f["cloud"]["value"]["region"], "eu-central-1")
-        self.assertEqual(f["datacenter"]["value"][0]["name"], "Frankfurt DC")
         self.assertIsNone(probable.describe_host({"ip": "192.168.1.5", "kind": "lan"}, loaded()))
         self.assertIsNone(probable.describe_host(None, loaded()))
 

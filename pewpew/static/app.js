@@ -1631,12 +1631,11 @@ function pktTable(rows, me) {
 function probableRows(d) {
   const p = d.probable || {};
   const row = (k, f, text) => f && text ? `<dt>${k}</dt><dd title="${esc((f.how || []).join('; '))}">${esc(text)} <span class="note">${esc(f.confidence)}</span></dd>` : '';
-  const ex = p.exchange?.value, cl = p.cloud?.value, dc = p.datacenter?.value || [];
+  const ex = p.exchange?.value, cl = p.cloud?.value;
   const edgeCloud = !!cl && (String(cl.region || '').toUpperCase() === 'GLOBAL' || String(cl.service || '').toUpperCase() === 'CLOUDFRONT');   // a CDN edge, not a region
   return row('provider', cl ? null : p.provider, p.provider?.value)   // the cloud row already names it
     + row('cloud', p.cloud, cl && (edgeCloud ? `${cl.provider_name} · ${cl.service} edge (no region)` : [cl.provider_name, cl.service, cl.region].filter(Boolean).join(' · ')))
-    + row('exchange', p.exchange, Array.isArray(ex) ? ex.join(', ') + ' (a guess)' : ex?.name)
-    + row('datacenter', edgeCloud ? null : p.datacenter, (dc.length ? 'possibly ' : '') + dc.slice(0, 3).map((c) => c.name + (c.city && !c.name.includes(c.city) ? ` (${c.city})` : '')).join(' · ') + (dc.length > 3 ? ` +${dc.length - 3} more` : ''));
+    + row('exchange', p.exchange, Array.isArray(ex) ? ex.join(', ') + ' (a guess)' : ex?.name);
 }
 
 // Chips under a host/hop title (pewpew/badges.py), evidence on hover and on click (inline, not a new panel)
@@ -1782,6 +1781,8 @@ function renderHost(d, sel) {
     : hh?.locBy === 'traceroute' ? `at its last traceroute hop (its GeoIP record says ${geoTxt || '?'})`
     : geoTxt;
   // how it was placed: the same explanation as the map tooltip, so the two never disagree
+  const HOP_SRC = { geoip: 'GeoIP', hostname: 'its name', 'IATA code': 'an airport code in its name', 'CLLI code': 'a CLLI code in its name', ix: 'the IX facility it sits in', rdap: 'the registry address' };
+  const nodeLocBy = d.node_only && rtr?.geo?.lat != null ? (HOP_SRC[rtr.geo_src] || rtr.geo_src || 'GeoIP') : '';   // a router: how its traceroute hop was placed
   const placedBy = hh && isRemote(hh) ? locTag(hh)[1] : how;
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
   const hl = S.hosts.get(d.ip);
@@ -1807,8 +1808,8 @@ function renderHost(d, sel) {
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
       ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</dd>` : ''}
-      ${isRemote(d) ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}</dd><dt>located by</dt><dd>${esc(placedBy || 'no source: not on the map')}</dd>` : ''}
-      <dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd></dl>
+      ${isRemote(d) ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}</dd><dt>located by</dt><dd>${esc(nodeLocBy || placedBy || 'no source: not on the map')}</dd>` : ''}
+      ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
     ${trafficHtml}` }, ...(rtr ? routerSections(d.ip, sel.dests) : [])] }, esc);
