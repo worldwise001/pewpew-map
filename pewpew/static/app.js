@@ -530,6 +530,18 @@ function strokeArc(a, b, steps = 28) { // draws only the visible parts
   ctx.stroke();
 }
 
+// A tab left open for days must not keep every host it ever saw: forget remote hosts and links idle for
+// an hour. The server forgets them after 30-40 minutes, so by then a host that comes back is announced
+// again as new (forgetting sooner would drop its events: the server wouldn't resend its details).
+const IDLE_FORGET_MS = 60 * 60e3;
+setInterval(() => {
+  const cutoff = performance.now() - IDLE_FORGET_MS;
+  if (cutoff <= 0) return;
+  for (const [k, l] of S.links) if (l.last < cutoff) S.links.delete(k);
+  for (const [ip, h] of S.hosts) if (isRemote(h) && h.seen < cutoff && !selHas(ip)) S.hosts.delete(ip);
+  if (S.buckets.size > 5000) S.buckets.clear();
+}, 60e3);
+
 // ------------------------------------------------------------------ infrastructure overlay
 // Submarine cables (TeleGeography), IXPs and big facilities (PeeringDB), from /api/infra.
 // Ocean crossings are routed along the closest plausible cable instead of a straight line.

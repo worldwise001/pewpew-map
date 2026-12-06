@@ -61,4 +61,4 @@ PeeringDB, RDAP, RIPEstat, Team Cymru and the cloud range lists are free service
 
 ## Memory
 
-pewpew is meant to run for weeks on a small VM. Keep every in-memory structure bounded: hosts and flows are pruned, caches are capped, and live tshark runs with `-M` so its session state resets.
+pewpew is meant to run for weeks on a small VM, often with a tab left open just as long. Keep every in-memory structure bounded: hosts and flows are pruned (server after 30-40 min idle, browser after 60), caches are capped, and live tshark runs with `-M` so its session state resets. In the browser, never project static geometry every frame: cache it (see `globeBaseLayer`).
