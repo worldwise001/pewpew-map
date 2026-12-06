@@ -1508,7 +1508,7 @@ def resolve_db(path, source):
 
 
 def main():
-    ap = argparse.ArgumentParser(prog="pewpew", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
+    ap = argparse.ArgumentParser(prog="pewpew-map", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_argument_group("source")
     src.add_argument("--source", choices=sorted(SOURCES), help="traffic source (default: tshark, or pcap with -r)")
     src.add_argument("-i", "--iface", help="capture interface for --source tshark (default: default-route iface)")

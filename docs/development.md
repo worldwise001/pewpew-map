@@ -7,7 +7,7 @@ pip install -e .
 pip install coverage ruff
 ```
 
-This installs [pewpath](https://pypi.org/project/pewpath/) from PyPI. To work against a local pewpath checkout instead, run `pip install -e ../pewpath` afterwards.
+To work against a local pewpath checkout instead, run `pip install -e ../pewpath` afterwards.
 
 ## Run the tests
 

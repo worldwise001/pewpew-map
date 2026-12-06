@@ -23,7 +23,7 @@ On the router:
 On the VM:
 
 ```bash
-pewpew --source flow --listen-port 2055 --allow-exporter <router-ip> --watch <your-wan-ip>=wan
+pewpew-map --source flow --listen-port 2055 --allow-exporter <router-ip> --watch <your-wan-ip>=wan
 ```
 
 Notes on the router settings:
@@ -65,7 +65,7 @@ Stream a sniffer to the VM. On the router:
 On the VM:
 
 ```bash
-pewpew --source tzsp
+pewpew-map --source tzsp
 ```
 
 ## 3. Add switch hops and hostnames (optional)
@@ -80,7 +80,7 @@ Create a read-only REST user on each device:
 On the VM, pass one `--mikrotik` URL per device and the password in the environment:
 
 ```bash
-PEWPEW_MIKROTIK_PASSWORD=... pewpew --source flow --mikrotik https://pewpew@192.0.2.1 --mikrotik https://pewpew@192.0.2.2
+PEWPEW_MIKROTIK_PASSWORD=... pewpew-map --source flow --mikrotik https://pewpew@192.0.2.1 --mikrotik https://pewpew@192.0.2.2
 ```
 
 Use `--mikrotik-insecure` for self-signed certificates.

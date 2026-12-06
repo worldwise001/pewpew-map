@@ -19,7 +19,7 @@ requires-python = ">=3.10"
 dependencies = ["pewpath>=0.1.0"]  # trace/hostname location inference; otherwise stdlib only (tshark is optional)
 
 [project.scripts]
-pewpew = "pewpew.server:main"
+pewpew-map = "pewpew.server:main"
 
 [project.urls]
 Homepage = "https://github.com/worldwise001/pewpew-map"

@@ -30,14 +30,23 @@ It has three views:
 pipx install pewpew-map
 ```
 
-Requires Python 3.10 or later. The only dependency is [pewpath](https://github.com/worldwise001/pewpath), which is installed for you.
+Or from a clone of this repo:
+
+```bash
+git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
+python3 -m venv .venv && . .venv/bin/activate
+pip install .
+pewpew-map --demo
+```
+
+Requires Python 3.10 or later.
 
 ## Quick start
 
 Start with made-up traffic to look around:
 
 ```bash
-pewpew --demo
+pewpew-map --demo
 ```
 
 Then open <http://127.0.0.1:8765>. Stop it with **Ctrl-C**.
@@ -48,12 +57,12 @@ To watch your own traffic, install `tshark` (part of Wireshark) and run:
 pewpew
 ```
 
-This captures on the interface that holds your default route, and needs capture rights. Pick another interface with `-i`, for example `pewpew -i en0`.
+This captures on the interface that holds your default route, and needs capture rights. Pick another interface with `-i`, for example `pewpew-map -i en0`.
 
 To place remote hosts on the map, download the free MaxMind GeoLite2 City and ASN databases and pass them in:
 
 ```bash
-pewpew --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
+pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
 ```
 
 pewpew can also replay a pcap file or receive NetFlow/IPFIX from a router. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).

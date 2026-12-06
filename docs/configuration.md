@@ -1,6 +1,6 @@
 # Configuration
 
-`pewpew --help` lists every flag. From a checkout, `python3 server.py` takes the same arguments.
+`pewpew-map --help` lists every flag. From a checkout, `python3 server.py` takes the same arguments.
 
 ## Sources
 
