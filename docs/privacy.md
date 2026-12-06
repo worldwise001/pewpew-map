@@ -19,6 +19,10 @@ To guess which program made a connection, pewpew reads this machine's own socket
 
 Process names are kept in memory and lost on restart. They are never written to the SQLite file, and they are not in `/api/snapshot`, the hits page or any export. A page sees them only when it asks `/api/host` or `/api/through` for a host (the `apps` field).
 
+## MAC history
+
+pewpew follows a local device's MAC address from the source MAC of packets it already sees. It sends no probes. Each host keeps its last 4 MACs (address, vendor, first and last seen) in memory only. They are lost on restart, never written to the SQLite file, and shown only in the device panel, through `/api/host` (the `macs` field).
+
 ## Network access
 
 The server listens on `127.0.0.1` only. `--bind` widens that, and pewpew warns when you do so without `--auth`.

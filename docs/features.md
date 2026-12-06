@@ -19,6 +19,7 @@ A force-directed graph of LAN devices.
 - Multicast and broadcast packets fan out to every member, not to a group address.
 - Labels show hostnames, not MAC vendors. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
 - A device whose MAC has no known vendor shows `unknown maker · a4:83:e7` (the first three octets) under its name, in its tooltip and in the MAC row of its panel. A locally administered MAC (second hex digit of the first octet is 2, 6, a or e: randomised or virtual) shows `private address` instead, because its prefix means nothing. A known vendor shows by name.
+- A device's MAC follows what the packets show. For a local device (this machine, the gateway or a host you own) pewpew reads the source MAC of packets it already sees, with no probing or scanning. A different MAC replaces the current one only after 3 sightings in a row from the same IP, so a single odd packet can't flip it, and the router's MAC never counts as another host's. The vendor comes with the new MAC, and a vendor that arrives late for the same MAC is filled in. When the MAC changes, the device panel gets a "MAC changed" row such as `changed · was a4:83:e7 Acme` (or `was private address`), with up to 3 earlier prefixes, newest first. Each host keeps its last 4 MACs. pewpew does not link IPv6 or privacy-rotating addresses by hostname.
 
 ### Hits page
 
