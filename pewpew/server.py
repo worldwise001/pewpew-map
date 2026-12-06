@@ -592,13 +592,19 @@ class State:
                     self.dirty_meta.add(ip)
                     self.persist_meta.add(ip)
             hs, hd = self._host(src, ts), self._host(dst, ts)
-            if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") and not hs.mac:
+            gw = self.hosts.get(self.gateway)
+            # The router's MAC fronts every routed packet, including hosts on other subnets, so neither the
+            # MAC nor its vendor says anything about those hosts: only the router itself keeps it.
+            if r["smac"] and hs.kind in ("local", "self", "gateway", "owned") and not hs.mac \
+                    and (hs.kind == "gateway" or not (gw and gw.mac == r["smac"])):
                 hs.mac, hs.vendor = r["smac"], r["vendor"]
-                # the router's MAC fronts every routed packet (other subnets too): not one device's
-                gw = self.hosts.get(self.gateway)
                 if hs.kind == "gateway":
                     self.mac_owner.pop(r["smac"], None)
-                elif not (gw and gw.mac == r["smac"]):
+                    for o in self.hosts.values():   # hosts that took it before we knew it was the router's
+                        if o is not hs and o.mac == r["smac"]:
+                            o.mac = o.vendor = ""
+                            self.dirty_meta.add(o.ip)
+                else:
                     self.mac_owner.setdefault(r["smac"], src)
                 if r["smac"] in self.mac_dhcp_name:
                     self._set_hostname(hs, self.mac_dhcp_name.pop(r["smac"]), 2)
