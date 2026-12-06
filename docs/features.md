@@ -99,6 +99,25 @@ It is a guess:
 
 Process names stay in memory: [Privacy and security](privacy.md#likely-app).
 
+## Search
+
+The box in the top bar searches what the page already knows: hosts, saved routes and their hops. Press `/` to focus it and `Esc` to clear it. Matching is live and not case-sensitive.
+
+- **DNS name.** A substring of a reverse-DNS or known name.
+- **IP address.** An exact address, a prefix such as `203.0.`, or a CIDR range, for IPv4 and IPv6.
+- **ASN.** `AS6939`, `6939`, or part of an organisation or network name such as `hurricane`.
+- **Route.** A destination, or a hop address or ASN that appears on saved routes.
+
+Results are grouped as Hosts, Networks / ASNs and Routes, 8 to a group, with a clickable `+N more`. Each row shows the label, address, ASN and network, and when it was last seen or its traffic.
+
+Choosing a result:
+
+- A host opens its host panel and centres the map on it. In the Home view it centres the matching node instead.
+- A network opens a routes panel with its hosts and routes.
+- A hop address opens "Routes through …".
+- A route destination opens its page and trace.
+- Hosts with no place are listed but never drawn on the globe.
+
 ## Colour modes
 
 Press `c` to cycle through these:

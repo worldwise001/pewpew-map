@@ -139,6 +139,7 @@ You can give several City databases, for example GeoLite2 and a second provider'
 | `c` | colour mode |
 | `i` | inbound only |
 | `d` | fade idle dots |
+| `/` | focus the search box (`esc` clears it) |
 | `u` | list hosts with an unknown place |
 | `n` | cables, IXPs and facilities overlay |
 | `b` | seen links overlay (thin faint lines between places on saved traceroutes) |
