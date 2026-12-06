@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -904,4 +904,34 @@ test('isDrawable / isPlaced: the unknown-location placeholder is never a place',
   assert.equal(isPlaced({ ll: UNLOCATED }), false); assert.equal(isPlaced({ ll: UNLOCATED, unknown: false }), false);   // even if the flag was lost
   assert.equal(isPlaced({}), false); assert.equal(isPlaced(undefined), false);
   assert.equal(routeHostOk({ ll: UNLOCATED }), false);   // one rule for lines, lists and dots
+});
+
+test('stretchEnds / commonEnd / endText: the hops just before and after a shared stretch, routes diverging after it', () => {
+  const A = [1, 0], B = [2, 0], C = [3, 0], D = [4, 0], E = [5, 0];
+  const h = (ip, ttl, extra = {}) => [{ ip, ttl, asn: 64500, as_name: 'ISP-A - Example ISP, XX', city: 'Metro', cc: 'XX', ...extra }];
+  const T = (ip, ttl) => h(ip, ttl, { asn: 64501, as_name: 'TRANSIT-A - Transit Alpha, US', city: 'Hub' });
+  const routes = new Map([
+    ['198.51.100.1', { path: [A, B, C, D], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4), T('192.0.2.10', 5)] }],
+    ['198.51.100.2', { path: [A, B, C, D], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4), T('192.0.2.10', 5)] }],
+    ['198.51.100.3', { path: [A, B, C, E], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4), T('192.0.2.11', 8)] }],   // hops 5-7 never answered
+    ['198.51.100.4', { path: [A, B, C], hops: [h('192.0.2.1', 2), h('192.0.2.2', 3), h('192.0.2.3', 4)] }],   // ends inside the stretch
+  ]);
+  const group = [...routes.keys()], stretch = [[A, B], [B, C]];
+  const { before, after } = stretchEnds(stretch, group, routes);
+  assert.deepEqual(before.get('198.51.100.1'), { home: true, upTo: 1 });   // the stretch starts at the first hop: Home is before it
+  assert.equal(after.get('198.51.100.1').ip, '192.0.2.10'); assert.equal(after.get('198.51.100.1').ttl, 5); assert.equal(after.get('198.51.100.1').via, 0);
+  assert.equal(after.get('198.51.100.3').ip, '192.0.2.11'); assert.equal(after.get('198.51.100.3').via, 3);   // skips the unanswered hops, says so
+  assert.deepEqual(after.get('198.51.100.4'), { dest: true });
+  const c = commonEnd(after);
+  assert.equal(c.top.ip, '192.0.2.10'); assert.equal(c.n, 2); assert.equal(c.others, 2);   // the most common, and 2 other ends
+  assert.equal(endText(c.top), 'Transit Alpha (AS64501) \u00b7 192.0.2.10 \u00b7 Hub, hop 5');
+  assert.equal(endText(after.get('198.51.100.3')), 'Transit Alpha (AS64501) \u00b7 192.0.2.11 \u00b7 Hub, hop 8 (via 3 unanswered hops)');
+  assert.equal(endText(after.get('198.51.100.4')), 'destination'); assert.equal(endText({ home: true }), 'Home'); assert.equal(endText(before.get('198.51.100.1')), 'Home (hop 1 private or unplaced)'); assert.equal(endText({ home: true, upTo: 8 }), 'Home (hops 1\u20138 private or unplaced)');
+  assert.deepEqual(commonEnd(new Map()), { top: null, n: 0, others: 0 });
+  // a stretch that starts mid-path: the hop before is the nearest answered one, private hops and the destination itself do not count
+  const r2 = new Map([['198.51.100.9', { path: [A, B, C, D], hops: [h('192.0.2.1', 2), [{ ip: '10.0.0.1', ttl: 3, private: true }], h('192.0.2.3', 6), h('198.51.100.9', 7)] }]]);
+  const e2 = stretchEnds([[B, C]], ['198.51.100.9'], r2);
+  assert.equal(e2.before.get('198.51.100.9').ip, '192.0.2.1'); assert.equal(e2.before.get('198.51.100.9').via, 3);   // hops 3-5 gave no answer
+  assert.deepEqual(e2.after.get('198.51.100.9'), { dest: true });
+  assert.deepEqual(stretchEnds([], group, routes), { before: new Map(), after: new Map() });
 });

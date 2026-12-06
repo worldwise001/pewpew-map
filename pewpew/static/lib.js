@@ -718,7 +718,12 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
       link(prev, n.id, dest); prev = n.id; i++;
     }
     const next = hs[i];
-    if (!next) continue;   // never left the ISP's own routers
+    if (!next) {   // never left the ISP's own routers, or no usable hop at all: the catch-all, hung off the gateway (WAN)
+      const xo = node('x:other', { kind: 'exit', asn: null, net: 'Other', other: true, entries: new Map() });
+      touch(xo, dest, w, []);
+      link('gw', xo.id, dest);
+      continue;
+    }
     const nk = next.h.asn ? 'AS' + next.h.asn : hopNet(next.h) || 'unknown';
     const name = (next.h.asn ? String(next.h.as_name || '').split(' - ').pop().replace(/,.*$/, '') + ` (AS${next.h.asn})` : hopNet(next.h) || 'unknown network').trim();
     const xn = node('x:' + nk, { kind: 'exit', asn: next.h.asn, net: name, entries: new Map() });
@@ -812,17 +817,12 @@ function ispPaths(g) {
   const out = new Map();
   for (const n of g.nodes) for (const d of n.dests) { if (!out.has(d)) out.set(d, []); out.get(d).push(n); }
   const m = new Map();
-  for (const [d, ns] of out) m.set(d, ns.sort((a, b) => (a.kind === 'exit') - (b.kind === 'exit') || a.depth - b.depth).map((n) => n.id));
+  for (const [d, ns] of out) {
+    ns.sort((a, b) => (a.kind === 'exit') - (b.kind === 'exit') || a.depth - b.depth);
+    if (ns[ns.length - 1].id === 'x:other') ns.splice(0, ns.length, ...ns.filter((n) => n.kind === 'wan' || n.kind === 'exit'));   // Other hangs off WAN: skip the hops
+    m.set(d, ns.map((n) => n.id));
+  }
   return m;
-}
-// The destinations of a graph that end at 'Other': those whose route has nodes but never reached an exit (it never left the
-// ISP's own routers). They hang off the WAN node.
-function ispOther(g) {
-  const exit = new Set();
-  for (const n of g.nodes) if (n.kind === 'exit') n.dests.forEach((d) => exit.add(d));
-  const out = new Set();
-  for (const n of g.nodes) if (n.kind !== 'exit') n.dests.forEach((d) => { if (!exit.has(d)) out.add(d); });
-  return out;
 }
 // A node of that tree by its id, or null.
 function treeFind(root, id) {
@@ -836,6 +836,51 @@ function treeFind(root, id) {
 // Facts about a shared stretch ([a, b] pairs in route order, from sharedStretch): its two ends, length in km (km(a, b) between
 // [lon, lat] points), the routers that lie on it and the ttl range it covers (overall `ttl` [lo, hi], and `ttls` per route), seen
 // on the routes of `group` at the stretch's own places. Null when empty.
+// The router just before and just after a shared stretch, for each route of `group`: {before, after}: Map dest ip -> {home: true}
+// (upTo: how many hops came before it with no place of its own) | {dest: true} | {ip, ttl, asn, as_name, city, cc, via}. A route's stretch is the hops whose place is on the stretch; the
+// hop before it is the nearest answered hop earlier on the path (none: the route starts at home), the hop after the nearest
+// answered one later (none: the route ends inside the stretch, at the destination). Private hops and the destination's own
+// address do not count as routers. `via` is how many unanswered hops (a gap in the hop numbers) lie between it and the stretch.
+function stretchEnds(stretch, group, routes) {
+  const before = new Map(), after = new Map();
+  if (!stretch || !stretch.length) return { before, after };
+  const keys = new Set([stretch[0][0], ...stretch.map((s) => s[1])].map(llKey));
+  for (const ip of group) {
+    const v = routes.get(ip), path = (v && v.path) || [], hops = (v && v.hops) || [];
+    const ans = (i) => (hops[i] || []).find((h) => h && h.ip && !h.private && h.ip !== ip) || null;
+    const ins = path.map((ll, i) => (keys.has(llKey(ll)) ? i : -1)).filter((i) => i >= 0);
+    if (!ins.length) continue;
+    const first = ins[0], last = ins[ins.length - 1];
+    const ttlsIn = ins.flatMap((i) => (hops[i] || []).filter((h) => h && h.ip && !h.private && h.ip !== ip && h.ttl != null).map((h) => h.ttl));
+    const pick = (i, edge, gap) => {
+      const h = ans(i);
+      return { ip: h.ip, ttl: h.ttl, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', via: edge != null && h.ttl != null && gap(h.ttl, edge) > 0 ? gap(h.ttl, edge) : 0 };
+    };
+    let b = { home: true, upTo: ttlsIn.length && Math.min(...ttlsIn) > 1 ? Math.min(...ttlsIn) - 1 : 0 };   // hops before the stretch with no place of their own (private, unplaced)
+    for (let i = first - 1; i >= 0; i--) if (ans(i)) { b = pick(i, ttlsIn.length ? Math.min(...ttlsIn) : null, (t, e) => e - t - 1); break; }
+    let a = { dest: true };
+    for (let i = last + 1; i < path.length; i++) if (ans(i)) { a = pick(i, ttlsIn.length ? Math.max(...ttlsIn) : null, (t, e) => t - e - 1); break; }
+    before.set(ip, b); after.set(ip, a);
+  }
+  return { before, after };
+}
+// The most common entry of such a map, with how many routes share it and how many other distinct hops there are:
+// {top, n, others} (top null for an empty map). Entries compare by router address, 'home' and 'destination' as themselves.
+const endKey = (x) => (x.home ? 'home' : x.dest ? 'dest' : x.ip);
+function commonEnd(map) {
+  const c = new Map();
+  for (const x of map.values()) { const k = endKey(x), e = c.get(k) || { x, n: 0 }; e.n++; c.set(k, e); }
+  const all = [...c.values()].sort((p, q) => q.n - p.n);
+  return { top: all.length ? all[0].x : null, n: all.length ? all[0].n : 0, others: Math.max(0, all.length - 1) };
+}
+// One end hop as text: "Transit Alpha (AS64501) · 192.0.2.7 · Metro, hop 6 (via 2 unanswered hops)", 'Home', or 'destination'.
+function endText(x) {
+  if (!x) return '';
+  if (x.home) return 'Home' + (x.upTo ? ` (hop${x.upTo === 1 ? '' : 's 1\u2013'}${x.upTo === 1 ? ' 1' : x.upTo} private or unplaced)` : '');
+  if (x.dest) return 'destination';
+  const net = x.asn ? `${String(x.as_name || '').split(' - ').pop().replace(/,.*$/, '') || 'AS' + x.asn} (AS${x.asn})` : '';
+  return [net, x.ip, x.city, ].filter(Boolean).join(' · ') + (x.ttl != null ? `, hop ${x.ttl}` : '') + (x.via ? ` (via ${x.via} unanswered hop${x.via === 1 ? '' : 's'})` : '');
+}
 function stretchFacts(stretch, group, routes, km) {
   if (!stretch || !stretch.length) return null;
   const points = [stretch[0][0], ...stretch.map((s) => s[1])], keys = new Set(points.map(llKey)), routers = new Set();
@@ -898,6 +943,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 
 // "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
-if (typeof module !== 'undefined') module.exports = { UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, wanSpot, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
