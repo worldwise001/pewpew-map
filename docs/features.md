@@ -180,13 +180,13 @@ Click an edge to centre the map on it and open its panel. The panel shows the ne
 
 ## Saved routes
 
-A trace that timed out (30 hops with no reply, or no hop with a place) still counts: the host is joined to home directly, so a gap in the trace never leaves a host unconnected. Packets only travel once a host's traceroute is saved: until then nothing animates for it, rather than cutting straight across the map. They follow the traced line leg by leg, through every placed hop, not just one dot per city.
+A trace that timed out (30 hops with no reply, or no hop with a place) still counts: the host is joined to home directly, so a gap in the trace never leaves a host unconnected. Packets follow the traced line leg by leg, through every placed hop, not just one dot per city.
 
 On the globe:
 
-- A host that was traced, but whose trace placed at most one hop, gets packets on the direct dashed arc.
-- A host with no known place never gets a dot, but its packets travel as far as the saved route's last placed hop and fade out there (they fade in for inbound traffic). With no placed hop at all, nothing is drawn.
-- An untraced host still gets no packets until it has been traced.
+- **Route.** Packets try to reach a placed destination: along the route's placed hops, with gaps bridged by straight great-circle segments, ending at the destination. With no route, or no placed hop, they go straight from home.
+- **No place.** A host with no place of its own gets no dot and no end. Its packets go as far as the route is known and fade out there (they fade in for inbound traffic). With no placed hop at all, nothing is drawn.
+- **Fog.** Where a saved route has hops that did not reply between two placed hops, or a missing tail to the destination, the route line becomes a soft grey band with slow drifting puffs, and packets dim while crossing it. Hover it to see `fog: N hops did not reply here` in the route tooltip (`some hops` when the destination's hop number was not saved). N counts the hop numbers no saved hop has. The first segment from home is never fog.
 
 A route is never drawn to a host with no known place: it stops at the last placed hop.
 
