@@ -74,6 +74,11 @@ class AutoTracer:
             return min(self.active_refresh, self.refresh)
         return self.refresh
 
+    def set_refresh(self, minutes):
+        """Trace every host again once its saved trace is this many minutes old (at least 5). Returns the value in effect."""
+        self.refresh = max(5, min(int(minutes), 7 * 24 * 60)) * 60
+        return self.refresh // 60
+
     def set_active_refresh(self, minutes):
         """Re-trace active paths every `minutes` (0 = off). Returns the value in effect."""
         self.active_refresh = max(0, min(int(minutes), 24 * 60)) * 60
@@ -186,6 +191,7 @@ class AutoTracer:
     def status(self):
         with self.lock:
             return {"workers": self.workers, "burst": self.bursting(), "active_refresh_min": self.active_refresh // 60,
+                    "refresh_min": self.refresh // 60,
                     "queued": len(self.heap), "done": self.done, "skipped": self.skipped,
                     "prefixes": len(self.prefix_done),
                     "active": [[ip, round(time.time() - t0)] for ip, t0 in self.active.items()],

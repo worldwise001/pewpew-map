@@ -1668,11 +1668,14 @@ $('#globe').addEventListener('click', toggleGlobe);
 $('#color').addEventListener('change', (e) => setMode(e.target.value));
 // How often a path with live traffic is traced again: the server owns it; this page remembers the choice and re-sends it.
 $('#retrace').addEventListener('change', (e) => { save('retrace', +e.target.value); api(`/api/autotrace?active_refresh_min=${+e.target.value}`).catch(() => {}); });
+$('#refreshall').addEventListener('change', (e) => { save('refreshall', +e.target.value); api(`/api/autotrace?refresh_min=${+e.target.value}`).catch(() => {}); });
 (async () => {
-  const want = store('retrace', null);
+  const want = store('retrace', null), all = store('refreshall', null);
+  const q = [want == null ? '' : `active_refresh_min=${+want}`, all == null ? '' : `refresh_min=${+all}`].filter(Boolean).join('&');
   try {
-    const a = await api(want == null ? '/api/autotrace' : `/api/autotrace?active_refresh_min=${+want}`);
+    const a = await api('/api/autotrace' + (q ? '?' + q : ''));
     if (a && a.active_refresh_min != null) $('#retrace').value = String(a.active_refresh_min);
+    if (a && a.refresh_min != null) $('#refreshall').value = String(a.refresh_min);
   } catch { /* auto-trace is off */ }
 })();
 $('#inbound').addEventListener('click', toggleInbound);

@@ -162,3 +162,20 @@ class ActiveRefreshTest(unittest.TestCase):
         t.queued.clear()
         t.heap.clear()
         self.assertEqual(t.sweep(st), 0)
+
+
+class RefreshAllTest(unittest.TestCase):
+    def test_any_host_is_traced_again_once_its_route_is_older_than_the_setting(self):
+        lk = FakeLookups()
+        t = autotrace.AutoTracer(lk, burst=0)
+        st = fake_state([("8.8.8.8", "remote", 5)])
+        t.prefix_done[t.key_of("8.8.8.8")] = time.time() - 4000   # an hour and six minutes ago
+        self.assertEqual(t.sweep(st), 0)                           # fresh for the daily default
+        self.assertEqual(t.set_refresh(60), 60)
+        self.assertEqual(t.sweep(st), 1)                           # stale for an hourly one
+        self.assertEqual(t.status()["refresh_min"], 60)
+
+    def test_the_setting_is_bounded(self):
+        t = autotrace.AutoTracer(FakeLookups(), burst=0)
+        self.assertEqual(t.set_refresh(1), 5)
+        self.assertEqual(t.set_refresh(10 ** 7), 7 * 24 * 60)
