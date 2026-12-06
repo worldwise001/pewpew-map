@@ -53,7 +53,7 @@ const ANYCAST_ASN = new Set([13335, 209242, 54113, 19281, 3557, 36692]);
 // almost always a PoP near you, not the country's centroid
 // edge/CDN ASNs: the server sends the full list (its defaults + hints.json); cloud *hosting* ASNs are not
 // edges, their VMs are placed by region from the providers' published ranges
-const OWN_DC_ASN = new Set([16509, 14618, 15169, 396982, 32934, 8075, 8068, 8069, 8070, 8071, 12076]);   // AWS, Google (+Cloud), Facebook, Microsoft
+const OWN_DC_ASN = new Set([16509, 14618, 15169, 396982, 32934, 8075, 8068, 8069, 8070, 8071, 12076, 36459, 13335, 209242, 20940, 16625, 36183, 12222]);   // AWS, Google (+Cloud), Facebook, Microsoft, GitHub, Cloudflare, Akamai
 let EDGE_ASN = new Set([15169, 32934, 714, 6185, 20940, 16625, 36183]);
 
 const $ = (s) => document.querySelector(s);
