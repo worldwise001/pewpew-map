@@ -99,6 +99,18 @@ class OpenServerTest(HTTPTest):
                 self.assertEqual(code, 200)
                 json.loads(body)
 
+    def test_placement_is_pewpaths_verdict(self):
+        import urllib.parse
+        q = urllib.parse.quote(json.dumps([["93.184.216.34", None, None], ["198.51.100.9", 5, None], ["x", 1, 2], 7]))
+        code, _, body = self.get("/api/placement?q=" + q)
+        self.assertEqual(code, 200)
+        out = json.loads(body)
+        self.assertEqual(list(out), ["93.184.216.34"])           # unknown hosts and junk entries are skipped
+        v = out["93.184.216.34"]["value"]
+        self.assertIn("via", v)
+        self.assertTrue(v["unplaced"])                             # no GeoIP database here: nothing to draw
+        self.assertEqual(json.loads(self.get("/api/placement?q=nope")[2]), {})
+
     def test_metrics(self):
         code, headers, body = self.get("/metrics")
         self.assertEqual(code, 200)

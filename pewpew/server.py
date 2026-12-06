@@ -303,12 +303,7 @@ class Host:
         return d
 
 
-# Content/edge networks whose addresses GeoIP often only knows at country level; traffic to
-# them almost always goes to a PoP close to you (Amazon/CloudFront, Akamai, Google, Microsoft,
-# Meta, Netflix, Edgecast, Apple, Twitter/X, Limelight/Edgio).
-# Not cloud *hosting* ASNs (AWS 16509/14618, GCP 396982, Azure 8075): VMs live in a region, which
-# cloud.py places from the providers' published ranges.
-EDGE_ASNS = {15169, 54113, 13335, 209242, 32934, 714, 6185}   # plus every "kind": "edge" ASN in hints.json
+PLACEMENT_BATCH = 60   # hosts per /api/placement request
 
 
 class State:
@@ -477,7 +472,8 @@ class State:
                                      loc_src="asn")
                         h.geo.pop("edge", None)
                         self.dirty_meta.add(ip)
-                    elif a and a["asn"] in EDGE_ASNS and geohint.is_coarse(g) and not g.get("loc_src"):
+                    elif a and (a["asn"] in pewpath.placement.EDGE_ASNS or a["asn"] in self.hints.edge_asns) \
+                            and geohint.is_coarse(g) and not g.get("loc_src"):
                         h.geo = dict(g, edge=True, loc_src="edge")
                         self.dirty_meta.add(ip)
                     elif geohint.is_coarse(g) and not g.get("anycast") and not g.get("cdn"):
@@ -1354,6 +1350,29 @@ class Handler(BaseHTTPRequestHandler):
         self._json({"error": "missing X-Pewpew header"}, 403)
         return False
 
+    def _placement(self, q):
+        """pewpath.place_host for the hosts asked about: the server owns the host records, the page sends what only it
+        knows (a ping time, the last placed hop of its route) and draws what comes back."""
+        try:
+            asked = json.loads(q.get("q") or "[]")[:PLACEMENT_BATCH]
+            home = [float(q["lon"]), float(q["lat"])] if "lat" in q and "lon" in q else None
+        except (ValueError, TypeError):
+            return {}
+        pops_now = self.pops.get() if self.pops else {}
+        out = {}
+        for item in asked:
+            if not isinstance(item, list) or not item or not isinstance(item[0], str):
+                continue
+            rtt = item[1] if len(item) > 1 and isinstance(item[1], (int, float)) else None
+            route = item[2] if len(item) > 2 and isinstance(item[2], list) and len(item[2]) == 2 else None
+            with self.state.lock:
+                h = self.state.hosts.get(item[0])
+                geo, asn = (h.geo or {}, (h.asn or {}).get("asn")) if h else (None, None)
+            if geo is not None:
+                out[item[0]] = pewpath.place_host(geo, asn, pops=pops_now, pop_asn=pops.ASN_PROVIDER, route=route,
+                                                  rtt=rtt, home=home, hints=self.state.hints)
+        return out
+
     def do_GET(self):
         if not self._host_ok() or not self._authorized():
             return
@@ -1409,10 +1428,10 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(providers.payload(self.refresher))
         if u.path == "/api/cities":
             return self._json({"cities": [[c["city"], c["lon"], c["lat"]] for c in pewpath.places()] if hasattr(pewpath, "places") else []})
+        if u.path == "/api/placement":   # q = JSON [[ip, rtt_ms|null, [lon, lat]|null], ...], plus the user's own home
+            return self._json(self._placement(q))
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
-                               "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(lk.hints.anycast_asns),
-                               "own_datacenter_asns": sorted(getattr(lk.hints, "own_datacenter_asns", ())),
                                "me": self.pops.whereami() if self.pops else None})
         if u.path == "/api/ipinfo":
             if not self._action_ok():
@@ -1647,7 +1666,6 @@ def main():
         self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, ROOT)
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
-    EDGE_ASNS.update(HINTS.edge_asns)
     geo = Geo(city, asn, hints=HINTS)
     for e in HINTS.errors:
         print(f"hints: {e}", file=sys.stderr)

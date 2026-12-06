@@ -78,12 +78,6 @@ function hopDotNote(routers) {
   if (hopDotIsGuess(routers)) return geoConfNote('low');
   return routers.length && routers.every((r) => r.geo_conf === 'low' || r.geo_conf === 'medium') ? geoConfNote('medium') : '';
 }
-// A host's ping time rules out a GeoIP place when the reply could not have travelled that far and back:
-// `home` and `ll` are [lon, lat], `rtt` is ms from this machine, `radius` the fix's accuracy in km.
-// Only a bound: it rejects a place, it never says where the host is.
-function pingRulesOut(home, ll, rtt, radius, km, slack = 100) {
-  return rtt != null && km(home, ll) > rtt / 2 * 200 + slack + (+radius || 0);
-}
 // Query suffix with the user's own home, for the server's round-trip-time bound on each hop. A guessed home
 // (timezone, server's guess) is never sent: it would wrongly reject good hops.
 const homeQuery = (homeSet, home) => homeSet && home ? `&lat=${home[1]}&lon=${home[0]}` : '';
@@ -188,4 +182,4 @@ function unflipFeature(f, area) {
 }
 
 if (typeof module !== 'undefined') module.exports = { unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, pingRulesOut, homeQuery };
+  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery };
