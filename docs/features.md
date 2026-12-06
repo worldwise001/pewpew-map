@@ -119,7 +119,7 @@ GeoIP often knows only the country, which puts US addresses on one dot in Kansas
 - traceroutes
 - a shared [hints.json](https://github.com/worldwise001/pewpath/blob/main/pewpath/hints.json), shipped in pewpath
 
-pewpew hides hosts it can place only by country. Every dot says how pewpew placed it: the label ends with a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …) and the tooltip gives the evidence. Details: [How hosts are placed](locations.md).
+pewpew hides hosts it can place only by country. A host with no known place at all is never drawn, not even at a parking spot on the map, and nothing that depends on a place (its dot, its saved route, its highlight in the Home panel) is drawn for it. It is listed under `◌ N unknown` instead. Every dot says how pewpew placed it: the label ends with a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …) and the tooltip gives the evidence. Details: [How hosts are placed](locations.md).
 
 ## Map display
 
