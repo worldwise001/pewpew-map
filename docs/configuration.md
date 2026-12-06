@@ -98,6 +98,9 @@ Setup: [MikroTik](mikrotik.md).
 |---|---|
 | `--db PATH` | SQLite file, also read from `$PEWPEW_DB` (default `~/.local/share/pewpew/pewpew.sqlite`). `--demo` keeps nothing unless you pass this |
 | `--retention DUR` | history kept for `/hits`, for example `24h` or `7d` (default `7d`) |
+| `--no-sanity` | don't run the [saved-trace check](privacy.md#saved-trace-check). It also never runs with `--demo` |
+| `--sanity-dry-run` | run that check but only count and log, change nothing |
+| `--sanity-keep DUR` | the check deletes saved traceroutes older than this (default `30d`) |
 
 ## Environment variables
 

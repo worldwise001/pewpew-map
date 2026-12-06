@@ -133,6 +133,16 @@ pewpew runs a traceroute when you click a host. It also traces in the background
 
 pewpew leaves its own probes, and the replies from hop routers, out of the map and totals.
 
+#### Saved-trace check
+
+A background thread goes over the saved traceroutes in the SQLite file 30 seconds after start, then daily. It reads and edits local data only and sends nothing. Its result is counts: one `sanity:` line in the log, and `sanity` in `/api/info`.
+
+- **Silent hosts.** A host whose newest trace got no answer is marked with the note `no response`, and its older silent traces are deleted.
+- **Odd traces.** Each other trace is placed again with the current pewpath. Ones that place nothing, or look impossible, get a note: `unplaced`, `at 0,0`, `at placeholder` or `backtrack` (the path flies far out and back). The stored hops are never rewritten, because `/api/routes` places them afresh when it reads them.
+- **Deleted.** Traces to addresses that are not globally routable, traces whose hop data can't be read, and traces older than `--sanity-keep` (30 days by default).
+
+`--sanity-dry-run` counts and logs without changing anything, and `--no-sanity` turns the check off. The check does not cover pewpew's own lookup traffic, which only a short-lived in-memory registry knows about. The `traces` table has a nullable `note` column for the marks; an older database gets it added on start.
+
 ### pewpew's own lookups
 
 The lookups above are connections from the watched machine, so the map would show them as shots to PeeringDB, RIPEstat and the rest. pewpew filters them out:
