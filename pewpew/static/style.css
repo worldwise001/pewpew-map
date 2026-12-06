@@ -146,6 +146,7 @@ details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color
 .tnode { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ttog { display: inline-block; width: 14px; color: #7d8ba3; cursor: pointer; }
 .tbr { cursor: pointer; } .tbr:hover { text-decoration: underline; }
-#panel-body.pinned { display: flex; flex-direction: column; min-height: 100%; }   /* the packets section is always last: at the bottom when the panel is short */
+#panel-body.pinned { display: flex; flex-direction: column; min-height: calc(100vh - 126px); }   /* the panel's height: top 52, bottom 44, padding 28, border 2 */   /* the packets section is always last: at the bottom when the panel is short */
+body.embed #panel-body.pinned { min-height: calc(100vh - 46px); }   /* embedded: top and bottom 8 */
 #panel-body.pinned > * { flex: none; }
 #panel-body.pinned > .pk-last { margin-top: auto; }
