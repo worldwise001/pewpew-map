@@ -80,7 +80,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  routes: new Map(), routes24: new Map(), hopDots: new Map(), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -935,9 +935,8 @@ function clampNodes() {
 }
 function selHas(ip) {
   const s = S.sel; if (!s) return false;
-  if (s.type === 'host') return s.ips ? s.ips.includes(ip) : s.ip === ip;
+  if (s.type === 'host') return (s.ips ? s.ips.includes(ip) : s.ip === ip) || !!(s.dests && s.dests.has(ip));   // a router also lights the hosts whose path crosses it
   if (s.type === 'place') return s.ips.includes(ip);
-  if (s.type === 'router') return s.dests.has(ip);   // hosts whose path crosses the selected router
   if (s.type === 'hop') return !!S.hopDots.get(s.key)?.dests.has(ip);  // highlight hosts whose route passes here
   return s.a === ip || s.b === ip;
 }
@@ -1563,7 +1562,8 @@ function select(sel) {
 }
 function loadExtras(ip) {
   const h = S.hosts.get(ip);
-  if (isRemote(h) && S.caps.online && !S.ipinfo.has(ip)) {
+  if (routerOf(ip)) loadThrough(ip);
+  if ((!h || isRemote(h)) && S.caps.online && !S.ipinfo.has(ip)) {
     S.ipinfo.set(ip, { loading: true });
     api(`/api/ipinfo?ip=${encodeURIComponent(ip)}`).then((d) => S.ipinfo.set(ip, d)).catch(() => S.ipinfo.delete(ip));
   }
@@ -1749,7 +1749,10 @@ function traceSection(ip) {
 }
 function renderHost(d, sel) {
   const dev = sel.dev && S.devices.get(sel.dev);
-  const title = dev ? dev.label : label(d);
+  const rtr = d.node_only ? routerOf(d.ip) : null;   // a router seen in a traceroute: no traffic of its own
+  const title = dev ? dev.label : d.node_only ? (rtr?.name || d.names[0] || d.ip) : label(d);
+  sel.dests = rtr ? destsThrough(d.ip) : null;
+  if (rtr) loadThrough(d.ip);
   const g = d.geo || {};
   const cl = g.cloud || {};
   const rt = S.routes.get(d.ip), lastHop = rt && rt.hops[rt.hops.length - 1].slice(-1)[0];
@@ -1770,8 +1773,21 @@ function renderHost(d, sel) {
   const placedBy = hh && isRemote(hh) ? locTag(hh)[1] : how;
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
   const hl = S.hosts.get(d.ip);
+  const trafficHtml = d.node_only ? '' : `
+    <h3>Traffic · last 60s</h3><canvas class="spark" id="spark"></canvas>
+    <dl class="kv" style="margin-top:6px"><dt>sent</dt><dd><span class="out">↑</span> ${fmtB(d.bytes_out)}</dd>
+      <dt>received</dt><dd><span class="in">↓</span> ${fmtB(d.bytes_in)}</dd><dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd></dl>
+    <h3>Direction (packets)</h3>${stack(d.dirs, DIR_KEYS, (n) => n.toLocaleString())}
+    <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
+    ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
+    <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
+    <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
+    <h3>Talking to <span class="empty">(click to jump)</span></h3>
+    ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
+    <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}`;
   $('#panel-body').innerHTML = panelHtml({
-    title, tag: d.kind, sub: d.ip, at: isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
+    title, tag: d.node_only ? (rtr ? 'router' : 'node') : d.kind, sub: title === d.ip ? '' : d.ip,
+    at: d.node_only ? (rtr?.geo?.lat != null ? [rtr.geo.lon, rtr.geo.lat] : null) : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
     badges: badgesSection(d.badges, 'host:' + d.ip),
     sections: [{ html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
@@ -1783,18 +1799,8 @@ function renderHost(d, sel) {
       <dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd></dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
-    <h3>Traffic · last 60s</h3><canvas class="spark" id="spark"></canvas>
-    <dl class="kv" style="margin-top:6px"><dt>sent</dt><dd><span class="out">↑</span> ${fmtB(d.bytes_out)}</dd>
-      <dt>received</dt><dd><span class="in">↓</span> ${fmtB(d.bytes_in)}</dd><dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd></dl>
-    <h3>Direction (packets)</h3>${stack(d.dirs, DIR_KEYS, (n) => n.toLocaleString())}
-    <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
-    ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
-    <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
-    <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
-    <h3>Talking to <span class="empty">(click to jump)</span></h3>
-    ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
-    <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}` }] }, esc);
-  drawSpark($('#spark'), d.rate);
+    ${trafficHtml}` }, ...(rtr ? routerSections(d.ip, sel.dests) : [])] }, esc);
+  if (!d.node_only) drawSpark($('#spark'), d.rate);
 }
 function renderFlow(d) {
   const la = label(d.a), lb = label(d.b);
@@ -1872,45 +1878,39 @@ function peersOf(ip) {
   const rows = (m, dir) => [...m.values()].map((e) => ({ dir, ...e })).sort((a, b) => b.n - a.n);
   return [...rows(before, 'before'), ...rows(after, 'after')];
 }
-// One router: what it is, and the traffic of every host whose path crosses it, both ways.
-async function showRouter(ip) {
-  let r = null;
-  for (const d of S.hopDots.values()) if (d.routers.has(ip)) { r = d.routers.get(ip); break; }
-  unselect();
-  if (!r) return select(null);
-  panelView(() => showRouter(ip));
-  const dests = destsThrough(ip), peers = peersOf(ip);
-  S.sel = { type: 'router', ip, dests };
-  const sel = S.sel;
-  const g = r.geo || {};
-  const render = (traffic) => {
-    if (S.sel !== sel) return;
-    const rows = [...dests].map((x) => ({ ip: x, h: S.hosts.get(x), t: (traffic || {})[x] }))
-      .sort((a, b) => ((b.t?.in || 0) + (b.t?.out || 0)) - ((a.t?.in || 0) + (a.t?.out || 0)));
-    const tot = rows.reduce((a, x) => [a[0] + (x.t?.in || 0), a[1] + (x.t?.out || 0)], [0, 0]);
-    $('#panel-body').innerHTML = panelHtml({
-      title: r.name || r.ip, tag: 'router', sub: r.name ? r.ip : '', at: g.lat != null ? [g.lon, g.lat] : null,
-      badges: badgesSection(r.badges || [], 'router:' + ip),
-      sections: [
-        { kv: [
-          ['network', r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}" style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.as_name || '')}` : '<span class="note">unknown</span>'],
-          r.provider ? ['provider', esc(r.provider.value)] : null,
-          ['location', esc([g.city, g.cc].filter(Boolean).join(', ') || 'not located')],
-          r.rtt != null ? ['rtt', esc(r.rtt.toFixed(2)) + ' ms'] : null].filter(Boolean) },
-        { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it'], rows: rows.map((x) => ({
-          cls: 'go', attrs: ` data-goto="${esc(x.ip)}"`,
-          cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…'] })) } },
-        peers.length ? { h: `Routing peers seen in traceroutes (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
-          cls: 'go', attrs: ` data-router="${esc(e.hop.ip)}"`,
-          cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
-            `${e.hop.asn ? `AS${esc(e.hop.asn)} ` : ''}${esc(e.hop.as_name || '')}`, String(e.n)] })) } } : null,
-        peers.length ? { note: '"from" routers appear just before this one on a path to the hosts above, "to" routers just after. Click one to open it.' } : null,
-        { note: `Totals since start: ${fmtB(tot[0])} from these hosts, ${fmtB(tot[1])} to them. Hosts are those with a saved traceroute through this router; the map highlights them.` }] }, esc);
-  };
-  render(null);
-  $('#panel').hidden = false;
-  try { render(await (await fetch('/api/through?ips=' + [...dests].slice(0, 200).map(encodeURIComponent).join(','))).json()); } catch { /* the list stays without totals */ }
+// A router seen in a traceroute, or null.
+function routerOf(ip) {
+  for (const d of S.hopDots.values()) if (d.routers.has(ip)) return d.routers.get(ip);
+  return null;
 }
+// Bytes each host exchanged with us, for the hosts whose paths cross one router: fetched once, kept per router.
+function loadThrough(ip) {
+  const have = S.through.get(ip);
+  if (have && Date.now() - have.at < 5000) return;
+  S.through.set(ip, { at: Date.now(), t: have?.t || null });
+  const ips = [...destsThrough(ip)].slice(0, 200);
+  if (!ips.length) return;
+  api('/api/through?ips=' + ips.map(encodeURIComponent).join(',')).then((t) => S.through.set(ip, { at: Date.now(), t })).catch(() => {});
+}
+// What only a router has, on top of the host panel: the traffic of every host whose path crosses it and its routing peers.
+function routerSections(ip, dests) {
+  const traffic = S.through.get(ip)?.t, peers = peersOf(ip);
+  const rows = [...dests].map((x) => ({ ip: x, h: S.hosts.get(x), t: (traffic || {})[x] }))
+    .sort((a, b) => ((b.t?.in || 0) + (b.t?.out || 0)) - ((a.t?.in || 0) + (a.t?.out || 0)));
+  const tot = rows.reduce((a, x) => [a[0] + (x.t?.in || 0), a[1] + (x.t?.out || 0)], [0, 0]);
+  return [
+    { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it'], rows: rows.map((x) => ({
+      cls: 'go', attrs: ` data-goto="${esc(x.ip)}"`,
+      cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…'] })) } },
+    peers.length ? { h: `Routing peers seen in traceroutes (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
+      cls: 'go', attrs: ` data-router="${esc(e.hop.ip)}"`,
+      cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
+        `${e.hop.asn ? `AS${esc(e.hop.asn)} ` : ''}${esc(e.hop.as_name || '')}`, String(e.n)] })) } } : null,
+    peers.length ? { note: '"from" routers appear just before this one on a path to the hosts above, "to" routers just after. Click one to open it.' } : null,
+    { note: `Totals since start: ${fmtB(tot[0])} from these hosts, ${fmtB(tot[1])} to them. Hosts are those with a saved traceroute through this router; the map highlights them.` }];
+}
+// Any router is a node like any host: the same panel, with zero traffic of its own.
+function showRouter(ip) { select({ type: 'host', ip }); }
 // Everything drawn at one spot: the panel lists each destination there, busiest first when opened.
 // The order then stays put (newcomers go last) so rows don't jump under the pointer.
 function renderPlace(sel) {
