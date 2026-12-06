@@ -39,11 +39,14 @@ def from_facts(facts, placement=True):
     if f.get("reputation"):
         lv = sorted({x["level"] for x in f["reputation"]["value"] if x.get("level")})
         out.append(_b("reputation", "listed: level " + ", ".join(map(str, lv)) if lv else "on a blocklist", "caution", f["reputation"]))
-    if f.get("provider"):
+    cloud_v = (f.get("cloud") or {}).get("value") or {}
+    edge = (cloud_v.get("region") or "").upper() == "GLOBAL" or (cloud_v.get("service") or "").upper() == "CLOUDFRONT"   # a CDN edge, not a region
+    if f.get("provider") and not f.get("cloud"):   # a cloud badge already names the provider
         out.append(_b("provider", _low(f["provider"], f["provider"]["value"], "probably "), "info", f["provider"]))
     if f.get("cloud"):
         v = f["cloud"]["value"]
-        label = " ".join(x for x in (CLOUD_SHORT.get(v["provider"], v["provider"]), v.get("region") or v.get("service")) if x)
+        where = v.get("service") if edge else v.get("region") or v.get("service")
+        label = " ".join(x for x in (CLOUD_SHORT.get(v["provider"], v["provider"]), where and where.title() if edge else where) if x)
         out.append(_b("cloud", label, "info", f["cloud"]))
     if f.get("exchange"):
         v = f["exchange"]["value"]
@@ -54,7 +57,7 @@ def from_facts(facts, placement=True):
         label = d if t == "other" and d else t
         if label and not (label == "datacenter" and any(b["label"] == "datacenter address" for b in out)):
             out.append(_b("network_type", label + ("?" if n["confidence"] == "low" else ""), "info", n))
-    if f.get("datacenter"):
+    if f.get("datacenter") and not edge:   # an edge address sits in a PoP near you, whatever datacenters are in that city
         c = f["datacenter"]["value"]
         label = "possible datacenter: " + c[0]["name"] if len(c) == 1 else f"possible datacenter ({len(c)} candidates)"
         out.append(_b("datacenter", label, "info", f["datacenter"], c[0].get("url") if len(c) == 1 else None))

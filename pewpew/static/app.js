@@ -47,15 +47,6 @@ const TZ_HOME = {
   'Asia/Singapore': [103.82, 1.35], 'Asia/Kolkata': [77.21, 28.61], 'Australia/Sydney': [151.21, -33.87],
   'Pacific/Auckland': [174.76, -36.85] };
 const UNLOCATED = [-128, -52];
-// big anycast networks, matched by ASN once Cymru/GeoLite2-ASN has answered
-const ANYCAST_ASN = new Set([13335, 209242, 54113, 19281, 3557, 36692]);
-// big content/edge networks: when GeoIP only knows the country, the box you're talking to is
-// almost always a PoP near you, not the country's centroid
-// edge/CDN ASNs: the server sends the full list (its defaults + hints.json); cloud *hosting* ASNs are not
-// edges, their VMs are placed by region from the providers' published ranges
-let OWN_DC_ASN = new Set();   // from pewpath's hints (own_datacenter): AWS, Google, Cloudflare, ... see /api/pops
-let EDGE_ASN = new Set([15169, 32934, 714, 6185, 20940, 16625, 36183]);
-
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtB = (n) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
@@ -88,6 +79,7 @@ const S = {
   home: store('home', null) || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
+  plQueue: new Map(), plTimer: null,
   routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
@@ -194,37 +186,50 @@ function label(h) {
   if (h.vendor) return h.vendor + ' device';
   return h.ip;
 }
+// Where a remote host sits is decided by the server (pewpath.place_host, via /api/placement): this page sends what
+// only it knows (the ping time, its route's last placed hop, home) and draws what comes back. Until the verdict
+// arrives the host is held back (unplaced), so nothing flashes on a country centroid.
 function placeGlobal(h) {
   if (!isRemote(h)) { h.ll = S.home; return; }
-  const g = h.geo || {}, asn = h.asn && h.asn.asn;
-  // anycast (Cloudflare, public resolvers, ...) and CDN edge ranges (CloudFront): you reach the PoP nearest you
-  h.anycast = !!g.anycast || ANYCAST_ASN.has(asn);
-  const placedBy = g.loc_src && !['country', 'edge', 'anycast', 'cdn'].includes(g.loc_src);  // cloud, hint, hostname, asn, registry
-  const vague = !h.anycast && !g.cdn && !placedBy && (g.lat == null || +g.radius >= 500);
-  const prov = typeof g.anycast === 'string' ? g.anycast : g.cdn || S.popAsn[asn];
-  const knownPop = S.pops[prov] && S.pops[prov].lat != null ? S.pops[prov] : null;
-  // our own traceroute to it beats a centroid ("somewhere in the US" is Kansas): use the last hop we could place,
-  // even in another country. The host is at least that close to where its path ended, which a country-level
-  // GeoIP record can't say.
-  // (not for AWS, Google, Azure: they answer from inside their own datacenters, and the last hop we can place
-  // is a transit router somewhere on the way, not them)
-  const route = vague && !knownPop && !OWN_DC_ASN.has(asn) && S.routes.get(h.ip);
-  h.edge = !h.anycast && !route && (!!g.edge || !!g.cdn || (vague && EDGE_ASN.has(asn)));
-  h.pop = (h.anycast || h.edge) ? knownPop : null;
-  h.locBy = h.pop ? 'pop' : h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
-  // nothing better than "somewhere in this country": not drawn on a fake centroid unless asked
-  h.unplaced = vague && !route && !h.edge;
-  // plain GeoIP can be wrong anywhere: a ping time from here that rules the place out unplaces the host
-  h.pingBad = !placedBy && !h.unplaced && !route && !h.pop && !h.edge && !h.anycast && S.homeSet && g.lat != null &&
-    pingRulesOut(S.home, [g.lon, g.lat], h.pingMs, g.radius, (a, b) => d3.geoDistance(a, b) * 6371);
-  if (h.pingBad) h.unplaced = true;
-  h.coarse = h.unplaced || g.loc_src === 'registry';  // hollow dot = a guess
+  const g = h.geo || {}, rt = S.routes.get(h.ip), last = rt && rt.path[rt.path.length - 1];
+  const rtt = h.pingMs != null ? Math.round(h.pingMs) : null;
+  const sig = JSON.stringify([g.lat, g.lon, g.radius, g.loc_src, g.anycast, g.cdn, g.edge, h.asn && h.asn.asn, rtt, last,
+    S.homeSet ? S.home : null]);
+  if (h.plSig !== sig) { h.plSig = sig; queuePlacement(h, rtt, last); }
+  applyPlacement(h);
+}
+function queuePlacement(h, rtt, last) {
+  S.plQueue.set(h.ip, [h.ip, rtt, last || null, h.plSig]);
+  if (!S.plTimer) S.plTimer = setTimeout(flushPlacements, 60);
+}
+async function flushPlacements() {
+  S.plTimer = null;
+  const batch = [...S.plQueue.values()].slice(0, 60);
+  for (const e of batch) S.plQueue.delete(e[0]);
+  if (S.plQueue.size) S.plTimer = setTimeout(flushPlacements, 60);
+  if (!batch.length) return;
+  try {
+    const q = encodeURIComponent(JSON.stringify(batch.map((e) => e.slice(0, 3))));
+    const r = await (await fetch('/api/placement?q=' + q + homeQuery(S.homeSet, S.home))).json();
+    for (const [ip, sig] of batch.map((e) => [e[0], e[3]])) {
+      const h = S.hosts.get(ip);
+      if (h && r[ip] && h.plSig === sig) { h.pl = r[ip].value; applyPlacement(h); }
+    }
+  } catch { for (const e of batch) { const h = S.hosts.get(e[0]); if (h && h.plSig === e[3]) h.plSig = null; } }   // retried on the next update
+}
+// pure drawing from the verdict: where the dot goes (anycast/edge hosts sit beside home), and its stacking key
+function applyPlacement(h) {
+  const v = h.pl, g = h.geo || {};
+  h.anycast = !!(v && v.anycast); h.edge = !!(v && v.edge);
+  h.pop = v ? v.pop : null; h.pingBad = !!(v && v.ping_bad);
+  h.locBy = v ? v.via : 'geoip';
+  h.unplaced = v ? v.unplaced : true;
+  h.coarse = v ? v.coarse : true;  // hollow dot = a guess
   const base = h.pop ? [h.pop.lon, h.pop.lat]
     : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
-    : route ? route.path[route.path.length - 1]
+    : v && v.at ? v.at
     : g.lat != null ? [g.lon, g.lat] : UNLOCATED;
-  const key = base[0].toFixed(1) + ',' + base[1].toFixed(1);
-  h.bkey = key;   // hosts with the same key stack on one dot; clicking it lists them in the panel
+  h.bkey = base[0].toFixed(1) + ',' + base[1].toFixed(1);   // hosts with the same key stack on one dot; clicking it lists them in the panel
   h.ll = base;
   [h.gx, h.gy] = flat(h.ll);
 }
@@ -507,9 +512,6 @@ async function loadPops() {
   try {
     const r = await (await fetch('/api/pops')).json();
     S.pops = r.pops || {}; S.popAsn = r.asn || {};
-    if (r.edge_asns) EDGE_ASN = new Set(r.edge_asns);
-    for (const a of r.anycast_asns || []) ANYCAST_ASN.add(a);
-    OWN_DC_ASN = new Set(r.own_datacenter_asns || []);
     if (r.me && !params.has('lat')) setHome([r.me.lon, r.me.lat], r.me.src, false);
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
   } catch { /* server restarting */ }
@@ -1570,10 +1572,11 @@ function probableRows(d) {
   const p = d.probable || {};
   const row = (k, f, text) => f && text ? `<dt>${k}</dt><dd title="${esc((f.how || []).join('; '))}">${esc(text)} <span class="note">${esc(f.confidence)}</span></dd>` : '';
   const ex = p.exchange?.value, cl = p.cloud?.value, dc = p.datacenter?.value || [];
-  return row('provider', p.provider, p.provider?.value)
-    + row('cloud', p.cloud, cl && [cl.provider_name, cl.service, cl.region].filter(Boolean).join(' · '))
+  const edgeCloud = !!cl && (String(cl.region || '').toUpperCase() === 'GLOBAL' || String(cl.service || '').toUpperCase() === 'CLOUDFRONT');   // a CDN edge, not a region
+  return row('provider', cl ? null : p.provider, p.provider?.value)   // the cloud row already names it
+    + row('cloud', p.cloud, cl && (edgeCloud ? `${cl.provider_name} · ${cl.service} edge (no region)` : [cl.provider_name, cl.service, cl.region].filter(Boolean).join(' · ')))
     + row('exchange', p.exchange, Array.isArray(ex) ? ex.join(', ') + ' (a guess)' : ex?.name)
-    + row('datacenter', p.datacenter, dc.slice(0, 3).map((c) => c.name + (c.city ? ` (${c.city})` : '')).join(' · ') + (dc.length > 3 ? ` +${dc.length - 3} more` : '') + (dc.length ? ' (candidates)' : ''));
+    + row('datacenter', edgeCloud ? null : p.datacenter, (dc.length ? 'possibly ' : '') + dc.slice(0, 3).map((c) => c.name + (c.city && !c.name.includes(c.city) ? ` (${c.city})` : '')).join(' · ') + (dc.length > 3 ? ` +${dc.length - 3} more` : ''));
 }
 
 // Chips under a host/hop title (pewpew/badges.py), evidence on hover and on click (inline, not a new panel)

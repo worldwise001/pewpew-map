@@ -20,12 +20,21 @@ class BadgesTest(unittest.TestCase):
     def by_kind(self, facts, **kw):
         return {b["kind"]: b for b in badges.from_facts(facts, **kw)}
 
+    def test_cdn_edge_address_is_one_clear_chip(self):
+        f = {"cloud": {"value": {"provider": "aws", "region": "GLOBAL", "service": "CLOUDFRONT"}, "confidence": "high", "how": ["x"]},
+             "provider": {"value": "Amazon Web Services", "confidence": "high", "how": ["y"]},
+             "datacenter": {"value": [{"name": "A DC"}, {"name": "B DC"}], "confidence": "medium", "how": ["z"]}}
+        b = self.by_kind(f)
+        self.assertEqual(b["cloud"]["label"], "AWS Cloudfront")   # not "AWS GLOBAL"
+        self.assertNotIn("provider", b)
+        self.assertNotIn("datacenter", b)   # an edge PoP is not in any one of the datacenters in its city
+
     def test_full_set_and_wording(self):
         b = self.by_kind(F)
         self.assertEqual(b["anonymizer"]["label"], "Tor exit")
         self.assertEqual((b["anonymizer"]["tone"], b["anonymizer"]["confidence"]), ("caution", "high"))
         self.assertEqual(b["reputation"]["label"], "listed: level 1, 2")
-        self.assertEqual(b["provider"]["label"], "Amazon Web Services")
+        self.assertNotIn("provider", b)   # the cloud chip already names the provider
         self.assertEqual(b["cloud"]["label"], "AWS us-east-2")
         self.assertEqual(b["exchange"]["label"], "IXP: Example-IX")
         self.assertEqual(b["network_type"]["label"], "datacenter")
