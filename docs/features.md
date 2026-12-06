@@ -205,7 +205,10 @@ On the globe:
 
 - **Route.** Packets try to reach a placed destination: along the route's placed hops, with gaps bridged by straight great-circle segments, ending at the destination. With no route, or no placed hop, they go straight from home.
 - **No place.** A host with no place of its own gets no dot and no end. Its packets go as far as the route is known and fade out there (they fade in for inbound traffic). With no placed hop at all, nothing is drawn.
-- **Fog.** Where a saved route has hops that did not reply between two placed hops, or a missing tail to the destination, the route line becomes a soft grey band with slow drifting puffs, and packets dim while crossing it. Hover it to see `fog: N hops did not reply here` in the route tooltip (`some hops` when the destination's hop number was not saved). N counts the hop numbers no saved hop has. The first segment from home is never fog.
+- **Fog.** The route line becomes a soft grey band with slow drifting puffs where hops are missing, and packets dim while crossing it. The first segment from home is never fog. How much is fog depends on what is missing:
+  - **A gap between two placed hops** is fog over the whole segment, denser the more hops are missing. Hover it to see `N hops did not reply here` (`some hops` when the count is not known). N counts the hop numbers no saved hop has.
+  - **A missing tail up to the destination** is sized by latency, because many traces never finish. pewpew takes the destination's directly measured round trip (a ping, else its own hop in the trace) minus the round trip at the last placed hop. That bounds how far the unseen part can reach: light in fibre covers about 100 km per millisecond of round trip. Only that share of the line, counted from the last placed hop, is fog. The rest is a faint dashed bridge. The tooltip reads `latency suggests ~X% of the path is unseen (a ms to the destination, b ms at the last hop that answered)`.
+  - **No direct round trip.** pewpew falls back to the hop count and draws the fog fainter. The tooltip reads `~N hops missing; no direct latency to go by, so this is a rough guess`.
 
 A route is never drawn to a host with no known place: it stops at the last placed hop.
 
