@@ -37,8 +37,19 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 
 | Flag | What it does |
 |---|---|
+| `--port N`, `--bind ADDR` | where the web UI listens (default `8765` on `127.0.0.1`) |
+| `-f FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
+| `--listen ADDR` | UDP address for `flow` and `tzsp` (default `0.0.0.0`) |
+| `--allow-exporter IP` | accept `flow` and `tzsp` packets only from this router (repeatable) |
+| `--exclude-port N` | also drop UDP traffic on this port (repeatable). Collector feeds are dropped by default |
+| `--no-exclude` | keep collector feeds and the UI's own traffic |
+| `--hints PATH` | extra location hints in the [pewpath hints format](https://github.com/worldwise001/pewpath/blob/main/docs/hints.md) (repeatable; see [locations.md](locations.md#your-own-hints)) |
+| `--db PATH` | SQLite file (default `~/.local/share/pewpew/pewpew.sqlite`, or `$PEWPEW_DB`). `--demo` keeps nothing unless you pass this |
+| `--no-rdns` | don't reverse-resolve remote IPs |
+| `--no-anonymizer-lists`, `--no-reputation-lists` | skip the Tor, Mullvad and VPN downloads, or the FireHOL blocklists (see [privacy](privacy.md)) |
+| `--mikrotik-insecure`, `--mikrotik-every DUR` | skip TLS verification for self-signed certificates; poll interval (default `60s`) |
 | `--watch IP[/LEN][=LABEL]` | your public IPs / DNAT targets (homelab inbound view) |
-| `--bind 0.0.0.0 --auth user:pass` | view from other machines (`--auth` can also come from `$PEWPEW_AUTH`) |
+| `--bind 0.0.0.0 --auth user:pass` | view from other machines. `--auth` can also come from `$PEWPEW_AUTH`. Without `--auth`, pewpew warns |
 | `--ping-hosts` | opt in to one active ping per remote host per day, to rule out places a ping time makes impossible (off by default; never with `--demo`/`--offline`; see [privacy](privacy.md)) |
 | `--show-own-lookups` | draw pewpew's own lookup connections (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads), which are hidden by default |
 | `--auto-trace N` | background traceroutes, N at a time (default 4; 0 = off; off with `--demo`/`--offline`) |
@@ -55,8 +66,8 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 
 | Key | Action |
 |---|---|
-| `1` / `2` | home / internet view |
-| `3` | globe ↔ flat |
+| `1` / `2` (or `h` / `g`) | home / internet view |
+| `3` (or `f`) | globe ↔ flat |
 | `c` | colour mode |
 | `i` | inbound only |
 | `d` | fade idle dots |
@@ -66,6 +77,7 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 | `a` | auto-rotate the globe |
 | `l` | locate me (browser geolocation) |
 | `space` | pause |
+| `backspace` | back to the previous panel |
 | `esc` | close the panel |
 | `0` | reset zoom |
 
