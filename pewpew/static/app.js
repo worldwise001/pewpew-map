@@ -71,7 +71,8 @@ const S = {
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
   showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
   showBackbone: params.has('backbone') ? params.get('backbone') !== '0' : store('backbone', false),
-  bbEdges: new Map(), bbList: [], bbMax: 1,
+  showTrunks: params.has('trunks') ? params.get('trunks') !== '0' : store('trunks', false),
+  bbEdges: new Map(), bbList: [], bbMax: 1, trunks: [], trMax: 1, trunkAll: false,
   hidden: store('hidden2', {}),
   hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
   proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
@@ -1007,6 +1008,7 @@ function drawGlobe(now) {
   drawHubs(1);
   drawInfraHighlight(1, d3.geoPath(ortho, ctx));
   drawBackbone(1);
+  drawTrunks(1);
   drawLinksAndDots(now, 1);
   drawPing(1);
 }
@@ -1025,6 +1027,7 @@ function drawFlat(now, k) {
   drawHubs(k);
   drawInfraHighlight(k, null);
   drawBackbone(k);
+  drawTrunks(k);
   drawLinksAndDots(now, k);
   drawPing(k);
 }
@@ -1086,16 +1089,17 @@ function hopDotLabel(d) {
   return r.city ? `${r.city}${r.cc ? ', ' + r.cc : ''}` : `${d.ll[1].toFixed(1)}, ${d.ll[0].toFixed(1)}`;
 }
 function drawHopDots(k) {
-  const s = 2.6 / zs(k);
+  const s = 3.8 / zs(k);   // routers and hops stay readable without selecting a destination
   for (const d of S.hopDots.values()) {
     const p = pt(d.ll); if (!p) continue;
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
     const col = r?.asn ? hashHue(r.asn) : '#cbd5e1', guess = hopDotIsGuess([...d.routers.values()]);
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
-    ctx.globalAlpha = sel ? 1 : guess ? 0.55 : 0.75;
+    ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;
     ctx.beginPath(); ctx.moveTo(p[0], p[1] - s * 1.3); ctx.lineTo(p[0] + s, p[1]); ctx.lineTo(p[0], p[1] + s * 1.3); ctx.lineTo(p[0] - s, p[1]); ctx.closePath();
-    if (guess) ctx.stroke(); else ctx.fill();   // hollow diamond = only a GeoIP guess
+    ctx.save(); ctx.strokeStyle = '#04060ccc'; ctx.lineWidth = 3.2 / k; ctx.stroke(); ctx.restore();   // dark halo: visible over dots and land
+    if (guess) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow diamond = only a GeoIP guess
     ctx.globalAlpha = 1;
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
   }
@@ -1388,7 +1392,7 @@ function hitTest(mx, my) {
         prev = p;
       }
     }
-    return bl ? { type: 'flow', a: bl.a, b: bl.b } : backboneHit(wx, wy, 5 / k);
+    return bl ? { type: 'flow', a: bl.a, b: bl.b } : trunkHit(wx, wy, 6 / k) || backboneHit(wx, wy, 5 / k);
   }
   const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
   let best = null, bd = 20 / Math.max(1, z.k) + 6;
@@ -1565,6 +1569,7 @@ $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#backbone').addEventListener('click', () => setBackbone(!S.showBackbone));
+$('#trunks').addEventListener('click', () => setTrunks(!S.showTrunks));
 $('#approx').addEventListener('click', showUnknown);
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
@@ -1582,6 +1587,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'd') setFade(!S.fade);
   else if (e.key === 'n') setInfra(!S.showInfra);
   else if (e.key === 'b') setBackbone(!S.showBackbone);
+  else if (e.key === 't') setTrunks(!S.showTrunks);
   else if (e.key === 'u') showUnknown();
   else if (e.key === 'l') locateHome(true);
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
@@ -2117,6 +2123,8 @@ $('#panel-body').addEventListener('click', (e) => {
     }
     refreshPanel(); return;
   }
+  const trEl = e.target.closest('tr[data-trunk]');
+  if (trEl && !e.target.closest('.asn-link')) { flyTo(trEl.dataset.mid.split(',').map(Number)); showBackbone(trEl.dataset.trunk); return; }
   const cabEl = e.target.closest('tr[data-cable]');
   if (cabEl && !e.target.closest('a') && S.hi && S.hi.all) {   // one cable of a landing, or all of them again
     const only = S.hi.cables.size === 1 && S.hi.cables.has(cabEl.dataset.cable);
@@ -2158,35 +2166,54 @@ $('#panel-body').addEventListener('click', (e) => {
 // Edges between located traceroute hops, per network (pure aggregation in lib.js). Inferred from saved traceroutes:
 // a traceroute shows which places a network's routers sit in, not the fibre between them, so edges are drawn dashed.
 function rebuildBackbone() {
-  if (!S.showBackbone) return;
+  if (!S.showBackbone && !S.showTrunks) return;
   S.bbEdges = backboneEdges(S.routes, kmBetween);
+  S.trunks = S.showTrunks ? trunkEdges(S.bbEdges, S.trunkAll ? 2 : TRUNK_MIN) : [];
+  S.trMax = S.trunks.length ? S.trunks[0].paths : 1;
   S.bbList = [...S.bbEdges.values()].sort((a, b) => a.n - b.n);   // busiest drawn last, on top
   S.bbMax = S.bbList.length ? S.bbList[S.bbList.length - 1].n : 1;
 }
 function setBackbone(v) {
   S.showBackbone = v; save('backbone', v); $('#backbone').classList.toggle('on', v);
-  if (v) rebuildBackbone(); else if (S.sel && S.sel.type === 'backbone') select(null);
+  if (v) rebuildBackbone(); else if (S.sel && S.sel.type === 'backbone' && !S.showTrunks) select(null);
   S.proj.length = 0;
 }
-function drawBackbone(k) {
-  if (!S.showBackbone || !S.bbList.length) return;
+// Trunk routes: the busiest middle place-pairs (lib.js trunkEdges), drawn over the backbone overlay, thicker, brighter, solid.
+function setTrunks(v) {
+  S.showTrunks = v; save('trunks', v); $('#trunks').classList.toggle('on', v);
+  if (v) rebuildBackbone(); else S.trunks = [];
+  S.proj.length = 0;
+}
+function drawBackbone(k, trunk = false) {
+  const list = trunk ? S.trunks : S.showBackbone ? S.bbList : [];
+  if (!list.length) return;
   const selKey = S.sel && S.sel.type === 'backbone' ? S.sel.key : null;
   ctx.lineCap = 'round';
-  for (const e of S.bbList) {
-    const st = backboneStyle(e.n, S.bbMax), on = e.key === selKey;
-    ctx.strokeStyle = hashHue(e.asn);
+  for (const e of list) {
+    const on = trunk ? e.top === selKey : e.key === selKey;
+    const st = trunk ? trunkStyle(e.paths, S.trMax) : backboneStyle(e.n, S.bbMax);
+    ctx.strokeStyle = hashHue(trunk ? e.nets[0].asn : e.asn);
     ctx.globalAlpha = on ? 1 : st.alpha;
     ctx.lineWidth = (st.w + (on ? 1.2 : 0)) / k;
-    ctx.setLineDash(on ? [] : [5 / k, 4 / k]);   // dashed: inferred from traceroutes, not a surveyed path
+    ctx.setLineDash(on || trunk ? [] : [5 / k, 4 / k]);   // backbone dashed: inferred from traceroutes, not a surveyed path
     strokeArc(e.a, e.b, 14);
   }
   ctx.setLineDash([]); ctx.globalAlpha = 1;
 }
+const drawTrunks = (k) => drawBackbone(k, true);
+function trunkHit(wx, wy, tol) {
+  const h = nearestEdge(S.showTrunks ? S.trunks : [], wx, wy, tol);
+  return h ? { type: 'backbone', key: h.top } : null;
+}
 // The nearest edge within `tol` px of a world point (wx, wy), or null.
 function backboneHit(wx, wy, tol) {
   if (!S.showBackbone) return null;
+  const h = nearestEdge(S.bbList, wx, wy, tol);
+  return h ? { type: 'backbone', key: h.key } : null;
+}
+function nearestEdge(list, wx, wy, tol) {
   let best = null, bd = tol;
-  for (const e of S.bbList) {
+  for (const e of list) {
     let prev = null;
     for (let i = 0; i <= 14; i++) {
       const p = arcPoint(e.a, e.b, i / 14);
@@ -2194,7 +2221,7 @@ function backboneHit(wx, wy, tol) {
       prev = p;
     }
   }
-  return best ? { type: 'backbone', key: best.key } : null;
+  return best;
 }
 const netLink = (asn, name) => `${asn ? `<span class="asn-link" data-asn="${esc(asn)}" style="color:${hashHue(asn)}">AS${esc(asn)}</span> ` : ''}${esc(name || '')}`;
 function showBackbone(key) {
@@ -2237,6 +2264,32 @@ function showBackbone(key) {
   flyTo(e.mid);
 }
 
+// The common trunk routes as a list; a row flies to the pair and opens its busiest network's edge panel (showBackbone).
+function showTrunks() {
+  unselect();
+  panelView(() => showTrunks());
+  S.sel = { type: 'trunks' };
+  const placeName = (ll) => { const d = S.hopDots.get(ll[0].toFixed(1) + ',' + ll[1].toFixed(1)); return d ? hopDotLabel(d) : `${ll[1].toFixed(1)}, ${ll[0].toFixed(1)}`; };
+  const all = trunkEdges(S.bbEdges, S.trunkAll ? 2 : TRUNK_MIN);
+  const hopRange = (t) => t.ttlMin == null ? '' : t.ttlMin === t.ttlMax ? `${t.ttlMed}` : `${t.ttlMed} (${t.ttlMin}–${t.ttlMax})`;
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = panelHtml({
+    title: `${all.length} trunk route${all.length === 1 ? '' : 's'}`, tag: 'trunks', sub: `place pairs that routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ different networks share, away from both ends of the path`,
+    sections: [
+      { html: `<label class="note"><input type="checkbox" id="trunk-all"${S.trunkAll ? ' checked' : ''}> show all edges (2 networks instead of ${TRUNK_MIN})</label>` },
+      all.length ? { table: { head: ['network', 'from → to', 'km', 'paths', 'hop'], rows: all.slice(0, 100).map((t) => ({
+        cls: 'go', attrs: ` data-trunk="${esc(t.top)}" data-mid="${t.mid[0]},${t.mid[1]}" title="click to fly there and open this route"`,
+        cells: [t.nets.slice(0, 2).map((n) => netLink(n.asn, n.as_name)).join('<br>') + (t.nets.length > 2 ? `<div class="ip">+${t.nets.length - 2} more</div>` : ''),
+          `${esc(placeName(t.a))} → ${esc(placeName(t.b))}`, Math.round(t.km).toLocaleString('en-US'), `${t.paths}<div class="ip">${t.dnets} networks</div>`, esc(hopRange(t))] })) } }
+        : { note: 'No trunk yet: it needs saved traceroutes (background traces) that share a middle section. Turn on "show all edges" to see pairs two networks share.' },
+      all.length > 100 ? { note: `Showing the busiest 100 of ${all.length}.` } : null,
+      { note: 'Inferred from traceroutes, as the backbone overlay is: places and the networks seen between them, not cable. "hop" is the median hop number where the pair was crossed (range in brackets). Paths counts saved routes, each once.' }] }, esc);
+}
+document.addEventListener('change', (e) => {
+  if (e.target.id !== 'trunk-all') return;
+  S.trunkAll = e.target.checked; rebuildBackbone(); S.proj.length = 0; showTrunks();
+});
+
 // ------------------------------------------------------------------ boot
 async function loadSnapshot() {
   const snap = await (await fetch('/api/snapshot')).json();
@@ -2262,7 +2315,7 @@ addEventListener('resize', resize);
 $('#color').value = S.mode;
 $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
 $('#inbound').classList.toggle('on', S.inboundOnly);
-setFade(S.fade); setInfra(S.showInfra); setBackbone(S.showBackbone); loadInfra();
+setFade(S.fade); setInfra(S.showInfra); setBackbone(S.showBackbone); setTrunks(S.showTrunks); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
 // Active ping (opt-in on the server, --ping-hosts): ask about one busy host with a precise plain-GeoIP place at a time.
