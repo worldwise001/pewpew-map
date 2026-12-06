@@ -69,7 +69,6 @@ const S = {
   inboundOnly: params.has('inbound') ? params.get('inbound') !== '0' : store('inbound', false),
   spin: params.has('spin') ? params.get('spin') !== '0' : EMBED,
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
-  approx: params.has('approx') ? params.get('approx') !== '0' : store('approx', false),
   showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
   showBackbone: params.has('backbone') ? params.get('backbone') !== '0' : store('backbone', false),
   bbEdges: new Map(), bbList: [], bbMax: 1,
@@ -239,6 +238,7 @@ function applyPlacement(h) {
   h.pop = v ? v.pop : null; h.pingBad = !!(v && v.ping_bad);
   h.locBy = v ? ({ name: 'hostname', unplaced: 'geoip' }[v.via] || v.via) : 'geoip';   // pewpath.place's names for the two
   h.unplaced = v ? v.unplaced : true;
+  h.unknown = h.unplaced || ((h.anycast || h.edge) && !h.pop);   // an edge or anycast box has no place of its own: unknown, like an unplaced host
   h.coarse = v ? v.coarse : true;  // hollow dot = a guess
   const base = h.pop ? [h.pop.lon, h.pop.lat]
     : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
@@ -248,8 +248,8 @@ function applyPlacement(h) {
   h.ll = base;
   [h.gx, h.gy] = flat(h.ll);
 }
-// a host the map can show right now (country-only hosts are hidden unless "approximate" is on)
-const shown = (h) => !h.unplaced || S.approx;
+// a host the map can show right now: one with an unknown place is never drawn (the "unknown" button lists them)
+const shown = (h) => !h.unknown;
 function upsertHost(m) {
   let h = S.hosts.get(m.ip);
   if (!h) { h = { act: 0, seen: 0, inb: 0 }; S.hosts.set(m.ip, h); }
@@ -1514,19 +1514,31 @@ function toggleGlobe() {
 }
 function setMode(m) { S.mode = m; save('mode', m); $('#color').value = m; buildLegend(); }
 function toggleInbound() { S.inboundOnly = !S.inboundOnly; save('inbound', S.inboundOnly); $('#inbound').classList.toggle('on', S.inboundOnly); S.proj.length = 0; }
-function setApprox(v) {
-  S.approx = v; save('approx', v);
-  $('#approx').classList.toggle('on', v);
-  S.proj.length = 0;
-}
 function updateUnplaced() {
   let n = 0;
-  for (const h of S.hosts.values()) if (isRemote(h) && h.unplaced) n++;
+  for (const h of S.hosts.values()) if (isRemote(h) && h.unknown) n++;
   const b = $('#approx');
-  b.textContent = S.approx ? `◌ ${n} approx shown` : `◌ ${n} unplaced`;
-  b.title = `${n} host(s) where only the country is known (no city, cloud region, PoP, name hint or trace).\n` +
-    (S.approx ? 'Shown as hollow dots at the country centre. Click to hide.' : 'Hidden, rather than piled on a country centroid. Click to show them (u).');
-  b.hidden = !n && !S.approx;
+  b.textContent = `◌ ${n} unknown`;
+  b.title = `${n} host(s) with no known place (unplaced, edge or anycast): not drawn on the map, and never pinged. Click to list them (u).`;
+  b.hidden = !n;
+}
+// Hosts whose place is unknown. They are not drawn and nothing probes them: this only lists what pewpew has seen.
+function showUnknown() {
+  const hs = [...S.hosts.values()].filter((h) => isRemote(h) && h.unknown).sort((a, b) => b.act - a.act || b.last - a.last);
+  unselect();
+  panelView(() => showUnknown());
+  S.sel = { type: 'unknown' };
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = panelHtml({
+    title: `${hs.length} unknown location${hs.length === 1 ? '' : 's'}`, tag: 'not drawn', sub: 'unplaced hosts, and edge or anycast boxes with no place of their own',
+    sections: [
+      { table: { head: ['host', 'network', 'why unknown'], rows: hs.slice(0, 300).map((h) => ({
+        cls: 'go', attrs: ` data-node="${esc(h.ip)}"`,
+        cells: [`${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}`,
+          `${h.asn?.asn ? 'AS' + esc(h.asn.asn) + ' ' : ''}${esc(h.asn?.name || '')}`,
+          esc((h.plHow || [])[0] || (h.geo?.country || h.geo?.cc ? 'country only (' + (h.geo.country || h.geo.cc) + ')' : 'no GeoIP answer'))] })) } },
+      hs.length > 300 ? { note: `Showing the busiest 300 of ${hs.length}.` } : null,
+      { note: 'Click a host for its details. Nothing here is pinged or traced for the sake of this list.' }] }, esc);
 }
 setInterval(updateUnplaced, 2000);
 function setFade(v) {
@@ -1553,7 +1565,7 @@ $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#backbone').addEventListener('click', () => setBackbone(!S.showBackbone));
-$('#approx').addEventListener('click', () => { setApprox(!S.approx); updateUnplaced(); });
+$('#approx').addEventListener('click', showUnknown);
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
 $('#back').addEventListener('click', panelBack);
@@ -1570,7 +1582,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'd') setFade(!S.fade);
   else if (e.key === 'n') setInfra(!S.showInfra);
   else if (e.key === 'b') setBackbone(!S.showBackbone);
-  else if (e.key === 'u') { setApprox(!S.approx); updateUnplaced(); }
+  else if (e.key === 'u') showUnknown();
   else if (e.key === 'l') locateHome(true);
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
@@ -2250,7 +2262,7 @@ addEventListener('resize', resize);
 $('#color').value = S.mode;
 $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
 $('#inbound').classList.toggle('on', S.inboundOnly);
-setFade(S.fade); setApprox(S.approx); setInfra(S.showInfra); setBackbone(S.showBackbone); loadInfra();
+setFade(S.fade); setInfra(S.showInfra); setBackbone(S.showBackbone); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
 // Active ping (opt-in on the server, --ping-hosts): ask about one busy host with a precise plain-GeoIP place at a time.
@@ -2258,8 +2270,8 @@ loadRoutes(); setInterval(loadRoutes, 20000);
 const pinged = new Set();
 setInterval(async () => {
   if (!S.caps.ping || !S.homeSet || document.hidden) return;
-  const h = [...S.hosts.values()].filter((x) => isRemote(x) && !pinged.has(x.ip) && x.geo && x.geo.lat != null && +x.geo.radius < 500 &&
-    !x.geo.loc_src && !x.pop && !x.edge && !x.anycast).sort((a, b) => b.act - a.act)[0];
+  const h = [...S.hosts.values()].filter((x) => isRemote(x) && !pinged.has(x.ip) && x.geo && x.geo.lat != null && +x.geo.radius < 500 && !x.unplaced &&   // an unknown place is never pinged
+    !x.geo.loc_src && !x.pop && !x.edge && !x.anycast && !x.unknown).sort((a, b) => b.act - a.act)[0];
   if (!h) return;
   try {
     const r = await api(`/api/ping?ip=${encodeURIComponent(h.ip)}`);

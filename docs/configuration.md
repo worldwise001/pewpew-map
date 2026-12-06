@@ -130,7 +130,7 @@ You can give several City databases, for example GeoLite2 and a second provider'
 | `c` | colour mode |
 | `i` | inbound only |
 | `d` | fade idle dots |
-| `u` | show unplaced (country-only) hosts |
+| `u` | list hosts with an unknown place |
 | `n` | cables, IXPs and facilities overlay |
 | `b` | observed backbone routes overlay |
 | `r` | follow traceroute paths |

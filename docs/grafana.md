@@ -28,6 +28,5 @@ The iframe URL accepts:
 | `fade=0` | don't fade idle dots |
 | `infra=1`, `infra=0` | cables, IXPs and facilities overlay on or off |
 | `backbone=1`, `backbone=0` | observed backbone routes overlay on or off |
-| `approx=1`, `approx=0` | show or hide unplaced (country-only) hosts |
 
 Without a parameter, each overlay keeps the choice saved in that browser. To pin the home location in the embed, add `lat` and `lon`: see [Home location](configuration.md#home-location).
