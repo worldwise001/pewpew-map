@@ -369,3 +369,34 @@ class GeoHintStateTest(unittest.TestCase):
         with mock.patch("socket.gethostbyaddr", return_value=("core3.yto2.example.net", [], [])):
             st._ptr("52.84.150.12")
         self.assertEqual(st.host_meta(["52.84.150.12"])["52.84.150.12"]["geo"]["city"], "Toronto")
+
+
+class GeoWorkerTest(unittest.TestCase):
+    def test_worker_survives_a_lookup_that_raises(self):
+        import threading
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        geo = mock.Mock()
+        geo.lookup.return_value = {"lat": 37.751, "lon": -97.822, "radius": 1000, "cc": "US", "country": "United States"}
+        st = server.State(geo, Store(os.path.join(tmp.name, "w.sqlite")), {"192.168.1.10"}, None,
+                          {"udp": set(), "tcp_self": set()})
+        for ip in ("198.51.100.1", "198.51.100.2"):
+            st.ingest(rec("192.168.1.10", ip, 50000, 443))
+        calls, second = [], threading.Event()
+
+        class Lk:
+            def asn_for(self, ips):
+                return {}
+
+            def registry_place(self, ip, cc):
+                calls.append(ip)
+                if len(calls) == 1:
+                    raise AttributeError("RDAP entity was not an object")   # malformed upstream reply
+                second.set()
+
+        st.lookups = Lk()
+        for ip in ("198.51.100.1", "198.51.100.2"):
+            st.geo_queue.put(ip)
+        threading.Thread(target=st.geo_worker, daemon=True).start()
+        self.assertTrue(second.wait(10), "geo worker died after one bad lookup")

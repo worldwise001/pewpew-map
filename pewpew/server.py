@@ -403,60 +403,69 @@ class State:
                 pass
 
     def geo_worker(self):
-        seen, rdap = set(), collections.deque()
+        seen, rdap = set(), collections.deque(maxlen=GEO_BACKLOG_MAX)
         while True:
-            # drain what's queued, so ASNs come from one bulk whois query instead of one per IP
             try:
-                batch = [self.geo_queue.get(timeout=1.5 if rdap else None)]
+                self._geo_round(seen, rdap)
+            except Exception as e:   # one odd upstream reply must not end location hints for the whole run
+                print(f"geo worker: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
+                time.sleep(1)
+
+    def _geo_round(self, seen, rdap):
+        # drain what's queued, so ASNs come from one bulk whois query instead of one per IP
+        try:
+            batch = [self.geo_queue.get(timeout=1.5 if rdap else None)]
+        except queue.Empty:
+            batch = []
+        while batch and len(batch) < 500:
+            try:
+                batch.append(self.geo_queue.get_nowait())
             except queue.Empty:
-                batch = []
-            while batch and len(batch) < 500:
-                try:
-                    batch.append(self.geo_queue.get_nowait())
-                except queue.Empty:
-                    break
-            batch = [ip for ip in dict.fromkeys(batch) if ip not in seen]
-            seen.update(batch)
-            if batch:
-                # 1) big CDN / edge networks: the box you hit is a PoP near you, not the registry country
-                try:
-                    asns = self.lookups.asn_for(batch)
-                except Exception:
-                    asns = {}
+                break
+        if len(seen) > GEO_BACKLOG_MAX * 20:   # every address ever looked at: keep it bounded
+            seen.clear()
+        batch = [ip for ip in dict.fromkeys(batch) if ip not in seen]
+        seen.update(batch)
+        if batch:
+            # 1) big CDN / edge networks: the box you hit is a PoP near you, not the registry country
+            try:
+                asns = self.lookups.asn_for(batch)
+            except Exception:
+                asns = {}
+            with self.lock:
+                for ip in batch:
+                    h, a = self.hosts.get(ip), asns.get(ip)
+                    if h is None:
+                        continue
+                    if a and not h.asn:
+                        h.asn = {"asn": a["asn"], "name": a.get("name", "")}
+                        self.dirty_meta.add(ip)
+                    g = h.geo or {}
+                    ap = self.hints.asn_places.get(a["asn"]) if a else None
+                    if ap and geohint.is_coarse(g) and g.get("loc_src") in (None, "country", "edge"):
+                        h.geo = dict(g, lat=ap["lat"], lon=ap["lon"], radius=100, city=ap["city"], cc=ap["cc"],
+                                     loc_src="asn")
+                        h.geo.pop("edge", None)
+                        self.dirty_meta.add(ip)
+                    elif a and a["asn"] in EDGE_ASNS and geohint.is_coarse(g) and not g.get("loc_src"):
+                        h.geo = dict(g, edge=True, loc_src="edge")
+                        self.dirty_meta.add(ip)
+                    elif geohint.is_coarse(g) and not g.get("anycast") and not g.get("cdn"):
+                        rdap.append(ip)
+        # 2) registrant postal address (ARIN/RIPE/...): rough, but better than nothing. One per 1.5 s.
+        if rdap:
+            ip = rdap.popleft()
+            with self.lock:
+                h = self.hosts.get(ip)
+                cc = (h.geo or {}).get("cc") if h else None
+            place = self.lookups.registry_place(ip, cc) if h else None
+            if place:
                 with self.lock:
-                    for ip in batch:
-                        h, a = self.hosts.get(ip), asns.get(ip)
-                        if h is None:
-                            continue
-                        if a and not h.asn:
-                            h.asn = {"asn": a["asn"], "name": a.get("name", "")}
-                            self.dirty_meta.add(ip)
-                        g = h.geo or {}
-                        ap = self.hints.asn_places.get(a["asn"]) if a else None
-                        if ap and geohint.is_coarse(g) and g.get("loc_src") in (None, "country", "edge"):
-                            h.geo = dict(g, lat=ap["lat"], lon=ap["lon"], radius=100, city=ap["city"], cc=ap["cc"],
-                                         loc_src="asn")
-                            h.geo.pop("edge", None)
-                            self.dirty_meta.add(ip)
-                        elif a and a["asn"] in EDGE_ASNS and geohint.is_coarse(g) and not g.get("loc_src"):
-                            h.geo = dict(g, edge=True, loc_src="edge")
-                            self.dirty_meta.add(ip)
-                        elif geohint.is_coarse(g) and not g.get("anycast") and not g.get("cdn"):
-                            rdap.append(ip)
-            # 2) registrant postal address (ARIN/RIPE/...): rough, but better than nothing. One per 1.5 s.
-            if rdap:
-                ip = rdap.popleft()
-                with self.lock:
-                    h = self.hosts.get(ip)
-                    cc = (h.geo or {}).get("cc") if h else None
-                place = self.lookups.registry_place(ip, cc) if h else None
-                if place:
-                    with self.lock:
-                        g = h.geo or {}
-                        if geohint.is_coarse(g) and g.get("loc_src") not in ("hostname", "edge", "cloud"):
-                            h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
-                                         cc=place["cc"], loc_src="registry")
-                            self.dirty_meta.add(ip)
+                    g = h.geo or {}
+                    if geohint.is_coarse(g) and g.get("loc_src") not in ("hostname", "edge", "cloud"):
+                        h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
+                                     cc=place["cc"], loc_src="registry")
+                        self.dirty_meta.add(ip)
 
     def regeo(self):
         """Re-place remote hosts after new location data arrives (e.g. cloud ranges loaded)."""
@@ -990,6 +999,7 @@ def parse_line(line):
 
 
 UNSPECIFIED = {"0.0.0.0", "::"}
+GEO_BACKLOG_MAX = 2000         # addresses waiting for a registry (RDAP) lookup: one per 1.5 s, so a flood must not pile up
 CLIENT_DNS_MAX = 50_000         # (client, answer) pairs remembered for naming connections
 CLIENT_DNS_AGE = 6 * 3600       # a lookup older than this no longer names a new connection
 TSHARK_RESET = 100_000  # packets between tshark session resets
