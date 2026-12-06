@@ -83,7 +83,7 @@ const S = {
   zt: { home: d3.zoomIdentity, flat: d3.zoomIdentity, globe: d3.zoomIdentity },
   rot: [0, -20], gz: 1, lastInteract: 0,
   home: store('home', null) || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
-  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', fan: null, devDirty: true,
+  homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
@@ -192,7 +192,7 @@ function placeGlobal(h) {
     : route ? route.path[route.path.length - 1]
     : g.lat != null ? [g.lon, g.lat] : UNLOCATED;
   const key = base[0].toFixed(1) + ',' + base[1].toFixed(1);
-  h.bkey = key;   // hosts with the same key stack on one dot; clicking it fans them out (see dotPos)
+  h.bkey = key;   // hosts with the same key stack on one dot; clicking it lists them in the panel
   h.ll = base;
   [h.gx, h.gy] = flat(h.ll);
 }
@@ -719,6 +719,7 @@ function clampNodes() {
 function selHas(ip) {
   const s = S.sel; if (!s) return false;
   if (s.type === 'host') return s.ips ? s.ips.includes(ip) : s.ip === ip;
+  if (s.type === 'place') return s.ips.includes(ip);
   if (s.type === 'hop') return !!S.hopDots.get(s.key)?.dests.has(ip);  // highlight hosts whose route passes here
   return s.a === ip || s.b === ip;
 }
@@ -794,8 +795,8 @@ function drawFlat(now, k) {
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawLinksAndDots(now, k);
 }
-// Hosts placed at the same spot (one city, one PoP) share a single dot with a count. Clicking it fans
-// them out around the spot so each can be inspected; clicking empty map folds them back.
+// Hosts placed at the same spot (one city, one PoP) share a single dot with a count. Clicking it opens
+// the panel with every destination there (see renderPlace).
 let clusters = new Map();   // location key -> visible hosts there, rebuilt every frame
 const visibleRemote = (h, cut) => isRemote(h) && h.seen >= cut && shown(h) && (!S.inboundOnly || h.inb);
 function rebuildClusters(cut) {
@@ -806,18 +807,9 @@ function rebuildClusters(cut) {
     if (!c) clusters.set(h.bkey, c = []);
     c.push(h);
   }
-  for (const c of clusters.values()) if (c.length > 1) c.sort((a, b) => (a.ip < b.ip ? -1 : 1));  // stable fan order
-  if (S.fan && !clusters.has(S.fan)) S.fan = null;
 }
 const clusterOf = (h) => clusters.get(h.bkey);
-const isFanned = (h) => S.fan === h.bkey && (clusterOf(h)?.length || 0) > 1;
-function dotPos(h, k) {   // where a host's dot is drawn: its spot, or its seat in a fanned-out cluster
-  const p = pt(h.ll); if (!p) return null;
-  if (!isFanned(h)) return p;
-  const i = clusterOf(h).indexOf(h), rr = (18 + 12 * Math.sqrt(i)) / k, a = i * 2.39996;  // sunflower spiral
-  return [p[0] + rr * Math.cos(a), p[1] + rr * Math.sin(a)];
-}
-// the dot that stands for a folded cluster: its busiest host
+// the dot that stands for a cluster: its busiest host
 const clusterLead = (c) => c.reduce((a, b) => (b.act > a.act || selHas(b.ip) ? b : a));
 
 function drawLinksAndDots(now, k) {
@@ -837,17 +829,9 @@ function drawLinksAndDots(now, k) {
   ctx.globalCompositeOperation = 'lighter';
   const cut = idleCut();
   rebuildClusters(cut);
-  if (S.fan) {   // spokes from the shared spot to each fanned-out dot
-    const c = clusters.get(S.fan), p0 = c && pt(c[0].ll);
-    if (p0) {
-      ctx.strokeStyle = '#94a3b855'; ctx.lineWidth = 0.8 / k; ctx.beginPath();
-      for (const h of c) { const p = dotPos(h, k); ctx.moveTo(p0[0], p0[1]); ctx.lineTo(p[0], p[1]); }
-      ctx.stroke();
-    }
-  }
-  for (const c of clusters.values()) for (const h of (c.length > 1 && S.fan !== c[0].bkey ? [clusterLead(c)] : c)) {
-    const p = dotPos(h, k); if (!p) continue;
-    const r = (1.6 + Math.min(4, (c.length > 1 && !isFanned(h) ? c.reduce((a, x) => a + x.act, 0) : h.act) * 0.9)) / sk;
+  for (const c of clusters.values()) for (const h of (c.length > 1 ? [clusterLead(c)] : c)) {
+    const p = pt(h.ll); if (!p) continue;
+    const r = (1.6 + Math.min(4, (c.length > 1 ? c.reduce((a, x) => a + x.act, 0) : h.act) * 0.9)) / sk;
     const dim = selOn && !selHas(h.ip) && !(S.sel.type === 'host' && S.sel.peers?.has(h.ip));
     const col = remoteDotColor(h), f = selHas(h.ip) ? 1 : freshness(h.seen, now);
     ctx.fillStyle = alpha(col, (dim ? 0.25 : 0.9) * f);
@@ -889,18 +873,18 @@ function drawGlobalLabels(z) {
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
   const k = z ? z.k : 1;
-  const top = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (h.act > 0.5 || selHas(h.ip) || isFanned(h)) && (!S.inboundOnly || h.inb))
-    .filter((h) => { const c = clusterOf(h); return !c || c.length < 2 || isFanned(h) || clusterLead(c) === h; })
-    .sort((a, b) => isFanned(b) - isFanned(a) || b.act - a.act).slice(0, S.fan ? 40 : 14);
+  const top = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (h.act > 0.5 || selHas(h.ip)) && (!S.inboundOnly || h.inb))
+    .filter((h) => { const c = clusterOf(h); return !c || c.length < 2 || clusterLead(c) === h; })
+    .sort((a, b) => b.act - a.act).slice(0, 14);
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
   for (const h of top) {
-    const p = dotPos(h, k); if (!p) continue;
+    const p = pt(h.ll); if (!p) continue;
     const s = toScreen(p, z), x = s[0] + 7, y = s[1] - 7;
-    if (!isFanned(h) && placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
+    if (placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
     placed.push([x, y]);
-    const c = clusterOf(h), more = c && c.length > 1 && !isFanned(h) ? ` +${c.length - 1}` : '';
-    const t = isFanned(h) ? label(h) : `${label(h)}${more} · ${locTag(h)[0]}`;
+    const c = clusterOf(h), more = c && c.length > 1 ? ` +${c.length - 1}` : '';
+    const t = `${label(h)}${more} · ${locTag(h)[0]}`;
     ctx.fillStyle = '#04060cbb'; ctx.fillRect(x - 2, y - 7, ctx.measureText(t).width + 4, 14);
     ctx.fillStyle = selHas(h.ip) ? '#fff' : '#fda4af'; ctx.fillText(t, x, y);
   }
@@ -1072,14 +1056,14 @@ function hitTest(mx, my) {
     rebuildClusters(cut);
     for (const h of S.hosts.values()) {
       if (!visibleRemote(h, cut)) continue;
-      const p = dotPos(h, k); if (!p) continue;
-      const d = Math.hypot(wx - p[0], wy - p[1]) - (isFanned(h) ? tol * 0.5 : 0);  // fanned dots win over what's under them
+      const p = pt(h.ll); if (!p) continue;
+      const d = Math.hypot(wx - p[0], wy - p[1]);
       if (d < bd) { bd = d; best = h; }
     }
     if (homeD < tol * 1.3 && homeD <= bd) return { type: 'home' };   // nearest wins: CDN/edge dots sit close to home
     if (best) {
       const c = clusterOf(best);
-      return c && c.length > 1 && !isFanned(best) ? { type: 'cluster', key: best.bkey, n: c.length } : { type: 'host', ip: best.ip };
+      return c && c.length > 1 ? { type: 'cluster', key: best.bkey, n: c.length } : { type: 'host', ip: best.ip };
     }
     if (S.follow) {
       let bh = null; bd = tol;
@@ -1137,8 +1121,8 @@ cv.addEventListener('click', (e) => {
     return;
   }
   const hit = hitTest(e.clientX, e.clientY);
-  if (!hit) { S.fan = null; return select(null); }
-  if (hit.type === 'cluster') { S.fan = hit.key; return; }
+  if (!hit) return select(null);
+  if (hit.type === 'cluster') return select({ type: 'place', key: hit.key, ips: (clusters.get(hit.key) || []).slice().sort((a, b) => b.act - a.act).map((h) => h.ip) });
   if (hit.type === 'home') {
     const selfDev = S.devices.get('self');
     return select(selfDev ? { type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' } : null);
@@ -1179,7 +1163,7 @@ cv.addEventListener('mousemove', (e) => {
   }
   else if (hit.type === 'cluster') {
     const c = clusters.get(hit.key) || [];
-    html = `<b>${c.length} hosts here</b> · click to spread them out<br>` +
+    html = `<b>${c.length} hosts here</b> · click to list them<br>` +
       c.slice().sort((a, b) => b.act - a.act).slice(0, 6).map((h) => `<span class="ip">${esc(label(h))}</span>`).join('<br>') +
       (c.length > 6 ? `<br><span class="ip">…and ${c.length - 6} more</span>` : '');
   }
@@ -1291,6 +1275,7 @@ function select(sel) {
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
   if (sel.type === 'host') loadExtras(sel.ip);
+  if (sel.type === 'place') { renderPlace(sel); panelTimer = setInterval(() => { if (!S.paused) renderPlace(sel); }, 1000); return; }
   refreshPanel();
   panelTimer = setInterval(() => { if (!S.paused) refreshPanel(); }, 1000);
 }
@@ -1520,6 +1505,27 @@ function showHop(key) {
     <div class="sub">located by ${esc([...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', '))}</div>
     <h3>On the path to</h3><div class="chips">${[...d.dests].map((ip) => `<span class="chip" data-goto="${esc(ip)}">${esc(S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip)}</span>`).join('')}</div>`;
   $('#panel-body').querySelectorAll('[data-goto]').forEach((el) => el.addEventListener('click', () => select({ type: 'host', ip: el.dataset.goto })));
+}
+// Everything drawn at one spot: the panel lists each destination there, busiest first when opened.
+// The order then stays put (newcomers go last) so rows don't jump under the pointer.
+function renderPlace(sel) {
+  if (S.sel !== sel) return;
+  const c = clusters.get(sel.key) || sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
+  for (const h of c) if (!sel.ips.includes(h.ip)) sel.ips.push(h.ip);   // newcomers at the same spot join the list
+  const hs = sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
+  if (!hs.length) { $('#panel-body').innerHTML = '<div class="empty">nothing here any more (it may have aged out)</div>'; return; }
+  const g = hs[0].geo || {}, place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || 'this spot';
+  const srcs = [...new Set(hs.map((h) => locTag(h)[0]))].join(', ');
+  const scroll = $('#panel').scrollTop;
+  $('#panel-body').innerHTML = `<h2>${hs.length} destination${hs.length === 1 ? '' : 's'}</h2>
+    <div class="sub">${esc(place)} · located by ${esc(srcs)}</div>
+    <table class="hops">${hs.map((h) => {
+      const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
+      return `<tr><td><span class="peer" data-ip="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
+        `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span></td></tr>`;
+    }).join('')}</table>
+    <div class="note">click one for its details</div>`;
+  $('#panel').scrollTop = scroll;
 }
 function showSwitch(sw) {
   select(null);

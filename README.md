@@ -114,6 +114,7 @@ Details and what leaves your machine: [docs/privacy.md](docs/privacy.md).
   - submarine cables, lit up while they carry your traffic
   - internet exchanges (amber rings, sized by member count) and the busiest interconnection facilities (purple squares); click one for details and its PeeringDB page
   - long ocean crossings are routed along the most plausible undersea cable instead of a straight line. This is a guess for fun: pewpew can't see which cable a packet actually took.
+- **Many hosts, one place**: hosts at the same spot share one dot labelled `+N`; click it to list every destination there.
 - **Where did this dot come from?** Labels carry a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …), and the tooltip says how each host or hop was located.
 
 ## To do
