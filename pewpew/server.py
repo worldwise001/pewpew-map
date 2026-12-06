@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, collectors, infra, mikrotik, pops, probable, providers, refresh, shodan
+from . import autotrace, badges, cloud, collectors, infra, mikrotik, ownlookups, pops, probable, providers, refresh, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -325,6 +325,7 @@ class State:
         self.self_ips, self.gateway = self_ips, gateway
         self.self_name = None  # this machine's label; None = its hostname
         self.exclude = exclude            # dict: udp ports set, tcp ports-with-self set
+        self.own_lookups = None           # ownlookups.Registry: drop pewpew's own lookup connections
         self.pending = collections.defaultdict(lambda: [0, 0])
         self.hits = collections.defaultdict(lambda: [0, 0])
         self.dirty_meta, self.persist_meta = set(), set()
@@ -608,6 +609,8 @@ class State:
     def is_excluded(self, r):
         sp, dp, tr = r["sport"], r["dport"], r.get("tr")
         if self.is_own_trace(r):
+            return True
+        if self.own_lookups is not None and self.own_lookups.matches(r, self.self_ips):
             return True
         if tr == "udp" and (sp in self.exclude["udp"] or dp in self.exclude["udp"]):
             return True
@@ -1594,6 +1597,9 @@ def main():
                       help="don't download the Tor, Mullvad and VPN address lists (see docs/privacy.md)")
     data.add_argument("--no-reputation-lists", action="store_true",
                       help="don't download the FireHOL blocklists (see docs/privacy.md)")
+    data.add_argument("--show-own-lookups", action="store_true",
+                      help="draw pewpew's own lookup traffic (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads) "
+                           "instead of hiding it")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
     data.add_argument("--auto-trace", type=int, default=2, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
@@ -1648,6 +1654,9 @@ def main():
                   {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch, hints=HINTS)
     if args.source == "demo":
         state.self_name = "demo-laptop"
+    elif not args.show_own_lookups:
+        state.own_lookups = ownlookups.registry
+        ownlookups.install()
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
     lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS,

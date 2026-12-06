@@ -84,6 +84,10 @@ A traceroute runs when you click a host. pewpew also traces in the background:
 
 pewpew's own probes and the replies from hop routers are left out of the map and totals.
 
+### pewpew's own lookups
+
+The lookups above are connections from the watched machine, so they would otherwise appear as shots to PeeringDB, RIPEstat and the rest. pewpew records the addresses its resolver returns (`socket.getaddrinfo`) in a small registry (512 addresses, 20 seconds) and drops TCP packets to and from those addresses on ports 80, 443 and 43. Caveat: a CDN address shared with a site you really visit can hide that traffic for those 20 seconds. Reverse-DNS queries go to your resolver and are not filtered. `--show-own-lookups` turns the filter off; `--demo` never needs it.
+
 ### Active ping (opt-in)
 
 Off unless you pass `--ping-hosts`, and never with `--demo` or `--offline`. With it on, the page may ask the server to ping a remote host it has already seen. Rules:
