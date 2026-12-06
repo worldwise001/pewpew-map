@@ -284,7 +284,7 @@ class Geo:
                 g["radius"] = 1000
                 g["loc_src"] = "country"
         with self.lock:
-            if len(self.cache) > 200000:
+            if len(self.cache) > 20000:  # each entry is a dict: keep the cache to a few MB
                 self.cache.clear()
             self.cache[ip] = g
         return g
