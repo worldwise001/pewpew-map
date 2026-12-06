@@ -67,7 +67,7 @@ To move between panels:
 
 ## Likely app
 
-For this machine's own connections, pewpew shows a guess such as "probably Google Chrome (also Slack)":
+Off by default. With `--apps`, pewpew shows, for this machine's own connections, a guess such as "probably Google Chrome (also Slack)":
 
 - on a host's page, as a row of chips directly under the protocol badges
 - in the stacked spot list and the "traffic through here" table of a router
@@ -75,7 +75,7 @@ For this machine's own connections, pewpew shows a guess such as "probably Googl
 
 Hover a chip to see each app with its packet count and when it was last seen, plus the caveats below.
 
-pewpew polls the operating system's socket table every 3 seconds (`lsof` on macOS, `ss -tunp` on Linux) and matches each packet on protocol, local port, remote address and remote port. Turn it off with `--no-apps`.
+pewpew polls the operating system's socket table every 3 seconds (`lsof` on macOS, `ss -tunp` on Linux) and matches each packet on protocol, local port, remote address and remote port. Without `--apps` nothing polls the socket table and no chips or columns appear. At start, pewpew prints an `apps:` line saying whether it is on.
 
 It is a guess:
 
@@ -84,7 +84,7 @@ It is a guess:
 - An entry lingers 15 seconds after its socket closes, so a new connection on a reused port can be named wrongly.
 - On Linux, `ss` may need privileges to show other users' processes.
 - Helper processes are merged into their app.
-- It runs only with the live `tshark` source, not with `--demo` or a `-r` replay.
+- It runs only with the live `tshark` source, not with `--demo` or a `-r` replay, even with `--apps`.
 
 Process names stay in memory: [Privacy and security](privacy.md#likely-app).
 

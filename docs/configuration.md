@@ -53,7 +53,7 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 |---|---|
 | `--offline` | no outbound lookups at all (see [privacy](privacy.md#outbound-lookups)) |
 | `--no-rdns` | don't reverse-resolve remote IPs |
-| `--no-apps` | don't read this machine's socket table to guess which program made a connection (see [likely app](features.md#likely-app)). On by default, and only with the live `tshark` source |
+| `--apps` | guess which program made each of this machine's own connections, by reading its socket table every 3 s, and show it as "probably …" (see [likely app](features.md#likely-app)). Off by default, and only with the live `tshark` source |
 | `--no-anonymizer-lists` | don't download the Tor, Mullvad and VPN address lists |
 | `--no-reputation-lists` | don't download the FireHOL blocklists |
 | `--show-own-lookups` | draw pewpew's own lookup connections (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads), which are hidden by default |

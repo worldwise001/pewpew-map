@@ -15,7 +15,7 @@ pewpew sees your traffic. It keeps the history in a local SQLite file, `~/.local
 
 ## Likely app
 
-To guess which program made a connection, pewpew reads this machine's own socket table every 3 seconds (`lsof` or `ss`). It reads local state only and sends nothing over the network. `--no-apps` turns it off.
+This is off by default. With `--apps`, pewpew reads this machine's own socket table every 3 seconds (`lsof` or `ss`) to guess which program made a connection, and only with live capture, not `--demo` or a `-r` replay. It reads local state only and sends nothing over the network. Without `--apps` nothing is read, and no API response carries `apps`.
 
 Process names are kept in memory and lost on restart. They are never written to the SQLite file, and they are not in `/api/snapshot`, the hits page or any export. A page sees them only when it asks `/api/host` or `/api/through` for a host (the `apps` field).
 
