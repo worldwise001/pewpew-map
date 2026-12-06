@@ -3,24 +3,23 @@
 ## Set up
 
 ```bash
-pip install -e .
-pip install coverage ruff
+uv sync
 ```
 
-To work against a local pewpath checkout instead, run `pip install -e ../pewpath` afterwards.
+To work against a local pewpath checkout instead, run `uv pip install -e ../pewpath` afterwards.
 
 ## Run the tests
 
 ```bash
-python3 -m unittest discover -s tests -t .          # no network needed
+uv run python -m unittest discover -s tests -t .    # no network needed
 node --test                                         # frontend unit tests (tests/js, Node >= 18, no npm)
 ```
 
 ## Run the other checks
 
 ```bash
-coverage run -m unittest discover -s tests -t . && coverage report
-ruff check .
+uv run --with 'coverage[toml]' coverage run -m unittest discover -s tests -t . && uv run --with 'coverage[toml]' coverage report
+uvx ruff check .
 for f in pewpew/static/*.js; do node --check "$f"; done
 ```
 

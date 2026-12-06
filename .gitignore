@@ -30,3 +30,4 @@ htmlcov/
 # packaging
 build/
 *.egg-info/
+uv.lock
