@@ -518,8 +518,29 @@ class State:
             self.persist_meta.add(ip)
         return h
 
+    def is_own_trace(self, r):
+        """Packets of pewpew's own traceroutes: the probes (UDP to the 33434+ range, or echo requests) and
+        what comes back (time-exceeded from each hop router, unreachable from the target)."""
+        if self.lookups is None:
+            return False
+        t = r.get("icmp_type")
+        if t is None and r.get("tr") != "udp":
+            return False
+        targets = self.lookups.tracing_targets()
+        if not targets:
+            return False
+        v6 = r.get("icmp6", False)
+        if r["dst"] in self.self_ips:
+            if t == (3 if v6 else 11):                       # time exceeded, from a hop router
+                return True
+            return t == (1 if v6 else 3) and r["src"] in targets   # unreachable, from the target
+        return r["src"] in self.self_ips and r["dst"] in targets and (
+            t == (128 if v6 else 8) or (r.get("tr") == "udp" and 33434 <= r["dport"] <= 33700))
+
     def is_excluded(self, r):
         sp, dp, tr = r["sport"], r["dport"], r.get("tr")
+        if self.is_own_trace(r):
+            return True
         if tr == "udp" and (sp in self.exclude["udp"] or dp in self.exclude["udp"]):
             return True
         if tr == "tcp" and (sp in self.exclude["tcp_self"] or dp in self.exclude["tcp_self"]) and \
