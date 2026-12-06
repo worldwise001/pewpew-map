@@ -12,7 +12,7 @@ It is a list of **candidates**, not a placement. PeeringDB records the facilitie
 
 ## Providers
 
-The curated list is `PROVIDERS` in `pewpew/providers.py` (ASN to display name): AWS (16509, 14618), Google (15169, 396982), Microsoft (8075, 8068), Oracle (31898), Cloudflare (13335), Fastly (54113), Akamai (20940, 16625), Linode (63949), DigitalOcean (14061), OVHcloud (16276) and Hetzner (24940). An ASN with no facilities in PeeringDB is simply absent from the answer. Add an ASN to the dict to cover another provider.
+The curated list is `PROVIDERS` in `pewpew/providers.py` (ASN to display name): AWS (16509, 14618), Google (15169, 396982), Microsoft (8075, 8068), Oracle (31898), Cloudflare (13335), Fastly (54113), Akamai (20940, 16625), Akamai Connected Cloud, formerly Linode (63949), DigitalOcean (14061), OVHcloud (16276) and Hetzner (24940). An ASN with no facilities in PeeringDB is simply absent from the answer. Add an ASN to the dict to cover another provider.
 
 The same rows are built into a `pewpath.datasets.Facilities` (`by_asn`, `near`) for later inference; `/api/info` reports the source's age and status under `sources`.
 
@@ -55,5 +55,5 @@ Evidence ages are in each fact's `how` ("Tor exit list fetched 2h ago"). A Tor e
 
 ### Badges
 
-`/api/host` also has `badges` (and hops from `/api/trace` and `/api/routes` have a short one): chips under the host or hop title, each `{kind, label, tone, confidence, title, detail?, href?}`. Cautions (Tor, VPN, listed, GeoIP only) come first, then provider, cloud and network, then placement quality. Low-confidence chips are dimmed with a dashed border and say "probable" or "possible". Click a chip for its evidence; at most 8 show, with "+N" for the rest. Colour-by and filter by badge are not implemented.
+`/api/host` also has `badges` (and hops from `/api/trace` and `/api/routes` have a short one): chips under the host or hop title, each `{kind, label, tone, confidence, title, detail?, href?}`. Cautions (Tor, VPN, listed, GeoIP only, `edge?`) come first, then provider, cloud and network, then placement quality. The two placement badges are `GeoIP only` (a low-confidence place that rests on GeoIP alone) and `edge?` (listed as an edge network by ASN, with no ping yet to confirm it). Low-confidence chips are dimmed with a dashed border and say "probable" or "possible". Click a chip for its evidence; at most 8 show, with "+N" for the rest. Colour-by and filter by badge are not implemented.
 

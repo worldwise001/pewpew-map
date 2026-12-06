@@ -11,6 +11,17 @@ GeoIP often only knows the country, which puts US addresses on a dot in Kansas. 
 5. **Your own traceroute's** last located hop.
 6. **The RDAP registrant's address**: rough, so it's drawn as a hollow dot.
 
+## Who decides what
+
+[pewpath](https://github.com/worldwise001/pewpath) owns the placement logic: `place_host` takes one host's GeoIP or hint record, its ASN, the CDN PoPs that serve you, the last placed hop of a traceroute to it, a ping time and your home, and returns where the host sits and how sure that is. pewpew-map holds the host records, passes them to pewpath through `/api/placement`, draws what comes back and stacks dots that share a spot. The page adds the facts only it knows: the ping time, the route's last placed hop and your home.
+
+Two cases come from that logic:
+
+- **Provider networks.** AWS, Google, Microsoft, Meta, Cloudflare and a few others answer from inside their own datacenters, so a traceroute ends at the best hop before them. When GeoIP knows only the country, pewpew draws such a host at that hop, tagged `trace` and at low confidence.
+- **Edge networks.** A network that the hints list as an edge network by ASN is drawn near you, but only while no ping argues against it. A reply slower than 40 ms is too slow for a nearby PoP, so the host loses the `edge` tag. Until a ping confirms it, the badge reads `edge?`.
+
+pewpew uses the traceroute's own round trip to the host when it has no ping.
+
 ## Hosts known only by country
 
 If none of those sources work and only the country is known, the host is not drawn on a fake centroid.
@@ -32,9 +43,10 @@ Map labels end with a short tag, and the tooltip spells it out:
 | `rDNS` | an airport, CLLI or city code in the reverse-DNS name |
 | `trace` | the last located hop of a traceroute |
 | `RDAP` | the registrant's postal address (rough; hollow dot) |
-| `ASN` | the network has a single known site |
+| `ASN` | the network has a single known site (from a hints file) |
 | `GeoIP` | the MaxMind database, with its accuracy radius in the tooltip |
 | `≈country` | country only: hidden unless you show unplaced hosts |
+| `≈ping` | the GeoIP place is ruled out by a ping time from home, so the host is unplaced |
 
 Traceroute hops (◆) say in their tooltip how each hop was located.
 
