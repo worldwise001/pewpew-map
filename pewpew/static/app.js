@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  hotRoutes: new Set(), routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  hotRoutes: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -1323,12 +1323,18 @@ function drawSavedRoutes(k) {
   ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = 0.17;
   for (const [ip, v] of S.routes) {
     if (ip === selIp) continue;   // the selected host has its own, brighter trace
+    if (S.hosts.has(ip) && !routeHostOk(S.hosts.get(ip))) continue;   // never a line to a host with no place
     const pts = routePts(ip, v), h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
     for (let i = 1; i < pts.length; i++) {
       const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]), akey = key + (inward ? 'i' : 'o');
       if (!seen.has(key)) { seen.add(key); strokeArc(pts[i - 1], pts[i], 6); }
       if (!seen.has(akey)) { seen.add(akey); arrows.push([pts[i - 1], pts[i], inward]); }
     }
+  }
+  if (S.stretch && S.stretch.length) {   // the stretch every listed route shares
+    ctx.lineWidth = 3.2 / k; ctx.globalAlpha = 0.55; ctx.strokeStyle = '#a7f3d0';
+    for (const [a, b] of S.stretch) strokeArc(a, b, 6);
+    ctx.strokeStyle = '#5eead4';
   }
   if (S.hotRoutes.size) {   // the routes under the pointer (or listed in the panel): brighter and thicker, whole length
     ctx.lineWidth = 2.2 / k; ctx.globalAlpha = 0.9;
@@ -1457,6 +1463,7 @@ function routeHit(wx, wy, tol) {
   if (!S.follow || !S.routes.size) return null;
   const polys = [];
   for (const [ip, v] of S.routes) {
+    if (S.hosts.has(ip) && !routeHostOk(S.hosts.get(ip))) continue;
     const pts = routePts(ip, v), out = [];
     for (let i = 1; i < pts.length; i++) for (let j = i === 1 ? 0 : 1; j <= 6; j++) out.push(arcPoint(pts[i - 1], pts[i], j / 6));
     polys.push({ ip, pts: out, seen: S.hosts.get(ip)?.seen || 0 });
@@ -1571,7 +1578,8 @@ cv.addEventListener('click', (e) => {
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
   if (hit.type === 'route') {
-    if (hit.group.length > 1) return select({ type: 'place', key: 'route:' + hit.group.join(','), ips: hit.group, title: `${hit.group.length} routes share this stretch`, sub: 'click one for its host and trace' });
+    if (hit.group.length > 1) return select({ type: 'routes', key: 'routes:' + hit.group.join(','), ips: hit.group, title: `${hit.group.length} routes share this stretch`,
+      stretch: sharedStretch(hit.group.map((ip) => routePts(ip, S.routes.get(ip)))) });
     return select({ type: 'host', ip: hit.ip });
   }
   if (hit.near && hit.near.length > 1) return showInfraGroup(hit.near);
@@ -1781,15 +1789,16 @@ function panelView(reopen) {
 function panelBack() {
   if (panelNav.goBack()) $('#back').hidden = !panelNav.stack.length;
 }
-function unselect() { S.sel = null; S.hi = null; clearInterval(panelTimer); }   // clear the selection, keep the panel up
+function unselect() { S.sel = null; S.hi = null; S.stretch = null; S.hotRoutes = new Set(); clearInterval(panelTimer); }   // clear the selection, keep the panel up
 function select(sel) {
-  S.sel = sel; S.hi = null;
+  S.sel = sel; S.hi = null; S.stretch = null; S.hotRoutes = new Set();
   clearInterval(panelTimer);
   if (!sel) { $('#panel').hidden = true; panelNav.reset(); return; }
   panelView(() => select(sel));
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
   if (sel.type === 'host') loadExtras(sel.ip);
+  if (sel.type === 'routes') { renderRoutes(sel); panelTimer = setInterval(() => { if (!S.paused) renderRoutes(sel); }, 5000); return; }
   if (sel.type === 'place') { renderPlace(sel); panelTimer = setInterval(() => { if (!S.paused) renderPlace(sel); }, 1000); return; }
   refreshPanel();
   panelTimer = setInterval(() => { if (!S.paused) refreshPanel(); }, 1000);
@@ -2120,7 +2129,7 @@ function showHop(key) {
       { note: 'Click a router for the traffic through it, or a network for its details.' },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
-      { h: 'On the path to', chips: [...d.dests].map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-node="${esc(ip)}"` })) }] }, esc);
+      { h: `Routes through here (${routeRows([...d.dests], S.routes, S.hosts).length})`, html: routeChooserHtml([...d.dests]) }] }, esc);
 }
 // The hosts whose saved traceroutes pass through one router.
 function destsThrough(ip) {
@@ -2189,6 +2198,33 @@ function loadPorts(sel) {
     renderPlace(sel);
   }).catch(() => {});
 }
+// The route chooser: one row per saved route ending at a placed host, most recently heard from first. Hovering a row draws
+// that whole route on the map; choosing it opens the destination's page and its trace.
+function routeChooserHtml(ips) {
+  const rows = routeRows(ips, S.routes, S.hosts), now = Date.now() / 1000;
+  if (!rows.length) return '<div class="note">no routes to a placed host</div>';
+  return panelHtml({ sections: [{ table: { head: ['destination', 'network', 'hops', 'dir', 'traced', 'seen'], rows: rows.map((r) => {
+    const h = S.hosts.get(r.ip);
+    return { cls: 'go', attrs: ` data-node="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open ${esc(r.ip)} and its trace"`, cells: [
+      `${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}`,
+      r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.asName)}` : '',
+      `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>`, r.inward ? '↙ in' : '↗ out',
+      r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };
+  }) } }] }, esc);
+}
+function renderRoutes(sel) {
+  if (S.sel !== sel) return;
+  S.stretch = sel.stretch || null;
+  const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
+  $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
+    routeChooserHtml(live) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
+  $('#panel').scrollTop = scroll;
+}
+$('#panel-body').addEventListener('mouseover', (e) => {
+  const r = e.target.closest('[data-route]'), ip = r && r.dataset.route;
+  if (ip ? !(S.hotRoutes.size === 1 && S.hotRoutes.has(ip)) : S.hotRoutes.size) S.hotRoutes = ip ? new Set([ip]) : new Set();
+});
+$('#panel-body').addEventListener('mouseleave', () => { S.hotRoutes = new Set(); });
 function renderPlace(sel) {
   if (S.sel !== sel) return;
   const c = clusters.get(sel.key) || sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
