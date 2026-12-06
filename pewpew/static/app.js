@@ -2124,11 +2124,13 @@ function renderPlace(sel) {
   placeOrder(sel.ips, c);   // newcomers at the same spot join the list, last
   const hs = sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean), rts = sel.routers || [];
   if (!hs.length && !rts.length) { $('#panel-body').innerHTML = '<div class="empty">nothing here any more (it may have aged out)</div>'; return; }
-  const g = (hs[0] || {}).geo || {}, place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || 'this spot';
+  const g = (hs[0] || {}).geo || {}, r0 = rts[0] || {};
+  const place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || [r0.city, r0.cc].filter(Boolean).join(', ') || 'this spot';
+  const n = hs.length + rts.length, what = hs.length === n ? `${n} destination${n === 1 ? '' : 's'}` : `${n} node${n === 1 ? '' : 's'}`;
   const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => (r.how || [])[0] || 'GeoIP')))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
   const scroll = $('#panel').scrollTop;
-  $('#panel-body').innerHTML = `<h2>${hs.length + rts.length === hs.length ? `${hs.length} destination${hs.length === 1 ? '' : 's'}` : `${hs.length + rts.length} nodes here`}</h2>
-    <div class="sub">${esc(place)} · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
+  $('#panel-body').innerHTML = `<h2>${esc(place)}</h2>
+    <div class="sub">${what} identified · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
     ${hs.length ? `<table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
