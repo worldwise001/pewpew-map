@@ -34,8 +34,10 @@ from concurrent.futures import ThreadPoolExecutor
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
+import cloud
 import collectors
 import geohint
+import hints
 import mikrotik
 import pops
 from geo import Geo, find_dbs
@@ -302,7 +304,10 @@ class Host:
 # Content/edge networks whose addresses GeoIP often only knows at country level; traffic to
 # them almost always goes to a PoP close to you (Amazon/CloudFront, Akamai, Google, Microsoft,
 # Meta, Netflix, Edgecast, Apple, Twitter/X, Limelight/Edgio).
-EDGE_ASNS = {16509, 20940, 16625, 15169, 396982, 8075, 8068, 8069, 54113, 13335, 209242, 32934, 2906, 15133, 714, 6185, 13414, 22822}
+# Not cloud *hosting* ASNs (AWS 16509/14618, GCP 396982, Azure 8075): VMs live in a region, which
+# cloud.py places from the providers' published ranges.
+EDGE_ASNS = {15169, 54113, 13335, 209242, 32934, 714, 6185}   # plus every "kind": "edge" ASN in hints.json
+HINTS = hints.Hints()
 
 
 class State:
@@ -365,7 +370,7 @@ class State:
     # two more it can see: our own traceroute's last hop, and "big CDN edge = near you".
     def _refine_geo(self, h, ptr=None):
         g = h.geo or {}
-        if g.get("anycast") or not geohint.is_coarse(g) or g.get("loc_src") in ("hostname", "registry"):
+        if g.get("anycast") or g.get("cdn") or not geohint.is_coarse(g) or g.get("loc_src") in ("hostname", "registry", "hint"):
             return
         for name in ([ptr] if ptr else []) + list(h.names):
             place, how = geohint.from_hostname(name)  # strong hints stand alone: the cc may be the registrant's
@@ -374,6 +379,7 @@ class State:
             if place:
                 h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
                              cc=place["cc"], loc_src="hostname", loc_how=how)
+                h.geo.pop("edge", None)  # a named site beats "some PoP near you"
                 self.dirty_meta.add(h.ip)
                 return
         if self.lookups and not self.lookups.offline:
@@ -383,41 +389,73 @@ class State:
                 pass
 
     def geo_worker(self):
-        seen = set()
+        seen, rdap = set(), collections.deque()
         while True:
-            ip = self.geo_queue.get()
-            if ip in seen:
-                continue
-            seen.add(ip)
-            with self.lock:
-                h = self.hosts.get(ip)
-                cc = (h.geo or {}).get("cc") if h else None
-            if h is None:
-                continue
-            # 1) big CDN / edge networks: the box you hit is a PoP near you, not the registry country
+            # drain what's queued, so ASNs come from one bulk whois query instead of one per IP
             try:
-                a = self.lookups.asn_for([ip]).get(ip)
-            except Exception:
-                a = None
-            if a:
+                batch = [self.geo_queue.get(timeout=1.5 if rdap else None)]
+            except queue.Empty:
+                batch = []
+            while batch and len(batch) < 500:
+                try:
+                    batch.append(self.geo_queue.get_nowait())
+                except queue.Empty:
+                    break
+            batch = [ip for ip in dict.fromkeys(batch) if ip not in seen]
+            seen.update(batch)
+            if batch:
+                # 1) big CDN / edge networks: the box you hit is a PoP near you, not the registry country
+                try:
+                    asns = self.lookups.asn_for(batch)
+                except Exception:
+                    asns = {}
                 with self.lock:
-                    if not h.asn:
-                        h.asn = {"asn": a["asn"], "name": a.get("name", "")}
-                        self.dirty_meta.add(ip)
-                    if a["asn"] in EDGE_ASNS:
-                        h.geo = dict(h.geo or {}, edge=True, loc_src="edge")
-                        self.dirty_meta.add(ip)
-                        continue
-            # 2) registrant postal address (ARIN/RIPE/...): rough, but better than a centroid
-            place = self.lookups.registry_place(ip, cc)
-            if place:
+                    for ip in batch:
+                        h, a = self.hosts.get(ip), asns.get(ip)
+                        if h is None:
+                            continue
+                        if a and not h.asn:
+                            h.asn = {"asn": a["asn"], "name": a.get("name", "")}
+                            self.dirty_meta.add(ip)
+                        g = h.geo or {}
+                        ap = HINTS.asn_places.get(a["asn"]) if a else None
+                        if ap and geohint.is_coarse(g) and g.get("loc_src") in (None, "country", "edge"):
+                            h.geo = dict(g, lat=ap["lat"], lon=ap["lon"], radius=100, city=ap["city"], cc=ap["cc"],
+                                         loc_src="asn")
+                            h.geo.pop("edge", None)
+                            self.dirty_meta.add(ip)
+                        elif a and a["asn"] in EDGE_ASNS and geohint.is_coarse(g) and not g.get("loc_src"):
+                            h.geo = dict(g, edge=True, loc_src="edge")
+                            self.dirty_meta.add(ip)
+                        elif geohint.is_coarse(g) and not g.get("anycast") and not g.get("cdn"):
+                            rdap.append(ip)
+            # 2) registrant postal address (ARIN/RIPE/...): rough, but better than nothing. One per 1.5 s.
+            if rdap:
+                ip = rdap.popleft()
                 with self.lock:
-                    g = h.geo or {}
-                    if geohint.is_coarse(g) and g.get("loc_src") != "hostname":
-                        h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
-                                     cc=place["cc"], loc_src="registry")
-                        self.dirty_meta.add(ip)
-            time.sleep(1.5)  # be polite to rdap.org / the RIRs
+                    h = self.hosts.get(ip)
+                    cc = (h.geo or {}).get("cc") if h else None
+                place = self.lookups.registry_place(ip, cc) if h else None
+                if place:
+                    with self.lock:
+                        g = h.geo or {}
+                        if geohint.is_coarse(g) and g.get("loc_src") not in ("hostname", "edge", "cloud"):
+                            h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
+                                         cc=place["cc"], loc_src="registry")
+                            self.dirty_meta.add(ip)
+
+    def regeo(self):
+        """Re-place remote hosts after new location data arrives (e.g. cloud ranges loaded)."""
+        self.geo.clear_cache()
+        with self.lock:
+            for h in self.hosts.values():
+                if h.kind != "remote":
+                    continue
+                old = h.geo or {}
+                new = self.geo.lookup(h.ip)
+                if new.get("loc_src") in ("cloud", "cdn") or (old.get("loc_src") in ("cloud", "cdn")) or not old:
+                    h.geo = new
+                    self.dirty_meta.add(h.ip)
 
     def _apply_topo_names(self, h):
         mac = h.mac or self.topo_names["ip_mac"].get(h.ip, "")
@@ -1116,6 +1154,7 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(lk.routes())
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
+                               "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(HINTS.anycast_asns),
                                "me": self.pops.whereami() if self.pops else None})
         if u.path == "/api/ipinfo":
             if not self._action_ok():
@@ -1264,6 +1303,8 @@ def main():
     src.add_argument("--watch", action="append", default=[], metavar="IP[/LEN][=LABEL]",
                      help="treat these public (or DNAT target) IPs/prefixes as yours, e.g. 203.0.113.7=web-vm")
     src.add_argument("--demo", action="store_true", help="alias for --source demo")
+    src.add_argument("--hints", action="append", default=[], metavar="PATH",
+                     help="extra location hints JSON (same schema as hints.json; repeatable)")
     web = ap.add_argument_group("web")
     web.add_argument("--port", type=int, default=8765)
     web.add_argument("--bind", default="127.0.0.1", help="use 0.0.0.0 to view from other machines (set --auth!)")
@@ -1311,6 +1352,12 @@ def main():
     self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, HERE)
     geo = Geo(city, asn)
+    global HINTS
+    HINTS = hints.load(args.hints)
+    EDGE_ASNS.update(HINTS.edge_asns)
+    geo.hints = HINTS
+    for e in HINTS.errors:
+        print(f"hints: {e}", file=sys.stderr)
     store = Store(args.db)
     state = State(geo, store, self_ips, gw,
                   {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch)
@@ -1320,6 +1367,8 @@ def main():
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
+        geo.cloud = cloud.CloudRanges(store)
+        threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
 
     info = {"source": args.source, "mode": args.source, "iface": args.iface, "geo": bool(city), "asn_db": bool(asn),
             "retention": args.retention, "exporters": {},
@@ -1339,6 +1388,8 @@ def main():
         threading.Thread(target=Handler.pops.run, daemon=True, name="pops").start()
 
     print(f"geo:     {geo.describe()}")
+    print(f"hints:   {len(HINTS.rules)} hostname rules, {len(HINTS.edge_asns) + len(HINTS.asn_places)} ASN hints, "
+          f"{len(HINTS.prefixes)} prefixes from {', '.join(os.path.basename(f) for f in HINTS.files) or 'none'}")
     print(f"db:      {args.db} (history {args.retention // 3600}h)")
     print(f"lookups: {'offline' if args.offline else 'on demand'}"
           f"{'; shodan ' + lookups.capabilities()['shodan_mode'] if args.shodan and not args.offline else ''}")

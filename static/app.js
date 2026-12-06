@@ -49,7 +49,9 @@ const UNLOCATED = [-128, -52];
 const ANYCAST_ASN = new Set([13335, 209242, 54113, 19281, 3557, 36692]);
 // big content/edge networks: when GeoIP only knows the country, the box you're talking to is
 // almost always a PoP near you, not the country's centroid
-const EDGE_ASN = new Set([16509, 20940, 16625, 15169, 396982, 8075, 8068, 8069, 32934, 2906, 22822, 15133, 13414, 714, 6185]);
+// edge/CDN ASNs: the server sends the full list (its defaults + hints.json); cloud *hosting* ASNs are not
+// edges, their VMs are placed by region from the providers' published ranges
+let EDGE_ASN = new Set([15169, 32934, 714, 6185, 20940, 16625, 36183]);
 
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -73,6 +75,7 @@ const S = {
   inboundOnly: params.has('inbound') ? params.get('inbound') !== '0' : store('inbound', false),
   spin: params.has('spin') ? params.get('spin') !== '0' : EMBED,
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
+  approx: params.has('approx') ? params.get('approx') !== '0' : store('approx', false),
   hidden: store('hidden2', {}),
   hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
   proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
@@ -162,25 +165,26 @@ function label(h) {
 }
 function placeGlobal(h) {
   if (!isRemote(h)) { h.ll = S.home; return; }
-  // anycast (Cloudflare, public resolvers, ...): you reach the PoP nearest you, so draw it by home
   const g = h.geo || {}, asn = h.asn && h.asn.asn;
+  // anycast (Cloudflare, public resolvers, ...) and CDN edge ranges (CloudFront): you reach the PoP nearest you
   h.anycast = !!g.anycast || ANYCAST_ASN.has(asn);
-  const vague = !h.anycast && (g.lat == null || +g.radius >= 500);
-  // our own traceroute to it beats a country centroid: use the last hop we could place, if it's
-  // in the same country (or it's a CDN, whose registry country means nothing)
-  const prov = typeof g.anycast === 'string' ? g.anycast : S.popAsn[asn];
+  const placedBy = g.loc_src && !['country', 'edge', 'anycast', 'cdn'].includes(g.loc_src);  // cloud, hint, hostname, asn, registry
+  const vague = !h.anycast && !g.cdn && !placedBy && (g.lat == null || +g.radius >= 500);
+  const prov = typeof g.anycast === 'string' ? g.anycast : g.cdn || S.popAsn[asn];
   const knownPop = S.pops[prov] && S.pops[prov].lat != null ? S.pops[prov] : null;
-  let route = vague && !knownPop && S.routes.get(h.ip);  // the CDN's own answer beats our trace guess
+  // our own traceroute to it beats a centroid: use the last hop we could place, if it's in the
+  // same country (or it's a CDN, whose registry country means nothing)
+  let route = vague && !knownPop && S.routes.get(h.ip);
   if (route) {
     const lastHop = ((route.hops || []).slice(-1)[0] || [])[0];
-    if (lastHop && g.cc && lastHop.cc && lastHop.cc !== g.cc && !EDGE_ASN.has(asn) && !ANYCAST_ASN.has(asn)) route = null;
+    if (lastHop && g.cc && lastHop.cc && lastHop.cc !== g.cc && !EDGE_ASN.has(asn)) route = null;
   }
-  h.edge = !h.anycast && !route && (!!g.edge || (vague && EDGE_ASN.has(asn)));
-  h.locBy = h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
-  h.coarse = (vague && !route && !h.edge) || g.loc_src === 'registry';  // hollow dot = a guess
-  // the PoP that actually serves us, when the CDN told us (see /api/pops)
-  h.pop = (h.anycast || h.edge || (vague && knownPop)) ? knownPop : null;
-  if (h.pop) h.locBy = 'pop';
+  h.edge = !h.anycast && !route && (!!g.edge || !!g.cdn || (vague && EDGE_ASN.has(asn)));
+  h.pop = (h.anycast || h.edge) ? knownPop : null;
+  h.locBy = h.pop ? 'pop' : h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
+  // nothing better than "somewhere in this country": not drawn on a fake centroid unless asked
+  h.unplaced = vague && !route && !h.edge;
+  h.coarse = h.unplaced || g.loc_src === 'registry';  // hollow dot = a guess
   const base = h.pop ? [h.pop.lon, h.pop.lat]
     : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
     : route ? route.path[route.path.length - 1]
@@ -191,6 +195,8 @@ function placeGlobal(h) {
   h.ll = [base[0] + r * Math.cos(a), base[1] + r * Math.sin(a)];
   [h.gx, h.gy] = flat(h.ll);
 }
+// a host the map can show right now (country-only hosts are hidden unless "approximate" is on)
+const shown = (h) => !h.unplaced || S.approx;
 function upsertHost(m) {
   let h = S.hosts.get(m.ip);
   if (!h) { h = { act: 0, seen: 0, inb: 0 }; S.hosts.set(m.ip, h); }
@@ -381,7 +387,7 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
     const t0 = now + Math.random() * 110;
     if (S.view === 'global') {
       const rs = isRemote(hs), rd = isRemote(hd);
-      if (rs === rd) return;
+      if (rs === rd || !shown(rs ? hs : hd)) return;
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
       const route = routeFor(rs ? hs : hd);
       if (route) {  // bounce through the traceroute hops (reversed for inbound)
@@ -466,6 +472,8 @@ async function loadPops() {
   try {
     const r = await (await fetch('/api/pops')).json();
     S.pops = r.pops || {}; S.popAsn = r.asn || {};
+    if (r.edge_asns) EDGE_ASN = new Set(r.edge_asns);
+    for (const a of r.anycast_asns || []) ANYCAST_ASN.add(a);
     if (r.me && !params.has('lat')) setHome([r.me.lon, r.me.lat], r.me.src, false);
     for (const h of S.hosts.values()) if (isRemote(h)) placeGlobal(h);
   } catch { /* server restarting */ }
@@ -578,7 +586,8 @@ function linkVisible(l) {
   if (!ha || !hb || isRemote(ha) === isRemote(hb)) return null;
   if (S.inboundOnly && !l.inb) return null;
   if (l.e && hiddenNow(l.e)) return null;
-  return isRemote(ha) ? ha : hb;
+  const r = isRemote(ha) ? ha : hb;
+  return shown(r) ? r : null;
 }
 function linkColor(l) {
   if (S.mode === 'health' && l.errAct > 0.3) return l.errAct > 1.3 ? '#ef4444' : '#facc15';
@@ -633,7 +642,7 @@ function drawLinksAndDots(now, k) {
   ctx.globalCompositeOperation = 'lighter';
   const cut = idleCut();
   for (const h of S.hosts.values()) {
-    if (!isRemote(h) || h.seen < cut) continue;
+    if (!isRemote(h) || h.seen < cut || !shown(h)) continue;
     if (S.inboundOnly && !h.inb) continue;
     const p = pt(h.ll); if (!p) continue;
     const r = (1.6 + Math.min(4, h.act * 0.9)) / sk;
@@ -675,7 +684,7 @@ function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
-  const top = [...S.hosts.values()].filter((h) => isRemote(h) && (h.act > 0.5 || selHas(h.ip)) && (!S.inboundOnly || h.inb))
+  const top = [...S.hosts.values()].filter((h) => isRemote(h) && shown(h) && (h.act > 0.5 || selHas(h.ip)) && (!S.inboundOnly || h.inb))
     .sort((a, b) => b.act - a.act).slice(0, 14);
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
@@ -855,7 +864,7 @@ function hitTest(mx, my) {
     let best = null, bd = tol;
     const cut = idleCut();
     for (const h of S.hosts.values()) {
-      if (!isRemote(h) || h.seen < cut || (S.inboundOnly && !h.inb)) continue;
+      if (!isRemote(h) || h.seen < cut || !shown(h) || (S.inboundOnly && !h.inb)) continue;
       const p = pt(h.ll); if (!p) continue;
       const d = Math.hypot(wx - p[0], wy - p[1]);
       if (d < bd) { bd = d; best = h; }
@@ -971,6 +980,21 @@ function toggleGlobe() {
 }
 function setMode(m) { S.mode = m; save('mode', m); $('#color').value = m; buildLegend(); }
 function toggleInbound() { S.inboundOnly = !S.inboundOnly; save('inbound', S.inboundOnly); $('#inbound').classList.toggle('on', S.inboundOnly); S.proj.length = 0; }
+function setApprox(v) {
+  S.approx = v; save('approx', v);
+  $('#approx').classList.toggle('on', v);
+  S.proj.length = 0;
+}
+function updateUnplaced() {
+  let n = 0;
+  for (const h of S.hosts.values()) if (isRemote(h) && h.unplaced) n++;
+  const b = $('#approx');
+  b.textContent = S.approx ? `◌ ${n} approx shown` : `◌ ${n} unplaced`;
+  b.title = `${n} host(s) where only the country is known (no city, cloud region, PoP, name hint or trace).\n` +
+    (S.approx ? 'Shown as hollow dots at the country centre. Click to hide.' : 'Hidden, rather than piled on a country centroid. Click to show them (u).');
+  b.hidden = !n && !S.approx;
+}
+setInterval(updateUnplaced, 2000);
 function setFade(v) {
   S.fade = v; save('fade', v);
   $('#fade').classList.toggle('on', v);
@@ -982,6 +1006,7 @@ $('#globe').addEventListener('click', toggleGlobe);
 $('#color').addEventListener('change', (e) => setMode(e.target.value));
 $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
+$('#approx').addEventListener('click', () => { setApprox(!S.approx); updateUnplaced(); });
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
 document.addEventListener('keydown', (e) => {
@@ -994,6 +1019,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'i') toggleInbound();
   else if (e.key === 'a') S.spin = !S.spin;
   else if (e.key === 'd') setFade(!S.fade);
+  else if (e.key === 'u') { setApprox(!S.approx); updateUnplaced(); }
   else if (e.key === 'l') locateHome(true);
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
@@ -1166,8 +1192,12 @@ function renderHost(d, sel) {
   const dev = sel.dev && S.devices.get(sel.dev);
   const title = dev ? dev.label : label(d);
   const g = d.geo || {};
+  const cl = g.cloud || {};
   const how = { traceroute: 'placed at the last traceroute hop', edge: 'CDN edge — placed near you',
-    hostname: 'from its reverse-DNS name', registry: "registrant's address (rough)", country: 'country only, approximate' }[d.locBy || S.hosts.get(d.ip)?.locBy || g.loc_src];
+    hostname: g.loc_how?.startsWith('hint') ? 'from its name (' + g.loc_how.slice(6) + ')' : 'from its reverse-DNS name',
+    registry: "registrant's address (rough)", country: 'country only, approximate', geoip: (+g.radius >= 500 ? 'country only, approximate' : ''),
+    cloud: `${cl.provider} ${cl.region}${cl.service ? ' · ' + cl.service : ''} (provider's published ranges)`,
+    hint: 'from hints', asn: "this network's only site (hints)" }[d.locBy || S.hosts.get(d.ip)?.locBy || g.loc_src];
   const hh = S.hosts.get(d.ip);
   const loc = hh?.pop ? `${hh.pop.city} — the ${hh.pop.provider} PoP serving you (${hh.pop.code}); registered ${g.country || '?'}`
     : g.anycast || hh?.anycast ? `anycast — served from the PoP nearest you (registered ${g.country || '?'})`
@@ -1321,7 +1351,7 @@ addEventListener('resize', resize);
 $('#color').value = S.mode;
 $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
 $('#inbound').classList.toggle('on', S.inboundOnly);
-setFade(S.fade);
+setFade(S.fade); setApprox(S.approx);
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
 loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);

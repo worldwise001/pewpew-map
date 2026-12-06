@@ -24,7 +24,7 @@ ignore = [
 ]
 
 [tool.ruff.lint.isort]
-known-first-party = ["collectors", "geo", "geohint", "lookups", "mikrotik", "pops", "server", "store", "tests"]
+known-first-party = ["collectors", "geo", "geohint", "lookups", "mikrotik", "pops", "server", "store", "tests", "cloud", "hints", "infra"]
 
 [tool.coverage.run]
 source = ["."]

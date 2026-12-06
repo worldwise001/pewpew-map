@@ -214,9 +214,15 @@ def find_dbs(explicit=(), here="."):
 class Geo:
     """IP -> {lat, lon, radius, country, cc, city, asn, as_name}. Cached, thread-safe."""
 
-    def __init__(self, city=None, asn=None):
+    def __init__(self, city=None, asn=None, cloud=None):
         self.city, self.asn = city, asn
+        self.cloud = cloud               # cloud.CloudRanges: published provider ranges -> region
+        self.hints = None                # hints.Hints: prefix corrections (highest priority)
         self.cache, self.lock = {}, threading.Lock()
+
+    def clear_cache(self):
+        with self.lock:
+            self.cache.clear()
 
     @property
     def enabled(self):
@@ -248,8 +254,25 @@ class Geo:
                     g.update(asn=r["autonomous_system_number"], as_name=r.get("autonomous_system_organization", ""))
         except ValueError:
             pass
+        hint = self.hints.prefix_table().lookup(ip) if self.hints and self.hints.prefixes else None
+        cl = self.cloud.lookup(ip) if self.cloud else None
         prov = is_anycast(ip)
-        if prov:
+        if hint:
+            p = hint["place"]
+            g.update(lat=p["lat"], lon=p["lon"], radius=25, city=p.get("city", ""), loc_src="hint")
+            if p.get("cc"):
+                g["cc"] = p["cc"]
+        elif cl and cl.get("cdn"):
+            # a CDN edge range (e.g. CloudFront): served from the PoP nearest you
+            for k in ("lat", "lon", "radius", "city"):
+                g.pop(k, None)
+            g.update(cdn=cl["cdn"], loc_src="cdn", cloud={"provider": cl["provider"], "service": cl["service"]})
+        elif cl and cl.get("place"):
+            # the provider says which region this prefix is in: that beats GeoIP
+            p = cl["place"]
+            g.update(lat=p["lat"], lon=p["lon"], radius=50, city=p["city"], cc=p["cc"], loc_src="cloud",
+                     cloud={"provider": cl["provider"], "region": cl["region"], "service": cl["service"]})
+        elif prov:
             # one address, hundreds of PoPs: you reach the one nearest you, not the registry country
             for k in ("lat", "lon", "radius", "city"):
                 g.pop(k, None)
