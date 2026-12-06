@@ -6,6 +6,7 @@ a plain city name (toronto, frankfurt). This module turns a reverse-DNS name int
 city with coordinates, and checks the guess against the country we already believe the
 IP is in, so short codes inside ordinary words don't send packets to the wrong place.
 """
+import math
 import re
 
 # name, country, lat, lon, IATA codes, CLLI-style prefixes, extra tokens
@@ -198,6 +199,15 @@ def city_lookup(city, cc=None):
     if p and (not cc or p["cc"] == cc):
         return p
     return None
+
+
+def contradicts(geo, place, km=500):
+    """True when a GeoIP fix and a place from a name are further apart than `km`."""
+    if not geo or geo.get("lat") is None:
+        return False
+    p1, p2 = math.radians(geo["lat"]), math.radians(place["lat"])
+    a = math.sin((p2 - p1) / 2) ** 2 + math.cos(p1) * math.cos(p2) * math.sin(math.radians(place["lon"] - geo["lon"]) / 2) ** 2
+    return 12742 * math.asin(math.sqrt(a)) > km
 
 
 def is_coarse(geo):

@@ -372,7 +372,16 @@ class State:
     # two more it can see: our own traceroute's last hop, and "big CDN edge = near you".
     def _refine_geo(self, h, ptr=None):
         g = h.geo or {}
-        if g.get("anycast") or g.get("cdn") or not geohint.is_coarse(g) or g.get("loc_src") in ("hostname", "registry", "hint"):
+        if g.get("anycast") or g.get("cdn") or g.get("loc_src") in ("hostname", "registry", "hint", "cloud"):
+            return
+        if not geohint.is_coarse(g):
+            # a precise-looking GeoIP fix is often the owner's registered address: a strong reverse-DNS
+            # name (core3.tor2.he.net) that puts the host somewhere else wins
+            place, how = geohint.from_hostname(ptr) if ptr else (None, None)
+            if place and geohint.contradicts(g, place):
+                h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"],
+                             cc=place["cc"], loc_src="hostname", loc_how=how)
+                self.dirty_meta.add(h.ip)
             return
         for name in ([ptr] if ptr else []) + list(h.names):
             place, how = geohint.from_hostname(name)  # strong hints stand alone: the cc may be the registrant's

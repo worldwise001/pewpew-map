@@ -9,10 +9,14 @@ A hop is a dict as stored with a trace: ttl, ip, name, rtt, asn, geo, and the an
 """
 from . import geohint
 
+# GeoIP fixes from these sources are authoritative: a router name does not override them
+TRUSTED_SRC = ("hint", "cloud")
+
 
 def refine_hop_geo(hop):
     """GeoIP often only knows a router's country (or its owner's HQ). Router names usually say
-    where they are (yto20, sttlwa01, frankfurt): use that when GeoIP has no city."""
+    where they are (yto20, sttlwa01, frankfurt): use that when GeoIP has no city, or when a name that
+    stands on its own (numbered site code, CLLI, city word) puts the router somewhere GeoIP does not."""
     g = hop.get("geo") or {}
     ix = hop.get("ix")
     if ix and not hop.get("geo_src") and (geohint.is_coarse(g) or g.get("anycast")):
@@ -23,8 +27,18 @@ def refine_hop_geo(hop):
             hop["geo"].pop("anycast", None)
             hop["geo_src"] = "ix"
             return hop
-    if hop.get("geo_src") or not hop.get("name") or not (geohint.is_coarse(g) or g.get("anycast")):
+    if hop.get("geo_src") or not hop.get("name"):
         hop.setdefault("geo_src", "geoip")
+        return hop
+    if not (geohint.is_coarse(g) or g.get("anycast")):
+        # a precise-looking fix is often the owner's registered address (a backbone router "in Florida"
+        # named tor2): believe a strong name over it, unless the fix comes from a trusted source
+        place, how = geohint.from_hostname(hop["name"])
+        if place and g.get("loc_src") not in TRUSTED_SRC and geohint.contradicts(g, place):
+            hop["geo"] = dict(g, lat=place["lat"], lon=place["lon"], radius=50, city=place["city"], cc=place["cc"])
+            hop["geo_src"] = how
+        else:
+            hop["geo_src"] = "geoip"
         return hop
     # a coarse fix's country is often the registrant's, not the router's: only trust it to
     # confirm weak (short-code) matches, strong ones (CLLI, numbered IATA, city names) stand alone
