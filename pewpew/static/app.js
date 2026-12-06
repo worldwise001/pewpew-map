@@ -97,7 +97,7 @@ const cv = $('#map'), ctx = cv.getContext('2d');
 let W = 0, H = 0, DPR = 1;
 const flat = d3.geoNaturalEarth1();
 const ortho = d3.geoOrthographic().clipAngle(90).precision(0.5);
-let world110 = null, world50 = null, flatPaths = null;
+let world110 = null, world50 = null, flatPaths = null, lakesGeo = null;
 
 function resize() {
   DPR = window.devicePixelRatio || 1;
@@ -116,6 +116,7 @@ function resize() {
     flatPaths.land10 = new Path2D(gp({ type: 'FeatureCollection', features: feats10.map((x) => x.f) }));
     flatPaths.borders10 = new Path2D(gp(topojson.mesh(world10, world10.objects.countries, (a, b) => a !== b)));
   }
+  if (lakesGeo) flatPaths.lakes = new Path2D(gp(lakesGeo));
   if (cablesGeo) flatPaths.cables = new Path2D(gp(cablesGeo));
   [homeNode.gx, homeNode.gy] = flat(S.home);
   for (const h of S.hosts.values()) placeGlobal(h);
@@ -144,6 +145,15 @@ fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then((r)
   .then((w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); }).catch(() => console.warn('world map failed to load'));
 fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then((r) => r.json())
   .then((w) => { world50 = w; useGlobeWorld(w); resize(); }).catch(() => {});
+// Lakes: the country polygons include their lakes as land (the Great Lakes are only a border line), so the
+// Natural Earth lakes are drawn over the land in the sea colour. 110m at once, 50m when it arrives.
+const LAKES = 'https://cdn.jsdelivr.net/gh/nvkelso/natural-earth-vector@v5.1.2/geojson/ne_';
+function useLakes(fc) {
+  lakesGeo = { type: 'FeatureCollection', features: fc.features.map((f) => unflipFeature(f, d3.geoArea)) };   // GeoJSON winds the other way round
+  resize();
+}
+fetch(LAKES + '110m_lakes.geojson').then((r) => r.json()).then((fc) => { if (!lakesGeo) useLakes(fc); }).catch(() => {});
+fetch(LAKES + '50m_lakes.geojson').then((r) => r.json()).then(useLakes).catch(() => {});
 // 10m: per-country bounding circles let the globe skip every country that is out of view.
 function load10() {
   if (world10Started) return;
@@ -963,7 +973,7 @@ function globeBaseLayer() {
   const rk = S.rot[0].toFixed(2) + S.rot[1].toFixed(2) + R.toFixed(1), nowT = performance.now();
   if (rk !== globeMoveKey) { globeMoveKey = rk; globeMoveAt = nowT; }
   const fine = !!feats10 && S.gz >= ZOOM10 && nowT - globeMoveAt > 250;   // 10m only while the globe is at rest
-  const key = [S.rot[0].toFixed(2), S.rot[1].toFixed(2), R.toFixed(1), cx, cy, W, H, DPR, !!globeLand, fine, !!world50,
+  const key = [S.rot[0].toFixed(2), S.rot[1].toFixed(2), R.toFixed(1), cx, cy, W, H, DPR, !!globeLand, fine, !!world50, !!lakesGeo,
     S.showInfra && S.infra ? S.infra.cables.length + S.infra.ixps.length + (S.infra.landings || []).length : 0].join();
   if (key === globeBaseKey) return globeBase;
   globeBaseKey = key;
@@ -987,6 +997,7 @@ function globeBaseLayer() {
     c.beginPath(); gp(globeLand); c.fillStyle = '#16294a'; c.fill();
     c.beginPath(); gp(globeBorders); c.strokeStyle = '#2a4a7a'; c.lineWidth = 0.5; c.stroke();
   }
+  if (lakesGeo) { c.beginPath(); gp(lakesGeo); c.fillStyle = '#081225'; c.fill(); }   // lakes over the land
   drawInfra(1, gp, c, 'base');
   c.beginPath(); c.arc(cx, cy, R, 0, 7); c.strokeStyle = '#2a4a7a'; c.lineWidth = 1; c.stroke();
   return globeBase;
@@ -1007,6 +1018,7 @@ function drawFlat(now, k) {
   const fine = k >= ZOOM10 && flatPaths.land10;
   if (flatPaths.land) {
     ctx.fillStyle = '#122039'; ctx.fill(fine ? flatPaths.land10 : flatPaths.land);
+    if (flatPaths.lakes) { ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.lakes); }   // water over the land
     ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(fine ? flatPaths.borders10 : flatPaths.borders);
   }
   drawInfra(k, null);
