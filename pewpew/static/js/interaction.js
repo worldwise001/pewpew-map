@@ -6,6 +6,7 @@ const zoom = d3.zoom().scaleExtent([0.4, 2000])
   .on('zoom', (e) => {
     S.lastInteract = performance.now();
     const key = sceneKey();
+    if (e.sourceEvent && key === 'home') S.homeUserZoom = true;   // the view is theirs now: the tree stops refitting it
     if (key === 'globe') {
       const prev = S.zt.globe;
       if (e.transform.k !== prev.k) S.gz = Math.max(0.6, Math.min(2000, e.transform.k));
@@ -160,7 +161,7 @@ cv.addEventListener('pointerdown', (e) => {
   downAt = [e.clientX, e.clientY]; S.lastInteract = performance.now();
   if (S.view !== 'home' || e.button !== 0 || e.shiftKey) return;
   const z = S.zt.home, [wx, wy] = z.invert([e.clientX, e.clientY]);   // any node of the force graph can be dragged
-  const best = nodeAt([...S.devices.values(), ...legacyNet(), ...S.ispNodes], wx, wy, z.k);
+  const best = nodeAt([...S.devices.values(), ...legacyNet(), ...S.ispNodes.filter((n) => !n.tree)], wx, wy, z.k);   // the ISP tree is static: only the LAN, the router and WAN drag
   if (best) S.dragNode = best;
 });
 addEventListener('pointermove', (e) => {

@@ -66,31 +66,28 @@ function drawHome(now, k) {
 }
 function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (const n of S.ispNodes) {   // clouds are the leaves: named to their right; hops alternate above and below along the trunk
+  const crowded = S.ispNodes.length > 24 && z.k < 1.5;   // in a big graph the small routers are named on hover (or when zoomed in)
+  const clouds = S.ispNodes.filter((n) => n.kind === 'exit').sort((p, q) => p.x - q.x);
+  for (const n of S.ispNodes) {   // a white title (the network, or the address alone) over a grey address; clouds above their leaf, hops beside the trunk
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y, r = (n.r + 3) * z.k;
-    const crowded = S.ispNodes.length > 24 && z.k < 1.5;   // in a big graph the small routers are named on hover (or when zoomed in), and clouds go without a second line
-    if (n.kind === 'router' && n.dests.size < 5 && crowded) continue;
-    const one = n.kind === 'router' && n.ip && (n.label + ' · ' + n.ip).length <= 34;   // network and address on one line when it fits, else the address below
-    const text = one ? n.label + ' · ' + n.ip : n.label;
-    const sub0 = n.kind === 'router' && n.ip && !one ? [n.ip, n.sub].filter(Boolean).join(' · ') : n.sub, sub = crowded && n.kind !== 'exit' ? '' : sub0;
-    const main = text.length > 34 ? text.slice(0, 33) + '…' : text;
+    if (n.kind === 'router' && n.dests.size < (S.ispNodes.length > 40 ? 12 : 5) && crowded) continue;
+    const cut = (t) => (t.length > 30 ? t.slice(0, 29) + '…' : t);
+    const main = cut(n.label), sub = cut(n.sub || '');
     const draw = (str, px, py, big) => {
       ctx.font = big ? '600 11px -apple-system, sans-serif' : '10px ui-monospace, Menlo, monospace';
-      ctx.fillStyle = big ? (n.kind === 'run' ? '#64748b' : '#cbd5e1') : '#64748b';
+      ctx.fillStyle = big ? (n.kind === 'run' ? '#94a3b8' : '#f1f5f9') : '#94a3b8';
       ctx.fillText(str, px, py);
     };
-    if (n.kind === 'exit') {
-      ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
-      draw(main, x + r + 4, y - (sub ? 6 : 0), true);
-      if (sub) draw(sub, x + r + 4, y + 7, false);
-    } else if (n.kind === 'wan' || n.lv % 2 === 0) {   // above the node
+    if (n.kind === 'exit') {   // above the cloud; alternate clouds ride a line higher so neighbours do not collide
+      const lift = (clouds.indexOf(n) % 2) * 26 * z.k;
       ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      draw(sub ? sub : main, x, y - r - 2, !sub);
-      if (sub) draw(main, x, y - r - 14, true);
-    } else {
-      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-      draw(main, x, y + r + 2, true);
-      if (sub) draw(sub, x, y + r + 14, false);
+      draw(sub || main, x, y - r - 2 - lift, !sub); if (sub) draw(main, x, y - r - 14 - lift, true);
+    } else {   // beside the node, alternating right and left by level so a vertical trunk keeps its labels apart
+      const right = n.kind === 'wan' || n.lv % 2 === 1;
+      ctx.textAlign = right ? 'left' : 'right'; ctx.textBaseline = 'middle';
+      const px = x + (right ? 1 : -1) * (r + 5);
+      draw(main, px, y - (sub ? 6 : 0), true);
+      if (sub) draw(sub, px, y + 7, false);
     }
   }
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
