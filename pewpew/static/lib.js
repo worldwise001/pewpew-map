@@ -252,6 +252,25 @@ function portChips(ports, esc, name = () => '', max = 4) {
     return `<span class="port" title="${esc(`${what} · ${Number(n).toLocaleString('en-US')} packets`)}">${g} ${esc(port)}${nm ? ' ' + esc(nm) : ''}</span>`;
   }).join(' ');
 }
+// A program name for people: helper processes carry the app's name plus a suffix ("Google Chrome Helper (Renderer)").
+function appName(name) {
+  return String(name || '').replace(/\s+Helper\b.*$/, '').replace(/\.exe$/i, '').trim();
+}
+// The "likely app" guess for a host, worded as a guess. apps: [{name, count, last}], busiest first. Helpers of one app merge.
+// Only this machine's own connections can be attributed, and short-lived ones are missed: the tooltip says so.
+function appChips(apps, esc, max = 3) {
+  const merged = new Map();
+  for (const a of apps || []) {
+    const n = appName(a.name);
+    if (n) merged.set(n, (merged.get(n) || 0) + (a.count || 0));
+  }
+  const names = [...merged].sort((a, b) => b[1] - a[1]).map(([n]) => n);
+  if (!names.length) return '';
+  const rest = names.slice(1, max), more = names.length - 1 - rest.length;
+  const text = `probably ${names[0]}${rest.length ? ` (also ${rest.join(', ')}${more > 0 ? ` +${more}` : ''})` : ''}`;
+  const tip = "A guess from this machine's own socket table, matched to this host's address and ports. Only this machine's connections can be attributed; short-lived connections and unconnected UDP are missed. Kept in memory only.";
+  return `<span class="app" title="${esc(tip)}">${esc(text)}</span>`;
+}
 // How long ago, short: seconds → "5s ago", "12m ago", "3h ago", "2d ago". Null or a future time gives "just now".
 function agoShort(sec) {
   if (sec == null || !Number.isFinite(sec) || sec < 2) return 'just now';
@@ -457,4 +476,4 @@ function routesNear(polys, px, py, tol, eps = tol / 4) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist };

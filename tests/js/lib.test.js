@@ -511,3 +511,16 @@ test('routesNear: hidden (far side of the globe) segments never match', () => {
   assert.equal(routesNear(polys, 10, 0, 6), null);
   assert.equal(routesNear(polys, 150, 0, 6).best.ip, '203.0.113.9');
 });
+
+test('appChips: worded as a guess, helpers merge, empty gives nothing', () => {
+  const { appChips, appName } = require('../../pewpew/static/lib.js');
+  const esc = (x) => String(x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+  assert.equal(appChips([], esc), '');
+  assert.equal(appChips(undefined, esc), '');
+  assert.equal(appName('Google Chrome Helper (Renderer)'), 'Google Chrome');
+  const html = appChips([{ name: 'Google Chrome Helper', count: 5 }, { name: 'Google Chrome', count: 3 }, { name: 'Slack', count: 2 }, { name: 'a', count: 1 }, { name: 'b', count: 1 }], esc, 3);
+  assert.match(html, /probably Google Chrome \(also Slack, a \+1\)/);
+  assert.match(html, /own socket table/);
+  assert.match(html, /unconnected UDP/);
+  assert.doesNotMatch(appChips([{ name: '<b>', count: 1 }], esc), /<b>/);
+});
