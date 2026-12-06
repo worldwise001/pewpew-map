@@ -394,8 +394,9 @@ class Lookups:
         out = {}
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
             r = self._replace(hops, origin)["path"]
-            if r:
-                out[ip] = dict(r, at=started, full=self.full_path(hops))
+            # a trace that placed nothing (every hop timed out or has no place) is still a finished trace: the host
+            # joins home directly, rather than looking as if it had never been traced
+            out[ip] = dict(r, at=started, full=self.full_path(hops)) if r else {"path": [], "hops": [], "tail": len(hops), "at": started, "full": []}
         return out
 
     @staticmethod

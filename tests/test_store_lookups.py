@@ -220,6 +220,12 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(len(r["full"]), 3)           # but the line goes through all three, in order
         self.assertEqual([p[1] for p in r["full"]], [37.55, 37.79, 37.35])
 
+    def test_a_finished_trace_that_placed_nothing_is_still_a_route(self):
+        hops = [{"ttl": n, "ip": "", "rtt": None, "name": "", "geo": None} for n in range(1, 31)]   # 30 hops, no replies
+        self.store.save_trace({"ip": "198.51.100.82", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+        r = self.lk.routes()["198.51.100.82"]
+        self.assertEqual((r["path"], r["full"], r["tail"]), ([], [], 30))   # the map joins it to home directly
+
     def test_saved_hops_carry_a_confidence_and_routes_pass_it_on(self):
         tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
         hops = [{"ttl": 1, "ip": "198.51.100.1", "rtt": 1.0, "name": "", "geo": dict(tor), "geo_src": "geoip"},
