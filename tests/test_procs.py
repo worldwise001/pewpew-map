@@ -126,7 +126,7 @@ class StateWiring(unittest.TestCase):
         d = st.host_detail(self.PEER)
         self.assertEqual(d["apps"], [{"name": "curl", "count": 2, "last": 100.0}])
         self.assertEqual(st.host_traffic([self.PEER])[self.PEER]["apps"][0]["name"], "curl")
-        self.assertEqual(st.host_detail(self.ME)["apps"], [])
+        self.assertNotIn("apps", st.host_detail(self.ME))
 
     def test_names_stay_out_of_snapshots_and_the_store(self):
         a = procs.Attribution(reader=lambda: {("tcp", 50000, self.PEER, 443): ("secretapp", 5)}, clock=lambda: 0)
@@ -136,7 +136,17 @@ class StateWiring(unittest.TestCase):
         self.assertNotIn("secretapp", repr(st.snapshot()))
         self.assertNotIn("secretapp", repr(st.host_meta([self.PEER])))
 
-    def test_off_by_default_in_state(self):
+    def test_off_means_no_apps_in_any_payload(self):
         st = self.state(None)
         st.ingest(self.rec(self.ME, self.PEER, 50000, 443))
-        self.assertEqual(st.host_detail(self.PEER)["apps"], [])
+        self.assertNotIn("apps", st.host_detail(self.PEER))
+        self.assertNotIn("apps", st.host_traffic([self.PEER])[self.PEER])
+
+    def test_flag_is_off_by_default_and_live_only(self):
+        from types import SimpleNamespace as NS
+
+        from pewpew import server
+        self.assertFalse(server.want_apps(NS(apps=False, source="tshark")))
+        self.assertTrue(server.want_apps(NS(apps=True, source="tshark")))
+        self.assertFalse(server.want_apps(NS(apps=True, source="pcap")))
+        self.assertFalse(server.want_apps(NS(apps=True, source="demo")))

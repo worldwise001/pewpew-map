@@ -322,7 +322,9 @@ class Host:
                  first=self.first, last=self.last, protos=self.protos.most_common(10),
                  ports=self.port_states(10), peers=self.peers.most_common(15),
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
-                 errs=self.errs.most_common(8), dirs=dict(self.dirs), apps=procs.ranked(self.apps), macs=macs.history(self))
+                 errs=self.errs.most_common(8), dirs=dict(self.dirs), macs=macs.history(self))
+        if self.apps:   # absent, not empty, while --apps is off or nothing matched
+            d["apps"] = procs.ranked(self.apps)
         return d
 
 
@@ -919,9 +921,12 @@ class State:
         """{ip: {in, out, pkts, last}} bytes received from / sent to each host (in = from it to us), for a panel that
         lists the hosts whose paths cross one router."""
         with self.lock:
-            return {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last, "ports": h.port_states(4),
-                          "apps": procs.ranked(h.apps, 3)}
-                    for ip in list(ips)[:limit] if (h := self.hosts.get(ip))}
+            out = {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last, "ports": h.port_states(4)}
+                   for ip in list(ips)[:limit] if (h := self.hosts.get(ip))}
+            for ip, row in out.items():
+                if self.hosts[ip].apps:
+                    row["apps"] = procs.ranked(self.hosts[ip].apps, 3)
+            return out
 
     def host_meta(self, ips):
         with self.lock:
@@ -1626,6 +1631,11 @@ def resolve_db(path, source):
     return path or (":memory:" if source == "demo" else default_path())
 
 
+def want_apps(args):
+    """--apps, and only for live capture: a replay or demo is not this machine's own sockets."""
+    return bool(args.apps) and args.source == "tshark"
+
+
 def main():
     ap = argparse.ArgumentParser(prog="pewpew-map", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_argument_group("source")
@@ -1671,9 +1681,9 @@ def main():
     data.add_argument("--show-own-lookups", action="store_true",
                       help="draw pewpew's own lookup traffic (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads) "
                            "instead of hiding it")
-    data.add_argument("--no-apps", action="store_true",
-                      help="don't read this machine's socket table to guess which program made a connection "
-                           "(see docs/privacy.md)")
+    data.add_argument("--apps", action="store_true",
+                      help="read this machine's socket table (lsof / ss) to guess which program made each of its own "
+                           "connections and show it as 'probably ...'; off by default (see docs/privacy.md)")
     data.add_argument("--no-sanity", action="store_true",
                       help="don't check the saved traceroutes at start and then daily (prune hosts that never answer, mark "
                            "paths that place nothing or look impossible, drop non-global and old rows)")
@@ -1790,7 +1800,9 @@ def main():
         print("         (router feeds: NetFlow 2055/9995/9996, IPFIX 4739, sFlow 6343, TZSP 37008, and this page's own traffic;")
         print("          drawing them would show the map's input as traffic. --exclude-port adds more, --no-exclude turns it off)")
 
-    if not args.no_apps and args.source == "tshark":   # a replay or demo is not this machine's live sockets
+    print("apps:    " + ("on (local socket table read every few seconds; program names stay in memory)" if want_apps(args)
+                           else "off (--apps guesses the program behind this machine's own connections)"))
+    if want_apps(args):
         state.attr = procs.Attribution()
         threading.Thread(target=state.attr.run, daemon=True, name="procs").start()
     info["apps"] = state.attr is not None
