@@ -119,6 +119,10 @@ function resize() {
     flatPaths.land = new Path2D(gp(topojson.feature(w, w.objects.countries)));
     flatPaths.borders = new Path2D(gp(topojson.mesh(w, w.objects.countries, (a, b) => a !== b)));
   }
+  if (world10) {   // cached like the others: projected once per resize, never per frame
+    flatPaths.land10 = new Path2D(gp(topojson.feature(world10, world10.objects.countries)));
+    flatPaths.borders10 = new Path2D(gp(topojson.mesh(world10, world10.objects.countries, (a, b) => a !== b)));
+  }
   if (cablesGeo) flatPaths.cables = new Path2D(gp(cablesGeo));
   [homeNode.gx, homeNode.gy] = flat(S.home);
   for (const h of S.hosts.values()) placeGlobal(h);
@@ -130,15 +134,36 @@ const globeR = () => Math.min(W, H - (EMBED ? 20 : 100)) * 0.43 * S.gz;
 function setupOrtho() {
   ortho.rotate([S.rot[0], S.rot[1], 0]).scale(globeR()).translate([W / 2, H / 2 + (EMBED ? 0 : 18)]);
 }
-let landGeo = null, bordersGeo = null;
+// Basemap, progressive: 110m at once, 50m as soon as it arrives, 10m (3.6 MB) only when you zoom in. Many cable landings are
+// on islands the coarser maps lack. landGeo (110m) only answers "is this overland?" for cable routing; the globe draws globeLand.
+let landGeo = null, bordersGeo = null, globeLand = null, globeBorders = null;
+let world10 = null, world10Started = false, feats10 = null;
+const ZOOM10 = 4;   // zoom at which the 10m map is fetched and used (flat k, or globe zoom)
 function useWorld(w) {
   landGeo = topojson.feature(w, w.objects.countries);
   bordersGeo = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
 }
+function useGlobeWorld(w) {
+  globeLand = topojson.feature(w, w.objects.countries);
+  globeBorders = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
+}
 fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json').then((r) => r.json())
-  .then((w) => { world110 = w; useWorld(w); resize(); }).catch(() => console.warn('world map failed to load'));
+  .then((w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); }).catch(() => console.warn('world map failed to load'));
 fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-50m.json').then((r) => r.json())
-  .then((w) => { world50 = w; resize(); }).catch(() => {});
+  .then((w) => { world50 = w; useGlobeWorld(w); resize(); }).catch(() => {});
+// 10m: per-country bounding circles let the globe skip every country that is out of view.
+function load10() {
+  if (world10Started) return;
+  world10Started = true;
+  fetch('https://cdn.jsdelivr.net/npm/world-atlas@2/countries-10m.json').then((r) => r.json()).then((w) => {
+    feats10 = topojson.feature(w, w.objects.countries).features.map((f) => {
+      const c = d3.geoCentroid(f), [[x0, y0], [x1, y1]] = d3.geoBounds(f), xe = x1 < x0 ? x1 + 360 : x1;
+      const pts = [[x0, y0], [x0, y1], [xe, y0], [xe, y1], [(x0 + xe) / 2, y0], [(x0 + xe) / 2, y1], [x0, (y0 + y1) / 2], [xe, (y0 + y1) / 2]];
+      return { f, c, r: Math.max(...pts.map((p) => d3.geoDistance(c, p))) + 0.05 };
+    });
+    world10 = w; resize();
+  }).catch(() => { setTimeout(() => { world10Started = false; }, 60e3); });   // try again, at most once a minute
+}
 
 // Projector for the current global scene: screen-space points (globe) or world-space (flat).
 function pt(ll) { // -> [x, y] or null when hidden behind the globe
@@ -893,10 +918,13 @@ function remoteDotColor(h) {
 // offscreen canvas and redrawn only when the rotation, zoom, size or data changes.
 const GRATICULE = d3.geoGraticule10();
 const globeBase = document.createElement('canvas');
-let globeBaseKey = '';
+let globeBaseKey = '', globeMoveKey = '', globeMoveAt = 0;
 function globeBaseLayer() {
   const [cx, cy] = ortho.translate(), R = ortho.scale();
-  const key = [S.rot[0].toFixed(2), S.rot[1].toFixed(2), R.toFixed(1), cx, cy, W, H, DPR, !!landGeo,
+  const rk = S.rot[0].toFixed(2) + S.rot[1].toFixed(2) + R.toFixed(1), nowT = performance.now();
+  if (rk !== globeMoveKey) { globeMoveKey = rk; globeMoveAt = nowT; }
+  const fine = !!feats10 && S.gz >= ZOOM10 && nowT - globeMoveAt > 250;   // 10m only while the globe is at rest
+  const key = [S.rot[0].toFixed(2), S.rot[1].toFixed(2), R.toFixed(1), cx, cy, W, H, DPR, !!globeLand, fine, !!world50,
     S.showInfra && S.infra ? S.infra.cables.length + S.infra.ixps.length + (S.infra.landings || []).length : 0].join();
   if (key === globeBaseKey) return globeBase;
   globeBaseKey = key;
@@ -911,15 +939,21 @@ function globeBaseLayer() {
   c.fillStyle = shade; c.beginPath(); c.arc(cx, cy, R, 0, 7); c.fill();
   const gp = d3.geoPath(ortho, c);
   c.beginPath(); gp(GRATICULE); c.strokeStyle = '#13233f'; c.lineWidth = 0.5; c.stroke();
-  if (landGeo) {
-    c.beginPath(); gp(landGeo); c.fillStyle = '#16294a'; c.fill();
-    c.beginPath(); gp(bordersGeo); c.strokeStyle = '#2a4a7a'; c.lineWidth = 0.5; c.stroke();
+  if (fine) {   // 10m: only the countries whose bounding circle meets the visible cap
+    const view = [-S.rot[0], -S.rot[1]], vr = Math.asin(Math.min(1, Math.hypot(W, H) / 2 / R));
+    c.beginPath();
+    for (const x of feats10) if (d3.geoDistance(view, x.c) < vr + x.r) gp(x.f);
+    c.fillStyle = '#16294a'; c.fill(); c.strokeStyle = '#2a4a7a'; c.lineWidth = 0.5; c.stroke();
+  } else if (globeLand) {
+    c.beginPath(); gp(globeLand); c.fillStyle = '#16294a'; c.fill();
+    c.beginPath(); gp(globeBorders); c.strokeStyle = '#2a4a7a'; c.lineWidth = 0.5; c.stroke();
   }
   drawInfra(1, gp, c, 'base');
   c.beginPath(); c.arc(cx, cy, R, 0, 7); c.strokeStyle = '#2a4a7a'; c.lineWidth = 1; c.stroke();
   return globeBase;
 }
 function drawGlobe(now) {
+  if (S.gz >= ZOOM10) load10();
   ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawHubs(1);
@@ -928,11 +962,13 @@ function drawGlobe(now) {
   drawPing(1);
 }
 function drawFlat(now, k) {
+  if (k >= ZOOM10) load10();
   ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.sphere);
   ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#0f1c33'; ctx.stroke(flatPaths.grat);
+  const fine = k >= ZOOM10 && flatPaths.land10;
   if (flatPaths.land) {
-    ctx.fillStyle = '#122039'; ctx.fill(flatPaths.land);
-    ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(flatPaths.borders);
+    ctx.fillStyle = '#122039'; ctx.fill(fine ? flatPaths.land10 : flatPaths.land);
+    ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(fine ? flatPaths.borders10 : flatPaths.borders);
   }
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);

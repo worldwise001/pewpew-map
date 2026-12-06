@@ -102,7 +102,7 @@ Home stays in your browser. When you set it yourself, the page adds its rounded 
 
 ## What the browser loads
 
-The browser loads d3 and the world map from jsDelivr.
+The browser loads d3 and the world map from jsDelivr: the coarse 110m map at once, the 50m map right after, and the 10m map (about 3.6 MB, 760 KB compressed) only when you zoom in, so small islands and cable landings sit on land.
 
 ## Request safety
 
