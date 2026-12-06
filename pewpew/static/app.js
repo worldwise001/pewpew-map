@@ -769,14 +769,38 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
 function infraHit(wx, wy, tol, zk) {
   if (!S.showInfra || !S.infra) return null;
   let best = null, bd = tol;
+  const near = [];
   const lists = [['ix', S.infra.ixps], ['fac', S.infra.facilities]];
   if (landingVisible(zk)) lists.push(['landing', S.infra.landings || []]);
   for (const [kind, list] of lists) list.forEach((x, i) => {
     const p = pt([x.lon, x.lat]); if (!p) return;
     const d = Math.hypot(wx - p[0], wy - p[1]);
+    if (d < tol) near.push({ type: kind, i, d });
     if (d < bd) { bd = d; best = { type: kind, i }; }
   });
+  if (best && near.length > 1) best.near = near.sort((a, b) => a.d - b.d).slice(0, 30);   // everything drawn at this spot
   return best;
+}
+// Several exchanges, facilities and cable landing areas drawn at one spot: listed together like the destinations
+// at a place, one row each, click one for its details.
+function showInfraGroup(items) {
+  unselect();
+  panelView(() => showInfraGroup(items));
+  const I = S.infra, rows = items.map(({ type, i }) => {
+    const x = (type === 'ix' ? I.ixps : type === 'fac' ? I.facilities : I.landings)[i];
+    if (!x) return null;
+    const note = type === 'landing' ? `cable landing area · ${(x.cables || []).length} cable${(x.cables || []).length === 1 ? '' : 's'}`
+      : type === 'ix' ? `IXP · ${x.nets.toLocaleString()} members` : `facility · ${x.nets.toLocaleString()} networks`;
+    return { type, i, name: x.name, note };
+  }).filter(Boolean);
+  const cables = new Set();
+  for (const { type, i } of items) if (type === 'landing') for (const c of landingCables(I, I.landings[i])) cables.add(c.name);
+  S.hi = cables.size ? { cables } : null;
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = `<h2>${rows.length} place${rows.length === 1 ? "" : "s"} here</h2>
+    <div class="sub">exchanges, facilities and cable landing areas drawn at this spot</div>
+    <table class="hops">${rows.map((r) => `<tr class="go" data-infra="${r.type}:${r.i}"><td><span class="lbl">${esc(r.name)}</span><br><span class="note">${esc(r.note)}</span></td></tr>`).join('')}</table>
+    <div class="note">click one for its details</div>`;
 }
 function showInfraItem(hit) {
   const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
@@ -1345,6 +1369,7 @@ cv.addEventListener('click', (e) => {
   if (hit.type === 'internet') return switchView('global');
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
+  if (hit.near && hit.near.length > 1) return showInfraGroup(hit.near);
   if (hit.type === 'ix' || hit.type === 'fac') return showInfraItem(hit);
   if (hit.type === 'landing') return showLanding(hit);
   select(hit);
@@ -1913,6 +1938,12 @@ $('#panel-body').addEventListener('click', (e) => {
     const only = S.hi.cables.size === 1 && S.hi.cables.has(cabEl.dataset.cable);
     S.hi.cables = only ? new Set(S.hi.all) : new Set([cabEl.dataset.cable]);
     document.querySelectorAll('tr[data-cable]').forEach((r) => r.classList.toggle('sel', !only && r === cabEl));
+    return;
+  }
+  const infEl = e.target.closest('tr[data-infra]');
+  if (infEl) {
+    const [type, i] = infEl.dataset.infra.split(':');
+    if (type === 'landing') showLanding({ type, i: +i }); else showInfraItem({ type, i: +i });
     return;
   }
   const facEl = e.target.closest('[data-fac]');
