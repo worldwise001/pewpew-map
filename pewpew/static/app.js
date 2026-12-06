@@ -1138,7 +1138,8 @@ function drawProjectiles(now, sk) {
     }
     S.proj[w++] = p;
     if (t < 0) continue;
-    const tail = 0.14, t0 = Math.max(0, t - tail);
+    const direct = p.v === 'g' && !p.path;   // no traceroute path known: a straight guess, drawn dashed and a bit longer
+    const tail = direct ? 0.3 : 0.14, t0 = Math.max(0, t - tail);
     // sample the tail, plus every hop vertex inside it, so the trail turns sharply at a hop
     // instead of a chord cutting the corner (which reads as the packet curving around it)
     const ts = [];
@@ -1146,6 +1147,7 @@ function drawProjectiles(now, sk) {
     for (const v of vertexTs(p)) if (v > t0 && v < t) ts.push(v);
     ts.sort((x, y) => x - y);
     let prev = projPos(p, ts[0]);
+    ctx.setLineDash(direct ? [3 / sk, 3 / sk] : []);
     for (let j = 1; j < ts.length; j++) {
       const cur = projPos(p, ts[j]), f = tail ? (ts[j] - t0) / tail : 1;
       if (prev[2] && cur[2]) {
@@ -1154,6 +1156,7 @@ function drawProjectiles(now, sk) {
       }
       prev = cur;
     }
+    ctx.setLineDash([]);
     if (prev[3] !== undefined && prev[3] !== (p.seg || 0) && S.flashes.length < 400) {
       p.seg = prev[3];
       if (p.path) S.flashes.push({ at: p.path.pts[prev[3]], t0: now, color: p.color, hop: true, p });
