@@ -18,6 +18,7 @@ A force-directed graph of LAN devices.
 - With MikroTik switches set up, packets hop device → switch → switch → router. See [MikroTik](mikrotik.md) (untested on real hardware).
 - Multicast and broadcast packets fan out to every member, not to a group address.
 - Labels show hostnames, not MAC vendors. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
+- Any node can be dragged: devices, switches, ISP routers, handoff groups, the gateway and the Internet. The node is held while you drag, the layout warms up gently, and the node stays where you drop it, even when the graph is rebuilt. Double-click a pinned node to let it float again; the gateway and the Internet go back to their places. A press without movement is still a click, and dragging empty space still pans.
 - Out of the house, the graph continues through your ISP, to the right of the gateway. It appears once saved routes exist (`--auto-trace`), so the demo shows no ISP nodes.
   - Round nodes are your ISP's own networks, by network and city. A long chain collapses into one `+n more` node that opens when you click it.
   - The last column holds small squares for where traffic leaves the ISP: exchange, transit, peer, cloud / CDN and other, each with its destination count. These are the same guessed groups as in [Your ISP and where traffic leaves it](#your-isp-and-where-traffic-leaves-it).
