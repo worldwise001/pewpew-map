@@ -1488,6 +1488,10 @@ function setFade(v) {
 }
 function togglePause() { S.paused = !S.paused; $('#pause').classList.toggle('on', S.paused); $('#pause').textContent = S.paused ? '▶' : '❚❚'; }
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+// Display settings live in a popover behind the gear; every control keeps its id and handler.
+function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); }
+$('#gear').addEventListener('click', (e) => { e.stopPropagation(); setSettings($('#settings').hidden); });
+document.addEventListener('click', (e) => { if (!$('#settings').hidden && !e.target.closest('#settings')) setSettings(false); });
 $('#globe').addEventListener('click', toggleGlobe);
 $('#color').addEventListener('change', (e) => setMode(e.target.value));
 $('#inbound').addEventListener('click', toggleInbound);
@@ -1515,7 +1519,8 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'l') locateHome(true);
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
   else if (e.key === ' ') { e.preventDefault(); togglePause(); }
-  else if (e.key === 'Escape') select(null);
+  else if (e.key === ',') setSettings($('#settings').hidden);
+  else if (e.key === 'Escape') { if (!$('#settings').hidden) setSettings(false); else select(null); }
   else if (e.key === 'Backspace' && !$('#panel').hidden) { e.preventDefault(); panelBack(); }
   else if (e.key === '0') { S.gz = 1; d3.select(cv).transition().duration(400).call(zoom.transform, d3.zoomIdentity); }
 });

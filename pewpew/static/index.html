@@ -18,6 +18,23 @@
     <button data-view="home" title="Home network (1)">⌂ Home</button>
     <button data-view="global" title="Internet (2)">◍ Internet</button>
   </div>
+  <button id="traceq" class="tog" hidden title="Background traceroutes: running now · queued. Click for the queue."></button>
+  <button id="approx" class="tog" hidden>◌ 0 unplaced</button>
+  <div class="stats">
+    <span><b id="st-pps">0</b> pkt/s</span>
+    <span><b id="st-bps">0 b</b>/s</span>
+    <span><b id="st-in">0</b> in/s</span>
+    <span><b id="st-hosts">0</b> hosts</span>
+  </div>
+  <div class="right">
+    <button id="gear" class="tog" title="Display settings (,)" aria-expanded="false">⚙</button>
+    <a href="/hits" class="btn" title="What's been hit, over a time window">☰ Hits</a>
+    <span id="mode" class="pill">connecting…</span>
+    <button id="pause" title="Pause (space)">❚❚</button>
+  </div>
+</header>
+
+<div id="settings" hidden>
   <button id="globe" class="tog" title="Globe / flat map (3)">🌐 Globe</button>
   <label class="sel" title="Colour packets by (c)">colour
     <select id="color">
@@ -32,21 +49,8 @@
   <button id="inbound" class="tog" title="Only show remote-initiated traffic (i)">⇲ Inbound only</button>
   <button id="infra" class="tog" title="Undersea cables, internet exchanges and major facilities (n)">≋ Infra</button>
   <button id="backbone" class="tog" title="Observed backbone routes: edges between places on saved traceroutes, per network. Inferred, not fibre paths (b)">⌁ Backbone</button>
-  <button id="traceq" class="tog" hidden title="Background traceroutes: running now · queued. Click for the queue."></button>
-  <button id="approx" class="tog" hidden>◌ 0 unplaced</button>
   <button id="fade" class="tog" title="Fade dots that haven't been hit recently, or keep them all bright (d)">◐ Fade idle</button>
-  <div class="stats">
-    <span><b id="st-pps">0</b> pkt/s</span>
-    <span><b id="st-bps">0 b</b>/s</span>
-    <span><b id="st-in">0</b> in/s</span>
-    <span><b id="st-hosts">0</b> hosts</span>
-  </div>
-  <div class="right">
-    <a href="/hits" class="btn" title="What's been hit, over a time window">☰ Hits</a>
-    <span id="mode" class="pill">connecting…</span>
-    <button id="pause" title="Pause (space)">❚❚</button>
-  </div>
-</header>
+</div>
 
 <div id="legend"></div>
 <div id="hint"></div>
