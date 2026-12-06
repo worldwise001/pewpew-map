@@ -1,5 +1,8 @@
 name: ci
 
+# TODO: the test jobs install this package, which depends on pewpath>=0.1.0. pewpath is not on PyPI yet, so
+# CI will only pass after pewpath 0.1.0 is published there. Do not add a git URL to pyproject.toml.
+
 on:
   push:
     branches: [main]
