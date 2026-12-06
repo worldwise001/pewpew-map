@@ -1,4 +1,4 @@
-"""Inferences about a traceroute path, as pure functions over its hop list (no network, no I/O).
+"""pewpath: inferences about a traceroute path, as pure functions over its hop list (no network, no I/O).
 
 A hop is a dict as stored with a trace: ttl, ip, name, rtt, asn, geo, and the annotations lookups.py adds
 (`ix` when the address is on an IXP peering LAN). This module only reads and annotates those dicts.

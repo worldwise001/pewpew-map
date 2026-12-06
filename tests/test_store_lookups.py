@@ -7,7 +7,7 @@ from unittest import mock
 from pewpew import lookups
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups, valid_ip
-from pewpew.pathinfer import refine_hop_geo
+from pewpew.pewpath import refine_hop_geo
 from pewpew.store import Store
 
 

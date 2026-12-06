@@ -26,7 +26,7 @@ import urllib.parse
 import urllib.request
 from concurrent.futures import ThreadPoolExecutor
 
-from . import geohint, pathinfer
+from . import geohint, pewpath
 
 UA = "pewpew-packet-map"
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
@@ -265,7 +265,7 @@ class Lookups:
                     prev = h["asn"]
         try:
             self._annotate_bgp(t)
-            pathinfer.annotate_shared_ixs(t["hops"], self._ix_names)
+            pewpath.annotate_shared_ixs(t["hops"], self._ix_names)
         except Exception as e:
             t["bgp_error"] = str(e)
         self._finish(t, "done")
@@ -274,7 +274,7 @@ class Lookups:
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
         out = {}
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
-            r = pathinfer.placed_path(hops)
+            r = pewpath.placed_path(hops)
             if r:
                 out[ip] = dict(r, at=started)
         return out
@@ -390,7 +390,7 @@ class Lookups:
         name = self.rdns_cached(hop["ip"])
         with self.lock:
             hop["name"] = name
-            pathinfer.refine_hop_geo(hop)
+            pewpath.refine_hop_geo(hop)
 
     def rdns_cached(self, ip):
         if self.offline:
