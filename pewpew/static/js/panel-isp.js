@@ -46,8 +46,13 @@ function handoffTreeHtml(r, kinds) {
     const g = r.handoffs.get(k), open = S.treeOpen.has('h:' + k) || !S.treeOpen.has('-h:' + k);
     return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="note">${esc(destPkts(g.dests.size, g.pk))}</span>&nbsp;&nbsp;` +
       `<span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span></div>` +
-      (open ? g.nets.map((n) => `<div class="tnode" style="padding-left:14px"><span class="ttog">·</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
-        `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span></div>`).join('') : '');
+      (open ? g.nets.map((n) => {
+        const eo = S.treeOpen.has('e:' + n.id), ev = n.ev;
+        return `<div class="tnode" style="padding-left:14px"><span class="ttog" data-tog="e:${esc(n.id)}" title="${eo ? 'hide' : 'show'} why it is counted as ${esc(k)}">${eo ? '▾' : '▸'}</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
+          `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span> ` +
+          `<span class="note" title="${esc(ev.why)}">${esc(k)} \u00b7 ${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span></div>` +
+          (eo ? `<div class="note" style="padding-left:42px">${esc(ev.why)}</div>` : '');
+      }).join('') : '');
   }).join('');
 }
 // Clicking the Internet node: where traffic leaves the ISP, by what it hands off to; the globe is a button here.
@@ -69,7 +74,7 @@ function renderHandoffs() {
     const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
     body = `<div class="sub">where traffic leaves <span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} (${esc(isp.how)})</div>` +
       (kinds.length ? `<div class="tree">${handoffTreeHtml(r, kinds)}</div>` : '<div class="note">no routes leave it yet</div>') +
-      '<div class="note">Click a group or a network for its destinations. Handoff kinds are guessed from each network\'s type (exchange from the router\'s own exchange address), not from any contract.</div>';
+      '<div class="note">Click a group or a network for its destinations. Handoff kinds are guesses from evidence: an exchange address, a BGP relationship if one was saved, or the network\'s type; transit and peer are not read from any contract or full BGP data. Open a network\'s arrow for why.</div>';
   }
   $('#panel-body').innerHTML = `<h2>Where traffic leaves your ISP<span class="tag">internet</span></h2>${body}` +
     '<div style="margin-top:14px"><button data-act2="globe" class="tog">🌐 Show on the globe</button></div>';

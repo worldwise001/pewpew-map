@@ -12,7 +12,7 @@ function routesOutHtml() {
     ${r.trunk.children.length ? `<div class="tree">${treeRowsHtml(r.trunk)}</div>` : '<div class="note">none of the saved routes show a router of this network first</div>'}
     <h3>Where traffic leaves it</h3>${kinds.length ? `<div class="tree">${handoff}</div>` : '<div class="note">no routes leave it yet</div>'}
     <div class="note">${r.inside.size ? `${r.inside.size} route${r.inside.size === 1 ? '' : 's'} never leave it. ` : ''}${r.direct.size ? `${r.direct.size} route${r.direct.size === 1 ? '' : 's'} saved none of your ISP's routers, so the first network seen counts as where they left. ` : ''}${r.outside.size} route${r.outside.size === 1 ? '' : 's'} have no usable hop and are not listed.
-      Handoff kinds are guessed from each network's type (exchange from the router's own exchange address), not from any contract.</div>`;
+      Handoff kinds are guesses from evidence: an exchange address, a BGP relationship if one was saved, or the network's type; transit and peer are not read from any contract or full BGP data. Open a network's arrow for why.</div>`;
 }
 $('#panel-body').addEventListener('click', (e) => {
   const tog = e.target.closest('[data-tog]'), br = e.target.closest('[data-branch]'), ho = e.target.closest('[data-handoff]'), fix = e.target.closest('[data-act2="isp"]');
@@ -24,8 +24,8 @@ $('#panel-body').addEventListener('click', (e) => {
     save('ispAsn', asn || null); rebuildIspNodes();
     if (S.sel) refreshPanel();
   } else if (tog) {
-    const id = tog.dataset.tog, n = id.startsWith('h:') ? null : treeFind(lastTree, id);
-    const open = id.startsWith('h:') ? S.treeOpen.has(id) || !S.treeOpen.has('-' + id) : S.treeOpen.has(id) || (n && n.depth === 0 && !S.treeOpen.has('-' + id));
+    const id = tog.dataset.tog, n = /^[he]:/.test(id) ? null : treeFind(lastTree, id);
+    const open = id.startsWith('e:') ? S.treeOpen.has(id) : id.startsWith('h:') ? S.treeOpen.has(id) || !S.treeOpen.has('-' + id) : S.treeOpen.has(id) || (n && n.depth === 0 && !S.treeOpen.has('-' + id));
     if (open) { S.treeOpen.delete(id); S.treeOpen.add('-' + id); } else { S.treeOpen.add(id); S.treeOpen.delete('-' + id); }
     rerenderPanel();
   } else if (br && lastTree) {
