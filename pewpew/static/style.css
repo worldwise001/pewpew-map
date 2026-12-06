@@ -150,3 +150,6 @@ details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color
 body.embed #panel-body.pinned { min-height: calc(100vh - 46px); }   /* embedded: top and bottom 8 */
 #panel-body.pinned > * { flex: none; }
 #panel-body.pinned > .pk-last { margin-top: auto; }
+.sg-group { border-top: 1px solid #111d33; padding: 6px 0; }
+.sg-guess { width: 100%; box-sizing: border-box; margin-top: 4px; font: inherit; font-size: 12px; color: var(--fg); background: #0a1322; border: 1px solid var(--line); border-radius: 4px; padding: 3px 6px; }
+.sg-text { white-space: pre-wrap; word-break: break-word; font-size: 11px; background: #0a1322; border: 1px solid var(--line); border-radius: 4px; padding: 6px; max-height: 220px; overflow: auto; }
