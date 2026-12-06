@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, infra, macs, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan
+from . import autotrace, badges, cloud, frontend, infra, macs, mikrotik, ownlookups, pops, probable, procs, providers, refresh, sanity, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -1320,6 +1320,7 @@ class Handler(BaseHTTPRequestHandler):
     state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = None
     info = {}
     auth = None
+    frontend = "vendor"   # "cdn" (--cdn): index.html names jsdelivr, not /vendor (see frontend.py)
     allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
     timeout = 120          # idle/stalled connections (a client that stops reading the event stream) give up
     protocol_version = "HTTP/1.1"
@@ -1534,6 +1535,8 @@ class Handler(BaseHTTPRequestHandler):
                  ".json": "application/json"}.get(os.path.splitext(full)[1], "application/octet-stream")
         with open(full, "rb") as fh:
             b = fh.read()
+        if path == "index.html":
+            b = frontend.render_index(b.decode("utf-8"), self.frontend).encode("utf-8")
         self.send_response(200)
         self.send_header("Content-Type", ctype + "; charset=utf-8")
         self.send_header("Content-Length", str(len(b)))
@@ -1655,6 +1658,9 @@ def main():
     web = ap.add_argument_group("web")
     web.add_argument("--port", type=int, default=8765)
     web.add_argument("--bind", default="127.0.0.1", help="use 0.0.0.0 to view from other machines (set --auth!)")
+    web.add_argument("--cdn", action="store_true",
+                     help="load d3, topojson and the basemaps from jsdelivr (pinned versions, SRI-checked) instead of the "
+                          "copies bundled in the package; default is bundled, so the page works offline and contacts no third party")
     web.add_argument("--auth", default=os.environ.get("PEWPEW_AUTH", ""), metavar="USER:PASS",
                      help="HTTP basic auth (or env PEWPEW_AUTH)")
     topo = ap.add_argument_group("MikroTik topology (switch hops + hostnames)")
@@ -1782,6 +1788,7 @@ def main():
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
     Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
     Handler.topology = poller
+    Handler.frontend = "cdn" if args.cdn else "vendor"
     Handler.allowed_hosts = None if args.auth else local_host_names(args.bind)
     # Which CDN/anycast PoPs serve us: places anycast hosts where they really are. Skipped for --demo:
     # the traffic is made up, and real PoPs would reveal where the machine running the demo is.

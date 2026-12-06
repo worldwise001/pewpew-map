@@ -42,6 +42,11 @@ function setupOrtho() {
 let landGeo = null, bordersGeo = null, globeLand = null, globeBorders = null;
 let world10 = null, world10Started = false, feats10 = null;
 const ZOOM10 = 4;   // zoom at which the 10m map is fetched and used (flat k, or globe zoom)
+// Map data comes from /vendor; with --cdn the server sets window.PEWPEW_CDN (pinned jsdelivr URLs plus SRI hashes) instead.
+function vendored(path) {
+  const c = window.PEWPEW_CDN && window.PEWPEW_CDN[path];
+  return (c ? fetch(c.url, { integrity: c.integrity, mode: 'cors' }) : fetch('/vendor/' + path)).then((r) => r.json());
+}
 function useWorld(w) {
   landGeo = topojson.feature(w, w.objects.countries);
   bordersGeo = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
@@ -50,24 +55,23 @@ function useGlobeWorld(w) {
   globeLand = topojson.feature(w, w.objects.countries);
   globeBorders = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
 }
-fetch('/vendor/world/countries-110m.json').then((r) => r.json())
+vendored('world/countries-110m.json')
   .then((w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); }).catch(() => console.warn('world map failed to load'));
-fetch('/vendor/world/countries-50m.json').then((r) => r.json())
+vendored('world/countries-50m.json')
   .then((w) => { world50 = w; useGlobeWorld(w); resize(); }).catch(() => {});
 // Lakes: the country polygons include their lakes as land (the Great Lakes are only a border line), so the
 // Natural Earth lakes are drawn over the land in the sea colour. 110m at once, 50m when it arrives.
-const LAKES = '/vendor/lakes/ne_';
 function useLakes(fc) {
   lakesGeo = { type: 'FeatureCollection', features: fc.features.map((f) => unflipFeature(f, d3.geoArea)) };   // GeoJSON winds the other way round
   resize();
 }
-fetch(LAKES + '110m_lakes.geojson').then((r) => r.json()).then((fc) => { if (!lakesGeo) useLakes(fc); }).catch(() => {});
-fetch(LAKES + '50m_lakes.geojson').then((r) => r.json()).then(useLakes).catch(() => {});
+vendored('lakes/ne_110m_lakes.geojson').then((fc) => { if (!lakesGeo) useLakes(fc); }).catch(() => {});
+vendored('lakes/ne_50m_lakes.geojson').then(useLakes).catch(() => {});
 // 10m: per-country bounding circles let the globe skip every country that is out of view.
 function load10() {
   if (world10Started) return;
   world10Started = true;
-  fetch('/vendor/world/countries-10m.json').then((r) => r.json()).then((w) => {
+  vendored('world/countries-10m.json').then((w) => {
     feats10 = topojson.feature(w, w.objects.countries).features.map((f0) => {
       const f = unflipFeature(f0, d3.geoArea);   // the 10m Maldives is wound inside out and would flood the map
       const c = d3.geoCentroid(f), [[x0, y0], [x1, y1]] = d3.geoBounds(f), xe = x1 < x0 ? x1 + 360 : x1;
