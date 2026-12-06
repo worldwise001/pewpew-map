@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -491,4 +491,23 @@ test('agoShort: seconds, minutes, hours, days', () => {
   assert.deepEqual([0, 1, 30, 120, 3600, 7200, 200000].map(agoShort), ['just now', 'just now', '30s ago', '2m ago', '60m ago', '2h ago', '2d ago']);
   assert.equal(agoShort(null), 'just now');
   assert.equal(agoShort(-5), 'just now');
+});
+
+test('routesNear: nearest route wins, a shared stretch is a bundle with the most recently heard host first', () => {
+  const v = (ip, pts, seen) => ({ ip, seen, pts: pts.map(([x, y]) => [x, y, true]) });
+  const polys = [v('198.51.100.1', [[0, 0], [100, 0]], 5), v('198.51.100.2', [[0, 1], [100, 1]], 9), v('198.51.100.3', [[0, 50], [100, 50]], 1)];
+  assert.equal(routesNear(polys, 50, 20, 6), null);
+  const one = routesNear(polys, 50, 48, 6);
+  assert.deepEqual(one.group.map((h) => h.ip), ['198.51.100.3']);
+  const two = routesNear(polys, 50, 0.4, 6, 2);   // both lines within 2px of each other: one bundle
+  assert.deepEqual(two.group.map((h) => h.ip), ['198.51.100.2', '198.51.100.1']);
+  assert.equal(two.best.ip, '198.51.100.2');
+  const far = routesNear(polys, 50, -3, 6, 0.5);   // clearly nearer to the first
+  assert.deepEqual(far.group.map((h) => h.ip), ['198.51.100.1']);
+});
+
+test('routesNear: hidden (far side of the globe) segments never match', () => {
+  const polys = [{ ip: '203.0.113.9', seen: 0, pts: [[0, 0, false], [100, 0, true], [200, 0, true]] }];
+  assert.equal(routesNear(polys, 10, 0, 6), null);
+  assert.equal(routesNear(polys, 150, 0, 6).best.ip, '203.0.113.9');
 });

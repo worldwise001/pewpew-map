@@ -431,6 +431,30 @@ function peerNetworks(side) {
   return [...by.values()].sort((x, y) => y.n - x.n);
 }
 
+// ---- hover/click on saved routes. polys: [{ip, pts: [[x,y,visible],...], seen}] already projected to the pointer's
+// coordinate space. Returns the routes whose line passes within `tol` of (px, py), nearest first; routes within `eps` of
+// the nearest one (a shared stretch) count as a bundle, ordered most recently heard from first. {best, group} or null.
+function segDist(px, py, ax, ay, bx, by) {
+  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
+  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
+  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
+}
+function routesNear(polys, px, py, tol, eps = tol / 4) {
+  const hits = [];
+  for (const r of polys) {
+    let d = Infinity;
+    for (let i = 1; i < r.pts.length; i++) {
+      const a = r.pts[i - 1], b = r.pts[i];
+      if (a[2] && b[2]) d = Math.min(d, segDist(px, py, a[0], a[1], b[0], b[1]));
+    }
+    if (d <= tol) hits.push({ ip: r.ip, d, seen: r.seen || 0 });
+  }
+  if (!hits.length) return null;
+  hits.sort((a, b) => a.d - b.d);
+  const group = hits.filter((h) => h.d - hits[0].d <= eps).sort((a, b) => b.seen - a.seen || a.d - b.d);
+  return { best: group[0], group };
+}
+
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist };
