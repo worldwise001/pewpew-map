@@ -5,7 +5,7 @@ import unittest
 import urllib.request
 from unittest import mock
 
-from pewpew import lookups, providers, server
+from pewpew import lookups, providers, refresh, server
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -42,51 +42,60 @@ class CompactTest(unittest.TestCase):
             self.assertTrue(name)
 
 
+def fake_pdb(path, timeout=30):
+    return {"data": NETFAC} if path.startswith("netfac?") else {"data": FAC}
+
+
+class Clock:
+    t = 1e6
+
+    def __call__(self):
+        return self.t
+
+
 class FakeStore:
-    def __init__(self, cached=None):
-        self.cached, self.put_args, self.get_args = cached, None, None
+    def __init__(self, rows=None):
+        self.rows, self.put_args = rows or {}, None
 
     def get(self, kind, key, ttl):
-        self.get_args = (kind, key, ttl)
-        return self.cached
+        r = self.rows.get((kind, key))
+        return {**r, "_fetched": Clock.t} if r else None
 
     def put(self, kind, key, value):
         self.put_args = (kind, key, value)
+        self.rows[(kind, key)] = value
 
 
-def fake_pdb(path, timeout=30):
-    if path.startswith("netfac?"):
-        return {"data": NETFAC}
-    return {"data": FAC}
+def refresher(store=None, offline=False):
+    return refresh.Refresher(store or FakeStore(), [providers.SOURCE], clock=Clock(), sleep=lambda s: None, offline=offline,
+                             rng=type("R", (), {"uniform": staticmethod(lambda a, b: a)})())
 
 
-class ProvidersTest(unittest.TestCase):
-    def test_offline_never_fetches(self):
-        with mock.patch.object(lookups.PeeringDB, "get", side_effect=AssertionError("network")):
-            p = providers.Providers(FakeStore(), offline=True)
-            self.assertIsNone(p.load())
-            g = p.get()
-        self.assertEqual(g["providers"], {})
-        self.assertFalse(g["loading"])
-
-    def test_fresh_cache_skips_network_and_ttl_is_long(self):
-        store = FakeStore({"16509": {"name": "x", "facilities": []}})
-        with mock.patch.object(lookups.PeeringDB, "get", side_effect=AssertionError("network")):
-            p = providers.Providers(store)
-            p.load()
-        self.assertEqual(store.get_args, ("providers", "v1", providers.TTL))
+class SourceTest(unittest.TestCase):
+    def test_source_registration(self):
+        self.assertEqual((providers.SOURCE.name, providers.SOURCE.ttl), ("peeringdb-providers", providers.TTL))
         self.assertGreaterEqual(providers.TTL, 14 * 86400)
-        self.assertIn("16509", p.get()["providers"])
-        self.assertIn("PeeringDB", p.get()["attribution"])
 
-    def test_fetch_and_store(self):
-        store = FakeStore()
+    def test_fetch_build_and_store_raw(self):
+        r = refresher()
         with mock.patch.object(lookups.PeeringDB, "get", side_effect=fake_pdb) as g:
-            d = providers.Providers(store).load()
-        self.assertEqual(len(d["16509"]["facilities"]), 2)
-        self.assertEqual(store.put_args[:2], ("providers", "v1"))
+            r.tick()
+        built = r.get("peeringdb-providers")
+        self.assertEqual(len(built["providers"]["16509"]["facilities"]), 2)
+        self.assertEqual(built["facilities"].by_asn(16509)[0].name, "Alpha DC")  # the pewpath dataset, ready for Phase 2
+        kind, key, value = r.store.put_args
+        self.assertEqual((kind, key), ("source", "peeringdb-providers:v1"))
+        self.assertEqual(sorted(value["raw"]), ["fac", "netfac"])  # raw rows kept, so a pewpath upgrade can reinterpret
         self.assertIn("local_asn__in=", g.call_args_list[0].args[0])
         self.assertIn("id__in=1,2,3", g.call_args_list[1].args[0])
+
+    def test_fresh_cache_skips_network(self):
+        store = FakeStore({("source", "peeringdb-providers:v1"): {"raw": {"netfac": NETFAC, "fac": FAC}}})
+        with mock.patch.object(lookups.PeeringDB, "get", side_effect=AssertionError("network")):
+            r = refresher(store)
+            r.tick()
+        self.assertIn("16509", providers.payload(r)["providers"])
+        self.assertIn("PeeringDB", providers.payload(r)["attribution"])
 
     def test_fac_requests_are_chunked(self):
         rows = [{"local_asn": 16509, "fac_id": i} for i in range(1, 1101)]
@@ -94,40 +103,34 @@ class ProvidersTest(unittest.TestCase):
 
         def pdb(path, timeout=30):
             calls.append(path)
-            return {"data": rows} if path.startswith("netfac") else {"data": []}
+            return {"data": rows} if path.startswith("netfac") else {"data": [FAC[0]]}
         with mock.patch.object(lookups.PeeringDB, "get", side_effect=pdb):
             providers.fetch()
         self.assertEqual(len(calls), 1 + 3)
 
-    def test_errors_not_cached_and_reported(self):
-        store = FakeStore()
-        p = providers.Providers(store)
-        with mock.patch.object(lookups.PeeringDB, "get", side_effect=lookups.LookupError_("rate-limited")):
-            self.assertIsNone(p.load())
-        self.assertIsNone(store.put_args)
-        self.assertIn("peeringdb", p.errors)
-        g = p.get()
-        self.assertTrue(g["loading"])
-        self.assertEqual(g["providers"], {})
+    def test_errors_and_empty_answers_are_failures(self):
+        for side in ({"side_effect": lookups.LookupError_("rate-limited")}, {"return_value": {"data": []}}):
+            store = FakeStore()
+            r = refresher(store)
+            with mock.patch.object(lookups.PeeringDB, "get", **side):
+                r.tick()
+            self.assertIsNone(store.put_args)
+            self.assertFalse(r.status()[0]["ok"])
+            p = providers.payload(r)
+            self.assertEqual((p["providers"], p["loading"]), ({}, True))
+            self.assertTrue(p["errors"])
 
-    def test_empty_answer_not_cached(self):
-        store = FakeStore()
-        with mock.patch.object(lookups.PeeringDB, "get", return_value={"data": []}):
-            self.assertIsNone(providers.Providers(store).load())
-        self.assertIsNone(store.put_args)
+    def test_offline_payload(self):
+        p = providers.payload(refresher(offline=True))
+        self.assertEqual((p["providers"], p["loading"]), ({}, False))
+        self.assertEqual(providers.payload(None)["providers"], {})
 
-    def test_run_retries_slowly_after_failure(self):
-        p = providers.Providers(FakeStore())
-        sleeps = []
-
-        def sleep(s):
-            sleeps.append(s)
-            raise KeyboardInterrupt
-        with mock.patch.object(lookups.PeeringDB, "get", side_effect=OSError("down")), \
-                mock.patch.object(providers.time, "sleep", sleep):
-            with self.assertRaises(KeyboardInterrupt):
-                p.run(every=10, retry=99)
-        self.assertEqual(sleeps, [99])  # waits out the retry interval; no tight loop
+    def test_compact_empty_and_curated_list(self):
+        self.assertEqual(providers.compact([], []), {})
+        self.assertEqual(providers.compact([{"local_asn": 16509, "fac_id": 9}], FAC), {})
+        for asn, name in providers.PROVIDERS.items():
+            self.assertIsInstance(asn, int)
+            self.assertTrue(name)
 
 
 class EndpointTest(unittest.TestCase):
@@ -142,8 +145,8 @@ class EndpointTest(unittest.TestCase):
             pass
         H.state, H.lookups, H.auth, H.allowed_hosts = state, lookups.Lookups(Geo(None, None), store, offline=True, shodan=False), None, None
         H.info = {"source": "test", "mode": "test", "retention": 86400, "exporters": {}}
-        H.providers = providers.Providers(FakeStore({"16509": {"name": "Amazon (AWS)", "facilities": []}}))
-        H.providers.load()
+        H.refresher = refresher(FakeStore({("source", "peeringdb-providers:v1"): {"raw": {"netfac": NETFAC, "fac": FAC}}}))
+        H.refresher.tick()
         httpd = server.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self.addCleanup(httpd.server_close)
@@ -152,8 +155,12 @@ class EndpointTest(unittest.TestCase):
         with urllib.request.urlopen(base + "/api/providers", timeout=5) as r:
             body = json.loads(r.read())
         self.assertEqual(body["providers"]["16509"]["name"], "Amazon (AWS)")
+        with urllib.request.urlopen(base + "/api/info", timeout=5) as r:
+            src = json.loads(r.read())["sources"]
+        self.assertEqual([x["name"] for x in src], ["peeringdb-providers"])
+        self.assertTrue(src[0]["ok"])
         self.assertIn("PeeringDB", body["attribution"])
-        H.providers = None  # --offline / --demo: no worker, still a valid empty answer
+        H.refresher = None  # --offline / --demo: no worker, still a valid empty answer
         with urllib.request.urlopen(base + "/api/providers", timeout=5) as r:
             self.assertEqual(json.loads(r.read())["providers"], {})
 

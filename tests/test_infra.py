@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from pewpew import infra, lookups
+from pewpew import infra, lookups, refresh
 
 RAW = {
     "cables": {"features": [
@@ -45,58 +45,28 @@ class CompactTest(unittest.TestCase):
         self.assertEqual((d["cables"], d["ixps"], d["facilities"]), ([], [], []))
 
 
-class FakeStore:
-    def __init__(self, cached=None):
-        self.cached, self.put_args = cached, None
+class InfraSourceTest(unittest.TestCase):
+    def test_fetch_builds_overlay(self):
+        with mock.patch.object(infra, "_get", lambda url: RAW[next(k for k, u in infra.URLS.items() if u == url)]):
+            raw = infra.fetch()
+        self.assertEqual(sorted(raw), sorted(infra.URLS))
+        self.assertEqual(len(infra.SOURCE.build(raw)["ixps"]), 1)
 
-    def get(self, kind, key, ttl):
-        return self.cached
-
-    def put(self, kind, key, value):
-        self.put_args = (kind, key, value)
-
-
-class InfraTest(unittest.TestCase):
-    def test_offline(self):
-        i = infra.Infra(offline=True)
-        self.assertIsNone(i.load())
-        g = i.get()
-        self.assertFalse(g["loading"])
-        self.assertEqual(g["cables"], [])
-
-    def test_cached(self):
-        i = infra.Infra(FakeStore({"cables": [1], "ixps": [], "facilities": [], "landings": []}))
-        i.load()
-        self.assertEqual(i.get()["cables"], [1])
-
-    def test_fetch_and_store(self):
-        store = FakeStore()
-        orig = infra._get
-        infra._get = lambda url: RAW[next(k for k, u in infra.URLS.items() if u == url)]
-        try:
-            d = infra.Infra(store).load()
-        finally:
-            infra._get = orig
-        self.assertEqual(len(d["ixps"]), 1)
-        self.assertEqual(store.put_args[0], "infra")
-
-    def test_fetch_errors_not_cached(self):
-        store = FakeStore()
-        orig = infra._get
-
+    def test_any_failed_part_fails_the_fetch(self):
         def flaky(url):
             if "peeringdb" in url:
                 raise OSError("down")
             return RAW["cables"] if "cable-geo" in url else RAW["landings"]
-        infra._get = flaky
-        try:
-            i = infra.Infra(store)
-            d = i.load()
-        finally:
-            infra._get = orig
-        self.assertEqual(len(d["cables"]), 2)
-        self.assertIsNone(store.put_args)  # partial data isn't cached for a week
-        self.assertIn("fac", i.errors)
+        with mock.patch.object(infra, "_get", flaky):
+            with self.assertRaisesRegex(ValueError, "fac"):
+                infra.fetch()  # half an overlay is not cached for a week
+
+    def test_payload_before_and_after_load(self):
+        self.assertEqual(infra.payload(None)["cables"], [])
+        r = refresh.Refresher(None, [infra.SOURCE], offline=True)
+        self.assertFalse(infra.payload(r)["loading"])
+        r.built["infra"] = {"cables": [1]}
+        self.assertEqual(infra.payload(r)["cables"], [1])
 
 
 class PeeringDBGateTest(unittest.TestCase):

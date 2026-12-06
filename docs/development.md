@@ -51,3 +51,27 @@ Frontend logic that can be pure (marker scale, device labels, panel back-stack, 
 ## AI coding agents
 
 Notes for AI coding agents: [AGENTS.md](../AGENTS.md).
+
+## Reference data sources
+
+Slow-changing reference data (cables, IXPs, provider datacenters) is kept fresh by one scheduler, `pewpew/refresh.py`. A source is four things:
+
+```python
+from . import refresh
+
+def fetch():            # network: return a JSON-able raw payload; raise on any failure
+    ...
+
+def build(raw):         # pure: raw payload -> the object the rest of pewpew uses
+    ...
+
+SOURCE = refresh.Source("my-source", ttl=7 * 86400, fetch=fetch, build=build, version=1,
+                        note="who is contacted, for docs")
+```
+
+To add one: define `SOURCE` in its module, add it to the list passed to `refresh.Refresher(...)` in `server.py` (only when it should run: never with `--offline`, and say in `docs/privacy.md` what it sends), read it with `refresher.get("my-source")`, and add a row to `docs/privacy.md`. Route PeeringDB calls through `lookups.PeeringDB`.
+
+- The raw payload is stored in the SQLite `cache` table (kind `source`, key `name:v<version>`) with its fetch time, and rebuilt at startup, so improving `build` (or upgrading pewpath) reinterprets old data without refetching. Bump `version` only when the raw shape changes; old rows are then ignored.
+- One source is fetched per tick, after a random start-up delay. A failure keeps the previous object, backs off exponentially (5 min doubling to 6 h) and never retries in a loop. Payloads over 64 MB are refused.
+- Tests never touch the network: build a `Refresher` with a fake store, a fake clock, a fake rng and fake sources, and call `tick()` (see `tests/test_refresh.py`). Stub `lookups.PeeringDB.get` for PeeringDB sources.
+- `/api/info` reports `sources`: name, ttl, fetched_at, age, ok, error, fails, next_due, note.

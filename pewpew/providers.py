@@ -1,6 +1,6 @@
 """Where big compute, service and CDN providers have a presence: which datacenters could their hosts be in.
 
-Source (fetched at runtime, cached in SQLite for a month, never bundled with pewpew):
+Source (fetched at runtime, cached in SQLite for a month (raw rows, via refresh.py), never bundled with pewpew):
   PeeringDB  https://www.peeringdb.com  `netfac` (a network is present in a facility) joined to `fac`
              (name, city, country, coordinates), through the shared rate-limited `lookups.PeeringDB` client.
 
@@ -14,11 +14,9 @@ The result is compacted for the browser (and for pewpath-style inference later):
 
 PROVIDERS below is the curated list. Add an ASN there (name is how pewpew shows it) to cover another provider.
 """
-import threading
-import time
-import urllib.error
+from pewpath import datasets
 
-from . import lookups
+from . import lookups, refresh
 
 WEEK = 7 * 86400
 TTL = 30 * 86400  # facility presence changes slowly; a month keeps the PeeringDB load negligible
@@ -71,7 +69,7 @@ def compact(netfac, fac, providers=None):
 
 
 def fetch(providers=None):
-    """Two kinds of PeeringDB call: one batched `netfac`, then `fac` in id chunks. Raises on any failure."""
+    """Raw payload {netfac, fac}: one batched `netfac` call, then `fac` in id chunks. Raises on any failure."""
     asns = sorted(PROVIDERS if providers is None else providers)
     netfac = _data(lookups.PeeringDB.get("netfac?local_asn__in=" + ",".join(map(str, asns)) + "&fields=local_asn,fac_id"))
     ids = sorted({r["fac_id"] for r in netfac if r.get("fac_id") is not None})
@@ -79,46 +77,25 @@ def fetch(providers=None):
     for i in range(0, len(ids), CHUNK):
         part = ",".join(map(str, ids[i:i + CHUNK]))
         fac += _data(lookups.PeeringDB.get(f"fac?id__in={part}&fields=id,name,city,country,latitude,longitude"))
-    return compact(netfac, fac, providers)
+    if not netfac or not fac:  # an empty answer is more likely a hiccup than the truth
+        raise ValueError("PeeringDB returned no provider facilities")
+    return {"netfac": netfac, "fac": fac}
 
 
-class Providers:
-    def __init__(self, store=None, offline=False):
-        self.store, self.offline = store, offline
-        self.data, self.errors = None, {}
-        self.lock = threading.Lock()
+def build(raw):
+    """Raw payload -> {"providers": compact browser form, "facilities": pewpath.datasets.Facilities}."""
+    return {"providers": compact(raw["netfac"], raw["fac"]),
+            "facilities": datasets.from_peeringdb(raw["fac"], raw["netfac"])}
 
-    def load(self):
-        if self.offline:
-            return None
-        cached = self.store.get("providers", KEY, TTL) if self.store else None
-        if cached is None:
-            self.errors = {}
-            try:
-                cached = fetch()
-            except (urllib.error.URLError, OSError, ValueError, KeyError, lookups.LookupError_) as e:
-                self.errors["peeringdb"] = str(getattr(e, "reason", e))
-                return None
-            if not cached:  # an empty answer is more likely a hiccup than the truth; don't cache it for a month
-                self.errors["peeringdb"] = "no facilities returned"
-                return None
-            if self.store:
-                self.store.put("providers", KEY, cached)
-        with self.lock:
-            self.data = cached
-        return cached
 
-    def get(self):
-        with self.lock:
-            data = self.data
-        return {"providers": data or {}, "attribution": ATTRIBUTION,
-                **({} if data is not None else {"loading": not self.offline, "errors": self.errors})}
+SOURCE = refresh.Source("peeringdb-providers", TTL, fetch, build,
+                        note="PeeringDB API (netfac, fac) for the provider ASNs in pewpew/providers.py")
 
-    def run(self, every=WEEK, retry=3600):
-        """Background refresh: re-checks weekly (a no-op while the cache is fresh), retries hourly after a failure."""
-        while True:
-            try:
-                self.load()
-            except Exception as e:  # an overlay must never take the server down
-                self.errors["load"] = str(e)
-            time.sleep(retry if self.errors else every)
+
+def payload(refresher):
+    built = refresher.get(SOURCE.name) if refresher else None
+    if built is not None:
+        return {"providers": built["providers"], "attribution": ATTRIBUTION}
+    st = next((x for x in refresher.status() if x["name"] == SOURCE.name), None) if refresher else None
+    return {"providers": {}, "attribution": ATTRIBUTION,
+            **({"loading": not refresher.offline, "errors": [st["error"]] if st and st["error"] else []} if refresher else {})}

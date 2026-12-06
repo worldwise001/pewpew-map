@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, cloud, collectors, infra, mikrotik, pops, providers
+from . import autotrace, cloud, collectors, infra, mikrotik, pops, providers, refresh
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -1269,7 +1269,7 @@ class QuietServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = infra = providers = tracer = None
+    state = lookups = topology = pops = refresher = tracer = None
     info = {}
     auth = None
     allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
@@ -1340,7 +1340,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
                                "autotrace": self.tracer.status() if self.tracer else None})
         if u.path == "/api/info":   # light status poll (the UI's trace-queue button): no host list
-            return self._json({"autotrace": self.tracer.status() if self.tracer else None})
+            return self._json({"autotrace": self.tracer.status() if self.tracer else None,
+                               "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/host":
             d = st.host_detail(q.get("ip", ""))
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)
@@ -1362,9 +1363,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/routes":
             return self._json(lk.routes(origin=lk.origin_from(q)))
         if u.path == "/api/infra":
-            return self._json(self.infra.get() if self.infra else {"cables": [], "ixps": [], "facilities": [], "landings": []})
+            return self._json(infra.payload(self.refresher))
         if u.path == "/api/providers":
-            return self._json(self.providers.get() if self.providers else {"providers": {}, "attribution": ""})
+            return self._json(providers.payload(self.refresher))
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
                                "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(lk.hints.anycast_asns),
@@ -1597,11 +1598,9 @@ def main():
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
-        Handler.infra = infra.Infra(store)
-        threading.Thread(target=Handler.infra.run, daemon=True, name="infra").start()
-        if args.source != "demo":  # demo makes no PeeringDB calls beyond the overlay's
-            Handler.providers = providers.Providers(store)
-            threading.Thread(target=Handler.providers.run, daemon=True, name="providers").start()
+        # Reference data on one serial scheduler (refresh.py). Provider facilities are not for --demo.
+        Handler.refresher = refresh.Refresher(store, [infra.SOURCE] + ([] if args.source == "demo" else [providers.SOURCE]))
+        threading.Thread(target=Handler.refresher.run, daemon=True, name="refresh").start()
         geo.cloud = cloud.CloudRanges(store)
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
 

@@ -1,6 +1,6 @@
 """Internet infrastructure overlay: submarine cables, IXPs and big interconnection facilities.
 
-Sources (fetched at runtime, cached in SQLite for a week, never bundled with pewpew):
+Sources (fetched at runtime by refresh.py, raw rows cached in SQLite for a week, never bundled with pewpew):
   TeleGeography Submarine Cable Map   https://www.submarinecablemap.com  (CC BY-NC-SA 3.0; attribution shown in the UI)
   PeeringDB                           https://www.peeringdb.com          (IXPs, facilities, member counts)
 
@@ -11,12 +11,10 @@ The result is compacted for the browser:
   facilities: [{name, city, cc, lon, lat, nets, ixs, url}]        the TOP_FACILITIES busiest carrier hotels (by networks present)
 """
 import json
-import threading
-import time
 import urllib.error
 import urllib.request
 
-from . import lookups
+from . import lookups, refresh
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 WEEK = 7 * 86400
@@ -88,44 +86,25 @@ def compact(raw):
             "facilities": facilities, "attribution": ATTRIBUTION}
 
 
-class Infra:
-    def __init__(self, store=None, offline=False):
-        self.store, self.offline = store, offline
-        self.data, self.errors = None, {}
-        self.lock = threading.Lock()
+def fetch():
+    """Raw payload {cables, landings, fac, ix, ixfac}. Any failure raises: half an overlay is not worth a week."""
+    raw = {}
+    for k, url in URLS.items():
+        try:
+            raw[k] = _get(url)
+        except (urllib.error.URLError, OSError, ValueError, lookups.LookupError_) as e:
+            raise ValueError(f"{k}: {getattr(e, 'reason', e)}") from e
+    return raw
 
-    def load(self):
-        if self.offline:
-            return None
-        cached = self.store.get("infra", "v2", WEEK) if self.store else None
-        if cached is None:
-            self.errors = {}
-            raw = {}
-            for k, url in URLS.items():
-                try:
-                    raw[k] = _get(url)
-                except (urllib.error.URLError, OSError, ValueError, lookups.LookupError_) as e:
-                    self.errors[k] = str(getattr(e, "reason", e))
-            if not raw:
-                return None
-            cached = compact(raw)
-            if self.store and not self.errors:
-                self.store.put("infra", "v2", cached)
-        with self.lock:
-            self.data = cached
-        return cached
 
-    def get(self):
-        with self.lock:
-            if self.data is not None:
-                return self.data
-        return {"cables": [], "landings": [], "ixps": [], "facilities": [], "attribution": ATTRIBUTION,
-                "loading": not self.offline, "errors": self.errors}
+SOURCE = refresh.Source("infra", WEEK, fetch, compact, version=3,
+                        note="TeleGeography Submarine Cable Map and PeeringDB (fac, ix, ixfac)")
 
-    def run(self, every=WEEK, retry=3600):
-        while True:
-            try:
-                self.load()
-            except Exception as e:  # an overlay must never take the server down
-                self.errors["load"] = str(e)
-            time.sleep(retry if self.errors else every)  # e.g. PeeringDB rate-limits anonymous clients
+
+def payload(refresher):
+    built = refresher.get(SOURCE.name) if refresher else None
+    if built is not None:
+        return built
+    st = next((x for x in refresher.status() if x["name"] == SOURCE.name), None) if refresher else None
+    return {"cables": [], "landings": [], "ixps": [], "facilities": [], "attribution": ATTRIBUTION,
+            **({"loading": not refresher.offline, "errors": {"infra": st["error"]} if st and st["error"] else {}} if refresher else {})}

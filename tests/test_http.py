@@ -75,7 +75,7 @@ class OpenServerTest(HTTPTest):
         # app.js polls /api/info for the trace-queue button; without the route the button never appeared
         code, _, body = self.get("/api/info")
         self.assertEqual(code, 200)
-        self.assertEqual(json.loads(body), {"autotrace": None})
+        self.assertEqual(json.loads(body), {"autotrace": None, "sources": []})
 
     def test_action_endpoints_need_header(self):
         for path in ("/api/ipinfo?ip=1.1.1.1", "/api/asn?asn=13335", "/api/trace?ip=1.1.1.1&start=1"):

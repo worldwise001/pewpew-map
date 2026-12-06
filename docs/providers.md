@@ -7,12 +7,14 @@ It is a list of **candidates**, not a placement. PeeringDB records the facilitie
 ## Source and refresh
 
 - PeeringDB `netfac` (network present in a facility) joined to `fac` (name, city, country, coordinates), fetched through the same rate-limited PeeringDB client as everything else (spaced requests, a 429 pauses all of them).
-- About four requests per refresh. The result is cached in the SQLite DB for 30 days; a background thread re-checks weekly and, after an error, retries hourly.
+- About four requests per refresh. The raw rows are cached in the SQLite DB for 30 days and rebuilt at startup. The shared refresh scheduler (see [Development](development.md#reference-data-sources)) does the fetching: serial, with backoff after an error.
 - Off with `--offline` and `--demo`. `PEERINGDB_API_KEY` raises PeeringDB's limits but is not needed.
 
 ## Providers
 
 The curated list is `PROVIDERS` in `pewpew/providers.py` (ASN to display name): AWS (16509, 14618), Google (15169, 396982), Microsoft (8075, 8068), Oracle (31898), Cloudflare (13335), Fastly (54113), Akamai (20940, 16625), Linode (63949), DigitalOcean (14061), OVHcloud (16276) and Hetzner (24940). An ASN with no facilities in PeeringDB is simply absent from the answer. Add an ASN to the dict to cover another provider.
+
+The same rows are built into a `pewpath.datasets.Facilities` (`by_asn`, `near`) for later inference; `/api/info` reports the source's age and status under `sources`.
 
 ## `GET /api/providers`
 
