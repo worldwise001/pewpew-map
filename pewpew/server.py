@@ -1502,6 +1502,11 @@ def load_hints(paths):
         sys.exit(f"pewpew: bad --hints file ({type(e).__name__}: {e}); it must use the same schema as hints.json")
 
 
+def resolve_db(path, source):
+    """The SQLite file to use: the one asked for, else the user data dir; demo traffic never lands in real history."""
+    return path or (":memory:" if source == "demo" else default_path())
+
+
 def main():
     ap = argparse.ArgumentParser(prog="pewpew", description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     src = ap.add_argument_group("source")
@@ -1536,7 +1541,8 @@ def main():
     data = ap.add_argument_group("data & lookups")
     data.add_argument("--mmdb", action="append", default=[], metavar="PATH",
                       help="GeoLite2-City / GeoLite2-ASN .mmdb (repeatable; also auto-detected)")
-    data.add_argument("--db", default=os.environ.get("PEWPEW_DB", default_path()), help="SQLite path")
+    data.add_argument("--db", default=os.environ.get("PEWPEW_DB"),
+                      help="SQLite path (default: the user data dir; --demo keeps nothing unless you pass this)")
     data.add_argument("--retention", type=parse_duration, default=parse_duration("7d"),
                       help="how long to keep hit history (e.g. 24h, 7d; default 7d)")
     data.add_argument("--offline", action="store_true", help="no rDNS, whois, RDAP, PeeringDB, RIPEstat, Shodan or traceroute")
@@ -1577,6 +1583,7 @@ def main():
     geo = Geo(city, asn, hints=HINTS)
     for e in HINTS.errors:
         print(f"hints: {e}", file=sys.stderr)
+    args.db = resolve_db(args.db, args.source)
     store = Store(args.db)
     state = State(geo, store, self_ips, gw,
                   {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch, hints=HINTS)

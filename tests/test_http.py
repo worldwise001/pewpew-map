@@ -13,6 +13,14 @@ from pewpew.lookups import Lookups
 from pewpew.store import Store
 
 
+class ResolveDbTest(unittest.TestCase):
+    def test_demo_never_uses_the_real_history(self):
+        self.assertEqual(server.resolve_db(None, "demo"), ":memory:")
+        self.assertEqual(server.resolve_db("", "demo"), ":memory:")
+        self.assertEqual(server.resolve_db("/x/y.sqlite", "demo"), "/x/y.sqlite")   # unless asked for
+        self.assertEqual(server.resolve_db(None, "tshark"), server.default_path())
+
+
 class HTTPTest(unittest.TestCase):
     auth = None
     allowed_hosts = None
