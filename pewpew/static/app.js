@@ -2163,7 +2163,7 @@ function renderPlace(sel) {
   const scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${esc(place)}${codes.map((c) => `<span class="tag" title="airport code">${esc(c)}</span>`).join('')}</h2>
     <div class="sub">${what} identified · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
-    ${hs.length ? `<table class="hops">${hs.map((h) => {
+    ${hs.length ? `<h3>Hosts (${hs.length})</h3><table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
         `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span>` +
