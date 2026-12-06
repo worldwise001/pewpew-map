@@ -1458,12 +1458,24 @@ function pktTable(rows, me) {
 }
 const kindBadge = (kind) => `<span class="badge" style="color:${KIND_COLOR[kind] || '#94a3b8'}">${esc(kind)}</span>`;
 
+// pewpath.describe_ip facts (/api/host `probable`): one short line each, evidence on hover; every one is a hint
+function probableRows(d) {
+  const p = d.probable || {};
+  const row = (k, f, text) => f && text ? `<dt>${k}</dt><dd title="${esc((f.how || []).join('; '))}">${esc(text)} <span class="note">${esc(f.confidence)}</span></dd>` : '';
+  const ex = p.exchange?.value, cl = p.cloud?.value, dc = p.datacenter?.value || [];
+  return row('provider', p.provider, p.provider?.value)
+    + row('cloud', p.cloud, cl && [cl.provider_name, cl.service, cl.region].filter(Boolean).join(' · '))
+    + row('exchange', p.exchange, Array.isArray(ex) ? ex.join(', ') + ' (a guess)' : ex?.name)
+    + row('datacenter', p.datacenter, dc.slice(0, 3).map((c) => c.name + (c.city ? ` (${c.city})` : '')).join(' · ') + (dc.length > 3 ? ` +${dc.length - 3} more` : '') + (dc.length ? ' (candidates)' : ''));
+}
+
 function networkSection(d) {
   if (!isRemote(d)) return '';
   const info = S.ipinfo.get(d.ip);
   const asn = (info && info.asn) || d.asn;
   let html = '<div class="sect"><h3>Network</h3><dl class="kv">';
   if (asn) html += `<dt>ASN</dt><dd><span class="asn-link" data-asn="${esc(asn.asn)}">AS${esc(asn.asn)}</span> ${esc(asn.name || '')}${asn.prefix ? ` · ${esc(asn.prefix)}` : ''}</dd>`;
+  html += probableRows(d);
   if (info && info.rdns) html += `<dt>rDNS</dt><dd>${esc(info.rdns)}</dd>`;
   const r = info && info.rdap;
   if (r && r.found) {
@@ -1644,7 +1656,7 @@ function showHop(key) {
     <div class="sub">traceroute location · ${d.ll[1].toFixed(2)}, ${d.ll[0].toFixed(2)}</div>
     <h3>Routers here</h3><table class="hops"><tr><th>ttl</th><th>router</th><th>network</th><th>rtt</th></tr>
     ${rs.map((r) => `<tr><td>${esc(r.ttl ?? '')}</td><td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}</td>
-      <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>
+      <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>
     <div class="sub">located by ${esc([...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', '))}</div>
     ${hopDotNote(rs) ? `<div class="note guess">${esc(hopDotNote(rs))}.</div>` : ''}
     <h3>On the path to</h3><div class="chips">${[...d.dests].map((ip) => `<span class="chip" data-goto="${esc(ip)}">${esc(S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip)}</span>`).join('')}</div>`;

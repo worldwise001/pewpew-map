@@ -29,3 +29,17 @@ Same auth and Host checks as the other endpoints.
 ```
 
 Keys are ASNs as strings; facilities are sorted by name and coordinates are rounded to 0.001 degrees. While the first fetch is pending or failing, `providers` is empty and `loading` and `errors` are added.
+
+## What an address probably is
+
+`/api/host` adds `probable`, the output of `pewpath.describe_ip` for a remote host, and the host panel shows one short line per fact (the evidence is in the hover text). Hops from `/api/trace` and `/api/routes` get a `provider`, shown under the network in the hop panel.
+
+| Fact | Evidence |
+|---|---|
+| `provider` | published cloud ranges, then the origin ASN (a public table in pewpath's `hints.json`; AWS 16509 and 14618 are one provider), the registry name, reverse DNS |
+| `cloud` | AWS, Google Cloud, Oracle, DigitalOcean and Linode published ranges: provider, service, region |
+| `exchange` | the address is inside an exchange's peering LAN (PeeringDB), which is exact |
+| `datacenter` | candidate facilities of the provider near the place, never a single claim |
+
+Each fact carries a `confidence` (`high`, `medium`, `low`). GeoIP stays a weak hint: it is often stale and IPv4 space is resold, so a datacenter list built on GeoIP alone is `low`. Facts without evidence are absent. The data comes from three scheduler sources: `peeringdb-providers`, `peeringdb-exchanges` and `cloud-ranges`, all refreshed after 7 days and shown under `sources` in `/api/info`.
+

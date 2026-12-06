@@ -29,8 +29,10 @@ On a timer:
 | cloud IP ranges | AWS, Google Cloud, Oracle, DigitalOcean and Linode published lists | once a day, cached in the SQLite DB |
 | cables, IXPs and facilities | TeleGeography's Submarine Cable Map and PeeringDB | once a week, cached |
 | provider datacenters | PeeringDB API only (`netfac`, `fac`; the request names provider ASNs, nothing about you or your traffic) | when the cached copy is 7 days old |
+| exchange peering LANs | PeeringDB API only (`ix`, `ixlan`, `ixpfx`, `netixlan`: whole tables, no query about you) | when the cached copy is 7 days old |
+| cloud IP ranges (for "what is this address") | the same AWS, Google Cloud, Oracle, DigitalOcean and Linode lists, fetched once more by the scheduler | when the cached copy is 7 days old |
 
-Cables, IXPs, facilities and provider datacenters run on one serial scheduler: one request at a time, a random delay after start-up, and exponential backoff after an error. The raw answers are stored in the SQLite DB with their fetch time, so a restart rebuilds them without asking again. `/api/info` lists each source's age and status (no payloads). None of it runs with `--offline`, and provider datacenters do not run with `--demo`.
+Cables, IXPs, facilities, provider datacenters, exchange LANs and cloud ranges run on one serial scheduler: one request at a time, a random delay after start-up, and exponential backoff after an error. The raw answers are stored in the SQLite DB with their fetch time, so a restart rebuilds them without asking again. `/api/info` lists each source's age and status (no payloads). None of it runs with `--offline`, and everything except cables, IXPs and facilities is skipped with `--demo`.
 
 Two details on the timed lookups:
 

@@ -37,7 +37,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, cloud, collectors, infra, mikrotik, pops, providers, refresh
+from . import autotrace, cloud, collectors, infra, mikrotik, pops, probable, providers, refresh
 from .geo import Geo, find_dbs
 from .lookups import Lookups
 from .store import Store, default_path
@@ -1346,6 +1346,8 @@ class Handler(BaseHTTPRequestHandler):
                                "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/host":
             d = st.host_detail(q.get("ip", ""))
+            if d:
+                d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
             return self._json(d or {"error": "unknown host"}, 200 if d else 404)
         if u.path == "/api/flow":
             d = st.flow_detail(q.get("a", ""), q.get("b", ""))
@@ -1358,7 +1360,7 @@ class Handler(BaseHTTPRequestHandler):
                 res = lk.start_trace(ip)
                 if res.get("error"):
                     return self._json(res, 400)
-            return self._json(lk.trace(ip, lk.origin_from(q)))
+            return self._json(probable.annotate_trace(lk.trace(ip, lk.origin_from(q)), self.refresher, st.hints))
         if u.path == "/api/ping":
             if not self._action_ok():
                 return
@@ -1370,7 +1372,7 @@ class Handler(BaseHTTPRequestHandler):
             topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
             return self._json({k: v for k, v in topo.items() if k != "names"})
         if u.path == "/api/routes":
-            return self._json(lk.routes(origin=lk.origin_from(q)))
+            return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
         if u.path == "/api/infra":
             return self._json(infra.payload(self.refresher))
         if u.path == "/api/providers":
@@ -1613,7 +1615,7 @@ def main():
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
         # Reference data on one serial scheduler (refresh.py). Provider facilities are not for --demo.
-        Handler.refresher = refresh.Refresher(store, [infra.SOURCE] + ([] if args.source == "demo" else [providers.SOURCE]))
+        Handler.refresher = refresh.Refresher(store, [infra.SOURCE] + ([] if args.source == "demo" else [providers.SOURCE, *probable.SOURCES]))
         threading.Thread(target=Handler.refresher.run, daemon=True, name="refresh").start()
         geo.cloud = cloud.CloudRanges(store)
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
