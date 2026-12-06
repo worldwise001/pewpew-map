@@ -225,7 +225,8 @@ class LookupsTest(unittest.TestCase):
         hops = [{"ttl": 1, "ip": "192.0.2.1", "rtt": 0.5, "name": "router.example.net", "private": True, "geo": None},
                 {"ttl": 2, "ip": "198.51.100.40", "rtt": 5.0, "name": "", "owner": "EXAMPLE-NET1", "private": False, "geo": None},
                 {"ttl": 3, "ip": "", "rtt": None, "name": "", "geo": None},
-                {"ttl": 4, "ip": "198.51.100.41", "rtt": 7.0, "name": "", "asn": 64500, "as_name": "EXAMPLE-ISP", "private": False, "geo": tor, "geo_src": "geoip"}]
+                {"ttl": 4, "ip": "198.51.100.41", "rtt": 7.0, "name": "", "asn": 64500, "as_name": "EXAMPLE-ISP", "private": False,
+                 "geo": tor, "geo_src": "geoip"}]
         self.store.save_trace({"ip": "198.51.100.83", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
         chain = self.lk.routes()["198.51.100.83"]["chain"]
         self.assertEqual([h["ip"] for h in chain], ["192.0.2.1", "198.51.100.40", "198.51.100.41"])   # the silent hop is not listed
