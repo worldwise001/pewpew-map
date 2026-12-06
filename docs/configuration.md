@@ -44,7 +44,9 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 | `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable) |
 | `--retention 7d` | history kept for `/hits` |
 | `--offline` | no outbound lookups at all (see [privacy.md](privacy.md)) |
-| `--shodan` | enable Shodan (`SHODAN_API_KEY` from env, else keyless InternetDB) |
+| `--shodan` | enable Shodan, on click (`SHODAN_API_KEY` from env, else keyless InternetDB) |
+| `--shodan-auto` | with `--shodan`: also look up remote hosts that have no useful name, in the background. Sends only the IP, to Shodan. Off by default; never with `--demo`/`--offline` (see [privacy](privacy.md#shodan)) |
+| `--shodan-auto-rate N` | most automatic lookups per hour (default 30, at most 120); each address at most once per 7 days |
 
 ## Keys
 

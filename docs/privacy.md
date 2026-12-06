@@ -19,7 +19,7 @@ About the hosts you talk to:
 - rdap.org (owners)
 - PeeringDB and RIPEstat (peering)
 - traceroute (see [Traceroutes](#traceroutes))
-- Shodan InternetDB or API (only with `--shodan`)
+- Shodan InternetDB or API (only with `--shodan`, on a click; with `--shodan-auto` also in the background, see [Shodan](#shodan))
 
 On a timer:
 
@@ -47,6 +47,26 @@ Two details on the timed lookups:
 
 - Cloudflare's reply also tells pewpew your public IP. It stays on the server and is only used to place home.
 - The cable data is CC BY-NC-SA 3.0. It is fetched, never bundled, with attribution in the UI.
+
+### Shodan
+
+Off unless you pass `--shodan`. A per-address query tells a third party which address you are curious about, so it is opt-in twice:
+
+- `--shodan`: a lookup happens only when you click the Shodan button in a host's panel.
+- `--shodan --shodan-auto`: pewpew also looks up, in the background, remote hosts that have no useful name (no reverse DNS, or only a generic one such as `ec2-192-0-2-1.compute-1.amazonaws.com` or a name that just spells out the address).
+
+**What is sent:** only the IP address of the host, in the URL path, to `internetdb.shodan.io` (keyless) or, with `SHODAN_API_KEY` in the environment, `api.shodan.io` (the key goes in the query string and is redacted from error messages). Nothing about you, your traffic, ports seen or your other hosts. Requests carry the generic `pewpew-packet-map` User-Agent.
+
+**Limits of the automatic part:**
+
+- at most `--shodan-auto-rate` lookups per rolling hour (default 30, at most 120; the count is kept in the SQLite DB, so a restart does not reset it)
+- busiest hosts first, one at a time, at least 2 seconds apart (this spacing also applies to clicks)
+- global addresses only: never LAN, loopback, CGNAT, documentation or other reserved space
+- one lookup per address per 7 days, whether it came from a click or the worker; answers, including "nothing known", are cached with their fetch time
+- an error or HTTP 429 pauses the whole worker (5 minutes, doubling up to an hour; a 429 honours `Retry-After`); an address that fails three times is left alone for a day
+- never with `--offline` or `--demo`, and `--shodan-auto` without `--shodan` is a startup error
+
+What comes back is used as hints: ports, hostnames (reverse DNS and certificate names, as Shodan merges them), tags, CPEs and CVEs become a short "looks like" line and badges marked low confidence. A Shodan hostname names a host only when it has no name or only a generic reverse-DNS one, and a real PTR replaces it later. pewpew does not invent DNS records: a CNAME or A record is shown only if the source returns one, and neither InternetDB nor the host API does. `/api/info` shows the worker's hourly budget, never an address.
 
 ### Traceroutes
 

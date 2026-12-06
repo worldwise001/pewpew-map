@@ -85,6 +85,6 @@ Everything in this table is optional. `--offline` turns off everything that goes
 | cloud regions | AWS, Google Cloud, Oracle, DigitalOcean and Linode published IP ranges |
 | your CDN PoP | Cloudflare, Fastly and CloudFront response headers |
 | cables, IXPs, facilities | TeleGeography Submarine Cable Map, PeeringDB |
-| open ports (opt-in) | Shodan InternetDB or API |
+| open ports, names, what a host looks like (opt-in) | Shodan InternetDB or API, on click or with `--shodan-auto` |
 
 What each lookup sends, and how often: [Privacy and security](privacy.md).
