@@ -2099,6 +2099,7 @@ function renderHost(d, sel) {
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
       ${d.wan_ip ? `<dt>internet IP</dt><dd><span class="ip">${esc(d.wan_ip)}</span><div class="note">what the internet sees for this network; shared by everything behind your router</div></dd>` : ''}
       ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : makerNote(d.mac, '') ? ' · ' + esc(makerNote(d.mac, '')) : ''}</dd>` : ''}
+      ${macChange(d.macs) ? `<dt>MAC changed</dt><dd>${esc(macChange(d.macs))}</dd>` : ''}
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
