@@ -1,0 +1,77 @@
+/* pewpew — pure helpers shared by the page (a classic script loaded before app.js) and the Node tests
+   (tests/js/, `node --test`). No DOM, no d3: anything environment-specific is passed in. */
+'use strict';
+
+// Marker size divisor for zoom k: markers grow gently (√k) up to 40×, then stay the same size on screen.
+function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
+
+// Label and sub-line for a home-view device. `hs` are its hosts, `label` is the host-label function.
+// A router stays "Router" (its vendor goes in the sub line); a vendor-only guess reads "<vendor> device".
+function deviceNaming(d, hs, label, isV6) {
+  const v4 = hs.find((h) => !isV6(h.ip)) || hs[0];
+  const primary = v4.ip;
+  const named = hs.find((h) => h.label) || hs.find((h) => h.hostname) || hs.find((h) => h.names && h.names.length);
+  let name;
+  if (named) name = label(named);
+  else if (d.kind === 'self') name = 'This machine';
+  else if (d.kind === 'gateway') name = 'Router';
+  else name = v4.vendor ? v4.vendor + ' device' : primary;
+  const sub = [name.includes(primary) ? '' : primary, (named || d.kind === 'gateway') && v4.vendor ? v4.vendor : '',
+    d.port && d.port !== 'self' ? '⇄ ' + d.port : ''].filter(Boolean).join(' · ');
+  return { primary, label: name, sub };
+}
+
+// The exchanges a trace hop tells us about: `lan` = the address is on the exchange's peering LAN (solid),
+// `likely` = the two networks meeting here are both members of an exchange near this hop (a hint only).
+// `infra` is S.infra, `ixIdx(name)` maps an exchange name to its index, `km(a, b)` is great-circle km.
+function hopIxsOf(h, infra, ixIdx, km) {
+  const out = [];
+  if (h.ix) out.push({ name: h.ix.name, i: ixIdx(h.ix.name), via: 'lan' });
+  else if (h.ix_guess && infra && h.geo && h.geo.lat != null) {
+    const near = h.ix_guess.map((n) => ixIdx(n)).filter((i) => i !== undefined)
+      .map((i) => ({ i, km: km([h.geo.lon, h.geo.lat], [infra.ixps[i].lon, infra.ixps[i].lat]) }))
+      .filter((c) => c.km < 400).sort((a, b) => a.km - b.km).slice(0, 2);
+    for (const c of near) out.push({ name: infra.ixps[c.i].name, i: c.i, via: 'likely', km: Math.round(c.km) });
+  }
+  return out;
+}
+
+// Cables with an end near a place (cable-geo lines end at landing stations): [[name, km], ...] nearest first.
+function cablesNearOf(segs, lon, lat, km, maxKm = 400, n = 12) {
+  const best = new Map();
+  for (const s of segs) for (const e of [s.a, s.b]) {
+    const d = km([lon, lat], e);
+    if (d <= maxKm && d < (best.get(s.name) ?? Infinity)) best.set(s.name, d);
+  }
+  return [...best].sort((a, b) => a[1] - b[1]).slice(0, n);
+}
+
+// Place panel order: the list is busiest-first when opened, then stays put; newcomers at the same spot go last.
+function placeOrder(ips, cluster) {
+  for (const h of cluster) if (!ips.includes(h.ip)) ips.push(h.ip);
+  return ips;
+}
+
+// Back button: every view the panel shows is remembered as a function that reopens it. Opening a view
+// while the panel is up pushes the one on screen; back pops it; closing the panel forgets them all.
+function createPanelNav(limit = 30) {
+  return {
+    stack: [], cur: null, back: false,
+    view(reopen, panelOpen) {
+      if (!this.back && this.cur && panelOpen) {
+        this.stack.push(this.cur);
+        if (this.stack.length > limit) this.stack.shift();
+      }
+      this.cur = reopen;
+    },
+    goBack() {   // reopen the previous view; false when there is none
+      const prev = this.stack.pop(); if (!prev) return false;
+      this.back = true;
+      try { prev(); } finally { this.back = false; }
+      return true;
+    },
+    reset() { this.stack.length = 0; this.cur = null; },
+  };
+}
+
+if (typeof module !== 'undefined') module.exports = { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav };

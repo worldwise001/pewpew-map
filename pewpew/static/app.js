@@ -1,5 +1,7 @@
 /* pewpew — live network map. Canvas renderer: home LAN graph, 3D globe, flat world map. */
 'use strict';
+// Pure helpers (zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav) live in lib.js,
+// loaded first by index.html and exercised by tests/js.
 
 // ------------------------------------------------------------------ colour modes
 const MODES = {
@@ -259,15 +261,7 @@ function rebuildDevices() {
       const at = mac && topo.attach[mac.toLowerCase()];
       if (at) { d.sw = S.devices.get('sw:' + at.switch) || null; d.port = at.port; break; }
     }
-    const v4 = hs.find((h) => !isV6(h.ip)) || hs[0];
-    d.primary = v4.ip;
-    const named = hs.find((h) => h.label) || hs.find((h) => h.hostname) || hs.find((h) => h.names && h.names.length);
-    if (named) d.label = label(named);
-    else if (d.kind === 'self') d.label = 'This machine';
-    else if (d.kind === 'gateway') d.label = 'Router';
-    else d.label = v4.vendor ? v4.vendor + ' device' : d.primary;
-    d.sub = [d.label.includes(d.primary) ? '' : d.primary, (named || d.kind === 'gateway') && v4.vendor ? v4.vendor : '', d.port && d.port !== 'self' ? '⇄ ' + d.port : '']
-      .filter(Boolean).join(' · ');
+    Object.assign(d, deviceNaming(d, hs, label, isV6));
     if (d.kind === 'gateway') { d.fx = W / 2; d.fy = Math.max(230, H * 0.36); } else { d.fx = d.fy = null; }
   }
   rebuildDevLinks();
@@ -615,28 +609,8 @@ function ixIdx(name) {   // exchange name -> index into S.infra.ixps
   return ixIndex.get(name);
 }
 const kmBetween = (a, b) => d3.geoDistance(a, b) * 6371;
-// The exchanges a trace hop tells us about: `lan` = the address is on the exchange's peering LAN (solid),
-// `likely` = the two networks meeting here are both members of an exchange near this hop (a hint only).
-function hopIxs(h) {
-  const out = [];
-  if (h.ix) out.push({ name: h.ix.name, i: ixIdx(h.ix.name), via: 'lan' });
-  else if (h.ix_guess && S.infra && h.geo && h.geo.lat != null) {
-    const near = h.ix_guess.map((n) => ixIdx(n)).filter((i) => i !== undefined)
-      .map((i) => ({ i, km: kmBetween([h.geo.lon, h.geo.lat], [S.infra.ixps[i].lon, S.infra.ixps[i].lat]) }))
-      .filter((c) => c.km < 400).sort((a, b) => a.km - b.km).slice(0, 2);
-    for (const c of near) out.push({ name: S.infra.ixps[c.i].name, i: c.i, via: 'likely', km: Math.round(c.km) });
-  }
-  return out;
-}
-// Cables with an end near a place (cable-geo lines end at landing stations): [[name, km], ...] nearest first.
-function cablesNear(lon, lat, maxKm = 400, n = 12) {
-  const best = new Map();
-  for (const s of cableSegs) for (const e of [s.a, s.b]) {
-    const km = kmBetween([lon, lat], e);
-    if (km <= maxKm && km < (best.get(s.name) ?? Infinity)) best.set(s.name, km);
-  }
-  return [...best].sort((a, b) => a[1] - b[1]).slice(0, n);
-}
+const hopIxs = (h) => hopIxsOf(h, S.infra, ixIdx, kmBetween);
+const cablesNear = (lon, lat, maxKm, n) => cablesNearOf(cableSegs, lon, lat, kmBetween, maxKm, n);
 // Highlights: the exchanges a selected host's path crosses, and an opened exchange's nearby cables.
 function drawInfraHighlight(k, gp) {
   if (!S.infra) return;
@@ -985,8 +959,6 @@ function drawHopDots(k) {
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
   }
 }
-// Marker size divisor for zoom k: markers grow gently (√k) up to 40×, then stay the same size on screen.
-function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
 function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
@@ -1398,28 +1370,19 @@ function updateHint() {
 
 // ------------------------------------------------------------------ detail panel
 let panelTimer = null, panelReq = 0;
-// Back button: every view the panel shows is remembered as a function that reopens it. Opening a view
-// while the panel is up pushes the one on screen; back pops it; closing the panel forgets them all.
-const panelNav = { stack: [], cur: null, back: false };
+const panelNav = createPanelNav();
 function panelView(reopen) {
-  if (!panelNav.back && panelNav.cur && !$('#panel').hidden) {
-    panelNav.stack.push(panelNav.cur);
-    if (panelNav.stack.length > 30) panelNav.stack.shift();
-  }
-  panelNav.cur = reopen;
+  panelNav.view(reopen, !$('#panel').hidden);
   $('#back').hidden = !panelNav.stack.length;
 }
 function panelBack() {
-  const prev = panelNav.stack.pop(); if (!prev) return;
-  panelNav.back = true;
-  try { prev(); } finally { panelNav.back = false; }
-  $('#back').hidden = !panelNav.stack.length;
+  if (panelNav.goBack()) $('#back').hidden = !panelNav.stack.length;
 }
 function unselect() { S.sel = null; S.hi = null; clearInterval(panelTimer); }   // clear the selection, keep the panel up
 function select(sel) {
   S.sel = sel; S.hi = null;
   clearInterval(panelTimer);
-  if (!sel) { $('#panel').hidden = true; panelNav.stack.length = 0; panelNav.cur = null; return; }
+  if (!sel) { $('#panel').hidden = true; panelNav.reset(); return; }
   panelView(() => select(sel));
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
@@ -1679,7 +1642,7 @@ function showHop(key) {
 function renderPlace(sel) {
   if (S.sel !== sel) return;
   const c = clusters.get(sel.key) || sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
-  for (const h of c) if (!sel.ips.includes(h.ip)) sel.ips.push(h.ip);   // newcomers at the same spot join the list
+  placeOrder(sel.ips, c);   // newcomers at the same spot join the list, last
   const hs = sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
   if (!hs.length) { $('#panel-body').innerHTML = '<div class="empty">nothing here any more (it may have aged out)</div>'; return; }
   const g = hs[0].geo || {}, place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || 'this spot';
