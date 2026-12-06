@@ -35,7 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
-from . import autotrace, badges, cloud, infra, mikrotik, ownlookups, pops, probable, providers, refresh, shodan
+from . import autotrace, badges, cloud, infra, mikrotik, ownlookups, pops, probable, procs, providers, refresh, shodan
 from .geo import Geo, find_dbs
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -241,6 +241,7 @@ def default_iface():
 
 class Host:
     __slots__ = (
+        "apps",
         "asn",
         "bytes_in",
         "bytes_out",
@@ -273,6 +274,7 @@ class Host:
         self.mac = self.vendor = ""
         self.names = collections.OrderedDict()
         self.geo, self.asn = None, None
+        self.apps = {}   # program name -> [packets, last]: memory only, never persisted (see procs.py)
         self.bytes_in = self.bytes_out = self.pkts = 0
         self.protos, self.ports, self.peers = collections.Counter(), collections.Counter(), collections.Counter()
         self.port_enc = collections.Counter()   # (service port, enc class) -> packets
@@ -316,7 +318,7 @@ class Host:
                  first=self.first, last=self.last, protos=self.protos.most_common(10),
                  ports=self.port_states(10), peers=self.peers.most_common(15),
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
-                 errs=self.errs.most_common(8), dirs=dict(self.dirs))
+                 errs=self.errs.most_common(8), dirs=dict(self.dirs), apps=procs.ranked(self.apps))
         return d
 
 
@@ -359,6 +361,7 @@ class State:
         self.self_ips, self.gateway = self_ips, gateway
         self.self_name = None  # this machine's label; None = its hostname
         self.exclude = exclude            # dict: udp ports set, tcp ports-with-self set
+        self.attr = None                  # procs.Attribution: which local program owns this machine's connections
         self.own_lookups = None           # ownlookups.Registry: drop pewpew's own lookup connections
         self.pending = collections.defaultdict(lambda: [0, 0])
         self.hits = collections.defaultdict(lambda: [0, 0])
@@ -750,6 +753,8 @@ class State:
                         d = "scan"   # packet: unanswered inbound SYN (so far)
             r["dir"] = d
             cast = cast_of(dst, r.get("dmac", ""))
+            if self.attr is not None:
+                self._attribute(r, src, dst, hs, hd, ts)
             pkt = [round(ts, 3), src, dst, r["proto"], ln, sp, dp, r["info"][:160], r["enc"],
                    r["err"], r["errk"], d]
             for h, out in ((hs, True), (hd, False)):
@@ -810,6 +815,19 @@ class State:
             if d in ("in", "scan"):
                 rem = hs if not ls else hd
                 self.m_inbound[((rem.geo or {}).get("cc") or "??", port_label(port), d)] += n
+
+    def _attribute(self, r, src, dst, hs, hd, ts):
+        """Credit the remote end of one of this machine's own connections with the program that owns it."""
+        tr = r.get("tr")
+        if tr not in ("tcp", "udp"):
+            return
+        mine_src, mine_dst = src in self.self_ips, dst in self.self_ips
+        if mine_src == mine_dst:
+            return
+        lport, rip, rport, remote = (r["sport"], dst, r["dport"], hd) if mine_src else (r["dport"], src, r["sport"], hs)
+        hit = self.attr.lookup(tr, lport, procs.norm_ip(rip), rport)
+        if hit:
+            procs.tally(remote.apps, hit[0], ts)
 
     def _flow_name(self, key, f, name, how, ts):
         """Record a name this connection was made for. SNI (what the client asked the server for) beats
@@ -890,7 +908,8 @@ class State:
         """{ip: {in, out, pkts, last}} bytes received from / sent to each host (in = from it to us), for a panel that
         lists the hosts whose paths cross one router."""
         with self.lock:
-            return {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last, "ports": h.port_states(4)}
+            return {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last, "ports": h.port_states(4),
+                          "apps": procs.ranked(h.apps, 3)}
                     for ip in list(ips)[:limit] if (h := self.hosts.get(ip))}
 
     def host_meta(self, ips):
@@ -1640,6 +1659,9 @@ def main():
     data.add_argument("--show-own-lookups", action="store_true",
                       help="draw pewpew's own lookup traffic (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads) "
                            "instead of hiding it")
+    data.add_argument("--no-apps", action="store_true",
+                      help="don't read this machine's socket table to guess which program made a connection "
+                           "(see docs/privacy.md)")
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
     data.add_argument("--auto-trace", type=int, default=4, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
@@ -1750,6 +1772,10 @@ def main():
         print("         (router feeds: NetFlow 2055/9995/9996, IPFIX 4739, sFlow 6343, TZSP 37008, and this page's own traffic;")
         print("          drawing them would show the map's input as traffic. --exclude-port adds more, --no-exclude turns it off)")
 
+    if not args.no_apps and args.source == "tshark":   # a replay or demo is not this machine's live sockets
+        state.attr = procs.Attribution()
+        threading.Thread(target=state.attr.run, daemon=True, name="procs").start()
+    info["apps"] = state.attr is not None
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
     if args.auto_trace > 0 and not args.offline and args.source != "demo":  # demo: real traces would reveal your path

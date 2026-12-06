@@ -98,3 +98,45 @@ class Tally(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class StateWiring(unittest.TestCase):
+    ME, PEER = "192.0.2.5", "203.0.113.9"
+
+    def state(self, attr):
+        from pewpew import server
+        from pewpew.geo import Geo
+        from pewpew.store import Store
+        st = server.State(Geo(None, None), Store(":memory:"), {self.ME}, "192.0.2.1", {"udp": set(), "tcp_self": set()})
+        st.attr = attr
+        return st
+
+    def rec(self, src, dst, sport, dport, tr="tcp"):
+        from tests.test_state import rec
+        return rec(src, dst, sport, dport, tr=tr, ts=100.0)
+
+    def test_credits_the_remote_end_in_both_directions(self):
+        a = procs.Attribution(reader=lambda: {("tcp", 50000, self.PEER, 443): ("curl", 5)}, clock=lambda: 0)
+        a.refresh()
+        st = self.state(a)
+        st.ingest(self.rec(self.ME, self.PEER, 50000, 443))
+        st.ingest(self.rec(self.PEER, self.ME, 443, 50000))
+        st.ingest(self.rec(self.ME, self.PEER, 50001, 443))      # another port: no match
+        st.ingest(self.rec(self.ME, self.PEER, 50000, 443, tr="udp"))   # same ports, other protocol
+        d = st.host_detail(self.PEER)
+        self.assertEqual(d["apps"], [{"name": "curl", "count": 2, "last": 100.0}])
+        self.assertEqual(st.host_traffic([self.PEER])[self.PEER]["apps"][0]["name"], "curl")
+        self.assertEqual(st.host_detail(self.ME)["apps"], [])
+
+    def test_names_stay_out_of_snapshots_and_the_store(self):
+        a = procs.Attribution(reader=lambda: {("tcp", 50000, self.PEER, 443): ("secretapp", 5)}, clock=lambda: 0)
+        a.refresh()
+        st = self.state(a)
+        st.ingest(self.rec(self.ME, self.PEER, 50000, 443))
+        self.assertNotIn("secretapp", repr(st.snapshot()))
+        self.assertNotIn("secretapp", repr(st.host_meta([self.PEER])))
+
+    def test_off_by_default_in_state(self):
+        st = self.state(None)
+        st.ingest(self.rec(self.ME, self.PEER, 50000, 443))
+        self.assertEqual(st.host_detail(self.PEER)["apps"], [])
