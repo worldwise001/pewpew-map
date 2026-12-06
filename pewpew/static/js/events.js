@@ -37,6 +37,7 @@ function onBatch(msg) {
     if (e.cast !== 'u' && ds) { if (!S.groups.has(d)) S.groups.set(d, new Set()); S.groups.get(d).add(ds.key); }
     if (S.paused || hiddenNow(e) || (S.inboundOnly && !inbound)) continue;
     if (e.cast !== 'u') { if (S.view === 'home' && ds) fanOut(e, ds, gw, now); continue; }
+    S.lastShot = now;
     spawn(e, hs, hd, ds, dd, gw, now);
   }
   if (lastStats && now - statT > 900) {

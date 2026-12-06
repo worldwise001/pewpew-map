@@ -299,6 +299,13 @@ function appChips(apps, esc, max = 3, now = Date.now() / 1000) {
   const tip = `${seen}\nA guess from this machine's own socket table, matched to this host's address and ports. Only this machine's connections can be attributed; short-lived connections and unconnected UDP are missed. Kept in memory only.`;
   return `<span class="app" title="${esc(tip)}">${esc(text)}</span>`;
 }
+// The loading banner: shown while the page is young, no packet has moved lately and the traceroute backlog is
+// well above what the workers can chew through (more than twice their number). Returns the text, or null.
+const LOADING_MAX_S = 300, LOADING_BACKLOG_X = 2;
+function loadingBanner({ backlog, workers, recentPackets, sinceLoad }) {
+  if (!(backlog > LOADING_BACKLOG_X * Math.max(1, workers || 0)) || recentPackets > 0 || !(sinceLoad < LOADING_MAX_S)) return null;
+  return `Loading route data… ${backlog.toLocaleString('en-US')} traces queued; packets will appear as routes resolve`;
+}
 // How long ago, short: seconds → "5s ago", "12m ago", "3h ago", "2d ago". Null or a future time gives "just now".
 function agoShort(sec) {
   if (sec == null || !Number.isFinite(sec) || sec < 2) return 'just now';
@@ -807,6 +814,22 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
   }
   return { nodes: [...nodes.values()], links: [...out.values()], maxDepth };
 }
+// The routers behind a grouped step of the way out, for its panel: one row per address in ips, ordered by the TTL it first answered
+// at, then address: {ip, name, net, city, ttl, dests: [destination, ...]} (dests: the saved routes through that router, sorted).
+function groupRouters(ips, routes) {
+  const want = new Set(ips), rows = new Map();
+  for (const [dest, v] of routes) {
+    for (const h of hopSeq(v)) {
+      if (!h || !want.has(h.ip) || h.ip === dest) continue;
+      let r = rows.get(h.ip);
+      if (!r) { r = { ip: h.ip, name: '', net: '', city: '', ttl: null, dests: new Set() }; rows.set(h.ip, r); }
+      r.name = r.name || h.name || ''; r.net = r.net || hopNet(h); r.city = r.city || h.city || '';
+      if (h.ttl != null && (r.ttl == null || h.ttl < r.ttl)) r.ttl = h.ttl;
+      r.dests.add(dest);
+    }
+  }
+  return [...rows.values()].map((r) => ({ ...r, dests: [...r.dests].sort() })).sort((x, y) => (x.ttl ?? 99) - (y.ttl ?? 99) || (x.ip < y.ip ? -1 : 1));
+}
 // Put a synthetic WAN node between the gateway and everything beyond it (the first ISP hops, or an exit when no hop was
 // seen), so the router has one link out. g: an ispRouterGraph result; ip: the machine's public address ('' when unknown).
 // The node is not a router: kind 'wan', depth 0, carrying every destination. Returns a new graph; g unchanged when empty.
@@ -1029,6 +1052,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 
 // "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
-if (typeof module !== 'undefined') module.exports = { stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

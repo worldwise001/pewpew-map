@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, groupRouters, ispTree, ispTreeSpots, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -485,6 +485,19 @@ test('locSource: a placement sentence boiled down to its source', () => {
   assert.deepEqual(airportCodes(['Chicago', -87.6, 41.9, 'ORD', 'KORD']), ['ORD', 'KORD']);
   assert.deepEqual(airportCodes(['London', 0, 51, 'LHR', '']), ['LHR']);
   assert.deepEqual(airportCodes(undefined), []);
+});
+
+test('loadingBanner: only while young, quiet and the backlog is over twice the workers', () => {
+  const { loadingBanner } = require('../../pewpew/static/lib.js');
+  const base = { backlog: 100, workers: 12, recentPackets: 0, sinceLoad: 20 };
+  assert.equal(loadingBanner(base), 'Loading route data… 100 traces queued; packets will appear as routes resolve');
+  assert.equal(loadingBanner({ ...base, backlog: 24 }), null);       // exactly twice the workers is not "well above"
+  assert.ok(loadingBanner({ ...base, backlog: 25 }));
+  assert.equal(loadingBanner({ ...base, recentPackets: 3 }), null);  // packets are flowing
+  assert.equal(loadingBanner({ ...base, sinceLoad: 300 }), null);    // the page has been open a while
+  assert.equal(loadingBanner({ ...base, backlog: 1500 }).includes('1,500'), true);
+  assert.ok(loadingBanner({ ...base, workers: 0 }));                 // no worker count yet: treated as one
+  assert.equal(loadingBanner({ ...base, backlog: undefined }), null);
 });
 
 test('agoShort: seconds, minutes, hours, days', () => {
@@ -1068,4 +1081,13 @@ test('ispTree: the trunk stays in one column and every level\'s leaves fan out e
   // nested: a deeper level's leaves lie between the shallower level's
   const offs = (ks) => ks.map((k) => t.get(k).off);
   assert.ok(Math.min(...offs(['x:A', 'x:B'])) < Math.min(...offs(['x:D', 'x:E'])) && Math.max(...offs(['x:A', 'x:B'])) > Math.max(...offs(['x:D', 'x:E'])));
+});
+
+test('groupRouters: every router of a grouped step, by first TTL then address, with the destinations through it', () => {
+  const a = { chain: [{ ttl: 3, ip: '192.0.2.11', name: 'core1.example.net', owner: 'BELL-X', city: 'Metro' }, { ttl: 4, ip: '192.0.2.20' }] };
+  const b = { chain: [{ ttl: 2, ip: '192.0.2.11' }, { ttl: 3, ip: '192.0.2.10' }] };
+  const rows = groupRouters(['192.0.2.20', '192.0.2.11', '192.0.2.10'], new Map([['203.0.113.2', b], ['203.0.113.1', a]]));
+  assert.deepEqual(rows.map((r) => [r.ip, r.ttl, r.dests]), [['192.0.2.11', 2, ['203.0.113.1', '203.0.113.2']], ['192.0.2.10', 3, ['203.0.113.2']], ['192.0.2.20', 4, ['203.0.113.1']]]);
+  assert.deepEqual([rows[0].name, rows[0].net, rows[0].city], ['core1.example.net', 'BELL-X', 'Metro']);
+  assert.deepEqual(groupRouters([], new Map([['203.0.113.1', a]])), []);
 });

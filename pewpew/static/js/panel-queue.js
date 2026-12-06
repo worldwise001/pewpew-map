@@ -12,12 +12,23 @@ async function pollTraceQueue() {
   } catch { return; }
   const b = $('#traceq');
   b.hidden = !traceQ;
+  updateLoadingBanner();
   if (traceQ) {
     const a = traceQ.active.length;
     b.textContent = `↯ ${a} · ${traceQ.queued} queued`;
     b.classList.toggle('on', a > 0);
     if (S.sel === null && panelNav.cur?.isTraceQueue && !$('#panel').hidden) renderTraceQueue();
   }
+}
+// A brief, non-blocking note while the first routes resolve and nothing is moving yet (see loadingBanner in lib.js).
+let loadingClosed = false;
+$('#loading button').addEventListener('click', () => { loadingClosed = true; $('#loading').hidden = true; });
+function updateLoadingBanner() {
+  const now = performance.now();
+  const text = loadingClosed || !traceQ ? null : loadingBanner({ backlog: traceQ.queued, workers: traceQ.workers,
+    recentPackets: S.lastShot && now - S.lastShot < 10000 ? 1 : 0, sinceLoad: now / 1000 });
+  $('#loading span').textContent = text || '';
+  $('#loading').hidden = !text;
 }
 function renderTraceQueue() {
   const q = traceQ; if (!q) return;

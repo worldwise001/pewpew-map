@@ -34,6 +34,10 @@ button:hover { border-color: #2e4670; }
   background: var(--panel); border: 1px solid var(--line); cursor: pointer; user-select: none; font-size: 12px; }
 #legend span i { width: 9px; height: 9px; border-radius: 50%; }
 #legend span.off { opacity: .35; text-decoration: line-through; }
+#loading { position: fixed; top: 56px; left: 50%; transform: translateX(-50%); z-index: 4; display: flex; align-items: center; gap: 10px;
+  padding: 5px 8px 5px 12px; background: var(--panel); border: 1px solid var(--line); border-radius: 99px; font-size: 12px; color: var(--dim); max-width: 90vw; }
+#loading[hidden] { display: none; }
+#loading button { background: none; border: 0; color: inherit; font-size: 15px; line-height: 1; cursor: pointer; padding: 0 4px; }
 #hint { position: fixed; right: 12px; bottom: 12px; color: var(--dim); font-size: 11px; text-align: right; }
 
 #tip { position: fixed; pointer-events: none; padding: 5px 8px; background: var(--panel); border: 1px solid var(--line);
