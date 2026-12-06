@@ -51,7 +51,7 @@ def probe(provider, timeout=6):
     out = {"provider": provider, "code": code, "at": time.time()}
     my_ip = _m(r"^ip=(\S+)", body)
     if my_ip:
-        out["my_ip"] = my_ip  # kept server-side only: used to geolocate home, never sent to the browser
+        out["my_ip"] = my_ip  # used to geolocate home; /api/pops never sends it (the home panel shows it through wan_ip)
     place = geohint.IATA.get((code or "").lower())
     if place:
         out.update(city=place["city"], cc=place["cc"], lat=place["lat"], lon=place["lon"])
@@ -101,6 +101,11 @@ class PopFinder:
     def get(self):
         with self.lock:
             return {k: {f: x for f, x in v.items() if f != "my_ip"} for k, v in self.pops.items()}
+
+    def wan_ip(self):
+        """Our public (internet-facing) address as a CDN's trace page saw it, or None. Shown only in the home panel, never in /api/pops."""
+        with self.lock:
+            return next((r["my_ip"] for r in self.pops.values() if r.get("my_ip")), None)
 
     def whereami(self):
         with self.lock:

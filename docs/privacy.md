@@ -51,7 +51,7 @@ None of these requests is about a host you talk to.
 | blocklists | FireHOL `firehol_level1`, `level2` and `level3` netsets from github.com/firehol/blocklist-ipsets (each list's own upstream licence applies) | daily; dropped after 3 days |
 | ASN types | PeeringDB API (`net`: asn, name, info_type) | when the cached copy is 7 days old |
 
-One detail: Cloudflare's reply also tells pewpew your public IP. It stays on the server and is used only to place home.
+One detail: Cloudflare's reply also tells pewpew your public IP. The server uses it to place home, and shows it in the home panel ("internet IP") to whoever can open the page. It is not in any other response. If you serve the page beyond this machine with `--bind`, set `--auth`.
 
 ### Tor, VPN and blocklists: bulk lists only
 

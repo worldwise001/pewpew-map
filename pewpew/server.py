@@ -1349,6 +1349,8 @@ class Handler(BaseHTTPRequestHandler):
             if d:
                 d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
                 d["badges"] = badges.from_facts(d["probable"])
+                if d.get("kind") == "self" and self.pops:
+                    d["wan_ip"] = self.pops.wan_ip()   # the address the internet sees for this network (NAT), from a CDN trace
                 ex = ((d["probable"] or {}).get("exchange") or {}).get("value")
                 if isinstance(ex, dict) and ex.get("member_asn"):   # the network PeeringDB lists for this exchange port
                     ex["member_name"] = lk.as_names.get(ex["member_asn"], "")

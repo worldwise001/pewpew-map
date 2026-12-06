@@ -64,12 +64,14 @@ class WhereAmITest(unittest.TestCase):
         with mock.patch.object(pops, "probe", side_effect=trace):
             f.poll_once()
         self.assertEqual(f.whereami()["city"], "Ottawa")
-        self.assertNotIn("my_ip", json_dump(f.get()))                 # our public IP never leaves the server
+        self.assertNotIn("my_ip", json_dump(f.get()))                 # /api/pops never carries our public IP
+        self.assertEqual(f.wan_ip(), "203.0.113.5")                    # only the home panel asks for it
         geo.lookup.return_value = {"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US"}   # country-only
         with mock.patch.object(pops, "probe", side_effect=trace):
             f.poll_once()
         self.assertEqual((f.whereami()["city"], f.whereami()["src"]), ("Toronto", "cloudflare PoP"))
         self.assertIsNone(pops.PopFinder().whereami())
+        self.assertIsNone(pops.PopFinder().wan_ip())
 
 
 def json_dump(x):
