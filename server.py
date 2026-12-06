@@ -38,6 +38,7 @@ import cloud
 import collectors
 import geohint
 import hints
+import infra
 import mikrotik
 import pops
 from geo import Geo, find_dbs
@@ -1088,7 +1089,7 @@ class QuietServer(ThreadingHTTPServer):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = None
+    state = lookups = topology = pops = infra = None
     info = {}
     auth = None
     protocol_version = "HTTP/1.1"
@@ -1162,6 +1163,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json({k: v for k, v in topo.items() if k != "names"})
         if u.path == "/api/routes":
             return self._json(lk.routes())
+        if u.path == "/api/infra":
+            return self._json(self.infra.get() if self.infra else {"cables": [], "ixps": [], "facilities": [], "landings": []})
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
                                "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(HINTS.anycast_asns),
@@ -1377,6 +1380,8 @@ def main():
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
+        Handler.infra = infra.Infra(store)
+        threading.Thread(target=Handler.infra.run, daemon=True, name="infra").start()
         geo.cloud = cloud.CloudRanges(store)
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
 

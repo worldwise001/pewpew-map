@@ -76,6 +76,7 @@ const S = {
   spin: params.has('spin') ? params.get('spin') !== '0' : EMBED,
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
   approx: params.has('approx') ? params.get('approx') !== '0' : store('approx', false),
+  showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', true),
   hidden: store('hidden2', {}),
   hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
   proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
@@ -116,6 +117,7 @@ function resize() {
     flatPaths.land = new Path2D(gp(topojson.feature(w, w.objects.countries)));
     flatPaths.borders = new Path2D(gp(topojson.mesh(w, w.objects.countries, (a, b) => a !== b)));
   }
+  if (cablesGeo) flatPaths.cables = new Path2D(gp(cablesGeo));
   [homeNode.gx, homeNode.gy] = flat(S.home);
   for (const h of S.hosts.values()) placeGlobal(h);
   internetNode.fx = W / 2; internetNode.fy = EMBED ? 60 : 100;
@@ -389,8 +391,8 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       const rs = isRemote(hs), rd = isRemote(hd);
       if (rs === rd || !shown(rs ? hs : hd)) return;
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
-      const route = routeFor(rs ? hs : hd);
-      if (route) {  // bounce through the traceroute hops (reversed for inbound)
+      const route = viaCables(routeFor(rs ? hs : hd) || [S.home, (rs ? hs : hd).ll]);
+      if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
         const P = makePath(rs ? route.slice().reverse() : route);
         S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0 });
       } else {
@@ -528,6 +530,136 @@ function strokeArc(a, b, steps = 28) { // draws only the visible parts
   ctx.stroke();
 }
 
+// ------------------------------------------------------------------ infrastructure overlay
+// Submarine cables (TeleGeography), IXPs and big facilities (PeeringDB), from /api/infra.
+// Ocean crossings are routed along the closest plausible cable instead of a straight line.
+let cablesGeo = null, cableSegs = [];
+const cableCache = new Map(), cableHot = new Map();
+async function loadInfra() {
+  try {
+    const d = await (await fetch('/api/infra')).json();
+    if (d.loading && !d.cables.length) { setTimeout(loadInfra, 20000); return; }
+    S.infra = d;
+    cableSegs = [];
+    for (const c of d.cables) for (const line of c.lines) {
+      let len = 0;
+      for (let i = 1; i < line.length; i++) len += d3.geoDistance(line[i - 1], line[i]);
+      cableSegs.push({ coords: line, a: line[0], b: line[line.length - 1], name: c.name, color: c.color, len });
+    }
+    cablesGeo = { type: 'MultiLineString', coordinates: cableSegs.map((x) => x.coords) };
+    cableCache.clear();
+    if (flatPaths) flatPaths.cables = new Path2D(d3.geoPath(flat)(cablesGeo));
+    $('#infra').title = 'Undersea cables, internet exchanges and major facilities (n)\n' + (d.attribution || '');
+    updateHint();
+  } catch { setTimeout(loadInfra, 30000); }
+}
+function cableFor(a, b) {
+  const D = d3.geoDistance(a, b);
+  if (D < 0.18) return null;                                    // < ~1100 km: not an ocean crossing worth rerouting
+  const key = a[0].toFixed(1) + ',' + a[1].toFixed(1) + '|' + b[0].toFixed(1) + ',' + b[1].toFixed(1);
+  if (cableCache.has(key)) return cableCache.get(key);
+  let best = null;
+  const mid = d3.geoInterpolate(a, b)(0.5);
+  if (!landGeo || !d3.geoContains(landGeo, mid)) {              // overland: terrestrial fibre, keep it straight
+    let bs = Infinity;
+    for (const s of cableSegs) {
+      if (s.len < D * 0.3) continue;                             // too short to be the crossing
+      for (const rev of [false, true]) {
+        const e1 = rev ? s.b : s.a, e2 = rev ? s.a : s.b;
+        const d1 = d3.geoDistance(a, e1), d2 = d3.geoDistance(e2, b);
+        if (d1 > 0.35 || d2 > 0.35) continue;                    // both landings within ~2200 km of the ends
+        const score = d1 + d2 + Math.abs(s.len - D) * 0.3;
+        if (score < bs) { bs = score; best = { s, rev }; }
+      }
+    }
+    if (best && best.s.len + d3.geoDistance(a, best.rev ? best.s.b : best.s.a) > D * 1.8) best = null;  // a silly detour
+  }
+  cableCache.set(key, best);
+  return best;
+}
+function viaCables(pts) {
+  if (!S.showInfra || !cableSegs.length || !pts || pts.length < 2) return pts;
+  const out = [pts[0]], now = performance.now();
+  for (let i = 1; i < pts.length; i++) {
+    const c = cableFor(pts[i - 1], pts[i]);
+    if (c) {
+      const cs = c.rev ? c.s.coords.slice().reverse() : c.s.coords;
+      for (const p of cs) out.push(p);
+      cableHot.set(c.s, now);
+    }
+    out.push(pts[i]);
+  }
+  return out;
+}
+function drawInfra(k, gp) {
+  if (!S.showInfra || !S.infra) return;
+  const now = performance.now();
+  ctx.lineWidth = 0.6 / k; ctx.strokeStyle = '#38bdf81f';
+  if (gp) { ctx.beginPath(); gp(cablesGeo); ctx.stroke(); } else if (flatPaths.cables) ctx.stroke(flatPaths.cables);
+  for (const [seg, t] of cableHot) {                            // cables carrying traffic right now
+    if (now - t > 3000) { cableHot.delete(seg); continue; }
+    ctx.lineWidth = 1.6 / k; ctx.strokeStyle = alpha(seg.color || '#38bdf8', 0.75);
+    if (gp) { ctx.beginPath(); gp({ type: 'LineString', coordinates: seg.coords }); ctx.stroke(); }
+    else { ctx.beginPath(); seg.coords.forEach((c, i) => { const p = flat(c); i ? ctx.lineTo(p[0], p[1]) : ctx.moveTo(p[0], p[1]); }); ctx.stroke(); }
+  }
+  const sk = Math.sqrt(k);
+  for (const f of S.infra.facilities) {
+    const p = pt([f.lon, f.lat]); if (!p) continue;
+    const r = (1.2 + Math.sqrt(f.nets) * 0.06) / sk;
+    ctx.fillStyle = '#a78bfa66'; ctx.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r);
+  }
+  for (const x of S.infra.ixps) {
+    const p = pt([x.lon, x.lat]); if (!p) continue;
+    ctx.strokeStyle = '#fbbf2499'; ctx.lineWidth = 1 / k;
+    ctx.beginPath(); ctx.arc(p[0], p[1], (1.5 + Math.sqrt(x.nets) * 0.12) / sk, 0, 7); ctx.stroke();
+  }
+}
+function infraHit(wx, wy, tol) {
+  if (!S.showInfra || !S.infra) return null;
+  let best = null, bd = tol;
+  for (const [kind, list] of [['ix', S.infra.ixps], ['fac', S.infra.facilities]]) list.forEach((x, i) => {
+    const p = pt([x.lon, x.lat]); if (!p) return;
+    const d = Math.hypot(wx - p[0], wy - p[1]);
+    if (d < bd) { bd = d; best = { type: kind, i }; }
+  });
+  return best;
+}
+function showInfraItem(hit) {
+  const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
+  select(null);
+  if (!x) return;
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = `<h2>${esc(x.name)}<span class="tag">${hit.type === 'ix' ? 'IXP' : 'facility'}</span></h2>
+    <div class="sub">${esc([x.city, x.cc].filter(Boolean).join(', '))}</div>
+    <dl class="kv"><dt>${hit.type === 'ix' ? 'members' : 'networks'}</dt><dd>${x.nets.toLocaleString()}</dd>
+    ${x.ixs ? `<dt>exchanges here</dt><dd>${x.ixs}</dd>` : ''}
+    <dt>source</dt><dd><a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a></dd></dl>
+    <div class="sub">${hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).'
+      : 'A carrier hotel / interconnection facility: where networks physically connect.'}</div>`;
+}
+function setInfra(v) {
+  S.showInfra = v; save('infra', v); $('#infra').classList.toggle('on', v); cableCache.clear(); S.proj.length = 0; updateHint();
+}
+
+// What told us where a dot is: a short tag for map labels, a sentence for tooltips.
+function locTag(h) {
+  const g = h.geo || {}, cl = g.cloud || {};
+  switch (h.locBy) {
+    case 'pop': return ['PoP', `${h.pop.provider} PoP ${h.pop.code} (the one serving you)`];
+    case 'anycast': return ['anycast', 'anycast: served from the PoP nearest you'];
+    case 'edge': return ['edge', 'CDN / edge network: placed near you'];
+    case 'traceroute': return ['trace', 'last located hop of our traceroute'];
+    case 'cloud': return ['cloud', `${cl.provider} ${cl.region} (provider's published IP ranges)`];
+    case 'hostname': return g.loc_how?.startsWith('hint') ? ['hint', 'name matches ' + g.loc_how.slice(6)] : ['rDNS', `${g.loc_how || 'code'} in its reverse-DNS name`];
+    case 'registry': return ['RDAP', "registrant's postal address (rough)"];
+    case 'hint': return ['hint', 'pinned by a hints file'];
+    case 'asn': return ['ASN', "network's only site (hints file)"];
+    case 'country': return ['≈country', 'country only (GeoIP)'];
+    default: return +g.radius >= 500 || g.lat == null ? ['≈country', 'country only (GeoIP)']
+      : ['GeoIP', `GeoIP${g.radius ? ' ±' + g.radius + ' km' : ''}`];
+  }
+}
+
 // ------------------------------------------------------------------ render loop
 let lastFrame = performance.now();
 function frame(now) {
@@ -612,6 +744,7 @@ function drawGlobe(now) {
     ctx.beginPath(); gp(landGeo); ctx.fillStyle = '#16294a'; ctx.fill();
     ctx.beginPath(); gp(bordersGeo); ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 0.5; ctx.stroke();
   }
+  drawInfra(1, gp);
   ctx.beginPath(); ctx.arc(cx, cy, R, 0, 7); ctx.strokeStyle = '#2a4a7a'; ctx.lineWidth = 1; ctx.stroke();
   drawLinksAndDots(now, 1);
 }
@@ -622,6 +755,7 @@ function drawFlat(now, k) {
     ctx.fillStyle = '#122039'; ctx.fill(flatPaths.land);
     ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(flatPaths.borders);
   }
+  drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawLinksAndDots(now, k);
 }
@@ -634,8 +768,8 @@ function drawLinksAndDots(now, k) {
     const a = selOn ? (isSel ? 0.75 : 0.03) : Math.min(0.45, 0.05 + l.act * 0.12) * freshness(l.last, now);
     if (a < 0.02 && !isSel) continue;
     ctx.strokeStyle = alpha(linkColor(l), a); ctx.lineWidth = (isSel ? 1.6 : 0.8) / k;
-    const route = routeFor(r);
-    if (route) for (let i = 1; i < route.length; i++) strokeArc(route[i - 1], route[i], 10);
+    const route = viaCables(routeFor(r) || [S.home, r.ll]);
+    if (route.length > 2) for (let i = 1; i < route.length; i++) strokeArc(route[i - 1], route[i], 4);
     else strokeArc(S.home, r.ll, S.globe ? 24 : 16);
   }
   if (S.follow) drawHopDots(k);
@@ -693,7 +827,7 @@ function drawGlobalLabels(z) {
     const s = toScreen(p, z), x = s[0] + 7, y = s[1] - 7;
     if (placed.some(([px, py]) => Math.abs(px - x) < 90 && Math.abs(py - y) < 13)) continue;
     placed.push([x, y]);
-    const t = label(h);
+    const t = `${label(h)} · ${locTag(h)[0]}`;
     ctx.fillStyle = '#04060cbb'; ctx.fillRect(x - 2, y - 7, ctx.measureText(t).width + 4, 14);
     ctx.fillStyle = selHas(h.ip) ? '#fff' : '#fda4af'; ctx.fillText(t, x, y);
   }
@@ -879,6 +1013,8 @@ function hitTest(mx, my) {
       }
       if (bh) return { type: 'hop', key: bh.key };
     }
+    const ih = infraHit(wx, wy, tol * 0.8);
+    if (ih) return ih;
     let bl = null; bd = 5 / k;
     for (const l of S.links.values()) {
       if (l.act < 0.05) continue;
@@ -932,6 +1068,7 @@ cv.addEventListener('click', (e) => {
   if (hit.type === 'internet') return switchView('global');
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
+  if (hit.type === 'ix' || hit.type === 'fac') return showInfraItem(hit);
   select(hit);
 });
 cv.addEventListener('mousemove', (e) => {
@@ -945,7 +1082,8 @@ cv.addEventListener('mousemove', (e) => {
     const g = h?.geo, geo = g && (g.city || g.country) ? ' · ' + esc([g.city, g.country].filter(Boolean).join(', ')) : '';
     const asn = h?.asn ? `<br><span class="ip">AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}</span>` : '';
     const inb = h?.inb ? `<br><span class="scan">${h.inb.toLocaleString()} inbound packets</span>` : '';
-    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${inb}`;
+    const where = h && isRemote(h) ? `<br><span class="ip">📍 ${esc(locTag(h)[1])}</span>` : '';
+    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${where}${inb}`;
   } else if (hit.type === 'flow') html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>`;
   else if (hit.type === 'hop') {
     const d = S.hopDots.get(hit.key);
@@ -953,8 +1091,14 @@ cv.addEventListener('mousemove', (e) => {
       const rs = [...d.routers.values()];
       html = `<b>${esc(hopDotLabel(d))}</b> · traceroute hop<br>` + rs.slice(0, 3).map((r) =>
         `<span class="ip">${esc(r.name || r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}</span>`).join('<br>') +
+        `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => r.geo_src || 'geoip'))].join(', '))}</span>` +
         `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
     }
+  }
+  else if (hit.type === 'ix' || hit.type === 'fac') {
+    const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
+    html = `<b>${esc(x.name)}</b><br><span class="ip">${hit.type === 'ix' ? 'internet exchange' : 'interconnection facility'} · ` +
+      `${esc(x.city)} · ${x.nets.toLocaleString()} networks</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Internet</b> — click for the globe';
@@ -1006,6 +1150,7 @@ $('#globe').addEventListener('click', toggleGlobe);
 $('#color').addEventListener('change', (e) => setMode(e.target.value));
 $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
+$('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#approx').addEventListener('click', () => { setApprox(!S.approx); updateUnplaced(); });
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
@@ -1019,6 +1164,7 @@ document.addEventListener('keydown', (e) => {
   else if (e.key === 'i') toggleInbound();
   else if (e.key === 'a') S.spin = !S.spin;
   else if (e.key === 'd') setFade(!S.fade);
+  else if (e.key === 'n') setInfra(!S.showInfra);
   else if (e.key === 'u') { setApprox(!S.approx); updateUnplaced(); }
   else if (e.key === 'l') locateHome(true);
   else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
@@ -1045,6 +1191,7 @@ function updateHint() {
   $('#hint').innerHTML = S.view === 'global'
     ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · l locate me · 1/2/3 views · c colours · i inbound · r routes · 0 reset`
     : 'drag to pan · click a device or link · click ☁ for the globe · 1/2/3 views · c colours · i inbound · 0 reset';
+  if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML += `<br><span class="credit">${esc(S.infra.attribution)}</span>`;
 }
 
 // ------------------------------------------------------------------ detail panel
@@ -1351,7 +1498,7 @@ addEventListener('resize', resize);
 $('#color').value = S.mode;
 $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
 $('#inbound').classList.toggle('on', S.inboundOnly);
-setFade(S.fade); setApprox(S.approx);
+setFade(S.fade); setApprox(S.approx); setInfra(S.showInfra); loadInfra();
 buildLegend(); resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000);
 loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);
