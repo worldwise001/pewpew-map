@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  hotRoutes: new Set(), routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -583,11 +583,6 @@ function projPos(p, t) {
     return [u.x + (v.x - u.x) * tt, u.y + (v.y - u.y) * tt, true, i];
   }
   return [p.a.x + (p.b.x - p.a.x) * t, p.a.y + (p.b.y - p.a.y) * t, true];
-}
-function segDist(px, py, ax, ay, bx, by) {
-  const dx = bx - ax, dy = by - ay, l2 = dx * dx + dy * dy || 1;
-  const t = Math.max(0, Math.min(1, ((px - ax) * dx + (py - ay) * dy) / l2));
-  return Math.hypot(px - ax - t * dx, py - ay - t * dy);
 }
 function strokeArc(a, b, steps = 28) { // draws only the visible parts
   let pen = false;
@@ -1317,18 +1312,30 @@ function drawProjectiles(now, sk) {
 // Arrowheads show who started the connection: pointing away from home for outbound hosts, toward it for inbound ones.
 // Every saved traceroute stays on the map as a thin faint line, whether or not its host has traffic now or is selected:
 // a path you found out about does not disappear because its host went quiet. Shared stretches are drawn once.
+function routePts(ip, v) {   // home, the saved path, then the host's own dot when the path stops short of it
+  const pts = [S.home, ...(v.full || v.path)], h = S.hosts.get(ip);
+  if (h?.ll && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);
+  return pts;
+}
 function drawSavedRoutes(k) {
   if (!S.follow || !S.routes.size) return;
   const selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [];
   ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = 0.17;
   for (const [ip, v] of S.routes) {
     if (ip === selIp) continue;   // the selected host has its own, brighter trace
-    const pts = [S.home, ...(v.full || v.path)], h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
-    if (h?.ll && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);
+    const pts = routePts(ip, v), h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
     for (let i = 1; i < pts.length; i++) {
       const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]), akey = key + (inward ? 'i' : 'o');
       if (!seen.has(key)) { seen.add(key); strokeArc(pts[i - 1], pts[i], 6); }
       if (!seen.has(akey)) { seen.add(akey); arrows.push([pts[i - 1], pts[i], inward]); }
+    }
+  }
+  if (S.hotRoutes.size) {   // the routes under the pointer (or listed in the panel): brighter and thicker, whole length
+    ctx.lineWidth = 2.2 / k; ctx.globalAlpha = 0.9;
+    for (const ip of S.hotRoutes) {
+      const v = S.routes.get(ip); if (!v) continue;
+      const pts = routePts(ip, v);
+      for (let i = 1; i < pts.length; i++) strokeArc(pts[i - 1], pts[i], 6);
     }
   }
   if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map
@@ -1451,6 +1458,31 @@ function nodesAt(mx, my) {
   }
   return out;
 }
+// The saved traceroute under a world point, same sampling as the drawing; routes sharing the stretch come back as `group`.
+function routeHit(wx, wy, tol) {
+  if (!S.follow || !S.routes.size) return null;
+  const polys = [];
+  for (const [ip, v] of S.routes) {
+    const pts = routePts(ip, v), out = [];
+    for (let i = 1; i < pts.length; i++) for (let j = i === 1 ? 0 : 1; j <= 6; j++) out.push(arcPoint(pts[i - 1], pts[i], j / 6));
+    polys.push({ ip, pts: out, seen: S.hosts.get(ip)?.seen || 0 });
+  }
+  const r = routesNear(polys, wx, wy, tol, tol / 4);
+  if (!r) return null;
+  const live = r.group.map((h) => h.ip).filter((ip) => S.hosts.has(ip));   // a host that aged out has nothing to list or select
+  return { type: 'route', ip: live[0] || r.best.ip, group: live.length ? live : [r.best.ip] };
+}
+function routeTip(ip, n) {
+  const v = S.routes.get(ip), h = S.hosts.get(ip);
+  if (!v) return '';
+  const routers = new Set();
+  for (const g of v.hops || []) for (const x of g || []) if (x && x.ip && x.ip !== ip) routers.add(x.ip);
+  const inward = !!h && h.inb > (h.outb || 0), asn = h?.asn?.asn ? `AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}` : '';
+  return `<b>${esc(h ? label(h) : ip)}</b> · route${n > 1 ? ` <span class="ip">(+${n - 1} more share this stretch)</span>` : ''}<br>` +
+    (asn ? `<span class="ip">${asn}</span><br>` : '') +
+    `<span class="ip">${(v.hops || []).length} hops · ${routers.size} router${routers.size === 1 ? '' : 's'} · ${inward ? 'inbound' : 'outbound'}` +
+    `${v.at ? ' · traced ' + esc(agoShort(Date.now() / 1000 - v.at)) : ''}</span>${n > 1 ? '<br><span class="ip">click to list them</span>' : ''}`;
+}
 function hitTest(mx, my) {
   const scene = sceneKey();
   if (scene !== 'home') {
@@ -1483,6 +1515,8 @@ function hitTest(mx, my) {
     }
     const ih = infraHit(wx, wy, tol * 0.8, z ? k : S.gz);
     if (ih) return ih;
+    const rh = routeHit(wx, wy, Math.max(7, hitPx(k) * 0.6) / k);
+    if (rh) return rh;
     let bl = null; bd = 5 / k;
     for (const l of S.links.values()) {
       if (l.act < 0.05) continue;
@@ -1542,6 +1576,10 @@ cv.addEventListener('click', (e) => {
   if (hit.type === 'internet') return switchView('global');
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
+  if (hit.type === 'route') {
+    if (hit.group.length > 1) return select({ type: 'place', key: 'route:' + hit.group.join(','), ips: hit.group, title: `${hit.group.length} routes share this stretch`, sub: 'click one for its host and trace' });
+    return select({ type: 'host', ip: hit.ip });
+  }
   if (hit.near && hit.near.length > 1) return showInfraGroup(hit.near);
   if (hit.type === 'ix' || hit.type === 'fac') return showInfraItem(hit);
   if (hit.type === 'landing') return showLanding(hit);
@@ -1552,8 +1590,12 @@ cv.addEventListener('mousemove', (e) => {
   const hit = hitTest(e.clientX, e.clientY);
   cv.classList.toggle('hot', !!hit);
   const tip = $('#tip');
+  const hot = hit?.type === 'route' ? hit.group.slice(0, 1) : [];   // the one the click would pick, not the whole bundle
+  if (hot.length !== S.hotRoutes.size || hot.some((ip) => !S.hotRoutes.has(ip))) S.hotRoutes = new Set(hot);
   if (!hit) { tip.style.display = 'none'; return; }
   let html = '';
+  if (hit.type === 'route') html = routeTip(hit.ip, hit.group.length);
+  else
   if (hit.type === 'host') {
     const h = S.hosts.get(hit.ip), dev = hit.dev && S.devices.get(hit.dev);
     const g = h?.geo, geo = g && (g.city || g.country) ? ' · ' + esc([g.city, g.country].filter(Boolean).join(', ')) : '';
@@ -1601,7 +1643,7 @@ cv.addEventListener('mousemove', (e) => {
   tip.innerHTML = html; tip.style.display = 'block';
   tip.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
 });
-cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; });
+cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; S.hotRoutes = new Set(); });
 
 function applyZoom() { d3.select(cv).call(zoom.transform, S.zt[sceneKey()]); }
 function switchView(v) {
@@ -2165,8 +2207,8 @@ function renderPlace(sel) {
   const cityRow = S.cities.find((c) => c[0] === (g.city || r0.city)), codes = airportCodes(cityRow);   // the city's airport codes, by its name
   loadPorts(sel);
   const scroll = $('#panel').scrollTop;
-  $('#panel-body').innerHTML = `<h2>${esc(place)}${codes.map((c) => `<span class="tag" title="airport code">${esc(c)}</span>`).join('')}</h2>
-    <div class="sub">${what} identified · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
+  $('#panel-body').innerHTML = `<h2>${esc(sel.title || place)}${sel.title ? '' : codes.map((c) => `<span class="tag" title="airport code">${esc(c)}</span>`).join('')}</h2>
+    <div class="sub">${sel.sub ? esc(sel.sub) : `${what} identified · located by ${esc(srcs)}`}</div>${sel.title ? '' : hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
     ${hs.length ? `<h3>Hosts (${hs.length})</h3><table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
