@@ -68,7 +68,13 @@ class OpenServerTest(HTTPTest):
         self.assertIn("93.184.216.34", {h["ip"] for h in snap["hosts"]})
         self.assertFalse(snap["caps"]["online"])
         self.assertEqual(self.get("/api/host?ip=93.184.216.34")[0], 200)
-        self.assertEqual(self.get("/api/host?ip=9.9.9.9")[0], 404)
+        # an address with no traffic (a router on a traceroute) still gets the host record, with zero traffic
+        code, _, body = self.get("/api/host?ip=9.9.9.9")
+        node = json.loads(body)
+        self.assertEqual((code, node["ip"], node["node_only"], node["pkts"], node["peers"]), (200, "9.9.9.9", True, 0, []))
+        self.assertIn("probable", node)
+        self.assertEqual(self.get("/api/host?ip=192.168.1.99")[0], 404)   # private addresses are not looked up
+        self.assertEqual(self.get("/api/host?ip=nope")[0], 404)
         self.assertEqual(self.get("/api/flow?a=192.168.1.10&b=93.184.216.34")[0], 200)
 
     def test_info_reports_autotrace_status(self):

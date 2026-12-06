@@ -39,7 +39,7 @@ from pewpath import geohint
 
 from . import autotrace, badges, cloud, collectors, infra, mikrotik, ownlookups, pops, probable, providers, refresh, shodan
 from .geo import Geo, find_dbs
-from .lookups import Lookups
+from .lookups import Lookups, valid_ip
 from .store import Store, default_path
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -301,6 +301,21 @@ class Host:
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
                  errs=self.errs.most_common(8), dirs=dict(self.dirs))
         return d
+
+
+def node_detail(lk, ip):
+    """/api/host for an address pewpew has seen no traffic with (a router on a traceroute, a hop): the same record a
+    host has, built from the lookups every view shares (GeoIP, ASN, reverse DNS) and with zero traffic. None for
+    private or malformed addresses."""
+    a = valid_ip(ip)
+    if a is None or not a.is_global:
+        return None
+    rd = lk.rdns_cached(ip)
+    asn = lk.asn_for([ip]).get(ip)
+    return {"ip": ip, "kind": "remote", "mac": "", "vendor": "", "label": "", "hostname": rd or "",
+            "names": [rd] if rd else [], "geo": lk.geo.lookup(ip), "asn": asn, "node_only": True,
+            "bytes_in": 0, "bytes_out": 0, "pkts": 0, "first": None, "last": None, "protos": [], "ports": [],
+            "peers": [], "recent": [], "rate": [], "enc": {}, "errs": [], "dirs": {}}
 
 
 PLACEMENT_BATCH = 60   # hosts per /api/placement request
@@ -1399,7 +1414,7 @@ class Handler(BaseHTTPRequestHandler):
             ips = [x for x in q.get("ips", "").split(",") if x][:200]
             return self._json(st.host_traffic(ips))
         if u.path == "/api/host":
-            d = st.host_detail(q.get("ip", ""))
+            d = st.host_detail(q.get("ip", "")) or node_detail(lk, q.get("ip", ""))
             if d:
                 d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
                 d["badges"] = badges.from_facts(d["probable"])
