@@ -47,6 +47,13 @@ class StoreTest(unittest.TestCase):
         self.s.prune(86400)
         self.assertEqual(self.s.hits_range()[2], 1)
 
+    def test_prune_ages_out_old_traces(self):
+        now = time.time()
+        for ago in (0, 40 * 86400):
+            self.s.save_trace({"ip": "9.9.9.9", "started": now - ago, "finished": now - ago, "status": "done", "hops": []})
+        self.s.prune(86400)
+        self.assertEqual(len(self.s.trace_history("9.9.9.9")), 1)
+
     def test_failed_batch_does_not_wedge_the_connection(self):
         b = int(time.time()) // 60 * 60
         good = (b, "10.0.0.1", "1.1.1.1", "tls", "tcp", "enc", 0, "out", 443, 2, 200)

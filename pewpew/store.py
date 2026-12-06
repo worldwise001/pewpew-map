@@ -61,6 +61,9 @@ CREATE TABLE IF NOT EXISTS pair_names (
 """
 
 
+TRACE_KEEP = 30 * 86400   # traceroutes are kept at least this long, whatever --retention says
+
+
 def default_path():
     base = os.environ.get("XDG_DATA_HOME") or os.path.expanduser("~/.local/share")
     return os.path.join(base, "pewpew", "pewpew.sqlite")
@@ -167,6 +170,8 @@ class Store:
             self.db.execute("DELETE FROM host_meta WHERE updated < ?", (cutoff,))
             self.db.execute("DELETE FROM pair_names WHERE last < ?", (cutoff,))
             self.db.execute("DELETE FROM cache WHERE fetched < ?", (time.time() - 30 * 86400,))
+            # auto-tracing adds a few hundred traces a day, each with its hops as JSON: age them out too
+            self.db.execute("DELETE FROM traces WHERE started < ?", (time.time() - max(retention_s, TRACE_KEEP),))
 
     # ---- host metadata
     def upsert_meta(self, metas):
