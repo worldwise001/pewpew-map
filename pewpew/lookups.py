@@ -11,6 +11,7 @@
 Everything that leaves the machine runs only when the UI asks for it, results are
 cached in SQLite, and nothing at all goes out with --offline.
 """
+import copy
 import ipaddress
 import json
 import os
@@ -226,7 +227,7 @@ class Lookups:
             self._finish(t, "error", str(e))
             return
         os.close(slave)
-        buf, deadline = b"", time.time() + 90
+        buf, deadline, namers = b"", time.time() + 90, []
         try:
             while time.time() < deadline:
                 try:
@@ -238,12 +239,23 @@ class Lookups:
                 buf += chunk
                 while b"\n" in buf:
                     line, buf = buf.split(b"\n", 1)
-                    self._hop_line(t, line.decode("utf-8", "replace"))
+                    self._hop_line(t, line.decode("utf-8", "replace"), namers)
         finally:
             os.close(master)
             if p.poll() is None:
                 p.kill()
             p.wait()
+        try:
+            self._enrich(t, namers)
+        except Exception as e:   # a trace left "running" would block re-tracing and keep its probes excluded
+            t["enrich_error"] = f"{type(e).__name__}: {e}"
+        self._finish(t, "done")
+
+    def _enrich(self, t, namers):
+        # the saved trace must carry the router names (and the placements they refine), so wait for the lookups
+        end = time.time() + 15
+        for th in namers:
+            th.join(max(0.0, end - time.time()))
         asn = self.asn_for([h["ip"] for h in t["hops"] if h["ip"]])
         # Infrastructure links are often not announced in BGP (no origin ASN):
         # fall back to the RDAP registrant so every hop still says whose network it is.
@@ -269,7 +281,6 @@ class Lookups:
             pewpath.annotate_shared_ixs(t["hops"], self._ix_names)
         except Exception as e:
             t["bgp_error"] = str(e)
-        self._finish(t, "done")
 
     def routes(self, max_age=7 * DAY):
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
@@ -358,7 +369,11 @@ class Lookups:
     def _finish(self, t, status, error=""):
         with self.lock:
             t.update(status=status, error=error, finished=time.time())
-        t["id"] = self.store.save_trace(t)
+            snap = copy.deepcopy(t)   # a straggling name lookup may still be editing a hop
+        try:
+            t["id"] = self.store.save_trace(snap)
+        except Exception as e:   # still release the trace below
+            t["error"] = t["error"] or f"not saved: {e}"
         with self.lock:
             self.running.pop(t["ip"], None)
             now = time.time()
@@ -372,7 +387,7 @@ class Lookups:
         with self.lock:
             return set(self.running) | {ip for ip, at in self.ended.items() if now - at < grace}
 
-    def _hop_line(self, t, line):
+    def _hop_line(self, t, line, namers=None):
         m = HOP_RE.match(line)
         if not m:
             return
@@ -383,7 +398,10 @@ class Lookups:
             hop.update(ip=r.group(1), rtt=float(r.group(2)), private=not a.is_global)
             if a.is_global:
                 hop["geo"] = self.geo.lookup(hop["ip"])
-            threading.Thread(target=self._hop_name, args=(hop,), daemon=True).start()
+            th = threading.Thread(target=self._hop_name, args=(hop,), daemon=True)
+            th.start()
+            if namers is not None:
+                namers.append(th)
         with self.lock:
             t["hops"].append(hop)
 

@@ -91,6 +91,38 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual((t["hops"][2]["ip"], t["hops"][2]["rtt"]), ("4.69.140.1", 9.8))
         self.assertEqual(t["hops"][1]["ip"], "")
 
+    def _fake_traceroute(self):
+        path = os.path.join(self.tmp.name, "traceroute")
+        with open(path, "w") as fh:
+            fh.write("#!/bin/sh\necho ' 1  192.0.2.1  1.234 ms'\necho ' 2  198.51.100.7  5.5 ms'\n")
+        os.chmod(path, 0o755)
+        self.lk.tool4 = path
+
+    def _run_fake_trace(self):
+        t = self.lk.running["198.51.100.99"] = {"ip": "198.51.100.99", "status": "running", "hops": [],
+                                                 "started": time.time(), "finished": None, "error": ""}
+        self.lk._run_trace(t, 4, 30)
+        return t
+
+    def test_trace_is_finished_even_if_enrichment_blows_up(self):
+        self._fake_traceroute()
+        with mock.patch.object(self.lk, "asn_for", side_effect=AttributeError("odd upstream reply")):
+            self._run_fake_trace()
+        self.assertEqual(self.lk.running, {})   # not stuck "running" (re-tracing blocked, probes excluded forever)
+        saved = self.store.last_trace("198.51.100.99")
+        self.assertEqual((saved["status"], len(saved["hops"])), ("done", 2))
+
+    def test_saved_trace_waits_for_router_names(self):
+        self._fake_traceroute()
+
+        def slow_name(ip):
+            time.sleep(0.3)
+            return "r-" + ip
+        with mock.patch.object(self.lk, "rdns_cached", side_effect=slow_name):
+            self._run_fake_trace()
+        self.assertEqual([h["name"] for h in self.store.last_trace("198.51.100.99")["hops"]],
+                         ["r-192.0.2.1", "r-198.51.100.7"])
+
     def test_hop_name_refines_geo_with_pewpath(self):
         # HE's core3.tor2 router: GeoIP says Florida (HE's registered address), the name says Toronto
         hop = {"ttl": 3, "ip": "216.66.24.130", "name": "",
