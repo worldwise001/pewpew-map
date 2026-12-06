@@ -1434,14 +1434,18 @@ function nodesAt(mx, my) {
     const p = pt(h.ll);
     if (p && Math.hypot(wx - p[0], wy - p[1]) < tol) out.hosts.push(h);
   }
-  out.hosts.sort((a, b) => b.act - a.act);
+  out.hosts.sort((a, b) => (b.seen || 0) - (a.seen || 0) || b.act - a.act);   // the ones heard from most recently first
   if (S.follow) {
     const seen = new Set(out.hosts.map((h) => h.ip));
     for (const d of S.hopDots.values()) {
       const p = pt(d.ll);
       if (!p || Math.hypot(wx - p[0], wy - p[1]) >= tol) continue;
-      for (const r of [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0))) if (!seen.has(r.ip)) { seen.add(r.ip); out.routers.push(r); }
+      // a router was probably hit when a host whose saved route crosses it was heard from: its last-seen is theirs
+      let last = 0;
+      for (const ip of d.dests) last = Math.max(last, S.hosts.get(ip)?.seen || 0);
+      for (const r of d.routers.values()) if (!seen.has(r.ip)) { seen.add(r.ip); out.routers.push({ ...r, lastSeen: last }); }
     }
+    out.routers.sort((a, b) => (b.lastSeen || 0) - (a.lastSeen || 0) || (a.ttl || 0) - (b.ttl || 0));
   }
   return out;
 }
