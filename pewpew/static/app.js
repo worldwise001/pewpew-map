@@ -1439,9 +1439,14 @@ function renderHost(d, sel) {
     cloud: `${cl.provider} ${cl.region}${cl.service ? ' · ' + cl.service : ''} (provider's published ranges)`,
     hint: 'from hints', asn: "this network's only site (hints)" }[d.locBy || S.hosts.get(d.ip)?.locBy || g.loc_src];
   const hh = S.hosts.get(d.ip);
-  const loc = hh?.pop ? `${hh.pop.city} — the ${hh.pop.provider} PoP serving you (${hh.pop.code}); registered ${g.country || '?'}`
-    : g.anycast || hh?.anycast ? `anycast — served from the PoP nearest you (registered ${g.country || '?'})`
-    : [g.city, g.country].filter(Boolean).join(', ') + (how ? ` (${how})` : '');
+  const geoTxt = [g.city, g.country].filter(Boolean).join(', ');
+  const loc = hh?.pop ? `${hh.pop.city} (${hh.pop.code}); registered in ${g.country || '?'}`
+    : g.anycast || hh?.anycast ? `anycast; registered in ${g.country || '?'}`
+    : hh?.locBy === 'edge' ? `near you (its GeoIP record says ${geoTxt || '?'})`
+    : hh?.locBy === 'traceroute' ? `at its last traceroute hop (its GeoIP record says ${geoTxt || '?'})`
+    : geoTxt;
+  // how it was placed: the same explanation as the map tooltip, so the two never disagree
+  const placedBy = hh && isRemote(hh) ? locTag(hh)[1] : how;
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
   $('#panel-body').innerHTML = `
     <h2>${esc(title)}${kindBadge(d.kind)}</h2><div class="sub">${esc(d.ip)}</div>
@@ -1450,7 +1455,7 @@ function renderHost(d, sel) {
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
       ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</dd>` : ''}
-      ${isRemote(d) ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}${g.radius && !hh?.pop && !hh?.edge && !hh?.anycast ? ` <span class="empty">(±${esc(g.radius)} km)</span>` : ''}</dd>` : ''}
+      ${isRemote(d) ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}</dd><dt>located by</dt><dd>${esc(placedBy || 'no source: not on the map')}</dd>` : ''}
       <dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd></dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
