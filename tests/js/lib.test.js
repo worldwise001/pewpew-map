@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -737,6 +737,21 @@ test('addWan: the gateway links only to a WAN node, which links to everything th
   assert.deepEqual([...ispOther(addWan(ispRouterGraph(inside, hs, 64500)))], ['198.51.100.3']);   // never left the ISP's routers: Other
   const empty = { nodes: [], links: [], maxDepth: 0 };
   assert.equal(addWan(empty), empty);
+});
+
+test('linkPull: busier links pull closer and harder, in clamped steps', () => {
+  assert.deepEqual(linkPull(0), { bucket: 0, scale: 1.3, strength: 1 });
+  assert.deepEqual(linkPull(1e9), { bucket: 4, scale: 1.3 - 0.6, strength: 1.5 });
+  assert.deepEqual(linkPull(-5), linkPull(0)); assert.deepEqual(linkPull(NaN), linkPull(0)); assert.deepEqual(linkPull(undefined), linkPull(0));
+  let prev = linkPull(0);
+  for (const a of [0.1, 0.5, 1, 2, 4, 8, 30]) {
+    const p = linkPull(a);
+    assert.ok(p.bucket >= prev.bucket && p.scale <= prev.scale && p.strength >= prev.strength);
+    assert.ok(p.scale >= 0.7 - 1e-9 && p.scale <= 1.3 && p.strength <= 1.5);
+    prev = p;
+  }
+  assert.deepEqual(linkPull(3), linkPull(3));
+  assert.equal(linkPull(0.05).bucket, linkPull(0).bucket);   // a trickle does not move the layout
 });
 
 test('wanSpot: a fixed distance from the gateway towards the anchor', () => {

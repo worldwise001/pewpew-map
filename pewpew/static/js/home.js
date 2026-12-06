@@ -205,8 +205,25 @@ function devLinksFor(l, gw) {
   for (let i = 1; i < path.length; i++) out.push(devLink(path[i - 1], path[i], path.length === 2 ? [l.a, l.b] : null));
   return out;
 }
+// Link length and strength: a base per kind of link, scaled by how busy the link is (linkPull): busy links sit closer.
+const linkDist = (l) => (l.isp ? (l.target === internetNode ? 150 : l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0)))
+  : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130) * linkPull(l.act).scale;
+const linkStrength = (l) => (l.isp ? (l.target === internetNode ? 0.15 : 0.3) : l.structural ? 0.35 : 0.12) * linkPull(l.act).strength;
+// Every couple of seconds, see whether any link has crossed into another traffic bucket; only then reshape (gently).
+setInterval(() => {
+  if (S.view !== 'home' || S.paused) return;
+  let moved = false;
+  for (const l of [...S.devLinks.values(), ...S.ispLinks]) {
+    const b = linkPull(l.act).bucket;
+    if (b !== l.bucket) { if (l.bucket !== undefined) moved = true; l.bucket = b; }
+  }
+  if (!moved) return;
+  const f = sim.force('link');
+  f.distance(linkDist); f.strength(linkStrength);   // re-evaluates every link
+  sim.alpha(Math.max(sim.alpha(), 0.08));
+}, 2000);
 const sim = d3.forceSimulation([])
-  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? (l.target === internetNode ? 150 : l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0))) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? (l.target === internetNode ? 0.15 : 0.3) : l.structural ? 0.35 : 0.12)))
+  .force('link', d3.forceLink([]).id((d) => d.key).distance(linkDist).strength(linkStrength))
   .force('ispx', d3.forceX((d) => d.tx ?? 0).strength((d) => (d.tx == null ? 0 : 0.05)))   // a gentle pull of the ISP nodes outward from the gateway, in columns
   .force('ispy', d3.forceY((d) => d.ty ?? 0).strength((d) => (d.ty == null ? 0 : 0.12)))
   .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))
