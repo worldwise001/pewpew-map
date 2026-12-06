@@ -72,7 +72,7 @@ Without GeoIP files the map still works, but remote hosts aren't placed.
 pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
 ```
 
-The files are read locally. Other ways to point pewpew at them: [Configuration](configuration.md#geoip-files).
+The files are read locally. Other ways to point pewpew at them: [Configuration](configuration.md#geoip-files), and the full walkthrough (sources, folders, troubleshooting) is in [GeoIP databases](geoip.md).
 
 ## Next
 

@@ -59,6 +59,7 @@ pewpew-map can also replay a pcap file. See [Running pewpew](https://github.com/
 Guides, to get something done:
 
 - [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md): install, start, pick a traffic source, place hosts on the map
+- [GeoIP databases](https://github.com/worldwise001/pewpew-map/blob/main/docs/geoip.md): where to download one, which folder to put it in, how to check it worked
 - [MikroTik](https://github.com/worldwise001/pewpew-map/blob/main/docs/mikrotik.md): mirror port and REST topology setup (untested)
 - [Grafana](https://github.com/worldwise001/pewpew-map/blob/main/docs/grafana.md): Prometheus metrics and an embeddable view
 

@@ -118,7 +118,7 @@ Keep secrets in the environment, not on the command line: [privacy](privacy.md#s
 
 ## GeoIP files
 
-pewpew reads MaxMind `.mmdb` files offline with a built-in reader. No database is bundled. Setup steps: [Running pewpew](usage.md#place-hosts-on-the-map).
+pewpew reads MaxMind `.mmdb` files offline with a built-in reader. No database is bundled. Where to get one and what folder to put it in: [GeoIP databases](geoip.md).
 
 It uses every database it finds in these places, in this order:
 
