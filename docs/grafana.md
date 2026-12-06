@@ -1,6 +1,8 @@
 # Grafana
 
-[contrib/grafana](../contrib/grafana) has a dashboard and a Prometheus scrape config:
+[contrib/grafana](../contrib/grafana) has a dashboard and a Prometheus scrape config.
+
+## Dashboard panels
 
 - an embedded spinning globe
 - hosts, scans per minute and plaintext share
@@ -8,14 +10,22 @@
 - inbound traffic by port and by country
 - errors by kind
 
-The globe panel is an iframe, which Grafana only renders with `disable_sanitize_html = true` under `[panels]` in `grafana.ini`. The iframe URL accepts:
+## Globe panel
 
-- `embed=1` (no chrome)
-- `view=globe|flat|home`
-- `spin=1`
-- `color=enc|dir|…`
-- `inbound=1`
-- `bg=transparent`
-- `routes=0`
-- `fade=0`
-- `infra=0`
+The globe panel is an iframe. Grafana only renders it with `disable_sanitize_html = true` under `[panels]` in `grafana.ini`.
+
+The iframe URL accepts:
+
+| Parameter | Effect |
+|---|---|
+| `embed=1` | no chrome |
+| `view=globe\|flat\|home` | which view to show |
+| `spin=1` | auto-rotate the globe |
+| `color=enc\|dir\|…` | colour mode |
+| `inbound=1` | inbound only |
+| `bg=transparent` | transparent background |
+| `routes=0` | don't follow traceroute paths |
+| `fade=0` | don't fade idle dots |
+| `infra=0` | no cables, IXPs and facilities overlay |
+
+To pin the home location in the embed, add `lat` and `lon`: see [Home location](configuration.md#home-location).
