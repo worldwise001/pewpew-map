@@ -506,28 +506,82 @@ function sharedStretch(lists) {
 // group counts once); routes with the same start share a branch. Nodes: {id, asn, as_name, city, cc, depth, dests: Set,
 // routers: Set, pk, children}, busiest first (packets, then destinations). Only routes to a placed host count.
 // weightOf(ip) is the packets a destination has exchanged (0 when unknown).
+// One route as its groups in path order: [{key, h}], h the first usable router of that hop (private, unnumbered and the
+// destination are skipped), a run of the same group counting once.
+function routeGroups(dest, v) {
+  const out = [];
+  for (const g of (v && v.hops) || []) {
+    const h = (g || []).find((x) => x && x.ip && !x.private && x.asn && x.ip !== dest);
+    if (!h) continue;
+    const key = `${h.asn}|${h.city || ''}|${h.cc || ''}`, last = out[out.length - 1];
+    if (last && last.key === key) last.ips.push(h.ip); else out.push({ key, h, ips: [h.ip] });
+  }
+  return out;
+}
 function routeTree(routes, hosts, weightOf = () => 0) {
   const root = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() };
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const w = weightOf(dest) || 0;
     root.dests.add(dest); root.pk += w;
-    let node = root, last = null;
-    for (const g of (v && v.hops) || []) {
-      const h = (g || []).find((x) => x && x.ip && !x.private && x.asn && x.ip !== dest);
-      if (!h) continue;
-      const key = `${h.asn}|${h.city || ''}|${h.cc || ''}`;
-      if (key === last) { node.routers.add(h.ip); continue; }
-      last = key;
+    let node = root;
+    for (const { key, h, ips } of routeGroups(dest, v)) {
       let c = node.children.get(key);
       if (!c) { c = { id: node.id ? node.id + '>' + key : key, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', depth: node.depth + 1,
         dests: new Set(), routers: new Set(), pk: 0, children: new Map() }; node.children.set(key, c); }
-      c.dests.add(dest); c.routers.add(h.ip); c.pk += w;
+      c.dests.add(dest); ips.forEach((ip) => c.routers.add(ip)); c.pk += w;
       node = c;
     }
   }
-  const sort = (n) => { n.children = [...n.children.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size); n.children.forEach(sort); return n; };
-  return sort(root);
+  return sortTree(root);
+}
+const sortTree = (n) => { n.children = [...n.children.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size); n.children.forEach(sortTree); return n; };
+// What a router just past our ISP's edge is, from what pewpath says of its network: an exchange (it sits on an IXP's LAN), a
+// transit/backbone network, a cloud or CDN (a datacenter network), another access network (a peer), or something else.
+// A guess from the network's PeeringDB-style type, not from any contract: the UI says so.
+const HANDOFF_KINDS = ['exchange', 'transit', 'peer', 'cloud / CDN', 'other'];
+function handoffKind(h) {
+  if (!h) return 'other';
+  if (h.ix) return 'exchange';
+  const t = ((h.badges || []).filter((b) => b && b.kind === 'network_type').map((b) => String(b.label || '')).join(' ') ).toLowerCase();
+  if (/backbone|transit|nsp/.test(t)) return 'transit';
+  if (/datacenter|cloud|content|cdn/.test(t)) return 'cloud / CDN';
+  if (/residential|isp|cable|access|eyeball/.test(t)) return 'peer';
+  if ((h.badges || []).some((b) => b && b.kind === 'anonymizer')) return 'cloud / CDN';   // a hosting provider's address
+  return 'other';
+}
+// The pathways that stay inside our own ISP. isp: its ASN. A route counts when its first public router is the ISP's; the ISP's
+// routers then form the trunk (a tree in path order, by network and city), and the first router after them is the handoff,
+// grouped by kind. Routes that never show an ISP router go to `outside` (nothing of the trunk was seen), routes that never
+// leave it to `inside`. Returns {trunk, handoffs: Map kind -> {kind, dests, pk, nets: [{id, asn, as_name, city, cc, ix, dests, pk}]}, outside, inside}.
+function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
+  const trunk = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() }, handoffs = new Map(), outside = new Set(), inside = new Set();
+  for (const [dest, v] of routes) {
+    if (!routeHostOk(hosts.get(dest))) continue;
+    const gs = routeGroups(dest, v), w = weightOf(dest) || 0;
+    if (!gs.length || String(gs[0].h.asn) !== String(isp)) { outside.add(dest); continue; }
+    let n = 0, node = trunk;
+    trunk.dests.add(dest); trunk.pk += w;
+    while (n < gs.length && String(gs[n].h.asn) === String(isp)) {
+      const { key, h, ips } = gs[n];
+      let c = node.children.get(key);
+      if (!c) { c = { id: node.id ? node.id + '>' + key : key, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', depth: node.depth + 1,
+        dests: new Set(), routers: new Set(), pk: 0, children: new Map() }; node.children.set(key, c); }
+      c.dests.add(dest); ips.forEach((ip) => c.routers.add(ip)); c.pk += w;
+      node = c; n++;
+    }
+    const next = gs[n];
+    if (!next) { inside.add(dest); continue; }
+    const kind = handoffKind(next.h);
+    let k = handoffs.get(kind);
+    if (!k) { k = { kind, dests: new Set(), pk: 0, nets: new Map() }; handoffs.set(kind, k); }
+    k.dests.add(dest); k.pk += w;
+    let net = k.nets.get(next.key);
+    if (!net) { net = { id: kind + '#' + next.key, asn: next.h.asn, as_name: next.h.as_name || '', city: next.h.city || '', cc: next.h.cc || '', ix: next.h.ix ? (next.h.ix.name || String(next.h.ix)) : '', dests: new Set(), pk: 0 }; k.nets.set(next.key, net); }
+    net.dests.add(dest); net.pk += w;
+  }
+  for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
+  return { trunk: sortTree(trunk), handoffs, outside, inside };
 }
 // A node of that tree by its id, or null.
 function treeFind(root, id) {
@@ -541,4 +595,4 @@ function treeFind(root, id) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, routeGroups, handoffKind, ispRoutes, HANDOFF_KINDS };

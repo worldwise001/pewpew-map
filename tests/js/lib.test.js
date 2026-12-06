@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, handoffKind, ispRoutes } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -562,4 +562,39 @@ test('routeTree: routes sharing their first networks share a branch, busiest fir
   assert.equal(first.children[0].depth, 1);
   assert.equal(treeFind(tree, first.children[1].id), first.children[1]);
   assert.equal(treeFind(tree, 'nope'), null);
+});
+
+test('handoffKind: exchange, transit, cloud, peer, other from what is known of the network', () => {
+  const nt = (label, extra = {}) => ({ badges: [{ kind: 'network_type', label }], ...extra });
+  assert.equal(handoffKind(nt('backbone?', { ix: { name: 'Example-IX' } })), 'exchange');
+  assert.equal(handoffKind(nt('backbone?')), 'transit');
+  assert.equal(handoffKind(nt('datacenter?')), 'cloud / CDN');
+  assert.equal(handoffKind(nt('residential?')), 'peer');
+  assert.equal(handoffKind({ badges: [{ kind: 'anonymizer', label: 'datacenter address' }] }), 'cloud / CDN');
+  assert.equal(handoffKind({ badges: [] }), 'other');
+  assert.equal(handoffKind(null), 'other');
+});
+
+test('ispRoutes: the ISP trunk in path order, handoffs grouped by kind, routes with no ISP router set aside', () => {
+  const R = (ip, asn, city, badge, ix) => [{ ip, asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [], ix }];
+  const mk = (dest, path) => [dest, { hops: [[{ ip: '10.0.0.1', private: true }], ...path, [{ ip: dest, asn: 64999 }]] }];
+  const ia = R('192.0.2.1', 64500, 'Home'), ib = R('192.0.2.2', 64500, 'Metro');
+  const routes = new Map([
+    mk('198.51.100.1', [ia, ib, R('192.0.2.50', 64501, 'Metro', 'backbone?')]),
+    mk('198.51.100.2', [ia, ib, R('192.0.2.50', 64501, 'Metro', 'backbone?')]),
+    mk('198.51.100.3', [ia, R('192.0.2.60', 64502, 'Metro', 'datacenter?')]),
+    mk('198.51.100.4', [ia, ib, R('192.0.2.70', 64503, 'Metro', 'backbone?', { name: 'Example-IX' })]),
+    mk('198.51.100.5', [ia, ib]),
+    mk('198.51.100.6', [R('192.0.2.80', 64501, 'Elsewhere', 'backbone?')]),
+    mk('198.51.100.7', [])]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const r = ispRoutes(routes, hosts, 64500, (ip) => (ip.endsWith('.1') ? 10 : 1));
+  const first = r.trunk.children[0];
+  assert.equal(first.dests.size, 5); assert.deepEqual(first.children.map((c) => c.city), ['Metro']);   // Home -> Metro, in path order
+  assert.equal(first.children[0].dests.size, 4);
+  assert.deepEqual([...r.handoffs.keys()].sort(), ['cloud / CDN', 'exchange', 'transit']);
+  assert.equal(r.handoffs.get('transit').dests.size, 2); assert.equal(r.handoffs.get('transit').pk, 11);
+  assert.equal(r.handoffs.get('exchange').nets[0].ix, 'Example-IX');
+  assert.deepEqual([...r.inside], ['198.51.100.5']);
+  assert.deepEqual([...r.outside].sort(), ['198.51.100.6', '198.51.100.7']);
 });
