@@ -77,7 +77,7 @@ A traceroute runs when you click a host. pewpew also traces in the background:
 
 - to the hosts you already talk to: ones we can't place first, then the busiest
 - 4 at a time by default (`--auto-trace N`), and 8 for the first 10 minutes after start (`--trace-burst SECONDS`)
-- one per /24 (IPv6 /48) per day
+- one per /24 (IPv6 /48) per day, or one per address for datacenter providers, who sell small blocks to different customers
 - with a pause between starts (1.5 s, 0.5 s during the burst)
 
 `--auto-trace 0` turns the background part off. The `↯` button in the header shows the queue.
@@ -106,7 +106,7 @@ Home stays in your browser. When you set it yourself, the page adds its rounded 
 
 ## What the browser loads
 
-The browser loads d3 and the world map from jsDelivr: the coarse 110m map at once, the 50m map right after, and the 10m map (about 3.6 MB, 760 KB compressed) only when you zoom in, so small islands and cable landings sit on land.
+The browser loads d3, the world map and the lake outlines from jsDelivr: the coarse 110m map at once, the 50m map right after, and the 10m map (about 3.6 MB, 760 KB compressed) only when you zoom in, so small islands and cable landings sit on land. The lakes come from Natural Earth (public domain); drawing them over the land keeps the Great Lakes from showing as land.
 
 ## Request safety
 

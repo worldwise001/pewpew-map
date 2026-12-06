@@ -36,6 +36,8 @@ Click anything for a live detail panel:
 - a live traceroute with IX and AS-relationship tags
 - optional Shodan, plus ports, protocols, peers and recent packets
 
+Panels for hosts, switches, exchanges, facilities and cable landings share one header: title, kind, address, coordinates and badges. Click a hop row in a traceroute to centre the map on it and open its panel. Press `Backspace` to go back.
+
 ## Colour modes
 
 Press `c` to cycle through these:
