@@ -39,6 +39,11 @@
       "note": "AWS us-east-1 EC2 names: ec2-...compute-1.amazonaws.com",
       "pattern": "\\.compute-1\\.amazonaws\\.com$",
       "city": "Ashburn", "cc": "US"
+    },
+    {
+      "note": "Hurricane Electric router names use their own site codes: core1.ash1.he.net, core2.fmt2.he.net",
+      "pattern": "\\.(ash|fmt)\\d+\\.he\\.net$",
+      "map": {"ash": "Ashburn", "fmt": "Fremont"}
     }
   ],
   "prefix": {}
