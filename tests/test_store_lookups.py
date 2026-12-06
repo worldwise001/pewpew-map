@@ -1,4 +1,5 @@
 import os
+import sqlite3
 import tempfile
 import time
 import unittest
@@ -44,6 +45,15 @@ class StoreTest(unittest.TestCase):
         self.assertEqual(self.s.hits_range()[2], 1)
         self.s.add_hits([(b - 10 * 86400,) + row[1:]])
         self.s.prune(86400)
+        self.assertEqual(self.s.hits_range()[2], 1)
+
+    def test_failed_batch_does_not_wedge_the_connection(self):
+        b = int(time.time()) // 60 * 60
+        good = (b, "10.0.0.1", "1.1.1.1", "tls", "tcp", "enc", 0, "out", 443, 2, 200)
+        with self.assertRaises(sqlite3.IntegrityError):   # NOT NULL violation halfway through the batch
+            self.s.add_hits([good, (b, None, "1.1.1.1", "tls", "tcp", "enc", 0, "out", 443, 2, 200)])
+        self.assertEqual(self.s.hits_range()[2], 0)   # rolled back as a whole
+        self.s.add_hits([good])                       # and the next write still works (no open transaction)
         self.assertEqual(self.s.hits_range()[2], 1)
 
     def test_meta(self):

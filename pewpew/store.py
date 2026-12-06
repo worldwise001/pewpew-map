@@ -77,6 +77,18 @@ class Store:
         self.db.executescript(SCHEMA)
         self.lock = threading.Lock()
 
+    def _batch(self, sql, rows):
+        """executemany in one transaction; a failure rolls back, or the connection would stay inside the
+        aborted transaction and every later write would die on BEGIN."""
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                self.db.executemany(sql, rows)
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
+
     # ---- traces
     def save_trace(self, t):
         with self.lock:
@@ -133,13 +145,10 @@ class Store:
     # ---- hits (windowed traffic history)
     def add_hits(self, rows):
         """rows: iterable of (bucket, src, dst, cat, tr, enc, err, dir, port, pkts, bytes)."""
-        with self.lock:
-            self.db.execute("BEGIN")
-            self.db.executemany(
-                "INSERT INTO hits VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
-                "ON CONFLICT (bucket, src, dst, cat, tr, enc, err, dir, port) DO UPDATE SET "
-                "pkts = pkts + excluded.pkts, bytes = bytes + excluded.bytes", rows)
-            self.db.execute("COMMIT")
+        self._batch(
+            "INSERT INTO hits VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            "ON CONFLICT (bucket, src, dst, cat, tr, enc, err, dir, port) DO UPDATE SET "
+            "pkts = pkts + excluded.pkts, bytes = bytes + excluded.bytes", rows)
 
     def query_hits(self, since):
         with self.lock:
@@ -162,22 +171,16 @@ class Store:
     # ---- host metadata
     def upsert_meta(self, metas):
         now = time.time()
-        with self.lock:
-            self.db.execute("BEGIN")
-            self.db.executemany("INSERT OR REPLACE INTO host_meta (ip, kind, meta, updated) VALUES (?, ?, ?, ?)",
-                                [(m["ip"], m.get("kind"), json.dumps(m), now) for m in metas])
-            self.db.execute("COMMIT")
+        self._batch("INSERT OR REPLACE INTO host_meta (ip, kind, meta, updated) VALUES (?, ?, ?, ?)",
+                    [(m["ip"], m.get("kind"), json.dumps(m), now) for m in metas])
 
     # ---- which names each IP pair was used for
     def upsert_pair_names(self, rows):
         """rows: (a, b, name, how, last). An SNI sighting is never downgraded to a DNS one."""
-        with self.lock:
-            self.db.execute("BEGIN")
-            self.db.executemany(
-                "INSERT INTO pair_names (a, b, name, how, last) VALUES (?, ?, ?, ?, ?) "
-                "ON CONFLICT (a, b, name) DO UPDATE SET last = MAX(last, excluded.last), "
-                "how = CASE WHEN how = 'sni' THEN 'sni' ELSE excluded.how END", rows)
-            self.db.execute("COMMIT")
+        self._batch(
+            "INSERT INTO pair_names (a, b, name, how, last) VALUES (?, ?, ?, ?, ?) "
+            "ON CONFLICT (a, b, name) DO UPDATE SET last = MAX(last, excluded.last), "
+            "how = CASE WHEN how = 'sni' THEN 'sni' ELSE excluded.how END", rows)
 
     def get_pair_names(self, pairs, per_pair=6):
         """{(a, b): [[name, how], ...]}, SNI first, then most recent."""
