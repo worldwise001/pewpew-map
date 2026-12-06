@@ -20,6 +20,7 @@ import re
 import shutil
 import socket
 import subprocess
+import sys
 import threading
 import time
 import urllib.error
@@ -33,6 +34,8 @@ UA = "pewpew-packet-map"
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
 REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")
 DAY = 86400
+PING_RE = re.compile(r"=\s*([\d.]+)/([\d.]+)/")   # "round-trip min/avg/max/... = 12.3/12.9/13.4/0.4 ms" (macOS and Linux)
+PING_GAP = 3      # seconds between two active pings, and only one runs at a time
 MAX_TRACES = 16   # traceroutes running at once (each is a process, a pty and a few threads)
 
 
@@ -129,8 +132,10 @@ def rdns(ip):
 
 
 class Lookups:
-    def __init__(self, geo, store, offline=False, shodan=False, hints=None):
+    def __init__(self, geo, store, offline=False, shodan=False, hints=None, ping=False):
         self.geo, self.store = geo, store
+        self.ping_enabled = ping and not offline   # opt-in (--ping-hosts), see docs/privacy.md
+        self._ping_gate, self._ping_last = threading.Lock(), 0.0
         self.hints = hints or pewpath.hints.default()
         self.offline = offline
         self.shodan_enabled = shodan and not offline
@@ -145,7 +150,8 @@ class Lookups:
     def capabilities(self):
         return {"online": not self.offline, "shodan": self.shodan_enabled,
                 "shodan_mode": ("api" if self.shodan_key else "internetdb") if self.shodan_enabled else None,
-                "trace": not self.offline and (os.path.exists(self.tool4) or bool(shutil.which("traceroute")))}
+                "trace": not self.offline and (os.path.exists(self.tool4) or bool(shutil.which("traceroute"))),
+                "ping": self.ping_enabled and bool(shutil.which("ping"))}
 
     def _cached(self, kind, key, max_age, fetch):
         hit = self.store.get(kind, key, max_age)
@@ -227,6 +233,49 @@ class Lookups:
                                     "finished": None, "error": ""}
         threading.Thread(target=self._run_trace, args=(t, a.version, max_hops), daemon=True).start()
         return {"ok": True}
+
+    def ping(self, ip):
+        """{rtt: ms or None, at, cached} for one remote host, or {error} / {pending}. One probe (three echo
+        requests) per host per day: the answer, including "no reply", is cached in SQLite. Opt-in, one at a time,
+        never for private addresses. The caller checks the host is one pewpew has seen."""
+        a = valid_ip(ip)
+        if a is None or not a.is_global:
+            return {"error": "not a public address"}
+        hit = self.store.get("ping", ip, DAY)
+        if hit is not None:
+            return {"rtt": hit.get("rtt"), "at": hit["_fetched"], "cached": True}
+        if not self.ping_enabled:
+            return {"error": "active ping is off (--ping-hosts)"}
+        if not self._ping_gate.acquire(blocking=False):
+            return {"pending": True}
+        try:
+            wait = PING_GAP - (time.time() - self._ping_last)
+            if wait > 0:
+                return {"pending": True}
+            self._ping_last = time.time()
+            with self.lock:
+                self.ended[ip] = time.time()   # our own echo and its reply stay out of the map (see tracing_targets)
+            rtt = self._ping_once(ip, a.version)
+            with self.lock:
+                self.ended[ip] = time.time()
+            self.store.put("ping", ip, {"rtt": rtt})
+            return {"rtt": rtt, "at": time.time(), "cached": False}
+        finally:
+            self._ping_gate.release()
+
+    def _ping_once(self, ip, version):
+        tool = (shutil.which("ping6") or shutil.which("ping")) if version == 6 else shutil.which("ping")
+        if not tool:
+            return None
+        v6_flag = ["-6"] if version == 6 and os.path.basename(tool) == "ping" and sys.platform != "darwin" else []
+        cmd = [tool, "-c", "3", "-n", "-q", *v6_flag, ip]
+        try:
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=12,
+                                 stdin=subprocess.DEVNULL).stdout
+        except (OSError, subprocess.SubprocessError):
+            return None
+        m = PING_RE.search(out)
+        return float(m.group(1)) if m else None   # the fastest of the three: closest to the path's real delay
 
     def _run_trace(self, t, version, max_hops):
         tool = self.tool6 if version == 6 else self.tool4

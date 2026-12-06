@@ -76,6 +76,41 @@ class LookupsTest(unittest.TestCase):
         self.lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False)
 
 
+    def ping_lookups(self, **kw):
+        return Lookups(Geo(None, None), self.store, offline=False, shodan=False, ping=True, **kw)
+
+    def test_ping_is_opt_in_cached_for_a_day_and_never_for_private_addresses(self):
+        out = "round-trip min/avg/max/stddev = 12.250/13.100/14.900/0.9 ms\n"
+        ok = mock.Mock(stdout=out)
+        off = Lookups(Geo(None, None), self.store, offline=False, shodan=False)
+        self.assertIn("error", off.ping("93.184.216.34"))                       # not asked for: no probe
+        lk = self.ping_lookups()
+        with mock.patch.object(lookups.subprocess, "run", return_value=ok) as run, \
+                mock.patch.object(lookups.shutil, "which", return_value="/sbin/ping"):
+            self.assertIn("error", lk.ping("192.168.1.1"))
+            self.assertIn("error", lk.ping("nonsense"))
+            first = lk.ping("93.184.216.34")
+            self.assertEqual((first["rtt"], first["cached"]), (12.25, False))   # the fastest of the replies
+            again = lk.ping("93.184.216.34")                                    # a day: no second probe
+            self.assertEqual((again["rtt"], again["cached"]), (12.25, True))
+            self.assertEqual(run.call_count, 1)
+            self.assertEqual(lk.ping("93.184.216.35"), {"pending": True})      # a second host too soon: wait
+        self.assertIn("93.184.216.34", lk.tracing_targets())                   # so the probe stays off the map
+
+    def test_a_ping_with_no_reply_is_cached_too_and_probes_are_spaced(self):
+        lk = self.ping_lookups()
+        with mock.patch.object(lookups.subprocess, "run", return_value=mock.Mock(stdout="100% packet loss")) as run, \
+                mock.patch.object(lookups.shutil, "which", return_value="/sbin/ping"):
+            self.assertIsNone(lk.ping("93.184.216.34")["rtt"])
+            self.assertEqual(lk.ping("93.184.216.36"), {"pending": True})        # too soon after the last probe
+            self.assertTrue(lk.ping("93.184.216.34")["cached"])
+            self.assertEqual(run.call_count, 1)
+
+    def test_offline_never_pings(self):
+        lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, ping=True)
+        self.assertFalse(lk.ping_enabled)
+        self.assertFalse(lk.capabilities()["ping"])
+
     def test_offline_behaviour(self):
         self.assertFalse(self.lk.capabilities()["online"])
         self.assertIn("offline", self.lk.asn_details(13335)["error"])

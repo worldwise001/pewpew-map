@@ -578,6 +578,8 @@ class State:
         if r["dst"] in self.self_ips:
             if t == (3 if v6 else 11):                       # time exceeded, from a hop router
                 return True
+            if t == (129 if v6 else 0) and r["src"] in targets:   # echo reply to our own ping (or ICMP trace)
+                return True
             return t == (1 if v6 else 3) and r["src"] in targets   # unreachable, from the target
         return r["src"] in self.self_ips and r["dst"] in targets and (
             t == (128 if v6 else 8) or (r.get("tr") == "udp" and 33434 <= r["dport"] <= 33700))
@@ -1357,6 +1359,13 @@ class Handler(BaseHTTPRequestHandler):
                 if res.get("error"):
                     return self._json(res, 400)
             return self._json(lk.trace(ip, lk.origin_from(q)))
+        if u.path == "/api/ping":
+            if not self._action_ok():
+                return
+            ip = q.get("ip", "")
+            with st.lock:
+                seen = ip in st.hosts
+            return self._json(lk.ping(ip) if seen else {"error": "unknown host"}, 200 if seen else 404)
         if u.path == "/api/topology":
             topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
             return self._json({k: v for k, v in topo.items() if k != "names"})
@@ -1553,6 +1562,10 @@ def main():
     data.add_argument("--auto-trace", type=int, default=2, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
                            "per day (default 2; 0 = off; always off with --demo or --offline)")
+    data.add_argument("--ping-hosts", action="store_true",
+                      help="opt in to active pings: one probe (3 echo requests) per remote host per day, only for hosts "
+                           "pewpew has seen, one at a time, to rule out places a ping time makes impossible "
+                           "(never with --demo or --offline; see docs/privacy.md)")
     data.add_argument("--shodan", action="store_true",
                       help="enable Shodan lookups (uses SHODAN_API_KEY from env, else keyless InternetDB)")
     args = ap.parse_args()
@@ -1594,7 +1607,8 @@ def main():
         state.self_name = "demo-laptop"
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
-    lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS)
+    lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS,
+                      ping=args.ping_hosts and args.source != "demo")
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()

@@ -176,6 +176,18 @@ class StateTest(unittest.TestCase):
         self.ingest(rec(me, target, 50001, 443, proto="TLSv1.3"))   # real traffic to the same host still counts
         self.assertIn(target, self.st.hosts)
 
+    def test_own_ping_echo_and_reply_are_left_off_the_map(self):
+        me, target = "192.168.1.10", "93.184.216.34"
+
+        class Lk:
+            offline = True
+
+            def tracing_targets(self):
+                return {target}
+        self.st.lookups = Lk()
+        self.ingest(rec(me, target, proto="ICMP", tr=None, icmp_type=8), rec(target, me, proto="ICMP", tr=None, icmp_type=0))
+        self.assertEqual((self.st.excluded, sorted(self.st.hosts)), (2, []))
+
     def test_router_is_not_named_by_a_dhcp_reply_and_its_mac_owns_nobody_else(self):
         me, gw, tv, routed = "192.168.1.10", "192.168.1.1", "192.168.1.44", "192.168.50.7"
         rmac = "02:00:00:00:00:99"
