@@ -296,6 +296,8 @@ class Geo:
         if hint:
             p = hint["place"]
             g.pop("geo_votes", None)   # a hints rule, not the databases, chose this place
+            for k in ("country", "region"):   # GeoIP's country/region belong to its own (wrong) place
+                g.pop(k, None)
             g.update(lat=p["lat"], lon=p["lon"], radius=25, city=p.get("city", ""), loc_src="hint")
             if p.get("cc"):
                 g["cc"] = p["cc"]
@@ -307,7 +309,8 @@ class Geo:
         elif cl and cl.get("place"):
             # the provider says which region this prefix is in: that beats GeoIP
             p = cl["place"]
-            g.pop("geo_votes", None)
+            for k in ("geo_votes", "country", "region"):   # GeoIP's country/region belong to its own (wrong) place
+                g.pop(k, None)
             g.update(lat=p["lat"], lon=p["lon"], radius=50, city=p["city"], cc=p["cc"], loc_src="cloud",
                      cloud={"provider": cl["provider"], "region": cl["region"], "service": cl["service"]})
         elif prov:

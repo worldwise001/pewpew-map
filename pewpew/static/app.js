@@ -1774,7 +1774,7 @@ function renderHost(d, sel) {
     cloud: `${cl.provider} ${cl.region}${cl.service ? ' · ' + cl.service : ''} (provider's published ranges)`,
     hint: 'from hints', asn: "this network's only site (hints)" }[d.locBy || S.hosts.get(d.ip)?.locBy || g.loc_src];
   const hh = S.hosts.get(d.ip);
-  const geoTxt = [g.city, g.country].filter(Boolean).join(', ');
+  const geoTxt = [g.city, g.country || g.cc].filter(Boolean).join(', ');
   const loc = hh?.pop ? `${hh.pop.city} (${hh.pop.code}); registered in ${g.country || '?'}`
     : g.anycast || hh?.anycast ? `anycast; registered in ${g.country || '?'}`
     : hh?.locBy === 'edge' ? `near you (its GeoIP record says ${geoTxt || '?'})`
