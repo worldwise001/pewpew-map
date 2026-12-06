@@ -1741,7 +1741,7 @@ function traceSection(ip) {
       return `<tr class="${h.as_change ? 'asb' : ''}${go}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span> <span class="tag" data-more-router="${esc(h.ip)}" title="open this router: the traffic through it and its routing peers">details ›</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
         `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>${geoConfNote(h.geo_conf) ? ` <span class="tag geo-guess" title="${esc(geoConfNote(h.geo_conf))}">${h.geo_conf === 'low' ? 'GeoIP guess' : 'GeoIP ~'}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
-      '<div class="note">Click a hop to see it on the map. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
+      '<div class="note">Click a hop to centre the map on it and open its place. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
   } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
   return html + '</div>';
 }
@@ -2042,7 +2042,14 @@ $('#panel-body').addEventListener('click', (e) => {
   const routerEl = e.target.closest('tr[data-router]');
   if (routerEl && !e.target.closest('.asn-link')) { showRouter(routerEl.dataset.router); return; }
   const hopRow = e.target.closest('tr[data-ll]');
-  if (hopRow) { flyTo(hopRow.dataset.ll.split(',').map(Number)); return; }
+  if (hopRow) {
+    const ll = hopRow.dataset.ll.split(',').map(Number);
+    flyTo(ll);
+    let spot = S.hopDots.get(ll[0].toFixed(1) + ',' + ll[1].toFixed(1)), best = 0.5;   // the place's own panel: routers there, who passes through
+    if (!spot) for (const d of S.hopDots.values()) { const dd = Math.hypot(d.ll[0] - ll[0], d.ll[1] - ll[1]); if (dd < best) { best = dd; spot = d; } }
+    if (spot) showHop(spot.key);
+    return;
+  }
   const sw = e.target.closest('[data-switch]');
   if (sw) { S.sel.ip = sw.dataset.switch; refreshPanel(); return; }
   const sh = e.target.closest('[data-switch-host], .peer');
