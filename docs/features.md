@@ -36,7 +36,15 @@ Click anything on the map to open its panel. A host's panel shows:
 - a live traceroute, tagged with exchanges and AS relationships
 - ports, protocols, peers and recent packets, plus Shodan if you enabled it
 
-Every panel has the same header: title, kind, address, coordinates and badges. That holds for hosts, routers, switches, exchanges, facilities, cable landings, seen links and busy routes.
+Every panel has the same header: title, kind, address, coordinates and badges.
+
+Badges are the small chips under the title:
+
+- **Role.** What the node is on your traffic: `destination`, `hop`, `anycast`, `CDN PoP`, `edge`, or the port of a member router at an exchange. A node can have several, such as `destination, hop`.
+- **Facts.** Evidence-backed chips about the address: provider, cloud, network type, Tor or VPN, blocklists, how it was placed. Hover for the evidence, click to show it in place. See [Provider datacenters](providers.md).
+- **Protocols.** The protocols seen with this host (TLS, QUIC, DNS, …), busiest first, up to six.
+
+A port in the Ports list or the lists below carries a mark for what was seen on it: 🔒 all of it encrypted, ❗ some of it in the clear, ❓ encryption unknown. Hover for the packet count. That holds for hosts, routers, switches, exchanges, facilities, cable landings, seen links and busy routes.
 
 A router on a traceroute opens the same panel as a host, because pewpew looks it up the same way. It has no traffic of its own, so its panel shows the traffic of the hosts routed through it and its routing peers: the routers seen just before and after it on your saved traceroutes.
 
@@ -81,7 +89,16 @@ pewpew hides hosts it can place only by country. Every dot says how pewpew place
 
 - **Fade idle dots.** Dots that haven't been hit recently fade out. Toggle `◐ Fade idle` / `● Keep bright`, or press `d`.
 - **Hub cities.** Faint rings mark the big interconnection and cloud hubs (Ashburn, Frankfurt, Singapore, …), so you can tell at a glance that a dot sits near one.
-- **Many hosts, one place.** Hosts at the same spot share one dot labelled `+N`. Click it to list every destination there.
+- **Many hosts, one place.** Hosts at the same spot share one dot labelled `+N`. Click it to open the stacked spot panel (below).
+- **Lit city labels.** A city that traffic is passing through now (a host that was hit recently, or a router on a path to one) is labelled brightly with its airport code in front, such as `KORD Chicago`: the ICAO code where there is one, else the IATA code. Lit cities always get a label; quiet ones are labelled only where there is room. This applies to the flat map and the globe.
+
+### Stacked spot panel
+
+The panel for a spot with several nodes is titled with the city, followed by its IATA and ICAO codes as badges when the city has them. Under the title it says how many nodes are there and how they were placed.
+
+- **Hosts.** One row per destination: name, address, ASN and owner, how it was placed, when it was last seen, and its ports with the 🔒 / ❗ / ❓ marks. A ● marks a host with traffic now.
+- **Routers.** One row per traceroute hop at the spot: name, address, ASN, hop number and when it was last traced.
+- Click a row to open that node. Rows keep their order while the panel is open, and newcomers go last, so rows don't move under the pointer.
 
 ## Cables and exchanges overlay
 

@@ -15,7 +15,7 @@ A live "pew pew" map of your network. pewpew draws every packet or flow as a sho
 
 It has three views:
 
-- **Internet**: remote hosts on a 3D globe or a flat world map. Shots follow the traceroute path when pewpew knows one.
+- **Internet**: remote hosts on a 3D globe or a flat world map. Saved traceroutes stay drawn as faint routes, and shots travel along them once a host's route is known.
 - **Home**: a graph of the devices on your LAN.
 - **Hits**: what was hit over a window from 15 minutes to 7 days.
 
@@ -68,7 +68,7 @@ Reference, to look something up:
 
 Background, to understand what you see:
 
-- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels, colour modes, homelab inbound mode, the infrastructure and backbone overlays
+- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels and badges, colour modes, saved routes and route bundles, homelab inbound mode, the infrastructure and backbone overlays
 - [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md): why a dot is where it is, and the hints file
 - [Privacy and security](https://github.com/worldwise001/pewpew-map/blob/main/docs/privacy.md): what is stored and what leaves your machine
 
