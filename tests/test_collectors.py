@@ -34,6 +34,14 @@ class FlowTest(unittest.TestCase):
         self.assertEqual(fc.decode(helpers.netflow_v9([rec], include_template=False, source_id=8), ("10.0.0.1", 2055)), [])
         self.assertEqual(fc.decode(helpers.netflow_v9([rec], include_template=False), ("10.0.0.2", 2055)), [])
 
+    def test_template_table_is_bounded(self):
+        fc = collectors.FlowCollector()
+        rec = {"src": "10.1.1.1", "dst": "8.8.8.8", "sport": 5353, "dport": 53, "proto": 17, "bytes": 80, "pkts": 1}
+        for i in range(collectors.MAX_TEMPLATES + 50):   # one template from each of many (spoofable) sources
+            fc.decode(helpers.netflow_v9([rec]), (f"10.{i >> 16 & 255}.{i >> 8 & 255}.{i & 255}", 2055))
+        self.assertEqual(len(fc.templates), collectors.MAX_TEMPLATES)
+        self.assertEqual(len(fc.decode(helpers.netflow_v9([rec], include_template=False), ("10.0.15.200", 2055))), 1)  # newest kept
+
     def test_ipfix_enterprise_and_varlen(self):
         fc = collectors.FlowCollector()
         recs = fc.decode(helpers.ipfix([{"src": "10.2.2.2", "dst": "1.1.1.1", "sport": 1234, "dport": 443,

@@ -21,6 +21,7 @@ IE = {1: "bytes", 2: "pkts", 4: "proto", 6: "tcp_flags", 7: "sport", 8: "src4", 
       # post-NAT addresses/ports (MikroTik IPFIX "nat-*" fields): where a DNAT'd inbound flow really went
       225: "nat_src4", 226: "nat_dst4", 227: "nat_sport", 228: "nat_dport"}
 TCP_FLAGS = "FSRPAUEC"
+MAX_TEMPLATES = 4096   # exporter x domain x template id: UDP source addresses can be spoofed, so don't trust the count
 
 
 def _ip(b):
@@ -156,7 +157,10 @@ class FlowCollector:
                     ftype = 0xFFFF
                     off += 4
                 fields.append((ftype, flen))
-            self.templates[key + (tid,)] = fields
+            tkey = key + (tid,)
+            if tkey not in self.templates and len(self.templates) >= MAX_TEMPLATES:
+                del self.templates[next(iter(self.templates))]   # oldest learned goes
+            self.templates[tkey] = fields
 
     def _data(self, data, off, end, tpl):
         out = []

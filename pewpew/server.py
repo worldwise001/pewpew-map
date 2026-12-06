@@ -942,7 +942,7 @@ class State:
         lines += ["# HELP pewpew_exporter_packets_total Flow/TZSP datagrams received per exporter.",
                   "# TYPE pewpew_exporter_packets_total counter"]
         lines += [f'pewpew_exporter_packets_total{{exporter="{esc(ip)}"}} {e.get("packets", 0)}'
-                  for ip, e in info.get("exporters", {}).items()]
+                  for ip, e in list(info.get("exporters", {}).items())]
         return "\n".join(lines) + "\n"
 
 # ---------------------------------------------------------------- sources
@@ -1076,6 +1076,18 @@ def allowed(addr, args):
     return not args.allow_exporter or addr[0] in args.allow_exporter
 
 
+MAX_EXPORTERS = 256   # per-exporter stats: spoofed source addresses must not grow the table without limit
+
+
+def exporter_stats(exporters, ip, **fields):
+    e = exporters.get(ip)
+    if e is None:
+        e = dict.fromkeys(("packets", "last", *fields), 0) | fields
+        if len(exporters) < MAX_EXPORTERS:
+            exporters[ip] = e
+    return e
+
+
 def run_tzsp(state, args, info):
     """MikroTik sniffer stream -> strip TZSP -> pcap on tshark's stdin -> normal dissection."""
     sock = collectors.udp_socket(args.listen, args.listen_port or 37008)
@@ -1095,7 +1107,7 @@ def run_tzsp(state, args, info):
                 if not allowed(addr, args):
                     continue
                 d = collectors.tzsp_decap(data)
-                e = ex.setdefault(addr[0], {"packets": 0, "dropped": 0, "last": 0})
+                e = exporter_stats(ex, addr[0], dropped=0)
                 e["last"] = time.time()
                 if not d or d[0] != 1:  # only Ethernet encapsulation
                     e["dropped"] += 1
@@ -1117,7 +1129,7 @@ def run_flow(state, args, info):
         if not allowed(addr, args):
             continue
         recs = fc.decode(data, addr)
-        e = ex.setdefault(addr[0], {"packets": 0, "records": 0, "last": 0})
+        e = exporter_stats(ex, addr[0], records=0)
         e["packets"] += 1
         e["records"] += len(recs)
         e["last"] = time.time()

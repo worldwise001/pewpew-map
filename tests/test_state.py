@@ -295,6 +295,16 @@ if __name__ == "__main__":
     unittest.main()
 
 
+class ExporterStatsTest(unittest.TestCase):
+    def test_table_is_bounded_and_updates_in_place(self):
+        ex = {}
+        for i in range(server.MAX_EXPORTERS + 20):
+            server.exporter_stats(ex, f"10.0.{i >> 8}.{i & 255}", records=0)["packets"] += 1
+        self.assertEqual(len(ex), server.MAX_EXPORTERS)
+        server.exporter_stats(ex, "10.0.0.0", records=0)["packets"] += 1
+        self.assertEqual(ex["10.0.0.0"], {"packets": 2, "last": 0, "records": 0})
+
+
 class CaptureGlueTest(unittest.TestCase):
     def test_bpf_and_tshark_cmd(self):
         from types import SimpleNamespace
