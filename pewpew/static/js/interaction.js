@@ -271,10 +271,11 @@ cv.addEventListener('mousemove', (e) => {
   else if (hit.type === 'ispnode') {
     const n = S.ispNodes.find((x) => x.key === hit.id);
     const rt = `${n?.dests.size} route${n?.dests.size === 1 ? '' : 's'}`;
-    if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through your ISP<br><span class="ip">${esc(n.sub)} · TTL ${n.ttls[0]}–${n.ttls[n.ttls.length - 1]} · ${rt} · click to show them</span>`;
-    else if (n?.kind === 'handoff') html = `<b>handed off to ${esc(n.handoff)}</b><br><span class="ip">${rt} · where traffic leaves your ISP (a guess from the network's type) · click to choose one</span>`;
-    else if (n) html = `<b>${esc(n.name || n.ip || n.label)}</b>${n.name && n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
-      `<span class="ip">${esc(n.as_name || (n.asn ? 'AS' + n.asn : ''))}${n.city ? ' · ' + esc(n.city) : ''} · ${n.ttls.length ? 'TTL ' + n.ttls.join(', ') : 'TTL unknown'} · ${rt} · click to choose one</span>`;
+    const ttl = n?.ttls?.length ? 'TTL ' + (n.ttls.length > 1 && n.kind === 'run' ? n.ttls[0] + '–' + n.ttls[n.ttls.length - 1] : n.ttls.join(', ')) : '';
+    if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through ${esc(n.net || 'your ISP')}<br><span class="ip">${esc(n.sub)} · ${ttl} · ${rt} · click to show them</span>`;
+    else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b><br><span class="ip">${n.beyond.slice(0, 4).map((x) => esc(x[0]) + ' (' + x[1] + ')').join(', ')}${n.beyond.length > 4 ? ', …' : ''} · where these routes leave your ISP · click to choose one</span>`;
+    else if (n) html = `<b>${esc(n.net || n.name || n.ip)}</b>${n.unannounced ? ' <span class="ip">(unannounced)</span>' : ''}${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
+      `<span class="ip">${esc(n.name)}${n.name ? ' · ' : ''}${n.as_name && !n.unannounced ? esc(n.as_name) + ' · ' : ''}${n.city ? esc(n.city) + ' · ' : ''}${ttl || 'TTL unknown'} · ${rt} · click to choose one</span>`;
   }
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Internet</b> — click to see where traffic leaves your ISP';

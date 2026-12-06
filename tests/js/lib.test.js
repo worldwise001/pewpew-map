@@ -653,48 +653,50 @@ test('appChips: the tooltip gives packet counts and when each app was last seen'
   assert.match(html, /curl: 2 packets, last 15m ago/);
 });
 
-test('ispRouterGraph: routers by IP as seen, shared first hops, runs collapsed, handoffs by kind, then the Internet', () => {
-  const R = (ip, ttl, asn, city, badge) => [{ ip, ttl, name: 'r' + ip.split('.')[3] + '.example.net', asn, city, cc: 'XX', badges: badge ? [{ kind: 'network_type', label: badge }] : [] }];
+test('ispRouterGraph: routers by IP in TTL order, unannounced hops kept, one Internet exit per last ISP hop, no handoff groups', () => {
+  const R = (ip, ttl, asn, as_name, extra = {}) => [{ ip, ttl, name: 'r' + ip.split('.')[3] + '.example.net', asn, as_name, city: 'Metro', cc: 'XX', ...extra }];
   const mk = (dest, path) => [dest, { hops: [[{ ip: '10.0.0.1', private: true }], ...path, [{ ip: dest, asn: 64999 }]] }];
-  const a = R('192.0.2.1', 2, 64500, 'Home'), b = R('192.0.2.2', 3, 64500, 'Metro'), c = R('192.0.2.3', 4, 64500, 'Metro'), d = R('192.0.2.4', 5, 64500, 'Metro');
-  const e = R('192.0.2.5', 6, 64500, 'Metro'), f = R('192.0.2.6', 6, 64500, 'Far');
+  const u = R('192.0.2.1', 2, null, '', { owner: 'EXAMPLE-NET1' }), a = R('192.0.2.2', 5, 64500, 'EXAMPLE-ISP - Example ISP, XX'), b = R('192.0.2.3', 6, 64500, 'EXAMPLE-ISP - Example ISP, XX');
   const routes = new Map([
-    mk('198.51.100.1', [a, b, c, d, e, R('192.0.2.50', 7, 64501, 'Metro', 'backbone?')]),
-    mk('198.51.100.2', [a, b, c, d, f, R('192.0.2.60', 7, 64502, 'Far', 'datacenter?')]),
-    mk('198.51.100.3', [R('192.0.2.80', 2, 64501, 'Elsewhere', 'backbone?')]),
-    mk('198.51.100.4', [a, b]),
-    mk('198.51.100.5', [a, b, c, d, e, R('192.0.2.50', 7, 64501, 'Metro', 'backbone?')]),
-    ['198.51.100.9', { hops: [a, b] }]]);
+    mk('198.51.100.1', [u, a, b, R('192.0.2.50', 7, 64501, 'TRANSIT-A')]),
+    mk('198.51.100.2', [u, a, b, R('192.0.2.50', 7, 64501, 'TRANSIT-A')]),
+    mk('198.51.100.3', [u, a, R('192.0.2.60', 7, 64502, 'CDN-B')]),
+    mk('198.51.100.4', [R('192.0.2.80', 2, 64501, 'TRANSIT-A')]),
+    mk('198.51.100.5', [u, a]),
+    ['198.51.100.9', { hops: [u, a] }]]);
   const hosts = new Map([...routes.keys()].filter((k) => k !== '198.51.100.9').map((ip) => [ip, { ll: [1, 1] }]));
   const g = ispRouterGraph(routes, hosts, 64500, (ip) => (ip.endsWith('.1') ? 10 : 1));
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
-  assert.ok(!byId.has('r:192.0.2.80'));   // another network's router is never an ISP node
-  assert.equal(byId.get('r:192.0.2.1').dests.size, 4);
-  assert.deepEqual(byId.get('r:192.0.2.1').ttls, [2]);
+  assert.ok(!byId.has('r:192.0.2.50') && !byId.has('r:192.0.2.80'));   // other networks' routers are not ISP nodes
+  assert.deepEqual(g.nodes.filter((n) => n.kind === 'handoff').length, 0);
+  const un = byId.get('r:192.0.2.1');
+  assert.equal(un.label, 'EXAMPLE-NET1'); assert.equal(un.unannounced, true); assert.deepEqual(un.ttls, [2]); assert.equal(un.dests.size, 4);
+  assert.equal(byId.get('r:192.0.2.2').label, 'EXAMPLE-ISP'); assert.equal(byId.get('r:192.0.2.2').unannounced, false);
   assert.ok(!byId.has('r:198.51.100.9'));   // a host with no place is left out
-  // b branches (to c and to a route that ends there), so it stays; c-d is a run of only 2 and stays too
-  assert.ok(byId.has('r:192.0.2.2') && byId.has('r:192.0.2.3') && byId.has('r:192.0.2.4'));
   const has = (x, y) => g.links.find((l) => l.a === x && l.b === y);
-  assert.ok(has('gw', 'r:192.0.2.1')); assert.ok(has('r:192.0.2.4', 'r:192.0.2.5')); assert.ok(has('r:192.0.2.4', 'r:192.0.2.6'));
-  assert.deepEqual([...has('r:192.0.2.5', 'h:transit').dests].sort(), ['198.51.100.1', '198.51.100.5']);
-  assert.deepEqual([...has('gw', 'h:transit').dests], ['198.51.100.3']);   // no ISP router saved: straight from the gateway
-  assert.equal(has('h:transit', 'internet').dests.size, 3);
-  assert.equal(byId.get('h:transit').pk, 12); assert.equal(byId.get('h:transit').depth, g.maxDepth + 1);
-  assert.deepEqual(g.nodes.filter((n) => n.kind === 'handoff').map((n) => n.handoff).sort(), ['cloud / CDN', 'transit']);
+  assert.ok(has('gw', 'r:192.0.2.1')); assert.ok(has('r:192.0.2.1', 'r:192.0.2.2')); assert.ok(has('r:192.0.2.2', 'r:192.0.2.3'));
+  const exits = g.nodes.filter((n) => n.kind === 'exit').map((n) => n.id).sort();
+  assert.deepEqual(exits, ['x:gw', 'x:r:192.0.2.2', 'x:r:192.0.2.3']);   // from the gateway, from a (the CDN route), from b
+  const xb = byId.get('x:r:192.0.2.3');
+  assert.equal(xb.label, 'Internet · 2 destinations'); assert.deepEqual(xb.beyond, [['TRANSIT-A', 2]]); assert.equal(xb.pk, 11);
+  assert.deepEqual(byId.get('x:r:192.0.2.2').beyond, [['CDN-B', 1]]);
+  assert.ok(has('r:192.0.2.3', 'x:r:192.0.2.3')); assert.ok(has('gw', 'x:gw'));
+  assert.equal(byId.get('x:gw').label, 'Internet · 1 destination');
+  assert.ok(!g.links.some((l) => l.b === 'internet'));
 });
 
-test('ispRouterGraph: a long single-path run is one "n routers" node until its first router is opened; same-IP routers merge', () => {
-  const R = (ip, ttl, city) => [{ ip, ttl, asn: 64500, city, cc: 'XX' }];
-  const hops = [R('192.0.2.1', 2, 'A'), R('192.0.2.2', 3, 'B'), R('192.0.2.3', 5, 'C'), R('192.0.2.4', 6, 'D'), R('192.0.2.5', 7, 'E'), [{ ip: '192.0.2.99', ttl: 8, asn: 64501, city: 'F', cc: 'XX' }]];
+test('ispRouterGraph: a long single-path run collapses until opened, but never across a change of network; same-IP routers merge', () => {
+  const R = (ip, ttl, as_name, city) => [{ ip, ttl, asn: 64500, as_name, city, cc: 'XX' }];
+  const hops = [R('192.0.2.1', 2, 'NET-A', 'A'), R('192.0.2.2', 3, 'NET-A', 'B'), R('192.0.2.3', 5, 'NET-A', 'C'), R('192.0.2.4', 6, 'NET-B', 'D'), R('192.0.2.5', 7, 'NET-B', 'E'), [{ ip: '192.0.2.99', ttl: 8, asn: 64501, as_name: 'OUT', city: 'F', cc: 'XX' }]];
   const routes = new Map([['198.51.100.1', { hops }], ['198.51.100.2', { hops }]]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
   const g = ispRouterGraph(routes, hosts, 64500);
-  assert.deepEqual(g.nodes.map((n) => [n.kind, n.label]).filter((x) => x[0] !== 'handoff'), [['run', '5 routers']]);
+  assert.deepEqual(g.nodes.map((n) => [n.kind, n.label]).filter((x) => x[0] !== 'exit').sort(), [['router', 'NET-B'], ['router', 'NET-B'], ['run', '3 routers']]);   // NET-B's two routers stay: a run of 2
   const run = g.nodes.find((n) => n.kind === 'run');
-  assert.deepEqual(run.ttls, [2, 3, 5, 6, 7]);   // the TTL gap at 4 is not invented
-  assert.equal(run.dests.size, 2);
+  assert.deepEqual(run.ttls, [2, 3, 5]);   // the TTL gap at 4 is not invented
+  assert.match(run.sub, /NET-A/); assert.equal(run.dests.size, 2);
   assert.ok(g.links.find((l) => l.a === 'gw' && l.b === run.id));
-  assert.ok(g.links.find((l) => l.a === run.id && l.b === 'h:other'));
+  assert.ok(g.links.find((l) => l.a === run.id && l.b === 'r:192.0.2.4'));
   const o = ispRouterGraph(routes, hosts, 64500, () => 0, new Set(['r:192.0.2.1']));
   assert.equal(o.nodes.filter((n) => n.kind === 'router').length, 5);
   assert.ok(o.links.find((l) => l.a === 'r:192.0.2.3' && l.b === 'r:192.0.2.4'));

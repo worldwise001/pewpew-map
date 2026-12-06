@@ -29,7 +29,7 @@ function drawHome(now, k) {
     ctx.fillStyle = '#0a1222'; ctx.strokeStyle = n.color; ctx.lineWidth = 2;
     if (n.act > 0.5) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = alpha(n.color, Math.min(0.3, n.act * 0.03)); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3 + Math.min(10, n.act), 0, 7); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#0a1222'; }
     ctx.beginPath();
-    if (n.kind === 'handoff') ctx.rect(n.x - 8, n.y - 8, 16, 16); else ctx.arc(n.x, n.y, n.r, 0, 7);
+    if (n.kind === 'exit') ctx.rect(n.x - 9, n.y - 9, 18, 18); else ctx.arc(n.x, n.y, n.r, 0, 7);
     ctx.fill(); ctx.stroke();
     if (n.kind === 'run') { ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   }
@@ -62,9 +62,9 @@ function drawHomeLabels(z) {
   for (const n of S.ispNodes) {
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y + 12 * z.k;
     ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = n.kind === 'run' ? '#64748b' : '#cbd5e1';
-    if (n.kind === 'router' && n.dests.size < 3 && z.k < 1.5) continue;   // single-route routers are named on hover (or when zoomed in)
+    if (n.kind === 'router' && n.dests.size < 3 && S.ispNodes.length > 24 && z.k < 1.5) continue;   // in a big graph single-route routers are named on hover (or when zoomed in)
     ctx.fillText(n.label.length > 26 ? n.label.slice(0, 25) + '…' : n.label, x, y + (n.r - 8) * z.k);
-    if (n.sub && n.kind !== 'router') { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(n.sub, x, y + 13); }
+    if (n.sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(n.sub, x, y + 13); }
   }
   for (const d of [...S.devices.values(), internetNode]) {
     if (d.x == null) continue;

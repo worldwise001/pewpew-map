@@ -100,11 +100,11 @@ function homePath(da, db, gw) { // node sequence a packet takes on the home grap
   return out;
 }
 // The way out of the house, past the gateway: the routers seen on the saved traces (ispRouterGraph), one node per router, joined
-// as the hops were seen, then the handoff groups. They are ordinary nodes of the force simulation (draggable, pushed apart
+// as the hops were seen, then one Internet end per distinct exit. They are ordinary nodes of the force simulation (draggable, pushed apart
 // like the rest), with a soft pull along the way from the gateway to the Internet node, deeper hops further along, and links
 // that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
-const ISP_COLOR = { router: '#5eead4', run: '#64748b', 'exchange': '#c084fc', 'transit': '#60a5fa', 'peer': '#f472b6', 'cloud / CDN': '#fbbf24', 'other': '#94a3b8' };
-const ispRadius = (n) => (n.kind === 'run' ? 7 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
+const ISP_COLOR = { router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', exit: '#38bdf8' };
+const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
 function setSimNodes() { sim.nodes([...S.devices.values(), internetNode, ...S.ispNodes]); setSimLinks(); }
 function setSimLinks() { sim.force('link').links([...S.devLinks.values(), ...S.ispLinks]); }
 function rebuildIspNodes() {
@@ -114,7 +114,7 @@ function rebuildIspNodes() {
   if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispSig = ''; setSimNodes(); return; }
   const byId = new Map([['gw', gw], ['internet', internetNode]]);
   const prev = new Map(S.ispNodes.map((n) => [n.key, n]));
-  const span = g.maxDepth + 2;   // depths 1..maxDepth are routers, then the handoffs, then the Internet
+  const span = g.maxDepth + 2;   // depths 1..maxDepth are routers, then the exits
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
@@ -124,7 +124,7 @@ function rebuildIspNodes() {
       x: old ? old.x : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
       vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
     if (old) { o.fx = old.fx; o.fy = old.fy; o.pinned = old.pinned; }   // keeps a drag pin
-    o.color = ISP_COLOR[n.kind === 'handoff' ? n.handoff : n.kind]; o.r = ispRadius(n);
+    o.color = ISP_COLOR[n.kind === 'router' && n.unannounced ? 'unannounced' : n.kind]; o.r = ispRadius(n);
     byId.set(n.id, o); return o;
   });
   S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), source: byId.get(l.a), target: byId.get(l.b), isp: true, dests: l.dests, act: 0 }));
@@ -137,7 +137,7 @@ const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.ge
 function clickIspNode(id) {
   const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
-  openRoutes('home:' + id, [...n.dests], n.kind === 'handoff' ? `handed off to ${n.handoff}` : `through your ISP's router ${n.label}${n.sub ? ' · ' + n.sub : ''}`);
+  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label} (leaving ${n.from === 'gw' ? 'the gateway' : 'via ' + (S.ispNodes.find((x) => x.key === n.from)?.label || 'your ISP')})` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`);
 }
 function devLink(a, b, pair) {
   if (!a || !b || a === b) return null;
