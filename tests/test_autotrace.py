@@ -12,6 +12,10 @@ class FakeLookups:
         self.running = {}
         self.started = []
         self.recent = set(recent)
+        self.empty = set()
+
+    def last_trace_empty(self, ip):
+        return ip in self.empty
 
     def traced_recently(self, ip, max_age):
         return ip in self.recent
@@ -179,3 +183,14 @@ class RefreshAllTest(unittest.TestCase):
         t = autotrace.AutoTracer(FakeLookups(), burst=0)
         self.assertEqual(t.set_refresh(1), 5)
         self.assertEqual(t.set_refresh(10 ** 7), 7 * 24 * 60)
+
+
+class EmptyTraceTest(unittest.TestCase):
+    def test_a_host_whose_trace_came_back_empty_waits_a_day_even_when_busy(self):
+        lk = FakeLookups()
+        t = autotrace.AutoTracer(lk, refresh=3600, active_refresh=600)
+        t.active_ips = {"8.8.8.8"}
+        self.assertEqual(t.refresh_for("8.8.8.8"), 600)
+        lk.empty.add("8.8.8.8")
+        self.assertEqual(t.refresh_for("8.8.8.8"), autotrace.DAY)
+        self.assertEqual(t.refresh_for("1.1.1.1"), 3600)

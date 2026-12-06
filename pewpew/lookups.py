@@ -420,6 +420,11 @@ class Lookups:
         t = self.store.last_trace(ip)
         return bool(t and time.time() - t["started"] < max_age)
 
+    def last_trace_empty(self, ip):
+        """True when the newest saved trace of `ip` has no hops: nothing along the way answered."""
+        t = self.store.last_trace(ip)
+        return bool(t and not t["hops"])
+
     # ------------------------------------------------------------ BGP / peering informed path
     def _annotate_bgp(self, t):
         """Tag hops sitting on an IXP peering LAN, and label each AS boundary with the

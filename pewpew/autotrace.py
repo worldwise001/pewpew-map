@@ -69,7 +69,10 @@ class AutoTracer:
         self.recent = collections.deque(maxlen=8)   # (ip, finished at) of the last traces
 
     def refresh_for(self, ip):
-        """How old a trace may get before this host is traced again: sooner while it has live traffic."""
+        """How old a trace may get before this host is traced again: sooner while it has live traffic, and no
+        sooner than a day when the last trace came back with no hops at all (the host drops probes)."""
+        if self.lookups.last_trace_empty(ip):
+            return max(self.refresh, DAY)
         if self.active_refresh and ip in self.active_ips:
             return min(self.active_refresh, self.refresh)
         return self.refresh
