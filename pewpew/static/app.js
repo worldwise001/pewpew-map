@@ -1725,7 +1725,7 @@ function traceSection(ip) {
           : `<br><span class="tag ix guess"${at} title="both networks are members of this exchange, ${x.km} km from this hop; the path may not use it">likely via ${esc(x.name)}</span>`;
       }).join('');
       const go = g.lat != null ? ` go" data-ll="${g.lon},${g.lat}" title="show on the map` : '';
-      return `<tr class="${h.as_change ? 'asb' : ''}${go}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
+      return `<tr class="${h.as_change ? 'asb' : ''}${go}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span> <span class="tag" data-more-router="${esc(h.ip)}" title="open this router: the traffic through it and its routing peers">details ›</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
         `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>${geoConfNote(h.geo_conf) ? ` <span class="tag geo-guess" title="${esc(geoConfNote(h.geo_conf))}">${h.geo_conf === 'low' ? 'GeoIP guess' : 'GeoIP ~'}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
       '<div class="note">Click a hop to see it on the map. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
@@ -1840,6 +1840,21 @@ function destsThrough(ip) {
   for (const [dest, v] of S.routes) if ((v.hops || []).some((g) => (g || []).some((h) => h.ip === ip))) out.add(dest);
   return out;
 }
+// The routers seen right before and right after one router in saved traceroutes (its observed routing peers),
+// with how many routes showed each. Adjacent means the neighbouring located hop, so it is a guide, not a link list.
+function peersOf(ip) {
+  const before = new Map(), after = new Map();
+  const add = (m, hop) => { if (!hop.ip || hop.ip === ip || hop.private) return; const e = m.get(hop.ip) || { hop, n: 0 }; e.n++; m.set(hop.ip, e); };
+  for (const v of S.routes.values()) {
+    const g = v.hops || [];
+    const i = g.findIndex((grp) => (grp || []).some((h) => h.ip === ip));
+    if (i < 0) continue;
+    for (const h of g[i - 1] || []) add(before, h);
+    for (const h of g[i + 1] || []) add(after, h);
+  }
+  const rows = (m, dir) => [...m.values()].map((e) => ({ dir, ...e })).sort((a, b) => b.n - a.n);
+  return [...rows(before, 'before'), ...rows(after, 'after')];
+}
 // One router: what it is, and the traffic of every host whose path crosses it, both ways.
 async function showRouter(ip) {
   let r = null;
@@ -1847,7 +1862,7 @@ async function showRouter(ip) {
   unselect();
   if (!r) return select(null);
   panelView(() => showRouter(ip));
-  const dests = destsThrough(ip);
+  const dests = destsThrough(ip), peers = peersOf(ip);
   S.sel = { type: 'router', ip, dests };
   const sel = S.sel;
   const g = r.geo || {};
@@ -1868,6 +1883,11 @@ async function showRouter(ip) {
         { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it'], rows: rows.map((x) => ({
           cls: 'go', attrs: ` data-goto="${esc(x.ip)}"`,
           cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…'] })) } },
+        peers.length ? { h: `Routing peers seen in traceroutes (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
+          cls: 'go', attrs: ` data-router="${esc(e.hop.ip)}"`,
+          cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
+            `${e.hop.asn ? `AS${esc(e.hop.asn)} ` : ''}${esc(e.hop.as_name || '')}`, String(e.n)] })) } } : null,
+        peers.length ? { note: '"from" routers appear just before this one on a path to the hosts above, "to" routers just after. Click one to open it.' } : null,
         { note: `Totals since start: ${fmtB(tot[0])} from these hosts, ${fmtB(tot[1])} to them. Hosts are those with a saved traceroute through this router; the map highlights them.` }] }, esc);
   };
   render(null);
@@ -2002,6 +2022,8 @@ $('#panel-body').addEventListener('click', (e) => {
   if (facEl) { showInfraItem({ type: 'fac', i: +facEl.dataset.fac }); return; }
   const ixEl = e.target.closest('[data-ix]');
   if (ixEl) { showInfraItem({ type: 'ix', i: +ixEl.dataset.ix }); return; }
+  const moreEl = e.target.closest('[data-more-router]');
+  if (moreEl) { showRouter(moreEl.dataset.moreRouter); return; }
   const goEl = e.target.closest('tr[data-goto]');
   if (goEl) { select({ type: 'host', ip: goEl.dataset.goto }); return; }
   const routerEl = e.target.closest('tr[data-router]');
