@@ -116,6 +116,15 @@ It shows where each network carried your traffic between cities, as far as your 
 
 Click an edge to centre the map on it and open its panel. The panel shows the network and its AS number, the midpoint's coordinates, the two ends and the routes that use the edge. Click an end to open that place. "More detail" lists the routers at each end and the routing peers: the networks and routers seen just before and after the edge. Click a router for the traffic through it.
 
+## Route bundles
+
+`☰ Route bundles` (in the settings panel) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.
+
+- **Your ISP first.** The network of the first public router that most routes cross is taken as yours, and its bundles lead the list, marked "your ISP". The rest follow by how close to home they sit.
+- **Columns.** Routers in the bundle, the hop range they appear at, their round-trip range, and how many destinations' routes cross them.
+- **Click a row** to fly to the bundle and open its routers.
+- **Limits.** Routers with no network, and private addresses, are left out. A router with no place shows as "unplaced". It needs saved traces (`--auto-trace`), so the demo shows nothing.
+
 ## Busy routes
 
 Off by default. Turn it on with `▬ Busy routes` or `t`; `?trunks=1` forces it on. `☰ Busy route list` (both buttons are in the settings panel) opens the list.

@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -403,4 +403,19 @@ test('trunkStyle: thicker and brighter than backbone edges, growing with route c
   const a = trunkStyle(3, 20), b = trunkStyle(20, 20);
   assert.ok(a.w < b.w && a.alpha < b.alpha);
   assert.ok(a.w > backboneStyle(20, 20).w && b.alpha <= 1 && a.alpha > backboneStyle(20, 20).alpha);
+});
+
+test('bundleRoutes: routers of one network in one city are one bundle, and the home ISP comes first', () => {
+  const bell = (ip, ttl, city) => ({ ip, ttl, asn: 577, as_name: 'Bell', city, cc: 'CA', rtt: ttl });
+  const routes = new Map([
+    ['1.1.1.1', { hops: [[{ ip: '192.168.1.1', private: true, ttl: 1 }], [bell('198.51.100.11', 2, 'Toronto')], [bell('198.51.100.12', 3, 'Toronto')],
+      [{ ip: '9.9.9.9', ttl: 6, asn: 3356, as_name: 'Lumen', city: 'Chicago', cc: 'US', rtt: 20 }]] }],
+    ['2.2.2.2', { hops: [[bell('198.51.100.13', 2, 'Toronto')], [bell('198.51.100.21', 4, 'Montreal')]] }],
+  ]);
+  const { isp, bundles } = bundleRoutes(routes);
+  assert.equal(isp, 577);
+  assert.deepEqual(bundles.map((b) => [b.asn, b.city, b.routers.size, b.dests.size, b.isp]),
+    [[577, 'Toronto', 3, 2, true], [577, 'Montreal', 1, 1, true], [3356, 'Chicago', 1, 1, false]]);
+  assert.deepEqual([bundles[0].ttlMin, bundles[0].ttlMax], [2, 3]);   // the private hop never counts
+  assert.deepEqual(bundleRoutes(new Map()), { isp: null, bundles: [] });
 });

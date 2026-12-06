@@ -248,6 +248,35 @@ function nodeSummary(n, esc) {
   return rows;
 }
 
+// ---- route bundles: the routers of one network in one city, seen across all saved traceroutes. Leaving a house, a dozen
+// routers of the same ISP in the same city read as one way out, so they are listed (and counted) together.
+// routes: Map ip -> {hops: [[{ip, ttl, asn, as_name, city, cc, rtt, private}]]}. Returns {isp, bundles}: `isp` is the home
+// network, the ASN of the first public router most routes cross (null with no routes), and `bundles` lists, first hops first,
+// {key, asn, as_name, city, cc, routers: Map, dests: Set, ttlMin, ttlMax, rttMin, rttMax, isp}.
+function bundleRoutes(routes) {
+  const out = new Map(), firsts = new Map();
+  for (const [dest, v] of routes) {
+    let first = true;
+    for (const g of (v && v.hops) || []) for (const h of g || []) {
+      if (!h || !h.ip || h.private || !h.asn) continue;
+      if (first) { firsts.set(h.asn, (firsts.get(h.asn) || 0) + 1); first = false; }
+      const key = `${h.asn}|${h.city || ''}|${h.cc || ''}`;
+      let b = out.get(key);
+      if (!b) { b = { key, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', routers: new Map(), dests: new Set(),
+        ttlMin: Infinity, ttlMax: -Infinity, rttMin: Infinity, rttMax: -Infinity, isp: false }; out.set(key, b); }
+      b.routers.set(h.ip, h); b.dests.add(dest);
+      if (h.ttl != null) { b.ttlMin = Math.min(b.ttlMin, h.ttl); b.ttlMax = Math.max(b.ttlMax, h.ttl); }
+      if (h.rtt != null) { b.rttMin = Math.min(b.rttMin, h.rtt); b.rttMax = Math.max(b.rttMax, h.rtt); }
+    }
+  }
+  let isp = null, best = 0;
+  for (const [asn, n] of firsts) if (n > best) { best = n; isp = asn; }
+  const bundles = [...out.values()].map((b) => ({ ...b, isp: b.asn === isp,
+    ttlMin: Number.isFinite(b.ttlMin) ? b.ttlMin : null, ttlMax: Number.isFinite(b.ttlMax) ? b.ttlMax : null,
+    rttMin: Number.isFinite(b.rttMin) ? b.rttMin : null, rttMax: Number.isFinite(b.rttMax) ? b.rttMax : null }));
+  bundles.sort((a, b) => (b.isp - a.isp) || ((a.ttlMin ?? 99) - (b.ttlMin ?? 99)) || (b.dests.size - a.dests.size));
+  return { isp, bundles };
+}
 // ---- observed backbone routes: edges inferred from saved traceroutes (not physical fibre paths)
 const llKey = (ll) => (+ll[0]).toFixed(1) + ',' + (+ll[1]).toFixed(1);
 // Great-circle midpoint of two [lon, lat] points (pure; the map's own interpolation gives the same spot).
@@ -359,4 +388,4 @@ function peerNetworks(side) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN };

@@ -1594,6 +1594,7 @@ $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#backbone').addEventListener('click', () => setBackbone(!S.showBackbone));
 $('#trunks').addEventListener('click', () => setTrunks(!S.showTrunks));
 $('#trunk-list').addEventListener('click', () => showTrunks());
+$('#bundles').addEventListener('click', () => showBundles());
 $('#approx').addEventListener('click', showUnknown);
 $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
@@ -2313,6 +2314,36 @@ function showTrunks() {
       all.length > 100 ? { note: `Showing the busiest 100 of ${all.length}.` } : null,
       { note: 'Inferred from traceroutes, as the seen links are: places and the networks seen between them, not cable. "hop" is the median hop number where the pair was crossed (range in brackets). Paths counts saved routes, each once.' }] }, esc);
 }
+// Routers of one network in one city, from every saved traceroute, as one row each. The home network (the one the first
+// public router of most routes belongs to) is the way out of the house, so its bundles come first.
+function showBundles() {
+  unselect();
+  panelView(() => showBundles());
+  S.sel = { type: 'bundles' };
+  const { isp, bundles } = bundleRoutes(S.routes);
+  const ispName = bundles.find((b) => b.isp)?.as_name;
+  const dotFor = (b) => { for (const d of S.hopDots.values()) for (const ip of b.routers.keys()) if (d.routers.has(ip)) return d; return null; };
+  const rng = (lo, hi, f = (x) => x) => lo == null ? '' : lo === hi ? f(lo) : `${f(lo)}–${f(hi)}`;
+  $('#panel').hidden = false;
+  $('#panel-body').innerHTML = panelHtml({
+    title: `${bundles.length} route bundle${bundles.length === 1 ? '' : 's'}`, tag: 'route bundles',
+    sub: isp ? `your network looks like AS${isp}${ispName ? ' ' + ispName : ''}: its routers are the way out of the house` : 'routers of one network in one city',
+    sections: [
+      bundles.length ? { table: { head: ['network', 'city', 'routers', 'hop', 'rtt', 'paths'], rows: bundles.slice(0, 150).map((b) => {
+        const d = dotFor(b);
+        return { cls: 'go', attrs: d ? ` data-bundle="${esc(d.key)}" title="click to fly there and open the routers"` : '',
+          cells: [netLink(b.asn, b.as_name) + (b.isp ? '<div class="ip">your ISP</div>' : ''), esc(b.city ? `${b.city}${b.cc ? ', ' + b.cc : ''}` : 'unplaced'),
+            b.routers.size, esc(rng(b.ttlMin, b.ttlMax)), esc(rng(b.rttMin, b.rttMax, (x) => x.toFixed(1) + ' ms')), b.dests.size] };
+      }) } } : { note: 'No bundles yet: it needs saved traceroutes (background traces).' },
+      bundles.length > 150 ? { note: `Showing the first 150 of ${bundles.length}.` } : null,
+      { note: 'One row per network and city, over every saved traceroute. "paths" counts the destinations whose routes cross it. Placement is each router\'s own (name, exchange or GeoIP), so a hollow dot on the map is still a guess.' }] }, esc);
+}
+document.addEventListener('click', (e) => {
+  const el = e.target.closest('tr[data-bundle]');
+  if (!el || e.target.closest('.asn-link')) return;
+  const d = S.hopDots.get(el.dataset.bundle);
+  if (d) { flyTo(d.ll); showHop(d.key); }
+});
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'trunk-all') return;
   S.trunkAll = e.target.checked; rebuildBackbone(); S.proj.length = 0; showTrunks();
