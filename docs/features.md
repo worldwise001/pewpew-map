@@ -23,7 +23,7 @@ A force-directed graph of LAN devices.
   - The last column holds small squares for where traffic leaves the ISP: exchange, transit, peer, cloud / CDN and other, each with its destination count. These are the same guessed groups as in [Your ISP and where traffic leaves it](#your-isp-and-where-traffic-leaves-it).
   - Links run from the gateway through the ISP nodes and the groups to the Internet node. Nodes and links get brighter and thicker with the recent traffic of the hosts behind them.
   - The nodes sit at fixed places, so the layout doesn't jitter, and LAN devices keep clear of them.
-  - Click an ISP node or a group to open the route chooser for its destinations. Hover for the destination count. Click the Internet node to open the globe.
+  - Click an ISP node or a group to open the route chooser for its destinations. Hover for the destination count. Click the Internet node to open a panel, "Where traffic leaves your ISP", with the same groups (each opens the route chooser) and a "Show on the globe" button. The Home/Internet toggle in the top bar is unchanged.
   - Which ISP it is follows the same rules as the Home panel. The nodes refresh every 15 seconds and when routes load.
 - A device whose MAC has no known vendor shows just the first three octets, such as `a4:83:e7`, under its name, in its tooltip and in the MAC row of its panel. A locally administered MAC (second hex digit of the first octet is 2, 6, a or e: randomised or virtual) gets a lock in front, `🔒 a2:5c:91`, because its prefix does not name a maker. Hover the lock for that explanation. A known vendor shows by name.
 - A device's MAC follows what the packets show. For a local device (this machine, the gateway or a host you own) pewpew reads the source MAC of packets it already sees, with no probing or scanning. A different MAC replaces the current one only after 3 sightings in a row from the same IP, so a single odd packet can't flip it, and the router's MAC never counts as another host's. The vendor comes with the new MAC, and a vendor that arrives late for the same MAC is filled in. When the MAC changes, the device panel gets a "MAC changed" row such as `changed · was 🔒 02:11:22, then a4:83:e7 Acme`, listing up to 3 earlier prefixes, newest first, in the same format. Each host keeps its last 4 MACs. pewpew does not link IPv6 or privacy-rotating addresses by hostname.
@@ -46,6 +46,8 @@ Click anything on the map to open its panel. A host's panel shows:
 - ports, protocols, peers and recent packets, plus Shodan if you enabled it
 
 Every panel has the same header: title, kind, address, coordinates and badges.
+
+In a host's panel, Recent packets is always the last block, below everything else, and sits at the bottom of the panel when the panel is shorter than the window.
 
 Badges are the small chips under the title:
 
@@ -188,7 +190,7 @@ Saved routes (the `r` key, on by default) can be hovered and clicked on the glob
 
 ### Your ISP and where traffic leaves it
 
-The Home panel, the panel of your own machine in the globe and flat views (not in the Home view), shows how your routes leave your ISP. It has three parts and needs saved traceroutes (`--auto-trace`), so the demo shows nothing.
+The Home panel, the panel of your own machine, shows how your routes leave your ISP. It has three parts and needs saved traceroutes (`--auto-trace`), so the demo shows nothing.
 
 - **Your ISP.** Its ASN and name, and how pewpew found it. In order: an ASN you set (`correct…` asks for one, saved in the browser; leave it empty for automatic), then the ASN of this machine's public IP, then the network of the first public router on most saved routes. All of these are guesses, and wrong behind a VPN, CGNAT or hidden hops.
 - **Inside it.** A tree, in path order, of your ISP's own routers, grouped by network and city like [route bundles](#route-bundles), with destination and packet counts. Click a branch to light its routes on the map and open the route chooser. The arrow folds a branch.
