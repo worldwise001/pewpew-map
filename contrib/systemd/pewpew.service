@@ -18,7 +18,7 @@ Wants=network-online.target
 User=pewpew
 EnvironmentFile=-/etc/pewpew.env
 WorkingDirectory=/opt/pewpew
-ExecStart=/usr/bin/python3 /opt/pewpew/server.py \
+ExecStart=/usr/bin/python3 -m pewpew \
     --source flow --listen-port 2055 \
     --bind 0.0.0.0 --port 8765 \
     --mmdb /var/lib/GeoIP/GeoLite2-City.mmdb --mmdb /var/lib/GeoIP/GeoLite2-ASN.mmdb \

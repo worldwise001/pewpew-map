@@ -26,3 +26,7 @@ coverage.xml
 htmlcov/
 .ruff_cache/
 .DS_Store
+
+# packaging
+build/
+*.egg-info/

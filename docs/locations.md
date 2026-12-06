@@ -5,13 +5,13 @@ GeoIP often only knows the country, which puts US addresses on a dot in Kansas. 
 1. **Your hints**: prefixes you pinned with `--hints` (see below).
 2. **Cloud regions**, from the providers' own published IP ranges: AWS, Google Cloud, Oracle, DigitalOcean and Linode. An EC2 address in `us-east-2` goes to Columbus, not to Amazon's HQ or the US centroid.
 3. **CDN and anycast addresses** (CloudFront ranges, Cloudflare, Fastly, public resolvers, big edge networks) go to the PoP that actually serves you. pewpew asks Cloudflare, Fastly and CloudFront which PoP that is.
-4. **Naming schemes** from [hints.json](../hints.json), such as Tailscale DERP relays, Apple edge names and EC2 DNS names. Then airport, CLLI or city codes in reverse-DNS names (`yto20`, `sttlwa01`, `frankfurt`).
+4. **Naming schemes** from [hints.json](../pewpew/hints.json), such as Tailscale DERP relays, Apple edge names and EC2 DNS names. Then airport, CLLI or city codes in reverse-DNS names (`yto20`, `sttlwa01`, `frankfurt`).
 5. **Your own traceroute's** last located hop.
 6. **The RDAP registrant's address**: rough, so it's drawn as a hollow dot.
 
 If none of those work and only the country is known, the host is **not drawn on a fake centroid**. The header shows `◌ N unplaced`; click it (or press `u`) to show those hosts as hollow dots at their country's centre.
 
-**Hints file.** [hints.json](../hints.json) holds general, public facts: which ASNs are CDN edges, naming schemes like `derpN.tailscale.com` = region N, and networks that live in one place. Improvements are welcome as pull requests.
+**Hints file.** [hints.json](../pewpew/hints.json) holds general, public facts: which ASNs are CDN edges, naming schemes like `derpN.tailscale.com` = region N, and networks that live in one place. Improvements are welcome as pull requests.
 
 To correct something specific to your setup without changing the repo, pass your own file in the same schema with `--hints my-hints.json`. For example, to pin where your VPS really is:
 
