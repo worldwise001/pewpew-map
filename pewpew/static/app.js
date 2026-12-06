@@ -2225,15 +2225,15 @@ function loadPorts(sel) {
 }
 // The route chooser: one row per saved route ending at a placed host, most recently heard from first. Hovering a row draws
 // that whole route on the map; choosing it opens the destination's page and its trace.
-function routeChooserHtml(ips) {
+function routeChooserHtml(ips, ttls) {   // ttls: per-route [lo, hi] hop numbers inside the shared stretch, when there is one
   const rows = routeRows(ips, S.routes, S.hosts), now = Date.now() / 1000;
   if (!rows.length) return '<div class="note">no routes to a placed host</div>';
-  return panelHtml({ sections: [{ table: { head: ['destination', 'network', 'hops', 'dir', 'traced', 'seen'], rows: rows.map((r) => {
+  return panelHtml({ sections: [{ table: { head: ['destination', 'network', 'hops', ...ttls ? ['in stretch'] : [], 'dir', 'traced', 'seen'], rows: rows.map((r) => {
     const h = S.hosts.get(r.ip);
     return { cls: 'go', attrs: ` data-node="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open ${esc(r.ip)} and its trace"`, cells: [
       `${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}`,
       r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.asName)}` : '',
-      `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>`, r.inward ? '↙ in' : '↗ out',
+      `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>`, ...ttls ? [ttls.has(r.ip) ? 'hop ' + ttlText(ttls.get(r.ip)) : ''] : [], r.inward ? '↙ in' : '↗ out',
       r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };
   }) } }] }, esc);
 }
@@ -2339,14 +2339,14 @@ function stretchHtml(stretch, ips) {
       .map((r) => `${(r.as_name || '').split(' - ').pop().replace(/,.*$/, '') || 'AS' + r.asn} (AS${r.asn})`);
     return [hopDotLabel(d).split(',')[0], ...nets.length ? [nets.join(' / ')] : []].join(' · ');
   };
-  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div></div>`;
+  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${f.ttl ? `hops ${esc(ttlText(f.ttl))} · ` : ''}${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div></div>`;
 }
 function renderRoutes(sel) {
   if (S.sel !== sel) return;
   S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
-    stretchHtml(sel.stretch, live) + routeChooserHtml(live) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
+    stretchHtml(sel.stretch, live) + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
 }
 $('#panel-body').addEventListener('mouseover', (e) => {
