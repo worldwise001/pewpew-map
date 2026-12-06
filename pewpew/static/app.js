@@ -203,7 +203,9 @@ function label(h) {
 function placeGlobal(h) {
   if (!isRemote(h)) { h.ll = S.home; return; }
   const g = h.geo || {}, rt = S.routes.get(h.ip), last = rt && rt.path[rt.path.length - 1];
-  const rtt = h.pingMs != null ? Math.round(h.pingMs) : null;
+  // a ping, else the round trip our traceroute measured to the host itself
+  const traced = rt && (rt.hops || []).flat().filter((x) => x && x.ip === h.ip && x.rtt != null).map((x) => x.rtt);
+  const rtt = h.pingMs != null ? Math.round(h.pingMs) : traced && traced.length ? Math.round(Math.min(...traced)) : null;
   const sig = JSON.stringify([g.lat, g.lon, g.radius, g.loc_src, g.anycast, g.cdn, g.edge, h.asn && h.asn.asn, rtt, last,
     S.homeSet ? S.home : null]);
   if (h.plSig !== sig) { h.plSig = sig; queuePlacement(h, rtt, last); }
