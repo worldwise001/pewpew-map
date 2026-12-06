@@ -53,6 +53,7 @@ const ANYCAST_ASN = new Set([13335, 209242, 54113, 19281, 3557, 36692]);
 // almost always a PoP near you, not the country's centroid
 // edge/CDN ASNs: the server sends the full list (its defaults + hints.json); cloud *hosting* ASNs are not
 // edges, their VMs are placed by region from the providers' published ranges
+const OWN_DC_ASN = new Set([16509, 14618, 15169, 396982, 8075]);   // AWS, Google, Google Cloud, Microsoft
 let EDGE_ASN = new Set([15169, 32934, 714, 6185, 20940, 16625, 36183]);
 
 const $ = (s) => document.querySelector(s);
@@ -205,7 +206,9 @@ function placeGlobal(h) {
   // our own traceroute to it beats a centroid ("somewhere in the US" is Kansas): use the last hop we could place,
   // even in another country. The host is at least that close to where its path ended, which a country-level
   // GeoIP record can't say.
-  const route = vague && !knownPop && S.routes.get(h.ip);
+  // (not for AWS, Google, Azure: they answer from inside their own datacenters, and the last hop we can place
+  // is a transit router somewhere on the way, not them)
+  const route = vague && !knownPop && !OWN_DC_ASN.has(asn) && S.routes.get(h.ip);
   h.edge = !h.anycast && !route && (!!g.edge || !!g.cdn || (vague && EDGE_ASN.has(asn)));
   h.pop = (h.anycast || h.edge) ? knownPop : null;
   h.locBy = h.pop ? 'pop' : h.anycast ? 'anycast' : route ? 'traceroute' : h.edge ? 'edge' : g.loc_src || 'geoip';
