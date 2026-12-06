@@ -2083,7 +2083,6 @@ function renderHost(d, sel) {
     <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
     ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
     <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
-    ${d.apps?.length ? `<h3>Likely app</h3><div>${appChips(d.apps, esc)}</div>` : ''}
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
     <h3>Talking to <span class="empty">(click to jump)</span></h3>
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
@@ -2091,7 +2090,7 @@ function renderHost(d, sel) {
   $('#panel-body').innerHTML = panelHtml({
     title, tag: roles,   // destination, hop, anycast...: badges by the name
     at: d.node_only ? rtr?.ll || null : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
-    badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges(d.protos, esc)),
+    badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges(d.protos, esc) + (d.apps?.length ? `<div class="bdgs">${appChips(d.apps, esc)}</div>` : '')),
     sections: [{ kv: summary }, { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     ${d.label || d.names.length || d.mac || !d.node_only ? '<h3>Identity</h3>' : ''}<dl class="kv">
@@ -2143,6 +2142,8 @@ function showHop(key) {
   if (!d) return select(null);
   panelView(() => showHop(key));
   S.sel = { type: 'hop', key };
+  const hopSel = S.sel;
+  loadPorts({ ips: [...d.dests] }, () => { if (S.sel === hopSel) showHop(key); });   // the likely-app column of the routes below
   const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
@@ -2218,13 +2219,13 @@ function openNode(ip) { selectIp(ip); }
 // Everything drawn at one spot: the panel lists each destination there, busiest first when opened.
 // The order then stays put (newcomers go last) so rows don't jump under the pointer.
 // The ports each host at a spot was reached on, with whether they were encrypted: asked for the hosts listed, once every 10 s.
-function loadPorts(sel) {
+function loadPorts(sel, again = renderPlace) {
   const stale = sel.ips.filter((ip) => !S.portsOf.has(ip) || Date.now() - S.portsOf.get(ip).at > 10000).slice(0, 200);
   if (!stale.length || sel.portsAsked && Date.now() - sel.portsAsked < 3000) return;
   sel.portsAsked = Date.now();
   api('/api/through?ips=' + stale.map(encodeURIComponent).join(',')).then((t) => {
     for (const ip of stale) S.portsOf.set(ip, { at: Date.now(), ports: (t[ip] || {}).ports || [], apps: (t[ip] || {}).apps || [] });
-    renderPlace(sel);
+    again(sel);
   }).catch(() => {});
 }
 // The route chooser: one row per saved route ending at a placed host, most recently heard from first. Hovering a row draws
@@ -2232,10 +2233,11 @@ function loadPorts(sel) {
 function routeChooserHtml(ips, ttls) {   // ttls: per-route [lo, hi] hop numbers inside the shared stretch, when there is one
   const rows = routeRows(ips, S.routes, S.hosts), now = Date.now() / 1000;
   if (!rows.length) return '<div class="note">no routes to a placed host</div>';
-  return panelHtml({ sections: [{ table: { head: ['destination', 'network', 'hops', ...ttls ? ['in stretch'] : [], 'dir', 'traced', 'seen'], rows: rows.map((r) => {
+  const appOf = (ip) => S.portsOf.get(ip)?.apps || [], withApps = rows.some((r) => appOf(r.ip).length);   // the app column appears once any destination has a guess
+  return panelHtml({ sections: [{ table: { head: ['destination', ...withApps ? ['likely app'] : [], 'network', 'hops', ...ttls ? ['in stretch'] : [], 'dir', 'traced', 'seen'], rows: rows.map((r) => {
     const h = S.hosts.get(r.ip);
     return { cls: 'go', attrs: ` data-node="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open ${esc(r.ip)} and its trace"`, cells: [
-      `${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}`,
+      `${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}`, ...withApps ? [appChips(appOf(r.ip), esc, 1)] : [],
       r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.asName)}` : '',
       `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>`, ...ttls ? [ttls.has(r.ip) ? 'hop ' + ttlText(ttls.get(r.ip)) : ''] : [], r.inward ? '↙ in' : '↗ out',
       r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };
@@ -2349,6 +2351,7 @@ function renderRoutes(sel) {
   if (S.sel !== sel) return;
   S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
+  loadPorts({ ips: live }, () => renderRoutes(sel));   // the likely-app column, from /api/through
   $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
     stretchHtml(sel.stretch, live) + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
