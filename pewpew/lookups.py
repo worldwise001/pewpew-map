@@ -397,7 +397,10 @@ class Lookups:
             # a trace that placed nothing (every hop timed out or has no place) is still a finished trace: the host
             # joins home directly, rather than looking as if it had never been traced
             chain = self.hop_chain(hops)
-            out[ip] = dict(r, at=started, full=self.full_path(hops), chain=chain) if r else {"path": [], "hops": [], "tail": len(hops), "at": started, "full": [], "chain": chain}
+            if r:
+                out[ip] = dict(r, at=started, full=self.full_path(hops), chain=chain)
+            else:
+                out[ip] = {"path": [], "hops": [], "tail": len(hops), "at": started, "full": [], "chain": chain}
         return out
 
     @staticmethod
