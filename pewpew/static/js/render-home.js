@@ -38,7 +38,7 @@ function drawHome(now, k) {
       ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 4, 0, 7); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', n.x, n.y + 1); ctx.textAlign = 'left';
     }
-    if (n.kind === 'run') { ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    if (n.kind === 'run' || n.kind === 'more') { ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
   }
   for (const d of [...S.devices.values(), ...legacyNet()]) {
     if (d.x == null) continue;
@@ -66,10 +66,8 @@ function drawHome(now, k) {
 }
 function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  const crowded = S.ispNodes.length > 24 && z.k < 1.5;   // in a big graph the small routers are named on hover (or when zoomed in)
   for (const n of S.ispNodes) {   // a white title (the network, or the address alone) over a grey address; clouds above their leaf, hops beside the trunk
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y, r = (n.r + 3) * z.k;
-    if (n.kind === 'router' && n.dests.size < (S.ispNodes.length > 40 ? 12 : 5) && crowded) continue;
     const cut = (t) => (t.length > 30 ? t.slice(0, 29) + '…' : t);
     const main = cut(n.label), sub = cut(n.sub || '');
     const draw = (str, px, py, big) => {
@@ -83,6 +81,11 @@ function drawHomeLabels(z) {
       ctx.textBaseline = 'bottom'; draw(cut(n.label, 26), 0, -1, true);
       if (sub) { ctx.textBaseline = 'top'; draw(sub, 0, 1, false); }
       ctx.restore(); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+    } else if (n.layered || n.kind === 'more') {   // a router of an expanded step: under its node, short enough for its row
+      const cut2 = (t) => (t.length > 15 ? t.slice(0, 14) + '…' : t);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      draw(cut2(n.label), x, y + r + 2, true);
+      if (n.sub) draw(cut2(n.sub), x, y + r + 14, false);
     } else {   // beside the node, alternating right and left by level so a vertical trunk keeps its labels apart
       const right = n.kind === 'wan' || n.lv % 2 === 1;
       ctx.textAlign = right ? 'left' : 'right'; ctx.textBaseline = 'middle';
@@ -109,12 +112,13 @@ function drawProjectiles(now, sk) {
     const p = S.proj[i];
     const t = (now - p.t0) / p.dur;
     if (t >= 1) {
-      if (S.flashes.length < 400) S.flashes.push({ p, t0: now, color: p.err === 2 ? '#ef4444' : p.color, big: p.err === 2 });
+      if (S.flashes.length < 400 && p.fade !== 'out') S.flashes.push({ p, t0: now, color: p.err === 2 ? '#ef4444' : p.color, big: p.err === 2 });
       continue;
     }
     S.proj[w++] = p;
     if (t < 0) continue;
     const direct = p.v === 'g' && !p.path;   // no traceroute path known: a straight guess, drawn dashed and a bit longer
+    const fa = p.fade === 'out' ? Math.min(1, (1 - t) * 4) : p.fade === 'in' ? Math.min(1, t * 4) : 1;   // fades where the route stops being known
     const tail = direct ? 0.3 : 0.14, t0 = Math.max(0, t - tail);
     // sample the tail, plus every hop vertex inside it, so the trail turns sharply at a hop
     // instead of a chord cutting the corner (which reads as the packet curving around it)
@@ -127,7 +131,7 @@ function drawProjectiles(now, sk) {
     for (let j = 1; j < ts.length; j++) {
       const cur = projPos(p, ts[j]), f = tail ? (ts[j] - t0) / tail : 1;
       if (prev[2] && cur[2]) {
-        ctx.strokeStyle = alpha(p.color, 0.15 + 0.7 * f); ctx.lineWidth = (p.size * (0.3 + 0.7 * f)) / sk;
+        ctx.strokeStyle = alpha(p.color, (0.15 + 0.7 * f) * fa); ctx.lineWidth = (p.size * (0.3 + 0.7 * f)) / sk;
         ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(cur[0], cur[1]); ctx.stroke();
       }
       prev = cur;
@@ -138,9 +142,9 @@ function drawProjectiles(now, sk) {
       if (p.path) S.flashes.push({ at: p.path.pts[prev[3]], t0: now, color: p.color, hop: true, p });
       else if (p.nodes) S.flashes.push({ node: p.nodes[prev[3]], t0: now, color: p.color, hop: true, p });
     }
-    if (prev[2]) {
-      ctx.fillStyle = p.err === 2 ? '#fecaca' : '#ffffffdd';
-      ctx.beginPath(); ctx.arc(prev[0], prev[1], (p.size * 0.7) / sk, 0, 7); ctx.fill();
+    if (prev[2] && fa > 0.05) {
+      ctx.globalAlpha = fa; ctx.fillStyle = p.err === 2 ? '#fecaca' : '#ffffffdd';
+      ctx.beginPath(); ctx.arc(prev[0], prev[1], (p.size * 0.7) / sk, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
   }
   S.proj.length = w;

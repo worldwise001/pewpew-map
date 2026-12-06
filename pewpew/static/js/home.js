@@ -135,8 +135,8 @@ function homePath(da, db, gw, rh) { // node sequence a packet takes on the home 
 // as the hops were seen, then one Internet end per distinct exit. They are ordinary nodes of the force simulation (draggable, pushed apart
 // like the rest), with a soft pull along the way from the gateway to the Internet node, deeper hops further along, and links
 // that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
-const ISP_COLOR = { wan: '#94a3b8', router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', exit: '#38bdf8' };
-const ispRadius = (n) => (n.kind === 'run' ? 7 : n.kind === 'wan' ? 11 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
+const ISP_COLOR = { wan: '#94a3b8', router: '#5eead4', unannounced: '#3d8f88', run: '#64748b', more: '#64748b', exit: '#38bdf8' };
+const ispRadius = (n) => (n.kind === 'run' || n.kind === 'more' ? 7 : n.layered ? 5 + Math.min(4, Math.sqrt(n.dests.size) * 0.5) : n.kind === 'wan' ? 11 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
 // Before the ISP graph exists (no ISP known, no saved routes) a lone cloud stands for everything beyond the router.
 const legacyNet = () => (S.ispNodes.length ? [] : [internetNode]);
 function setSimNodes() { sim.nodes([...S.devices.values(), ...legacyNet(), ...S.ispNodes]); setSimLinks(); }
@@ -167,7 +167,7 @@ function fitHome(gw, wan) {
 function rebuildIspNodes() {
   const gw = gatewayDev(), isp = ispChoice();
   let g = null;
-  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 99, [isp.name], true);
+  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 99, [isp.name], { layers: true, cap: 8, toggled: S.ispLayerTog });
   if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispPaths = new Map(); S.ispByKey = new Map(); S.ispSig = ''; setSimNodes(); return; }
   g = addWan(g, S.wan || '');
   S.ispPaths = ispPaths(g);
@@ -178,13 +178,13 @@ function rebuildIspNodes() {
   [internetNode.tx, internetNode.ty] = [ax, ay];
   if (internetNode.x == null) [internetNode.x, internetNode.y] = [ax, ay];   // depths 1..maxDepth are routers, then the exits
   const w0 = S.ispByKey.get('wan'), wanAt = w0 && w0.pinned ? [w0.fx, w0.fy] : wanPos(gw);   // a dragged WAN carries the tree with it
-  const tree = ispTree(g), spots = ispTreeSpots(tree, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 110 : 140, margin: 40, minGap: slantGap(), right: 120 });
+  const spots = ispLayers(g, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 110 : 140, margin: 40, minGap: slantGap(), right: 120 });
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
     const t = Math.min(1, (n.depth + (n.kind === 'wan' ? 0.5 : 0)) / span), old = prev.get(n.id), nb = near.get(n.id);
-    const tn = n.kind === 'wan' ? null : tree.get(n.id), sp = tn ? spots.get(n.id) : null;
-    const o = { ...n, key: n.id, isp: true, depthT: n.depth, tree: !!tn, lv: tn ? tn.level : 0, off: tn ? tn.off : 0, gx: sp ? sp.x - wanAt[0] : null, gy: sp ? sp.y - wanAt[1] : null,   // the spot, relative to WAN
+    const sp = n.kind === 'wan' ? null : spots.get(n.id), tn = sp;
+    const o = { ...n, key: n.id, isp: true, depthT: n.depth, tree: !!tn, lv: n.layer || 0, gx: sp ? sp.x - wanAt[0] : null, gy: sp ? sp.y - wanAt[1] : null,   // the spot, relative to WAN
       tx: gw.fx + (ax - gw.fx) * t + 70, ty: gw.fy + (ay - gw.fy) * t,
       x: old ? old.x : tn && nb ? nb.x : tn ? wanAt[0] : nb ? nb.x + 12 : gw.fx + 30 + Math.random() * 20, y: old ? old.y : tn && nb ? nb.y : tn ? wanAt[1] : nb ? nb.y - 12 : gw.fy + (Math.random() - 0.5) * 20,
       vx: old ? old.vx : 0, vy: old ? old.vy : 0, act: 0 };
@@ -202,6 +202,13 @@ function rebuildIspNodes() {
 }
 setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15000);
 const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };
+S.ispLayerTog = S.ispLayerTog || new Set();   // steps of the ISP stretch flipped from their default (expanded for 2..8 routers, one node above)
+$('#panel-body').addEventListener('click', (e) => {
+  const a = e.target.closest('[data-layer]'); if (!a) return;
+  e.preventDefault(); const L = +a.dataset.layer;
+  if (S.ispLayerTog.has(L)) S.ispLayerTog.delete(L); else S.ispLayerTog.add(L);
+  rebuildIspNodes();
+});
 function clickIspNode(id) {
   const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
   if (n.kind === 'wan') {   // the Home panel, whose ISP sections include where traffic leaves the ISP
@@ -217,12 +224,13 @@ function clickIspNode(id) {
     return rateNote() + '<h3>Through your ISP</h3>' + rows.map((r) => `<div class="note">${r.id ? `last through <b>${esc(r.label)}</b>${r.sub ? ' · ' + esc(r.sub) : ''} <span class="tag">step ${r.steps}</span>` : 'no ISP router seen'}`
       + ` → ${esc(n.label)} · ${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
   } : null;
-  const routers = n.ips && n.ips.length ? () => {   // a grouped step: every router in it, in TTL order, with what passes through it
+  const toggle = n.layer && (n.n > 1 || n.layered || n.kind === 'more') ? () => `<div class="note"><a href="#" data-layer="${n.layer}">${n.layered || n.kind === 'more' ? 'collapse' : 'expand'} step ${n.layer} ${n.layered || n.kind === 'more' ? 'into one node' : 'into its routers'}</a></div>` : () => '';
+  const routers = n.ips && n.ips.length > 1 ? () => {   // a grouped step: every router in it, in TTL order, with what passes through it
     const rows = groupRouters(n.ips, S.routes);
-    return rateNote() + `<h3>${rows.length} router${rows.length === 1 ? '' : 's'} in this step</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
+    return rateNote() + toggle() + `<h3>${rows.length} router${rows.length === 1 ? '' : 's'} in this step</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
       + `${r.city ? esc(r.city) + ' · ' : ''}${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
   } : null;
-  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`, routers || via);
+  openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`, routers || (n.layered ? () => rateNote() + toggle() : via));
 }
 function devLink(a, b, pair) {
   if (!a || !b || a === b) return null;
