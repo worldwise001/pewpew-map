@@ -27,6 +27,7 @@
 | `js/panel-isp.js` | Home / ISP panel, handoffs |
 | `js/panel-spot.js` | routes-out, stretch, spot (stacked) panel |
 | `js/panel-queue.js` | trace queue, switch, topology, `selectIp` |
+| `js/panel-suggest.js` | Suggestions pane |
 | `js/routes.js` | observed backbone routes |
 | `js/boot.js` | startup and timers |
 

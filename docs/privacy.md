@@ -23,6 +23,20 @@ Process names are kept in memory and lost on restart. They are never written to 
 
 pewpew follows a local device's MAC address from the source MAC of packets it already sees. It sends no probes. Each host keeps its last 4 MACs (address, vendor, first and last seen) in memory only. They are lost on restart, never written to the SQLite file, and shown only in the device panel, through `/api/host` (the `macs` field).
 
+## Suggestions
+
+The `✎ Suggestions` pane (`GET /api/suggestions`) lists networks and names the map could not identify well. Nothing is sent automatically, and the page never posts anything. The text in the preview is exactly what the GitHub issue would contain. `Open GitHub issue` opens a prefilled link in a new tab (with `noopener`) for you to submit, and `Copy` puts the text on the clipboard. Both are your own action. Edit the text in the issue before you submit it.
+
+The list holds only:
+
+- a network (ASN and name)
+- a hostname pattern
+- up to 4 public reverse-DNS sample names
+- a count of distinct addresses
+- generic reasons, such as "country-only place"
+
+It never holds IP addresses, packet or byte counts, times, ports, MACs, process names, LAN, own or local names, this machine's addresses (its public IP included), or names read from traffic (SNI, DNS). It cannot show which services you use. Names come only from saved traceroute hops and the reverse-DNS cache. An address spelled out in its own name is masked.
+
 ## Network access
 
 The server listens on `127.0.0.1` only. `--bind` widens that, and pewpew warns when you do so without `--auth`.

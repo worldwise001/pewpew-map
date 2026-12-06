@@ -224,6 +224,17 @@ A busy route (a trunk, in networking terms) is the shared middle of many paths: 
 - **The list.** One row per pair: networks, from → to place, km, saved paths through it (and how many destination networks), and the median hop number where the pair was crossed with its range. Click a row to fly to the pair and open its busiest network's edge panel. "show all edges" lowers the bar from 3 networks to 2.
 - **Same limits as the seen links.** Inferred from traceroutes, not fibre; it needs saved traces (`--auto-trace`), so the demo shows nothing.
 
+## Suggestions
+
+`✎ Suggestions` in the header opens a list of what the map saw but could not identify well, so you can tell the project what it is. It is optional, and nothing is sent unless you send it.
+
+- **What is listed.** Networks and hostname patterns whose hosts are unplaced, placed by country only or by GeoIP alone, anycast or edge hosts with no place, and networks of unknown type. One group per ASN and `*.domain` pattern, the group with the most addresses first, at most 50 groups.
+- **Each group shows** the network (ASN and name), the pattern, up to 4 public reverse-DNS sample names, how many distinct addresses it covers and the generic reasons it was listed.
+- **Make a report.** Tick the groups you want (none are ticked at first) and type what you think each is: city, provider or type. A live preview shows the exact issue text. `Copy` puts it on the clipboard. `Open GitHub issue` opens a prefilled new-issue link on the pewpew-map repository in a new tab, and you submit it yourself. When the text is over 6000 characters the link would be too long, so only `Copy` works: untick some groups.
+- **Where fixes belong.** A hostname pattern or an ASN fact is best added to pewpath's hints: see the [hints format](https://github.com/worldwise001/pewpath/blob/main/docs/hints-format.md).
+
+What the list can hold, and what it never does: [Privacy and security](privacy.md#suggestions).
+
 ## Where the context comes from
 
 Everything in this table is optional. `--offline` turns off everything that goes out to the network.
