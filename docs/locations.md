@@ -43,9 +43,24 @@ Traceroute hops (◆) say in their tooltip how each hop was located.
 For a router, GeoIP is often the owner's registered address (a backbone router named `tor2` "in Florida") or out of date, so pewpew treats it as a weak hint. [pewpath](https://github.com/worldwise001/pewpath) gives every placed hop a confidence:
 
 - **high**: a router name (airport, CLLI or city code), an exchange, a cloud range or a hints rule chose the place, or the name agrees with GeoIP. Drawn as a filled dot or diamond.
-- **low**: plain GeoIP of a router address, with nothing to confirm it. Drawn as a hollow dot or diamond, with a dim, sparse path segment. The tooltip, hop panel and trace table say "GeoIP guess". A spot is hollow only when every router there is low.
+- **medium**: plain GeoIP, but several GeoIP databases agree (within 300 km), or a better-placed hop of the same network (ASN) is nearby. Drawn solid, with a note that a router name has not confirmed it.
+- **low**: plain GeoIP of a router address, with nothing to confirm it, or databases that disagree, or a hop whose ASN differs from the one the database implies for the block. Drawn as a hollow dot or diamond, with a dim, sparse path segment. The tooltip, hop panel and trace table say "GeoIP guess". A spot is hollow only when every router there is low.
 
 A name that clearly says where the router is beats a GeoIP fix more than 150 km away. Round-trip times can still unplace a hop of either kind: two hops cannot be further apart than light in fibre allows for their replies. Hosts you traced to are placed as before.
+
+IPv4 space has been split up and resold, so a registered or GeoIP location often belongs to a previous owner, and neighbouring addresses (even in one /24) can be different networks in different places. Expect registry-derived places (GeoIP, RDAP) to be stale for transferred space. pewpew never infers one address's location from a neighbour or from its covering prefix.
+
+#### Round-trip times
+
+Replies cannot beat light in fibre, so round-trip times reject places and never create them:
+
+- two hops cannot be further apart than their replies allow (always)
+- with a home you set yourself, each hop is also bounded by its own reply time from home (a 5 ms reply is not from London)
+- with `--ping-hosts`, a host's own ping time bounds its GeoIP place the same way ([privacy](privacy.md#active-ping-opt-in))
+
+Only that physical bound is used. On real traces genuine paths reach about 70% of it, so a stretch factor would drop correct hops.
+
+With several GeoIP databases, a spread of more than 300 km makes the place country-level, so it is hidden unless you show approximate hosts; the tooltip says how many databases agreed.
 
 ## Hints file
 

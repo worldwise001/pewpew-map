@@ -29,6 +29,8 @@ Instead of `--mmdb`, you can:
 - put the files in the checkout, next to `server.py`
 - leave them in one of the usual system GeoIP directories, which are checked too
 
+You can give several City databases (for example GeoLite2 and a second provider's file, repeating `--mmdb`). pewpew looks an address up in each; where they agree it is more credible, and where they disagree by more than 300 km the place is not drawn as precise. No database is bundled.
+
 How pewpew improves on plain GeoIP: [locations.md](locations.md).
 
 ## Flags
@@ -37,6 +39,7 @@ How pewpew improves on plain GeoIP: [locations.md](locations.md).
 |---|---|
 | `--watch IP[/LEN][=LABEL]` | your public IPs / DNAT targets (homelab inbound view) |
 | `--bind 0.0.0.0 --auth user:pass` | view from other machines (`--auth` can also come from `$PEWPEW_AUTH`) |
+| `--ping-hosts` | opt in to one active ping per remote host per day, to rule out places a ping time makes impossible (off by default; never with `--demo`/`--offline`; see [privacy](privacy.md)) |
 | `--auto-trace N` | background traceroutes, N at a time (default 2; 0 = off; off with `--demo`/`--offline`) |
 | `--mikrotik URL` | RouterOS REST endpoint for switch topology and hostnames (repeatable) |
 | `--retention 7d` | history kept for `/hits` |

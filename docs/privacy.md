@@ -50,6 +50,22 @@ A traceroute runs when you click a host. pewpew also traces in the background:
 
 pewpew's own probes and the replies from hop routers are left out of the map and totals.
 
+### Active ping (opt-in)
+
+Off unless you pass `--ping-hosts`, and never with `--demo` or `--offline`. With it on, the page may ask the server to ping a remote host it has already seen. Rules:
+
+- three ICMP echo requests per host, and only one probe per host per day: the fastest reply (or "no reply") is cached in the SQLite DB for a day
+- one probe at a time, at least 3 seconds apart, and never for private addresses
+- the server pings only hosts that appeared in your traffic, not arbitrary addresses, and the endpoint needs the `X-Pewpew: 1` header
+- the page only asks about busy hosts that plain GeoIP places precisely, and only when you set home yourself
+- our own echo requests and their replies are left out of the map and totals
+
+A ping time can only rule a place out (a 20 ms reply is not from 6000 km away); it never says where a host is.
+
+### Where home goes
+
+Home stays in your browser. When you set it yourself, the page adds its rounded coordinates (about 10 km) to `/api/trace` and `/api/routes` requests so the server can reject hops that are too far away for their reply time. The server uses them for that request only and stores nothing. A guessed home (timezone, server guess) is never sent.
+
 ## What the browser loads
 
 The browser loads d3 and the world map from jsDelivr.
