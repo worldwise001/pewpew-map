@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, networkKind } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -755,6 +755,11 @@ test('suggestUrl: prefilled new-issue link, none when the text is too long', () 
   const big = suggestIssue(many, pk);
   assert.ok(big.body.length > SUGGEST_MAX_BODY);
   assert.equal(suggestUrl(big), null);
+});
+
+test('destPkts: destinations and packets, thousands separated', () => {
+  assert.equal(destPkts(36, 5394), '36 dest \u00b7 5,394 pkts');
+  assert.equal(destPkts(1, 0), '1 dest \u00b7 0 pkts'); assert.equal(destPkts(4, undefined), '4 dest \u00b7 0 pkts');
 });
 
 test('networkKind / ispRoutes: a network lands in exactly one handoff kind, its cities merged under it', () => {

@@ -39,14 +39,15 @@ function treeRowsHtml(root, limit = 12) {
   walk(root, limit);
   return rows.join('');
 }
+// The handoff groups, each with every network under it (none cut off), busiest first. The count of destinations and packets comes
+// before the name, so a long network name that gets cut off never hides it.
 function handoffTreeHtml(r, kinds) {
   return kinds.map((k) => {
     const g = r.handoffs.get(k), open = S.treeOpen.has('h:' + k) || !S.treeOpen.has('-h:' + k);
-    return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span>` +
-      `<span class="note"> ${g.dests.size} dest · ${g.pk.toLocaleString()} pkts</span></div>` +
-      (open ? g.nets.slice(0, 10).map((n) => `<div class="tnode" style="padding-left:14px"><span class="ttog">·</span><span class="tbr" data-handoff="${esc(n.id)}">` +
-        `<span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span>` +
-        `<span class="note"> ${n.dests.size} dest</span></div>`).join('') + (g.nets.length > 10 ? `<div class="note" style="padding-left:14px">…and ${g.nets.length - 10} more</div>` : '') : '');
+    return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="note">${esc(destPkts(g.dests.size, g.pk))}</span>&nbsp;&nbsp;` +
+      `<span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span></div>` +
+      (open ? g.nets.map((n) => `<div class="tnode" style="padding-left:14px"><span class="ttog">·</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
+        `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span></div>`).join('') : '');
   }).join('');
 }
 // Clicking the Internet node: where traffic leaves the ISP, by what it hands off to; the globe is a button here.
