@@ -67,7 +67,6 @@ function drawHome(now, k) {
 function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   const crowded = S.ispNodes.length > 24 && z.k < 1.5;   // in a big graph the small routers are named on hover (or when zoomed in)
-  const clouds = S.ispNodes.filter((n) => n.kind === 'exit').sort((p, q) => p.x - q.x);
   for (const n of S.ispNodes) {   // a white title (the network, or the address alone) over a grey address; clouds above their leaf, hops beside the trunk
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y, r = (n.r + 3) * z.k;
     if (n.kind === 'router' && n.dests.size < (S.ispNodes.length > 40 ? 12 : 5) && crowded) continue;
@@ -78,10 +77,12 @@ function drawHomeLabels(z) {
       ctx.fillStyle = big ? (n.kind === 'run' ? '#94a3b8' : '#f1f5f9') : '#94a3b8';
       ctx.fillText(str, px, py);
     };
-    if (n.kind === 'exit') {   // above the cloud; alternate clouds ride a line higher so neighbours do not collide
-      const lift = (clouds.indexOf(n) % 2) * 26 * z.k;
-      ctx.textAlign = 'center'; ctx.textBaseline = 'bottom';
-      draw(sub || main, x, y - r - 2 - lift, !sub); if (sub) draw(main, x, y - r - 14 - lift, true);
+    if (n.kind === 'exit') {   // read upward from just above the cloud: a column no wider than two lines, so neighbours never collide
+      const cut = (t, m) => (t.length > m ? t.slice(0, m - 1) + '…' : t);
+      ctx.save(); ctx.translate(x, y - r - 3); ctx.rotate(-Math.PI / 2); ctx.textAlign = 'left';
+      ctx.textBaseline = 'bottom'; draw(cut(n.label, 26), 0, -1, true);
+      if (sub) { ctx.textBaseline = 'top'; draw(sub, 0, 1, false); }
+      ctx.restore(); ctx.textAlign = 'center'; ctx.textBaseline = 'top';
     } else {   // beside the node, alternating right and left by level so a vertical trunk keeps its labels apart
       const right = n.kind === 'wan' || n.lv % 2 === 1;
       ctx.textAlign = right ? 'left' : 'right'; ctx.textBaseline = 'middle';

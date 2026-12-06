@@ -159,15 +159,15 @@ function fitHome(gw, wan) {
   if (S.homeUserZoom || S.view !== 'home') return;
   const ts = S.ispNodes.filter((n) => n.tree && n.gx != null);
   if (!ts.length) return;
-  const x0 = Math.min(wan[0], ...ts.map((n) => wan[0] + n.gx)) - 80, x1 = Math.max(wan[0], ...ts.map((n) => wan[0] + n.gx)) + 80;
-  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 50, y1 = gw.fy + 200;
+  const x0 = Math.min(wan[0], ...ts.map((n) => wan[0] + n.gx)) - 30, x1 = Math.max(wan[0], ...ts.map((n) => wan[0] + n.gx)) + 30;
+  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 190, y1 = gw.fy + 200;
   const k = Math.max(0.4, Math.min(1, W / (x1 - x0), H / (y1 - y0))), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   d3.select(cv).transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k));
 }
 function rebuildIspNodes() {
   const gw = gatewayDev(), isp = ispChoice();
   let g = null;
-  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 3, [isp.name]);
+  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 99, [isp.name], true);
   if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispPaths = new Map(); S.ispByKey = new Map(); S.ispSig = ''; setSimNodes(); return; }
   g = addWan(g, S.wan || '');
   S.ispPaths = ispPaths(g);
@@ -178,7 +178,7 @@ function rebuildIspNodes() {
   [internetNode.tx, internetNode.ty] = [ax, ay];
   if (internetNode.x == null) [internetNode.x, internetNode.y] = [ax, ay];   // depths 1..maxDepth are routers, then the exits
   const w0 = S.ispByKey.get('wan'), wanAt = w0 && w0.pinned ? [w0.fx, w0.fy] : wanPos(gw);   // a dragged WAN carries the tree with it
-  const tree = ispTree(g), spots = ispTreeSpots(tree, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 50 : 80, margin: 100 });
+  const tree = ispTree(g), spots = ispTreeSpots(tree, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 150 : 200, margin: 40 });
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
