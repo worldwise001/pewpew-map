@@ -58,6 +58,30 @@ function traceSegStyle(a, b, k) {
   return hopIsGuess(a) || hopIsGuess(b) ? { dash: [2 / k, 6 / k], alpha: 0.5 } : { dash: [4 / k, 3 / k], alpha: 1 };
 }
 
+// What the GeoIP databases consulted say about each other: `votes` is geo.geo_votes ([{db, lat, lon}, ...]),
+// `km(a, b)` great-circle km between [lon, lat] points. '' with fewer than two databases.
+function geoVotesNote(votes, km) {
+  if (!votes || votes.length < 2) return '';
+  let spread = 0;
+  for (let i = 0; i < votes.length; i++) for (let j = i + 1; j < votes.length; j++)
+    spread = Math.max(spread, km([votes[i].lon, votes[i].lat], [votes[j].lon, votes[j].lat]));
+  return spread <= 300 ? `${votes.length} GeoIP databases agree`
+    : `${votes.length} GeoIP databases disagree (${Math.round(spread)} km apart): not precise`;
+}
+// Note for a hop panel/tooltip by confidence; '' when it needs none (high, or unknown).
+function geoConfNote(conf) {
+  return conf === 'low' ? GEO_GUESS_NOTE
+    : conf === 'medium' ? 'GeoIP, corroborated by other GeoIP databases or hops of the same network, but not by a router name' : '';
+}
+// Note for the dot standing for these routers: the weakest case that holds for all of them ('' if any is high).
+function hopDotNote(routers) {
+  if (hopDotIsGuess(routers)) return geoConfNote('low');
+  return routers.length && routers.every((r) => r.geo_conf === 'low' || r.geo_conf === 'medium') ? geoConfNote('medium') : '';
+}
+// Query suffix with the user's own home, for the server's round-trip-time bound on each hop. A guessed home
+// (timezone, server's guess) is never sent: it would wrongly reject good hops.
+const homeQuery = (homeSet, home) => homeSet && home ? `&lat=${home[1]}&lon=${home[0]}` : '';
+
 // Place panel order: the list is busiest-first when opened, then stays put; newcomers at the same spot go last.
 function placeOrder(ips, cluster) {
   for (const h of cluster) if (!ips.includes(h.ip)) ips.push(h.ip);
@@ -87,4 +111,4 @@ function createPanelNav(limit = 30) {
 }
 
 if (typeof module !== 'undefined') module.exports = { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle };
+  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery };

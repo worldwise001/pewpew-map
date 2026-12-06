@@ -1,6 +1,6 @@
 /* pewpew — live network map. Canvas renderer: home LAN graph, 3D globe, flat world map. */
 'use strict';
-// Pure helpers (zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav, hopIsGuess, traceSegStyle) live in lib.js,
+// Pure helpers (zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav, hopIsGuess, traceSegStyle, geoVotesNote, homeQuery) live in lib.js,
 // loaded first by index.html and exercised by tests/js.
 
 // ------------------------------------------------------------------ colour modes
@@ -458,6 +458,7 @@ function setHome(ll, src, persist) {
   S.homeSrc = src;
   S.homeSet = src === 'set by you' || src === 'your location';
   if (persist) save('home', S.home);
+  if (S.homeSet && S.traces) { S.traces.clear(); loadRoutes(); }   // the round-trip-time bound depends on where home is
   for (const h of S.hosts.values()) { if (!isRemote(h)) h.ll = S.home; else placeGlobal(h); }
   [homeNode.gx, homeNode.gy] = flat(S.home); updateHint();
 }
@@ -481,7 +482,7 @@ async function loadPops() {
 }
 async function loadRoutes() {
   try {
-    const r = await (await fetch('/api/routes')).json();
+    const r = await (await fetch('/api/routes?' + homeQuery(S.homeSet, S.home).slice(1))).json();
     S.routes.clear(); S.routes24.clear(); S.hopDots.clear();
     for (const [ip, v] of Object.entries(r)) {
       S.routes.set(ip, v);
@@ -761,7 +762,7 @@ function locTag(h) {
     case 'asn': return ['ASN', "network's only site (hints file)"];
     case 'country': return ['≈country', 'country only (GeoIP)'];
     default: return +g.radius >= 500 || g.lat == null ? ['≈country', 'country only (GeoIP)']
-      : ['GeoIP', `GeoIP${g.radius ? ' ±' + g.radius + ' km' : ''}`];
+      : ['GeoIP', `GeoIP${g.radius ? ' ±' + g.radius + ' km' : ''}${geoVotesNote(g.geo_votes, (a, b) => d3.geoDistance(a, b) * 6371) ? ' · ' + geoVotesNote(g.geo_votes, (a, b) => d3.geoDistance(a, b) * 6371) : ''}`];
   }
 }
 
@@ -1262,7 +1263,7 @@ cv.addEventListener('mousemove', (e) => {
       html = `<b>${esc(hopDotLabel(d))}</b> · traceroute hop<br>` + rs.slice(0, 3).map((r) =>
         `<span class="ip">${esc(r.name || r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}</span>`).join('<br>') +
         `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => r.geo_src || 'geoip'))].join(', '))}</span>` +
-        (hopDotIsGuess(rs) ? `<br><span class="ip guess">${esc(GEO_GUESS_NOTE)}</span>` : '') +
+        (hopDotNote(rs) ? `<br><span class="ip guess">${esc(hopDotNote(rs))}</span>` : '') +
         `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
     }
   }
@@ -1403,7 +1404,7 @@ function loadExtras(ip) {
     S.ipinfo.set(ip, { loading: true });
     api(`/api/ipinfo?ip=${encodeURIComponent(ip)}`).then((d) => S.ipinfo.set(ip, d)).catch(() => S.ipinfo.delete(ip));
   }
-  if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); });
+  if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}${homeQuery(S.homeSet, S.home)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); });
 }
 async function refreshPanel() {
   const sel = S.sel; if (!sel) return;
@@ -1419,7 +1420,7 @@ async function refreshPanel() {
     return;
   }
   const tr = sel.type === 'host' ? S.traces.get(sel.ip) : null;
-  if (tr && tr.status === 'running') { try { S.traces.set(sel.ip, await api(`/api/trace?ip=${encodeURIComponent(sel.ip)}`)); } catch { /* keep last */ } }
+  if (tr && tr.status === 'running') { try { S.traces.set(sel.ip, await api(`/api/trace?ip=${encodeURIComponent(sel.ip)}${homeQuery(S.homeSet, S.home)}`)); } catch { /* keep last */ } }
   if (id !== panelReq || S.sel !== sel) return;
   if (d.error) { $('#panel-body').innerHTML = `<div class="empty">${esc(d.error)} (it may have aged out)</div>`; return; }
   const scroll = $('#panel').scrollTop;
@@ -1543,7 +1544,7 @@ function traceSection(ip) {
       }).join('');
       const go = g.lat != null ? ` go" data-ll="${g.lon},${g.lat}" title="show on the map` : '';
       return `<tr class="${h.as_change ? 'asb' : ''}${go}"><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
-        `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>${hopIsGuess(h) ? ` <span class="tag geo-guess" title="${esc(GEO_GUESS_NOTE)}">GeoIP guess</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
+        `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>${geoConfNote(h.geo_conf) ? ` <span class="tag geo-guess" title="${esc(geoConfNote(h.geo_conf))}">${h.geo_conf === 'low' ? 'GeoIP guess' : 'GeoIP ~'}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
       '<div class="note">Click a hop to see it on the map. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
   } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
@@ -1640,7 +1641,7 @@ function showHop(key) {
     ${rs.map((r) => `<tr><td>${esc(r.ttl ?? '')}</td><td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}</td>
       <td>${r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}</td><td>${r.rtt != null ? esc(r.rtt) + ' ms' : ''}</td></tr>`).join('')}</table>
     <div class="sub">located by ${esc([...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', '))}</div>
-    ${hopDotIsGuess(rs) ? `<div class="note guess">${esc(GEO_GUESS_NOTE)}.</div>` : ''}
+    ${hopDotNote(rs) ? `<div class="note guess">${esc(hopDotNote(rs))}.</div>` : ''}
     <h3>On the path to</h3><div class="chips">${[...d.dests].map((ip) => `<span class="chip" data-goto="${esc(ip)}">${esc(S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip)}</span>`).join('')}</div>`;
   $('#panel-body').querySelectorAll('[data-goto]').forEach((el) => el.addEventListener('click', () => select({ type: 'host', ip: el.dataset.goto })));
 }
@@ -1737,7 +1738,7 @@ $('#panel-body').addEventListener('click', (e) => {
     const ip = S.sel.ip;
     if (act.dataset.act === 'trace') {
       S.traces.set(ip, { status: 'running', hops: [], started: Date.now() / 1000 });
-      api(`/api/trace?ip=${encodeURIComponent(ip)}&start=1`).then((t) => S.traces.set(ip, t.error ? { status: 'error', error: t.error, hops: [] } : t));
+      api(`/api/trace?ip=${encodeURIComponent(ip)}&start=1${homeQuery(S.homeSet, S.home)}`).then((t) => S.traces.set(ip, t.error ? { status: 'error', error: t.error, hops: [] } : t));
       setTimeout(loadRoutes, 20000); setTimeout(loadRoutes, 45000);
     } else if (act.dataset.act === 'shodan') {
       S.shodan.set(ip, { loading: true });

@@ -3,7 +3,7 @@
 const test = require('node:test');
 const assert = require('node:assert/strict');
 const { zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle } = require('../../pewpew/static/lib.js');
+  GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -111,4 +111,34 @@ test('traceSegStyle: a segment touching a guessed hop is dim and sparse, scaled 
   assert.deepEqual(traceSegStyle(null, { ip: 'x', ttl: '★' }, 1), { dash: [4, 3], alpha: 1 });
   assert.deepEqual(traceSegStyle(hi, lo, 2), { dash: [1, 3], alpha: 0.5 });
   assert.deepEqual(traceSegStyle(lo, null, 1), { dash: [2, 6], alpha: 0.5 });
+});
+
+test('geoVotesNote: agreement or spread between GeoIP databases', () => {
+  const km = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 100;   // 1 degree = 100 km in this fake plane
+  assert.equal(geoVotesNote(undefined, km), '');
+  assert.equal(geoVotesNote([{ lon: 0, lat: 0 }], km), '');
+  assert.equal(geoVotesNote([{ lon: 0, lat: 0 }, { lon: 1, lat: 1 }], km), '2 GeoIP databases agree');
+  assert.match(geoVotesNote([{ lon: 0, lat: 0 }, { lon: 5, lat: 0 }, { lon: 0, lat: 1 }], km), /3 GeoIP databases disagree \(510 km apart\)/);
+});
+
+test('geoConfNote: only low and medium need a note', () => {
+  assert.equal(geoConfNote('low'), GEO_GUESS_NOTE);
+  assert.match(geoConfNote('medium'), /corroborated/);
+  assert.equal(geoConfNote('high'), '');
+  assert.equal(geoConfNote(undefined), '');
+});
+
+test('homeQuery: only a home the user set is sent', () => {
+  assert.equal(homeQuery(true, [-122.4, 37.8]), '&lat=37.8&lon=-122.4');
+  assert.equal(homeQuery(false, [-122.4, 37.8]), '');
+  assert.equal(homeQuery(true, null), '');
+});
+
+test('hopDotNote: low if all are low, medium if none is high, nothing otherwise', () => {
+  const lo = { geo_conf: 'low' }, me = { geo_conf: 'medium' }, hi = { geo_conf: 'high' };
+  assert.equal(hopDotNote([lo, lo]), GEO_GUESS_NOTE);
+  assert.match(hopDotNote([lo, me]), /corroborated/);
+  assert.equal(hopDotNote([me, hi]), '');
+  assert.equal(hopDotNote([{}]), '');
+  assert.equal(hopDotNote([]), '');
 });
