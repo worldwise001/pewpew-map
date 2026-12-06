@@ -26,6 +26,9 @@ class HostnameTest(unittest.TestCase):
         self.assertIsNone(self.city("chi-bb2-link.ip.twelve99.net", "SE"))
         # Akamai's "icn" is a network name, not Seoul; the numbered "for01" wins
         self.assertEqual(self.city("ae5.r01.for01.icn.netarch.akamai.com"), "Fortaleza")
+        # numbered short city codes are site codes and stand alone (Hurricane Electric's Toronto)
+        self.assertEqual(self.city("port-channel1.core2.tor1.he.net"), "Toronto")
+        self.assertIsNone(self.city("tor.example.net"))
 
     def test_registrable_domain_ignored_and_misc(self):
         self.assertIsNone(self.city("www.paris.com"))   # the domain itself says nothing about location
