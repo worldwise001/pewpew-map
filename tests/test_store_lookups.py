@@ -86,8 +86,8 @@ class LookupsTest(unittest.TestCase):
         h = refine_hop_geo({"name": "po4.yto20-0100-0002-01sw.ntwk.msn.net",
                             "geo": {"lat": 51.5, "lon": -0.1, "radius": 1000, "cc": "GB"}})
         self.assertEqual((h["geo"]["city"], h["geo_src"]), ("Toronto", "IATA code"))
-        precise = refine_hop_geo({"name": "lax1.example.net",
-                                  "geo": {"lat": 1, "lon": 2, "radius": 10, "city": "Somewhere"}})
+        precise = refine_hop_geo({"name": "lax1.example.net",   # a precise fix that agrees with the name stays
+                                  "geo": {"lat": 34.0, "lon": -118.3, "radius": 10, "city": "Somewhere"}})
         self.assertEqual(precise["geo_src"], "geoip")
         self.assertEqual(refine_hop_geo({"name": "", "geo": {}})["geo_src"], "geoip")
 

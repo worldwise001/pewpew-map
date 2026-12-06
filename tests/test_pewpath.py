@@ -36,6 +36,20 @@ class HopPlacementTest(unittest.TestCase):
                                          ix={"name": "DE-CIX Frankfurt", "city": "Frankfurt", "country": "DE"}))
         self.assertEqual(h["geo_src"], "geoip")
 
+    def test_a_strong_name_beats_a_precise_but_wrong_geoip_fix(self):
+        from pewpew import hints
+        hints.load()
+        name = "hundredgige0-0-0-7.core3.tor2.he.net"
+        lauderdale = {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}
+        h = pewpath.refine_hop_geo(hop(9, name=name, geo=dict(lauderdale)))
+        self.assertEqual((h["geo"]["city"], h["geo"]["cc"]), ("Toronto", "CA"))
+        # agreeing, trusted-source and weak-name cases leave GeoIP alone
+        near = {"lat": 43.7, "lon": -79.4, "radius": 5, "cc": "CA", "city": "North York"}
+        self.assertEqual(pewpath.refine_hop_geo(hop(9, name=name, geo=dict(near)))["geo_src"], "geoip")
+        self.assertEqual(pewpath.refine_hop_geo(hop(9, name=name, geo=dict(lauderdale, loc_src="hint")))["geo_src"], "geoip")
+        weak = pewpath.refine_hop_geo(hop(9, name="chi-bb2.example.net", geo=dict(lauderdale)))
+        self.assertEqual(weak["geo"]["city"], "Fort Lauderdale")
+
     def test_he_site_codes(self):
         from pewpew import hints
         hints.load()
