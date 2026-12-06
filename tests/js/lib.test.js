@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -987,4 +987,13 @@ test('ispLayers: rows stacked upward by step and centred on the trunk, routers o
   assert.equal(sp2.get('r:a').x, sp.get('r:a').x);
   assert.equal(sp2.get('r:d').y, sp.get('r:d').y);
   assert.deepEqual([...ispLayers(mk(), { x: 400, y: 600 }, 400, { w: 800, top: 40, margin: 40, minGap: 34 })], [...sp]);   // same graph, same spots
+});
+
+test('knownPath: home then every placed hop; never the placeholder; null when nothing was placed', () => {
+  const H = [0, 0], A = [1, 1], B = [2, 2];
+  assert.deepEqual(knownPath(H, { full: [A, B], path: [A] }), [H, A, B]);   // the full path wins
+  assert.deepEqual(knownPath(H, { path: [A, UNLOCATED, B] }), [H, A, B]);
+  assert.equal(knownPath(H, { path: [], full: [] }), null);
+  assert.equal(knownPath(H, { path: [UNLOCATED] }), null);
+  assert.equal(knownPath(H, null), null);
 });

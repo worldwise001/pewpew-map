@@ -10,6 +10,9 @@ function linkFor(s, d) {
 const colorOf = (e) => (MODES[S.mode].classes[MODES[S.mode].key(e)] || ['#94a3b8'])[0];
 const hiddenNow = (e) => !!(S.hidden[S.mode] || []).includes(MODES[S.mode].key(e));
 
+// Counts of what happened to each event, readable as pewDebug in the console (pewDebug.reset() clears them).
+const pewDebug = window.pewDebug = { reset() { for (const k of Object.keys(this)) if (typeof this[k] === 'number') this[k] = 0; } };
+const dbg = (k) => { pewDebug[k] = (pewDebug[k] || 0) + 1; };
 let lastStats = null, statT = performance.now(), inCount = 0;
 function onBatch(msg) {
   for (const m of msg.meta) upsertHost(m);
@@ -20,7 +23,8 @@ function onBatch(msg) {
   for (const [s, d, cat, n, bytes, tr, enc, err, dir, cast] of msg.ev) {
     const e = { s, d, cat, n, bytes, tr, enc, err, dir, cast: cast || 'u' };
     const hs = S.hosts.get(s), hd = S.hosts.get(d);
-    if (!hs || !hd) continue;
+    dbg('events');
+    if (!hs || !hd) { dbg('drop:no host record'); continue; }
     const inbound = dir === 'in' || dir === 'scan';
     if (inbound) { inCount += n; (isRemote(hs) ? hs : hd).inb += n; }
     else if (dir === 'out') { const r = isRemote(hs) ? hs : isRemote(hd) ? hd : null; if (r) r.outb = (r.outb || 0) + n; }
@@ -37,8 +41,8 @@ function onBatch(msg) {
     const ds = devOf(s), dd = devOf(d);
     if (ds) { ds.act += bump; ds.seen = now; } if (dd) { dd.act += bump; dd.seen = now; }
     if (e.cast !== 'u' && ds) { if (!S.groups.has(d)) S.groups.set(d, new Set()); S.groups.get(d).add(ds.key); }
-    if (S.paused || hiddenNow(e) || (S.inboundOnly && !inbound)) continue;
-    if (e.cast !== 'u') { if (S.view === 'home' && ds) fanOut(e, ds, gw, now); continue; }
+    if (S.paused || hiddenNow(e) || (S.inboundOnly && !inbound)) { dbg('drop:paused, hidden class or inbound-only'); continue; }
+    if (e.cast !== 'u') { dbg('multicast/broadcast'); if (S.view === 'home' && ds) fanOut(e, ds, gw, now); continue; }
     S.lastShot = now;
     spawn(e, hs, hd, ds, dd, gw, now);
   }
@@ -54,7 +58,8 @@ function onBatch(msg) {
 
 const MAX_PROJ = 2500;
 function spawn(e, hs, hd, ds, dd, gw, now) {
-  if (S.proj.length > MAX_PROJ) return;
+  dbg('spawn calls');
+  if (S.proj.length > MAX_PROJ) { dbg('drop:too many packets in flight'); return; }
   const count = S.proj.length > MAX_PROJ * 0.6 ? 1 : Math.min(e.n, 4);
   const size = Math.min(3.2, 1.1 + Math.log10(1 + e.bytes / e.n) * 0.55);
   const color = colorOf(e);
@@ -62,14 +67,22 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
     const t0 = now + Math.random() * 110;
     if (S.view === 'global') {
       const rs = isRemote(hs), rd = isRemote(hd);
-      if (rs === rd || !shown(rs ? hs : hd)) return;
-      const known = routeFor(rs ? hs : hd);   // null while untraced, and for a trace that placed nothing
-      if (S.follow && !known) return;   // no packets travel until the route is known: they would cut straight across
+      if (rs === rd) { dbg('drop:local-local or remote-remote'); return; }
+      const target = rs ? hs : hd;
+      let known = routeFor(target), fade = null;   // null while untraced, and for a trace that placed nothing
+      if (!shown(target)) {   // no place of its own: never drawn there. The packet goes as far as the route is known and fades out (or in) at that hop
+        known = knownPath(S.home, savedRoute(target));
+        if (!known) { dbg('drop:no known place and no placed hop'); return; }
+        fade = rs ? 'in' : 'out'; dbg('fading at last placed hop');
+      } else if (S.follow && !known) {
+        if (!savedRoute(target)) { dbg('drop:not traced yet'); return; }   // untraced: no packets travel until the route is known, they would cut straight across
+        dbg('traced, nothing placed: direct arc');   // traced but the trace placed at most one hop: a straight line is all there is to show
+      }
       const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
-      const route = viaCables(known || [S.home, (rs ? hs : hd).ll]);
+      const route = viaCables(known || [S.home, target.ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
         const P = makePath(rs ? route.slice().reverse() : route);
-        S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0 });
+        S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0, fade });
       } else {
         const dist = d3.geoDistance(a, b);
         S.proj.push({ v: 'g', a, b, t0, dur: Math.max(700, Math.min(2000, 600 + dist * 700)), color, size, err: e.err });
@@ -79,6 +92,7 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       if (!nodes) return;
       S.proj.push({ v: 'h', nodes, a: nodes[0], b: nodes[nodes.length - 1], t0, dur: 420 + 260 * (nodes.length - 1), color, size, err: e.err });
     }
+    dbg('packets drawn');
   }
 }
 // Multicast / broadcast: one copy per receiver, travelling sender -> switches -> each receiver.
