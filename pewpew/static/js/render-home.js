@@ -3,7 +3,7 @@
 // Where traffic is flowing now: hosts that were hit recently and the router dots that busy paths cross, as [lon, lat].
 function hotSpots() {
   const out = [];
-  for (const h of S.hosts.values()) if (isRemote(h) && h.ll && h.act > 0.05) out.push(h.ll);
+  for (const h of S.hosts.values()) if (isRemote(h) && isPlaced(h) && h.act > 0.05) out.push(h.ll);
   for (const d of S.hopDots.values()) for (const ip of d.dests) if ((S.hosts.get(ip)?.act || 0) > 0.05) { out.push(d.ll); break; }
   return out;
 }
@@ -29,8 +29,9 @@ function drawHome(now, k) {
     ctx.fillStyle = '#0a1222'; ctx.strokeStyle = n.color; ctx.lineWidth = 2;
     if (n.act > 0.5) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = alpha(n.color, Math.min(0.3, n.act * 0.03)); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3 + Math.min(10, n.act), 0, 7); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#0a1222'; }
     ctx.beginPath();
-    if (n.kind === 'exit') ctx.rect(n.x - 9, n.y - 9, 18, 18); else ctx.arc(n.x, n.y, n.r, 0, 7);
+    ctx.arc(n.x, n.y, n.r, 0, 7);
     ctx.fill(); ctx.stroke();
+    if (n.kind === 'exit') { ctx.fillStyle = n.color; ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☁', n.x, n.y + 1); ctx.textAlign = 'left'; }
     if (n.kind === 'wan') {   // synthetic, not a router: a home glyph in a dashed ring
       ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 4, 0, 7); ctx.stroke(); ctx.setLineDash([]);
       ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', n.x, n.y + 1); ctx.textAlign = 'left';

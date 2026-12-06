@@ -56,12 +56,13 @@ function applyPlacement(h) {
     : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
     : v && v.at ? v.at
     : g.lat != null ? [g.lon, g.lat] : UNLOCATED;
+  if (!isDrawable(base) && !h.pop) h.unknown = true;   // whatever the verdict said, the placeholder is never a place
   h.bkey = base[0].toFixed(1) + ',' + base[1].toFixed(1);   // hosts with the same key stack on one dot; clicking it lists them in the panel
   h.ll = base;
   [h.gx, h.gy] = flat(h.ll);
 }
 // a host the map can show right now: one with an unknown place is never drawn (the "unknown" button lists them)
-const shown = (h) => !h.unknown;
+const shown = (h) => isPlaced(h);
 function upsertHost(m) {
   let h = S.hosts.get(m.ip);
   if (!h) { h = { act: 0, seen: 0, inb: 0 }; S.hosts.set(m.ip, h); }

@@ -3,9 +3,9 @@
 // ------------------------------------------------------------------ traceroute overlay
 function tracePoints(tr) {
   const pts = [{ ll: S.home, hop: null }];
-  for (const h of tr.hops) if (h.geo && h.geo.lat != null) pts.push({ ll: [h.geo.lon, h.geo.lat], hop: h });
+  for (const h of tr.hops) if (h.geo && h.geo.lat != null && isDrawable([h.geo.lon, h.geo.lat])) pts.push({ ll: [h.geo.lon, h.geo.lat], hop: h });
   const tgt = S.hosts.get(tr.ip);
-  if (tgt && tgt.ll && (!pts.length || pts[pts.length - 1].hop?.ip !== tr.ip)) pts.push({ ll: tgt.ll, hop: { ip: tr.ip, ttl: '★' } });
+  if (isPlaced(tgt) && (!pts.length || pts[pts.length - 1].hop?.ip !== tr.ip)) pts.push({ ll: tgt.ll, hop: { ip: tr.ip, ttl: '★' } });
   return pts;
 }
 function drawKeptTraces(k) {

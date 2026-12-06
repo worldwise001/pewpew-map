@@ -514,8 +514,14 @@ function routesNear(polys, px, py, tol, eps = tol / 4) {
   const group = hits.filter((h) => h.d - hits[0].d <= eps).sort((a, b) => b.seen - a.seen || a.d - b.d);
   return { best: group[0], group };
 }
+// ---- where a thing may be drawn. A host with no known place sits at UNLOCATED (a spot in the south Pacific) only so that it has
+// coordinates; it must never be drawn, hit-tested, linked, pinged or animated. isDrawable(ll) is false for no coordinates and for
+// that placeholder (or anything within half a degree of it), isPlaced(h) for a host that is not marked unknown and has a drawable ll.
+const UNLOCATED = [-128, -52];
+const isDrawable = (ll) => Array.isArray(ll) && Number.isFinite(ll[0]) && Number.isFinite(ll[1]) && !(Math.abs(ll[0] - UNLOCATED[0]) < 0.5 && Math.abs(ll[1] - UNLOCATED[1]) < 0.5);
+const isPlaced = (h) => !!h && !h.unknown && isDrawable(h.ll);
 // ---- route chooser. A host is drawable and listable only when it has a place of its own: never a line to an unplaced one.
-const routeHostOk = (h) => !!h && !!h.ll && !h.unknown;
+const routeHostOk = (h) => isPlaced(h);
 // Rows for the chooser, one per route ending at a placed host, most recently heard from first. routes: Map ip -> saved
 // route {hops, at}; hosts: Map ip -> host {ll, unknown, seen, inb, outb, asn}. Counts routers (not the destination itself).
 function routeRows(ips, routes, hosts) {
@@ -656,6 +662,8 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
   return { trunk: sortTree(trunk), handoffs, outside, inside, direct, exits };
 }
 // The network a hop belongs to, as the trace shows it: its AS name, or the registered owner when unannounced.
+// Every hop of a saved route in TTL order: the full chain when the server sent one, else the placed hops.
+const hopSeq = (v) => (v && v.chain && v.chain.length ? v.chain : ((v && v.hops) || []).flat().filter(Boolean));
 const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0] : String(h.owner || h.as_name || ''));
 // The way out of the house as the routers actually seen, for the home view's force graph. One node per router (by IP; one
 // per network and city when a hop has no address), linked in the order the hops were seen, so it is the observed tree of
@@ -669,7 +677,7 @@ const hopNet = (h) => (h.asn ? String(h.as_name || 'AS' + h.asn).split(' - ')[0]
 // 'router'|'run'|'exit', depth, ip, name, net, unannounced, asn, as_name, city, cc, ttls: sorted, dests: Set, pk, label, sub,
 // ids and ips (run), entries (exit: [{ip, name, city, ttls}], where the network was entered)}; link end 'gw' is the gateway. Routes to hosts with no
 // known place are left out (routeHostOk).
-function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3) {
+function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3, names = []) {
   const nodes = new Map(), links = new Map();
   const node = (id, init) => {
     let n = nodes.get(id);
@@ -687,11 +695,17 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     if (!l) { l = { a, b, dests: new Set() }; links.set(k, l); }
     l.dests.add(dest);
   };
-  const ours = (h) => String(h.asn) === String(isp) || (!h.asn && !h.ix);
+  // A hop is the ISP's when its ASN is, when it is unannounced (no ASN, not on an exchange), or when its network name is of the
+  // same family as the ISP's names (the ISP's AS name, and the names of its own announced hops: EXAMPLE-ICN21 ~ Bell Canada).
+  const STOP = new Set(['canada', 'communications', 'network', 'networks', 'internet', 'telecom', 'telecommunications', 'limited', 'services', 'global', 'group', 'company', 'systems', 'america', 'american']);
+  const toks = (s) => (String(s || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter((t) => !STOP.has(t));
+  const fam = new Set(names.flatMap(toks));
+  for (const [, v] of routes) for (const h of hopSeq(v)) if (String(h.asn) === String(isp)) toks(h.as_name).forEach((t) => fam.add(t));
+  const ours = (h) => String(h.asn) === String(isp) || (!h.asn && !h.ix) || toks(`${h.as_name || ''} ${h.owner || ''}`).some((t) => [...fam].some((f) => t.startsWith(f)));
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const w = weightOf(dest) || 0, hs = [];
-    for (const g of (v && v.hops) || []) for (const h of g || []) {
+    for (const h of hopSeq(v)) {
       if (!h || h.private || h.ip === dest || (!h.ip && !(h.asn && h.city))) continue;
       const key = h.ip || `${h.asn}|${h.city}`, last = hs[hs.length - 1];
       if (last && last.key === key) last.ttls.push(h.ttl); else hs.push({ key, h, ttls: [h.ttl] });
@@ -721,7 +735,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     if (n.kind === 'exit') {
       n.depth = maxDepth + 1;
       n.entries = [...n.entries.values()].map((e) => ({ ...e, ttls: [...e.ttls].sort((x, y) => x - y) })).sort((x, y) => (x.ttls[0] ?? 99) - (y.ttls[0] ?? 99));
-      n.label = `Internet · ${n.net}`;
+      n.label = n.net;
       n.sub = `${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}`;
     } else { n.label = n.net || n.ip || `AS${n.asn}`; n.sub = [n.city, n.unannounced ? 'unannounced' : ''].filter(Boolean).join(' · '); }
     n.ttls = [...n.ttls].sort((x, y) => x - y);
@@ -884,6 +898,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 
 // "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
 const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
-if (typeof module !== 'undefined') module.exports = { handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };

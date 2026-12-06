@@ -5,7 +5,7 @@
 // a path you found out about does not disappear because its host went quiet. Shared stretches are drawn once.
 function routePts(ip, v) {   // home, the saved path, then the host's own dot when the path stops short of it
   const pts = [S.home, ...(v.full || v.path)], h = S.hosts.get(ip);
-  if (h?.ll && !h.unknown && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);   // an unplaced host's dot is a placeholder, never a line end
+  if (isPlaced(h) && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);   // an unplaced host's dot is a placeholder, never a line end
   return pts;
 }
 function drawSavedRoutes(k) {

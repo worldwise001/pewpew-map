@@ -49,7 +49,7 @@ function renderHost(d, sel) {
   const packetsHtml = d.node_only ? '' : `<div class="pk-last"><h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}</div>`;   // always the last thing in the panel
   $('#panel-body').innerHTML = panelHtml({
     title, tag: roles,   // destination, hop, anycast...: badges by the name
-    at: d.node_only ? rtr?.ll || null : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
+    at: d.node_only ? rtr?.ll || null : isRemote(d) && isPlaced(hl) && !hl.unplaced ? hl.ll : null,
     badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges(d.protos, esc) + (d.apps?.length ? `<div class="bdgs">${appChips(d.apps, esc)}</div>` : '')),
     sections: [{ kv: summary }, { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}

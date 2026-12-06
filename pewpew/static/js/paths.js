@@ -17,7 +17,7 @@ function routeFor(h) {
   if (!r) return null;
   const pts = [S.home, ...(r.full || r.path)];   // every placed hop, in order: packets follow the traced line
   const last = pts[pts.length - 1];
-  if (!h.unknown && d3.geoDistance(last, h.ll) > 0.004) pts.push(h.ll);  // finish at the target's own dot, unless it has no place
+  if (isPlaced(h) && d3.geoDistance(last, h.ll) > 0.004) pts.push(h.ll);  // finish at the target's own dot, unless it has no place
   return pts.length > 2 ? pts : null;
 }
 function makePath(pts) {

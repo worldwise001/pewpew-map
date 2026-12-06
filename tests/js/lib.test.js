@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, wanSpot, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -678,7 +678,7 @@ test('ispRouterGraph: routers by IP in TTL order, unannounced hops kept, one Int
   assert.ok(has('gw', 'r:192.0.2.1')); assert.ok(has('r:192.0.2.1', 'r:192.0.2.2')); assert.ok(has('r:192.0.2.2', 'r:192.0.2.3'));
   assert.deepEqual(g.nodes.filter((n) => n.kind === 'exit').map((n) => n.id).sort(), ['x:AS64501', 'x:AS64502']);   // one per network, not per exit router
   const xt = byId.get('x:AS64501');
-  assert.equal(xt.label, 'Internet · Transit Alpha (AS64501)'); assert.equal(xt.sub, '3 destinations'); assert.equal(xt.pk, 12);
+  assert.equal(xt.label, 'Transit Alpha (AS64501)'); assert.equal(xt.sub, '3 destinations'); assert.equal(xt.pk, 12);
   assert.deepEqual(xt.ttls, [2, 7, 8]);   // where its hops were seen
   assert.deepEqual(xt.entries.map((e) => [e.ip, e.ttls]), [['192.0.2.80', [2]], ['192.0.2.50', [7]], ['192.0.2.52', [7]]]);   // where it was entered
   assert.ok(has('r:192.0.2.3', 'x:AS64501')); assert.ok(has('gw', 'x:AS64501')); assert.ok(has('r:192.0.2.2', 'x:AS64502'));
@@ -701,6 +701,35 @@ test('ispRouterGraph: a long single-path run collapses until opened, but never a
   const o = ispRouterGraph(routes, hosts, 64500, () => 0, new Set(['r:192.0.2.1']));
   assert.equal(o.nodes.filter((n) => n.kind === 'router').length, 5);
   assert.ok(o.links.find((l) => l.a === 'r:192.0.2.3' && l.b === 'r:192.0.2.4'));
+});
+
+test('ispRouterGraph: the whole saved chain (unannounced ISP ranges, no-replies skipped) leads WAN -> Bell hops in order -> the first network beyond', () => {
+  const chain = [
+    { ttl: 1, ip: '10.0.0.1', private: true },
+    { ttl: 2, ip: '192.0.2.37', owner: 'EXAMPLE-ICN21', city: 'Toronto' },   // unannounced: no ASN
+    { ttl: 5, ip: '192.0.2.59', owner: 'EXAMPLENET-5', city: 'Toronto' },   // 3-4 never replied
+    { ttl: 6, ip: '192.0.2.80', owner: 'EXAMPLE-ICN21', city: 'Toronto' },
+    { ttl: 7, ip: '192.0.2.97', owner: 'EXAMPLENET-5', city: 'Toronto' },
+    { ttl: 8, ip: '198.51.100.130', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US', city: 'Toronto' },
+    { ttl: 9, ip: '198.51.100.86', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US', city: 'Toronto' }];
+  // `hops` holds only what the map could place (here just Hurricane Electric): the graph must use `chain`
+  const route = { chain, hops: [[chain[5]], [chain[6]]] };
+  const routes = new Map([['203.0.113.50', route], ['203.0.113.51', route]]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const g = addWan(ispRouterGraph(routes, hosts, 577, () => 0, new Set(['r:192.0.2.37']), 3, ['BACOM - Bell Canada, CA']), '203.0.113.7');
+  const order = ['gw', 'wan', 'r:192.0.2.37', 'r:192.0.2.59', 'r:192.0.2.80', 'r:192.0.2.97', 'x:AS6939'];
+  for (let i = 1; i < order.length; i++) assert.ok(g.links.find((l) => l.a === order[i - 1] && l.b === order[i]), order[i - 1] + ' -> ' + order[i]);
+  const byId = new Map(g.nodes.map((n) => [n.id, n]));
+  assert.deepEqual(['r:192.0.2.37', 'r:192.0.2.59'].map((k) => [byId.get(k).label, byId.get(k).ip, byId.get(k).unannounced]), [['EXAMPLE-ICN21', '192.0.2.37', true], ['EXAMPLENET-5', '192.0.2.59', true]]);
+  assert.equal(byId.get('x:AS6939').label, 'Hurricane Electric LLC (AS6939)');   // its own routers are not drawn
+  assert.ok(![...byId.keys()].some((k) => k.includes('198.51.100')));
+  // a hop of the ISP's name family that is announced under another ASN still belongs to the chain
+  const other = { chain: [{ ttl: 2, ip: '192.0.2.200', asn: 64999, as_name: 'EXAMPLENET-X - Bell Canada, CA' }, chain[5]] };
+  const g2 = ispRouterGraph(new Map([['203.0.113.52', other]]), new Map([['203.0.113.52', { ll: [1, 1] }]]), 577, () => 0, new Set(), 3, ['BACOM - Bell Canada, CA']);
+  assert.ok(g2.nodes.some((n) => n.id === 'r:192.0.2.200'));
+  // collapsed (3+ same-network hops): the two alternating Bell names break the run, so all four stay
+  const g3 = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 3, ['BACOM - Bell Canada, CA']);
+  assert.equal(g3.nodes.filter((n) => n.kind === 'router').length, 4);
 });
 
 test('ispPaths: each destination\'s nodes in path order, the exit last; a destination outside the graph has none', () => {
@@ -863,4 +892,16 @@ test('handoffEvidence / networkKind: the kind comes with the evidence, the stron
   assert.equal(peer.dests.size, 4);
   assert.equal(peer.nets[0].ev.n, 4); assert.match(peer.nets[0].ev.why, /^4 routers: 2 peer, 2 other\./);   // every row of a network carries the network's evidence
   assert.deepEqual(out.exits.filter((e) => e.dest !== '198.51.100.5').map((e) => e.kind), ['peer', 'peer', 'peer', 'peer']);
+});
+
+test('isDrawable / isPlaced: the unknown-location placeholder is never a place', () => {
+  assert.deepEqual(UNLOCATED, [-128, -52]);
+  assert.equal(isDrawable(UNLOCATED), false); assert.equal(isDrawable([-127.8, -51.7]), false);   // within half a degree of it
+  assert.equal(isDrawable([-128, -51]), true); assert.equal(isDrawable([13.4, 52.5]), true); assert.equal(isDrawable([0, 0]), true);
+  assert.equal(isDrawable(null), false); assert.equal(isDrawable([1]), false); assert.equal(isDrawable([NaN, 1]), false);
+  assert.equal(isPlaced({ ll: [13.4, 52.5] }), true);
+  assert.equal(isPlaced({ ll: [13.4, 52.5], unknown: true }), false);   // marked unknown (an edge box beside home, say)
+  assert.equal(isPlaced({ ll: UNLOCATED }), false); assert.equal(isPlaced({ ll: UNLOCATED, unknown: false }), false);   // even if the flag was lost
+  assert.equal(isPlaced({}), false); assert.equal(isPlaced(undefined), false);
+  assert.equal(routeHostOk({ ll: UNLOCATED }), false);   // one rule for lines, lists and dots
 });

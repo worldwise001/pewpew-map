@@ -47,7 +47,6 @@ const TZ_HOME = {
   'Asia/Tokyo': [139.69, 35.68], 'Asia/Seoul': [126.98, 37.57], 'Asia/Shanghai': [121.47, 31.23],
   'Asia/Singapore': [103.82, 1.35], 'Asia/Kolkata': [77.21, 28.61], 'Australia/Sydney': [151.21, -33.87],
   'Pacific/Auckland': [174.76, -36.85] };
-const UNLOCATED = [-128, -52];
 const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtB = (n) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
