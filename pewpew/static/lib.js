@@ -501,7 +501,44 @@ function sharedStretch(lists) {
   }
   return out;
 }
+// ---- the common routes out from home, as a tree. Each saved route is the sequence of its routers' network+city groups
+// (the grouping bundleRoutes uses: private and unnumbered hops and the destination itself are skipped, a run of the same
+// group counts once); routes with the same start share a branch. Nodes: {id, asn, as_name, city, cc, depth, dests: Set,
+// routers: Set, pk, children}, busiest first (packets, then destinations). Only routes to a placed host count.
+// weightOf(ip) is the packets a destination has exchanged (0 when unknown).
+function routeTree(routes, hosts, weightOf = () => 0) {
+  const root = { id: '', depth: -1, dests: new Set(), routers: new Set(), pk: 0, children: new Map() };
+  for (const [dest, v] of routes) {
+    if (!routeHostOk(hosts.get(dest))) continue;
+    const w = weightOf(dest) || 0;
+    root.dests.add(dest); root.pk += w;
+    let node = root, last = null;
+    for (const g of (v && v.hops) || []) {
+      const h = (g || []).find((x) => x && x.ip && !x.private && x.asn && x.ip !== dest);
+      if (!h) continue;
+      const key = `${h.asn}|${h.city || ''}|${h.cc || ''}`;
+      if (key === last) { node.routers.add(h.ip); continue; }
+      last = key;
+      let c = node.children.get(key);
+      if (!c) { c = { id: node.id ? node.id + '>' + key : key, asn: h.asn, as_name: h.as_name || '', city: h.city || '', cc: h.cc || '', depth: node.depth + 1,
+        dests: new Set(), routers: new Set(), pk: 0, children: new Map() }; node.children.set(key, c); }
+      c.dests.add(dest); c.routers.add(h.ip); c.pk += w;
+      node = c;
+    }
+  }
+  const sort = (n) => { n.children = [...n.children.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size); n.children.forEach(sort); return n; };
+  return sort(root);
+}
+// A node of that tree by its id, or null.
+function treeFind(root, id) {
+  if (!id) return root;
+  let n = root;
+  for (const c of root.children) if (id === c.id || id.startsWith(c.id + '>')) { n = c; break; }
+  if (n === root) return null;
+  while (n.id !== id) { const nx = n.children.find((c) => id === c.id || id.startsWith(c.id + '>')); if (!nx) return null; n = nx; }
+  return n;
+}
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind };

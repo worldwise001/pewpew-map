@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -545,4 +545,21 @@ test('sharedStretch: the segments all routes have in common', () => {
   assert.deepEqual(sharedStretch([[H, A, B, C], [H, A, B, D]]), [[H, A], [A, B]]);
   assert.deepEqual(sharedStretch([[H, A, C], [H, B, D]]), []);
   assert.deepEqual(sharedStretch([]), []);
+});
+
+test('routeTree: routes sharing their first networks share a branch, busiest first, unplaced hosts left out', () => {
+  const hop = (ip, asn, city, extra = {}) => [{ ip, asn, city, cc: 'XX', ...extra }];
+  const mk = (dest, path) => [dest, { hops: [hop('10.0.0.1', null, '', { private: true }), ...path, [{ ip: dest, asn: 64999, city: 'Z' }]] }];
+  const isp = hop('192.0.2.1', 64500, 'Home'), isp2 = hop('192.0.2.2', 64500, 'Home'), a = hop('192.0.2.10', 64501, 'Aville'), b = hop('192.0.2.20', 64502, 'Bville');
+  const routes = new Map([mk('198.51.100.1', [isp, a]), mk('198.51.100.2', [isp2, a]), mk('198.51.100.3', [isp, b]), mk('198.51.100.4', [isp, b]), mk('198.51.100.5', [isp])]);
+  const hosts = new Map(['1', '2', '3', '4'].map((n) => ['198.51.100.' + n, { ll: [1, 1] }]));
+  hosts.set('198.51.100.5', { ll: null, unknown: true });
+  const tree = routeTree(routes, hosts, (ip) => (ip.endsWith('.2') ? 50 : 1));
+  assert.equal(tree.children.length, 1);   // one first-hop group: AS64500 in Home (a run of the same group counts once)
+  const first = tree.children[0];
+  assert.equal(first.dests.size, 4); assert.equal(first.routers.size, 2); assert.equal(first.pk, 53);
+  assert.deepEqual(first.children.map((c) => c.city), ['Aville', 'Bville']);   // Aville carries 51 packets, Bville 2
+  assert.equal(first.children[0].depth, 1);
+  assert.equal(treeFind(tree, first.children[1].id), first.children[1]);
+  assert.equal(treeFind(tree, 'nope'), null);
 });
