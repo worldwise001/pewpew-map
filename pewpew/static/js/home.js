@@ -64,7 +64,7 @@ const homeAnchor = () => [W / 2, EMBED ? 60 : 100];
 // The ISP side is a static tree growing UPWARD from WAN (ispTreeSpots): deeper hops higher, siblings spread sideways, clouds
 // as the leaves at the top. Its nodes are not force-directed: each glides to the spot the layout gives it (gx, gy), so a new
 // node slides things aside instead of jerking them. Only the LAN below the router is simulated.
-const gatewayY = () => Math.max(300, H * 0.62), lanY = () => H * 0.8;
+const gatewayY = () => Math.max(300, H * 0.62), lanY = () => H * 0.76;
 function glideTree() {   // a force: runs every tick, pinning each tree node a step closer to its spot
   const w = S.ispByKey.get('wan');
   if (!w || w.x == null) return;
@@ -160,7 +160,7 @@ function fitHome(gw, wan) {
   const ts = S.ispNodes.filter((n) => n.tree && n.gx != null);
   if (!ts.length) return;
   const x0 = Math.min(wan[0], ...ts.map((n) => wan[0] + n.gx)) - 30, x1 = Math.max(wan[0], ...ts.map((n) => wan[0] + n.gx)) + 150;
-  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 130, y1 = gw.fy + 200;
+  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 130, y1 = gw.fy + 240;
   const k = Math.max(0.4, Math.min(1, W / (x1 - x0), H / (y1 - y0))), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
   d3.select(cv).transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k));
 }
@@ -273,7 +273,7 @@ function keepClear() {
   const floor = w.y + 60;
   for (const d of sim.nodes()) {
     if (d.tree || d.isp || d.fx != null || d.y == null) continue;
-    if (d.y < floor) d.vy += (floor - d.y) * 0.15;
+    if (d.y < floor) { d.y += (floor - d.y) * 0.5; d.vy = Math.max(0, d.vy); }   // a firm floor, so nothing drifts up into the tree
   }
 }
 const sim = d3.forceSimulation([])
