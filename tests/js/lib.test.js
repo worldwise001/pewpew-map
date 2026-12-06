@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, ispOther, addWan, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -731,6 +731,10 @@ test('addWan: the gateway links only to a WAN node, which links to everything th
   assert.equal(addWan(g0).nodes[0].sub, '');   // unknown address: just WAN
   assert.deepEqual(ispPaths(g).get('198.51.100.1'), ['wan', 'r:192.0.2.1', 'x:AS64501']);
   assert.deepEqual(ispPaths(g).get('198.51.100.2'), ['wan', 'x:AS64501']);
+  assert.deepEqual([...ispOther(g)], []);   // both routes reached an exit
+  const inside = new Map([...routes, mk('198.51.100.3', [a])]);
+  const hs = new Map([...inside.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  assert.deepEqual([...ispOther(addWan(ispRouterGraph(inside, hs, 64500)))], ['198.51.100.3']);   // never left the ISP's routers: Other
   const empty = { nodes: [], links: [], maxDepth: 0 };
   assert.equal(addWan(empty), empty);
 });

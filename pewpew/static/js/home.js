@@ -91,7 +91,8 @@ function swPath(a, b) { // BFS over switch-to-switch links
 function ispTail(rh) {
   if (!rh || !S.ispNodes.length) return [internetNode];
   const ns = (S.ispPaths.get(rh.ip) || []).map((k) => S.ispByKey.get(k)).filter(Boolean);
-  return ns.length && ns[ns.length - 1].kind === 'exit' ? ns : ns.length ? [...ns, internetNode] : [];
+  if (!ns.length) return [];
+  return ns[ns.length - 1].kind === 'exit' ? ns : [ns[0], internetNode];   // Other hangs off the WAN node (ns[0])
 }
 function homePath(da, db, gw, rh) { // node sequence a packet takes on the home graph; rh: the remote host, for the way out
   if (!da || !db || da === db) return null;
@@ -153,7 +154,10 @@ function rebuildIspNodes() {
     byId.set(n.id, o); return o;
   });
   S.ispByKey = new Map(S.ispNodes.map((n) => [n.key, n]));
+  S.devLinks.delete([gw.key, internetNode.key].sort().join('|'));   // Other hangs off WAN, not the router
   S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), source: byId.get(l.a), target: byId.get(l.b), isp: true, dests: l.dests, act: 0 }));
+  const wanN = S.ispByKey.get('wan');
+  if (wanN) S.ispLinks.push({ a: wanN, b: internetNode, source: wanN, target: internetNode, isp: true, dests: ispOther(g), act: 0 });
   const sig = S.ispNodes.map((n) => n.key).join('|');
   setSimNodes();
   if (sig !== S.ispSig) { S.ispSig = sig; sim.alpha(Math.max(sim.alpha(), 0.3)); }
@@ -185,14 +189,15 @@ function devLinksFor(l, gw) {
   const ha = S.hosts.get(l.a), hb = S.hosts.get(l.b);
   let path = homePath(devOf(l.a), devOf(l.b), gw, ha && isRemote(ha) ? ha : hb && isRemote(hb) ? hb : null);
   if (!path) return [];
-  path = path.filter((n) => !n.isp);   // the ISP's links glow on their own; only the home side makes device links
+  const viaIsp = path.some((n) => n.isp);
+  path = path.filter((n) => !n.isp && !(viaIsp && n === internetNode));   // the ISP's links glow on their own; only the home side makes device links
   if (path.length < 2) return [];
   const out = [];
   for (let i = 1; i < path.length; i++) out.push(devLink(path[i - 1], path[i], path.length === 2 ? [l.a, l.b] : null));
   return out;
 }
 const sim = d3.forceSimulation([])
-  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? (l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0))) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? 0.3 : l.structural ? 0.35 : 0.12)))
+  .force('link', d3.forceLink([]).id((d) => d.key).distance((l) => (l.isp ? (l.target === internetNode ? 170 : l.target.kind === 'exit' ? 110 : 50 + 10 * Math.min(6, Math.max(l.source.depthT || 0, l.target.depthT || 0))) : l.target === internetNode || l.source === internetNode ? 170 : l.structural ? 90 : 130)).strength((l) => (l.isp ? (l.target === internetNode ? 0.03 : 0.3) : l.structural ? 0.35 : 0.12)))
   .force('ispx', d3.forceX((d) => d.tx ?? 0).strength((d) => (d.tx == null ? 0 : 0.05)))   // a gentle pull of the ISP nodes outward from the gateway, in columns
   .force('ispy', d3.forceY((d) => d.ty ?? 0).strength((d) => (d.ty == null ? 0 : 0.12)))
   .force('charge', d3.forceManyBody().strength(-700).distanceMax(600))

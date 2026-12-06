@@ -21,7 +21,7 @@ function drawHome(now, k) {
   for (const l of S.ispLinks) {   // the way out: thicker with the routes through it, brighter with the traffic of the hosts behind it
     l.act = ispActOf(l.dests);
     ctx.strokeStyle = alpha(l.b === internetNode ? l.a.color : l.b.color, Math.min(0.75, 0.25 + l.act * 0.05));
-    ctx.lineWidth = (1 + Math.min(3, Math.log2(l.dests.size)) * 0.7 + Math.min(2, l.act * 0.15)) / zs(k);
+    ctx.lineWidth = (1 + Math.min(3, Math.log2(Math.max(1, l.dests.size))) * 0.7 + Math.min(2, l.act * 0.15)) / zs(k);
     ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
   }
   for (const n of S.ispNodes) {
