@@ -1571,7 +1571,7 @@ function select(sel) {
 }
 function loadExtras(ip) {
   const h = S.hosts.get(ip);
-  if (routerOf(ip)) loadThrough(ip);
+  loadThrough(ip);   // asks nothing when no saved path crosses it
   if ((!h || isRemote(h)) && S.caps.online && !S.ipinfo.has(ip)) {
     S.ipinfo.set(ip, { loading: true });
     api(`/api/ipinfo?ip=${encodeURIComponent(ip)}`).then((d) => S.ipinfo.set(ip, d)).catch(() => S.ipinfo.delete(ip));
@@ -1625,14 +1625,28 @@ function pktTable(rows, me) {
 }
 
 // pewpath.describe_ip facts (/api/host `probable`): one short line each, evidence on hover; every one is a hint
-function probableRows(d) {
-  const p = d.probable || {};
-  const row = (k, f, text) => f && text ? `<dt>${k}</dt><dd title="${esc((f.how || []).join('; '))}">${esc(text)} <span class="note">${esc(f.confidence)}</span></dd>` : '';
-  const ex = p.exchange?.value, cl = p.cloud?.value;
+// [text, evidence] of the major provider or cloud an address belongs to, or the network that announces it.
+function providerOf(d, ixName) {
+  const p = d.probable || {}, cl = p.cloud?.value, asn = d.asn;
+  const ex = p.exchange?.value && !Array.isArray(p.exchange.value) ? p.exchange.value : ixName ? { name: ixName } : null;
+  if (ex) {   // an exchange address: the block is the exchange's, the router is a member's
+    return ex.member_asn ? [`AS${ex.member_asn} ${ex.member_name || ''}`.trim(), `PeeringDB lists this address as that network's port on ${ex.name}`, 'port of']
+      : 'city' in ex || 'cc' in ex ? ['not listed', `on ${ex.name}'s peering network; PeeringDB names no member for this address`, 'port of']
+      : ['unknown', `on ${ex.name}'s peering network; member list not loaded`, 'port of'];
+  }
   const edgeCloud = !!cl && (String(cl.region || '').toUpperCase() === 'GLOBAL' || String(cl.service || '').toUpperCase() === 'CLOUDFRONT');   // a CDN edge, not a region
-  return row('provider', cl ? null : p.provider, p.provider?.value)   // the cloud row already names it
-    + row('cloud', p.cloud, cl && (edgeCloud ? `${cl.provider_name} · ${cl.service} edge (no region)` : [cl.provider_name, cl.service, cl.region].filter(Boolean).join(' · ')))
-    + row('exchange', p.exchange, Array.isArray(ex) ? ex.join(', ') + ' (a guess)' : ex?.name);
+  if (cl) return [edgeCloud ? `${cl.provider_name} · ${cl.service} edge` : [cl.provider_name, cl.service, cl.region].filter(Boolean).join(' · '), (p.cloud.how || []).join('; ')];
+  if (p.provider?.value) return [p.provider.value, (p.provider.how || []).join('; ')];
+  return asn?.asn ? [`AS${asn.asn} ${asn.name || ''}`.trim(), 'the network that announces it'] : ['', ''];
+}
+// One reply time per saved path that crosses this address.
+function rttsThrough(ip) {
+  const out = [];
+  for (const v of S.routes.values()) {
+    const hop = (v.hops || []).flat().find((h) => h && h.ip === ip && h.rtt != null);
+    if (hop) out.push(hop.rtt);
+  }
+  return out;
 }
 
 // Chips under a host/hop title (pewpew/badges.py), evidence on hover and on click (inline, not a new panel)
@@ -1660,7 +1674,6 @@ function networkSection(d) {
   const asn = (info && info.asn) || d.asn;
   let html = '<div class="sect"><h3>Network</h3><dl class="kv">';
   if (asn) html += `<dt>ASN</dt><dd><span class="asn-link" data-asn="${esc(asn.asn)}">AS${esc(asn.asn)}</span> ${esc(asn.name || '')}${asn.prefix ? ` · ${esc(asn.prefix)}` : ''}</dd>`;
-  html += probableRows(d);
   if (info && info.rdns) html += `<dt>rDNS</dt><dd>${esc(info.rdns)}</dd>`;
   const r = info && info.rdap;
   if (r && r.found) {
@@ -1749,7 +1762,7 @@ function traceSection(ip) {
       }).join('');
       const goAttrs = h.ip ? ` data-node="${esc(h.ip)}"${g.lat != null ? ` data-ll="${g.lon},${g.lat}"` : ''} title="open this address as a node, and centre the map on it"` : '';
       return `<tr class="${h.as_change ? 'asb' : ''}${h.ip ? ' go' : ''}"${goAttrs}><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
-        `<td>${as}${where ? `<br><span class="note">${esc(where)}</span>${geoConfNote(h.geo_conf) ? ` <span class="tag geo-guess" title="${esc(geoConfNote(h.geo_conf))}">${h.geo_conf === 'low' ? 'GeoIP guess' : 'GeoIP ~'}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
+        `<td>${as}${where ? `<br><span class="note" title="${esc((h.place?.how || []).join('; '))}">${esc(where)}</span>${geoConfNote(h.geo_conf) ? ` <span class="tag geo-guess" title="${esc(geoConfNote(h.geo_conf))}">${h.geo_conf === 'low' ? 'GeoIP guess' : 'GeoIP ~'}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
       '<div class="note">Click a hop to open it as a node and centre the map on it. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
   } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
@@ -1764,25 +1777,31 @@ function renderHost(d, sel) {
   const g = d.geo || {};
   const cl = g.cloud || {};
   const rt = S.routes.get(d.ip), lastHop = rt && rt.hops[rt.hops.length - 1].slice(-1)[0];
-  const how = { traceroute: lastHop && lastHop.ix ? `placed at the ${lastHop.ix} exchange its path crosses${rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`
-      : `placed at the last located traceroute hop${rt && rt.tail ? ` (${rt.tail} more hop${rt.tail > 1 ? 's' : ''} to the host)` : ''}`, edge: 'CDN edge — placed near you',
-    hostname: g.loc_how?.startsWith('hint') ? 'from its name (' + g.loc_how.slice(6) + ')' : 'from its reverse-DNS name',
-    registry: "registrant's address (rough)", country: 'country only, approximate', geoip: (+g.radius >= 500 ? 'country only, approximate' : ''),
-    cloud: `${cl.provider} ${cl.region}${cl.service ? ' · ' + cl.service : ''} (provider's published ranges)`,
-    hint: 'from hints', asn: "this network's only site (hints)" }[d.locBy || S.hosts.get(d.ip)?.locBy || g.loc_src];
   const hh = S.hosts.get(d.ip);
   const geoTxt = [g.city, g.country || g.cc].filter(Boolean).join(', ');
-  const loc = hh?.pop ? `${hh.pop.city} (${hh.pop.code}); registered in ${g.country || '?'}`
-    : g.anycast || hh?.anycast ? `anycast; registered in ${g.country || '?'}`
-    : hh?.locBy === 'edge' ? `near you (its GeoIP record says ${geoTxt || '?'})`
-    : hh?.locBy === 'traceroute' ? `at its last traceroute hop (its GeoIP record says ${geoTxt || '?'})`
+  const loc = d.node_only && rtr ? [rtr.city, rtr.cc].filter(Boolean).join(', ') || 'on the path, city unknown'
+    : hh?.pop ? `${hh.pop.city} (${hh.pop.code})`
+    : g.anycast || hh?.anycast ? 'no single place'
+    : hh?.locBy === 'edge' ? 'no fixed place'
+    : hh?.locBy === 'traceroute' ? 'last traceroute hop'
+    : hh?.unplaced ? (g.country || g.cc ? `${g.country || g.cc} (country only)` : '')
     : geoTxt;
-  // how it was placed: the same explanation as the map tooltip, so the two never disagree
-  const HOP_SRC = { geoip: 'GeoIP', hostname: 'its name', 'IATA code': 'an airport code in its name', 'CLLI code': 'a CLLI code in its name', ix: 'the IX facility it sits in', rdap: 'the registry address' };
-  const nodeLocBy = d.node_only && rtr?.geo?.lat != null ? (HOP_SRC[rtr.geo_src] || rtr.geo_src || 'GeoIP') : '';   // a router: how its traceroute hop was placed
-  const placedBy = hh && isRemote(hh) ? locTag(hh)[1] : how;
+  // how it was placed: pewpath's sentences, the same ones the map tooltip shows
+  const nodeLocBy = d.node_only ? (rtr?.how || []).join(' · ') : '';   // a router: how its traceroute hop was placed
+  const toHost = hh?.locBy === 'traceroute' && rt ? `${lastHop && lastHop.ix ? ` · ${lastHop.ix}` : ''}${rt.tail ? ` · ${rt.tail} hop${rt.tail > 1 ? 's' : ''} short` : ''}` : '';
+  const placedBy = hh && isRemote(hh) ? locTag(hh)[1] + toHost : '';
   const portLab = (r) => r[0] + (PORTS[r[0]] ? ' ' + PORTS[r[0]] : '');
   const hl = S.hosts.get(d.ip);
+  const others = destsThrough(d.ip); others.delete(d.ip);
+  if (others.size && !rtr) loadThrough(d.ip);
+  const thru = S.through.get(d.ip)?.t, ex = d.probable?.exchange?.value;
+  const thruBytes = thru ? [...others].reduce((a, x) => a + (thru[x]?.in || 0) + (thru[x]?.out || 0), 0) : 0;
+  const [prov, provHow, provKey] = providerOf(d, rtr?.ix);
+  const summary = nodeSummary({ ip: d.ip, remote: isRemote(d), where: loc, how: (nodeLocBy || placedBy || '').split(' · ').filter(Boolean),
+    roles: nodeRoles({ local: isRemote(d) ? '' : d.kind, traffic: !d.node_only, router: !!rtr, paths: others.size,
+      ix: (ex && !Array.isArray(ex) && ex.name) || rtr?.ix || '', pop: !!hh?.pop, anycast: !!(g.anycast || hh?.anycast), edge: hh?.locBy === 'edge' }),
+    paths: others.size, bytes: thruBytes ? fmtB(thruBytes) : null,
+    rtts: rttsThrough(d.ip), pingMs: hh?.pingMs, provider: prov, providerHow: provHow, providerKey: provKey }, esc);
   const trafficHtml = d.node_only ? '' : `
     <h3>Traffic · last 60s</h3><canvas class="spark" id="spark"></canvas>
     <dl class="kv" style="margin-top:6px"><dt>sent</dt><dd><span class="out">↑</span> ${fmtB(d.bytes_out)}</dd>
@@ -1796,16 +1815,15 @@ function renderHost(d, sel) {
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
     <h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}`;
   $('#panel-body').innerHTML = panelHtml({
-    title, tag: d.node_only ? (rtr ? 'router' : 'node') : d.kind, sub: title === d.ip ? '' : d.ip,
-    at: d.node_only ? (rtr?.geo?.lat != null ? [rtr.geo.lon, rtr.geo.lat] : null) : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
+    title, tag: d.node_only ? (rtr ? 'router' : 'node') : d.kind,
+    at: d.node_only ? rtr?.ll || null : isRemote(d) && hl?.ll && !hl.unplaced ? hl.ll : null,
     badges: badgesSection(d.badges, 'host:' + d.ip),
-    sections: [{ html: `
+    sections: [{ kv: summary }, { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
-    <h3>Identity</h3><dl class="kv">
+    ${d.label || d.names.length || d.mac || !d.node_only ? '<h3>Identity</h3>' : ''}<dl class="kv">
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
       ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : ''}</dd>` : ''}
-      ${isRemote(d) ? `<dt>location</dt><dd>${loc ? esc(loc) : 'unknown'}</dd><dt>located by</dt><dd>${esc(nodeLocBy || placedBy || 'no source: not on the map')}</dd>` : ''}
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
@@ -1849,7 +1867,6 @@ function showHop(key) {
   panelView(() => showHop(key));
   S.sel = { type: 'hop', key };
   const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
-  const src = { geoip: 'GeoIP', hostname: 'router name', 'IATA code': 'airport code in name', 'CLLI code': 'CLLI code in name', ix: 'IX facility', rdap: 'registry address' };
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
     title: hopDotLabel(d), tag: 'hop', sub: 'traceroute location', at: d.ll,
@@ -1862,7 +1879,7 @@ function showHop(key) {
           `${r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}" style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
           r.rtt != null ? esc(r.rtt.toFixed(2)) + ' ms' : ''] })) } },
       { note: 'Click a router for the traffic through it, or a network for its details.' },
-      { note: 'located by ' + [...new Set(rs.map((r) => src[r.geo_src] || r.geo_src || 'GeoIP'))].join(', ') },
+      { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
       { h: 'On the path to', chips: [...d.dests].map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-node="${esc(ip)}"` })) }] }, esc);
 }
@@ -1889,7 +1906,7 @@ function peersOf(ip) {
 }
 // A router seen in a traceroute, or null.
 function routerOf(ip) {
-  for (const d of S.hopDots.values()) if (d.routers.has(ip)) return d.routers.get(ip);
+  for (const d of S.hopDots.values()) if (d.routers.has(ip)) return { ...d.routers.get(ip), ll: d.ll };   // ll: where its hop dot is drawn
   return null;
 }
 // Bytes each host exchanged with us, for the hosts whose paths cross one router: fetched once, kept per router.

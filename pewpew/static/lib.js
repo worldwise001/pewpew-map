@@ -210,6 +210,44 @@ function panelHtml(m, esc) {
   return out.join('\n');
 }
 
+// ---- node panel summary: the same few rows for every address, whatever it is (destination, router, exchange port)
+// What a node is. f: {local: kind of a LAN device, traffic: it exchanged packets with us, router: seen on a traceroute,
+// paths: other hosts' saved paths that cross it, ix: the exchange whose peering LAN holds the address, pop, anycast, edge}.
+function nodeRoles(f) {
+  const out = [];
+  if (f.local) out.push(f.local);
+  else if (f.traffic) out.push('destination');
+  if (f.paths > 0 || (f.router && !f.traffic)) out.push('hop');
+  if (f.ix) out.push(`${out.pop() || 'port'} at ${f.ix} (exchange)`);   // a member's router port on the peering LAN: the exchange itself is never a hop
+  if (f.pop) out.push('CDN PoP'); else if (f.anycast) out.push('anycast'); else if (f.edge) out.push('edge');
+  return out.length ? out : ['node'];
+}
+// Reply times of this node on saved paths (one per path), and a ping when there is one.
+function latencyText(rtts, pingMs) {
+  const ms = (v) => (v < 10 ? v.toFixed(1) : String(Math.round(v)));
+  const parts = [];
+  if (rtts.length === 1) parts.push(`${ms(rtts[0])} ms · 1 path`);
+  else if (rtts.length) parts.push(`avg ${ms(rtts.reduce((a, b) => a + b, 0) / rtts.length)} ms · ${ms(Math.min(...rtts))}–${ms(Math.max(...rtts))} · ${rtts.length} paths`);
+  if (pingMs != null) parts.push(`ping ${ms(pingMs)} ms`);
+  return parts.join(' · ') || 'not measured';
+}
+// kv rows for panelHtml. n: {ip, remote, where, how: [labels], roles: [..], paths, bytes: 'formatted' or null,
+// rtts, pingMs, provider, providerHow}. Values come back escaped.
+function nodeSummary(n, esc) {
+  const rows = [['IP', `<span class="ip">${esc(n.ip)}</span>`]];
+  if (n.remote) {
+    rows.push(['location', esc(n.where || 'unknown')]);
+    rows.push(['located by', esc((n.how || []).join(' · ') || 'not placed yet')]);
+  }
+  rows.push(['is', esc(n.roles.join(' · '))]);
+  if (n.remote) {
+    rows.push(['through it', esc(n.paths ? `${n.paths} other path${n.paths === 1 ? '' : 's'}${n.bytes ? ' · ' + n.bytes : ''}` : 'no other traffic seen')]);
+    rows.push(['latency', esc(latencyText(n.rtts || [], n.pingMs))]);
+    if (n.provider) rows.push([n.providerKey || 'provider', `<span title="${esc(n.providerHow || '')}">${esc(n.provider)}</span>`]);
+  }
+  return rows;
+}
+
 // ---- observed backbone routes: edges inferred from saved traceroutes (not physical fibre paths)
 const llKey = (ll) => (+ll[0]).toFixed(1) + ',' + (+ll[1]).toFixed(1);
 // Great-circle midpoint of two [lon, lat] points (pure; the map's own interpolation gives the same spot).
@@ -279,4 +317,4 @@ function peerNetworks(side) {
 
 if (typeof module !== 'undefined') module.exports = { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, peerNetworks };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, peerNetworks };

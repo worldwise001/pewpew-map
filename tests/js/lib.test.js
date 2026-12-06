@@ -323,3 +323,37 @@ test('peerNetworks: groups routers by network, busiest first', () => {
   assert.deepEqual(p.map((x) => [x.asn, x.n]), [[7, 4], [8, 2]]);
   assert.equal(p[0].routers[0].hop.ip, '2');
 });
+
+test('nodeRoles says what an address is, and it can be several things', () => {
+  const { nodeRoles } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(nodeRoles({ traffic: true }), ['destination']);
+  assert.deepEqual(nodeRoles({ router: true }), ['hop']);
+  assert.deepEqual(nodeRoles({ traffic: true, router: true, paths: 3 }), ['destination', 'hop']);
+  assert.deepEqual(nodeRoles({ traffic: true, router: true, paths: 0 }), ['destination']);   // only its own trace reaches it
+  assert.deepEqual(nodeRoles({ router: true, ix: 'DE-CIX Frankfurt' }), ['hop at DE-CIX Frankfurt (exchange)']);   // a member's port, not the exchange
+  assert.deepEqual(nodeRoles({ traffic: true, pop: true, anycast: true }), ['destination', 'CDN PoP']);
+  assert.deepEqual(nodeRoles({ local: 'device', traffic: true }), ['device']);
+  assert.deepEqual(nodeRoles({}), ['node']);
+});
+
+test('latencyText averages the reply times over the paths', () => {
+  const { latencyText } = require('../../pewpew/static/lib.js');
+  assert.equal(latencyText([], null), 'not measured');
+  assert.equal(latencyText([4.26], null), '4.3 ms · 1 path');
+  assert.equal(latencyText([10, 20, 30], null), 'avg 20 ms · 10–30 · 3 paths');
+  assert.equal(latencyText([], 11.6), 'ping 12 ms');
+  assert.equal(latencyText([10, 30], 12), 'avg 20 ms · 10–30 · 2 paths · ping 12 ms');
+});
+
+test('nodeSummary gives every remote node the same rows, escaped', () => {
+  const { nodeSummary } = require('../../pewpew/static/lib.js');
+  const esc = (s) => String(s).replace(/</g, '&lt;');
+  const rows = nodeSummary({ ip: '192.0.2.1', remote: true, where: 'Toronto, CA', how: ['name: Toronto (CLLI code)'], roles: ['hop'],
+    paths: 2, bytes: '3 MB', rtts: [5, 7], pingMs: null, provider: 'A<b' }, esc);
+  assert.deepEqual(rows.map((r) => r[0]), ['IP', 'location', 'located by', 'is', 'through it', 'latency', 'provider']);
+  assert.equal(rows[4][1], '2 other paths · 3 MB');
+  assert.match(rows[6][1], /A&lt;b/);
+  const bare = nodeSummary({ ip: '192.0.2.2', remote: true, roles: ['destination'], paths: 0 }, esc);
+  assert.deepEqual(bare.map((r) => r[1]).slice(1), ['unknown', 'not placed yet', 'destination', 'no other traffic seen', 'not measured']);
+  assert.deepEqual(nodeSummary({ ip: '10.0.0.5', remote: false, roles: ['device'] }, esc).map((r) => r[0]), ['IP', 'is']);
+});
