@@ -1321,6 +1321,30 @@ const zoom = d3.zoom().scaleExtent([0.4, 2000])
   });
 d3.select(cv).call(zoom).on('dblclick.zoom', null);
 
+// Every node whose dot lies under the pointer: destinations and the routers of traceroute hop dots. Dots stack when
+// places are close or the map is zoomed out, so one click lists them all instead of picking one.
+function nodesAt(mx, my) {
+  const out = { hosts: [], routers: [] };
+  if (sceneKey() === 'home') return out;
+  const z = sceneKey() === 'flat' ? S.zt.flat : null;
+  const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
+  const tol = 9 / (z ? z.k : 1), cut = idleCut();
+  for (const h of S.hosts.values()) {
+    if (!visibleRemote(h, cut)) continue;
+    const p = pt(h.ll);
+    if (p && Math.hypot(wx - p[0], wy - p[1]) < tol) out.hosts.push(h);
+  }
+  out.hosts.sort((a, b) => b.act - a.act);
+  if (S.follow) {
+    const seen = new Set(out.hosts.map((h) => h.ip));
+    for (const d of S.hopDots.values()) {
+      const p = pt(d.ll);
+      if (!p || Math.hypot(wx - p[0], wy - p[1]) >= tol) continue;
+      for (const r of [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0))) if (!seen.has(r.ip)) { seen.add(r.ip); out.routers.push(r); }
+    }
+  }
+  return out;
+}
 function hitTest(mx, my) {
   const scene = sceneKey();
   if (scene !== 'home') {
@@ -1399,6 +1423,11 @@ cv.addEventListener('click', (e) => {
   }
   const hit = hitTest(e.clientX, e.clientY);
   if (!hit) return select(null);
+  if (hit.type === 'host' || hit.type === 'cluster' || hit.type === 'hop') {
+    const all = nodesAt(e.clientX, e.clientY);
+    if (all.hosts.length + all.routers.length > 1)
+      return select({ type: 'place', key: 'at:' + all.hosts.concat(all.routers).map((n) => n.ip).join(','), ips: all.hosts.map((h) => h.ip), routers: all.routers });
+  }
   if (hit.type === 'cluster') return select({ type: 'place', key: hit.key, ips: (clusters.get(hit.key) || []).slice().sort((a, b) => b.act - a.act).map((h) => h.ip) });
   if (hit.type === 'home') {
     const selfDev = S.devices.get('self');
@@ -1962,18 +1991,20 @@ function renderPlace(sel) {
   if (S.sel !== sel) return;
   const c = clusters.get(sel.key) || sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
   placeOrder(sel.ips, c);   // newcomers at the same spot join the list, last
-  const hs = sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean);
-  if (!hs.length) { $('#panel-body').innerHTML = '<div class="empty">nothing here any more (it may have aged out)</div>'; return; }
-  const g = hs[0].geo || {}, place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || 'this spot';
-  const srcs = [...new Set(hs.map((h) => locTag(h)[0]))].join(', ');
+  const hs = sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean), rts = sel.routers || [];
+  if (!hs.length && !rts.length) { $('#panel-body').innerHTML = '<div class="empty">nothing here any more (it may have aged out)</div>'; return; }
+  const g = (hs[0] || {}).geo || {}, place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || 'this spot';
+  const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => (r.how || [])[0] || 'GeoIP')))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
   const scroll = $('#panel').scrollTop;
-  $('#panel-body').innerHTML = `<h2>${hs.length} destination${hs.length === 1 ? '' : 's'}</h2>
-    <div class="sub">${esc(place)} · located by ${esc(srcs)}</div>${isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
-    <table class="hops">${hs.map((h) => {
+  $('#panel-body').innerHTML = `<h2>${hs.length + rts.length === hs.length ? `${hs.length} destination${hs.length === 1 ? '' : 's'}` : `${hs.length + rts.length} nodes here`}</h2>
+    <div class="sub">${esc(place)} · located by ${esc(srcs)}</div>${hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
+    ${hs.length ? `<table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
         `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}</span></td></tr>`;
-    }).join('')}</table>
+    }).join('')}</table>` : ''}
+    ${rts.length ? `<h3>Routers</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
+      `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}</span></td></tr>`).join('')}</table>` : ''}
     <div class="note">click one for its details</div>`;
   $('#panel').scrollTop = scroll;
 }
