@@ -88,7 +88,7 @@ const S = {
   home: store('home', null) || TZ_HOME[Intl.DateTimeFormat().resolvedOptions().timeZone] || [0, 20],
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
-  routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  routes: new Map(), routes24: new Map(), hopDots: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -499,6 +499,9 @@ function locateHome(ask) {
     (p) => setHome([p.coords.longitude, p.coords.latitude], 'your location', !!ask),
     () => { /* denied or unavailable: keep the server's guess */ },
     { maximumAge: 3600e3, timeout: 15000, enableHighAccuracy: false });
+}
+async function loadCities() {
+  try { S.cities = (await (await fetch('/api/cities')).json()).cities || []; } catch (e) { /* labels are optional */ }
 }
 async function loadPops() {
   try {
@@ -1052,6 +1055,7 @@ function drawHopDots(k) {
   }
 }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
+const HUB_NAMES = new Set(HUBS.map((h) => h[0]));
 function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
@@ -1077,6 +1081,17 @@ function drawGlobalLabels(z) {
     const p = pt([lon, lat]); if (!p) continue;
     const s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
     if (x < 0 || y < 0 || x > W || y > H || placed.some(([px, py]) => Math.abs(px - x) < 80 && Math.abs(py - y) < 12)) continue;
+    placed.push([x, y]); ctx.fillText(name, x, y);
+  }
+  // more city names the closer you look: pewpath's gazetteer, most important first, wherever one fits
+  const n = Math.min(S.cities.length, Math.round(40 + 70 * (k - 1)));
+  ctx.fillStyle = '#475569';
+  for (let i = 0; i < n; i++) {
+    const [name, lon, lat] = S.cities[i];
+    if (HUB_NAMES.has(name)) continue;
+    const p = pt([lon, lat]); if (!p) continue;
+    const s = toScreen(p, z), x = s[0] + 5, y = s[1] + 7;
+    if (x < 0 || y < 0 || x > W || y > H || placed.some(([px, py]) => Math.abs(px - x) < 70 && Math.abs(py - y) < 11)) continue;
     placed.push([x, y]); ctx.fillText(name, x, y);
   }
 }
@@ -1952,7 +1967,7 @@ setInterval(async () => {
   } catch { pinged.add(h.ip); }
 }, 4000);
 pollTraceQueue(); setInterval(pollTraceQueue, 5000);
-loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);
+loadCities(); loadPops(); setTimeout(loadPops, 15000); setInterval(loadPops, 600000);
 locateHome(false);
 loadTopology(); setInterval(loadTopology, 30000);
 requestAnimationFrame(frame);

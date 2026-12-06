@@ -1407,6 +1407,8 @@ class Handler(BaseHTTPRequestHandler):
             return self._json(infra.payload(self.refresher))
         if u.path == "/api/providers":
             return self._json(providers.payload(self.refresher))
+        if u.path == "/api/cities":
+            return self._json({"cities": [[c["city"], c["lon"], c["lat"]] for c in pewpath.places()] if hasattr(pewpath, "places") else []})
         if u.path == "/api/pops":
             return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
                                "edge_asns": sorted(EDGE_ASNS), "anycast_asns": sorted(lk.hints.anycast_asns),

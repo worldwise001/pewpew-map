@@ -92,7 +92,7 @@ class OpenServerTest(HTTPTest):
         self.assertEqual(self.get("/api/asn?asn=AS13335", {"X-Pewpew": "1"})[0], 200)
 
     def test_read_only_endpoints(self):
-        for path in ("/api/routes", "/api/topology", "/api/pops", "/api/providers", "/api/hits?window=3600&group=asn",
+        for path in ("/api/routes", "/api/topology", "/api/pops", "/api/cities", "/api/providers", "/api/hits?window=3600&group=asn",
                      "/api/hits?group=bogus&dir=bogus&window=x", "/api/trace?ip=1.1.1.1"):
             with self.subTest(path=path):
                 code, _, body = self.get(path)
