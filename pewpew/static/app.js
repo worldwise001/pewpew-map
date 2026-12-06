@@ -82,7 +82,7 @@ const S = {
   homeSet: !!store('home', null), homeSrc: store('home', null) ? 'set by you' : 'timezone guess', hi: null, ping: null, devDirty: true,
   ipinfo: new Map(), traces: new Map(), asn: new Map(), shodan: new Map(), asnOpen: null,
   plQueue: new Map(), plTimer: null,
-  hotRoutes: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
+  hotRoutes: new Set(), litRoutes: new Set(), treeOpen: new Set(), stretch: null, routes: new Map(), routes24: new Map(), portsOf: new Map(), hopDots: new Map(), keep: store('keep', []), through: new Map(), pops: {}, popAsn: {}, cities: [], topo: null, swAdj: new Map(), groups: new Map(), follow: params.has('routes') ? params.get('routes') !== '0' : store('follow', true),
 };
 if (params.has('lat') && params.has('lon')) { S.home = [+params.get('lon'), +params.get('lat')]; S.homeSet = true; S.homeSrc = 'set by you'; }
 S.rot = [-S.home[0], -Math.max(-60, Math.min(60, S.home[1] - 15))];
@@ -1336,12 +1336,14 @@ function drawSavedRoutes(k) {
     for (const [a, b] of S.stretch) strokeArc(a, b, 6);
     ctx.strokeStyle = '#5eead4';
   }
-  if (S.hotRoutes.size) {   // the routes under the pointer (or listed in the panel): brighter and thicker, whole length
-    ctx.lineWidth = 2.2 / k; ctx.globalAlpha = 0.9;
-    for (const ip of S.hotRoutes) {
+  for (const [set, w, a] of [[S.litRoutes, 1.6, 0.6], [S.hotRoutes, 2.2, 0.9]]) {   // a chosen branch, then the route under the pointer
+    if (!set.size) continue;
+    ctx.lineWidth = w / k; ctx.globalAlpha = a;
+    const drawn = new Set();
+    for (const ip of set) {
       const v = S.routes.get(ip); if (!v) continue;
       const pts = routePts(ip, v);
-      for (let i = 1; i < pts.length; i++) strokeArc(pts[i - 1], pts[i], 6);
+      for (let i = 1; i < pts.length; i++) { const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]); if (!drawn.has(key)) { drawn.add(key); strokeArc(pts[i - 1], pts[i], 6); } }
     }
   }
   if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map
@@ -1789,9 +1791,9 @@ function panelView(reopen) {
 function panelBack() {
   if (panelNav.goBack()) $('#back').hidden = !panelNav.stack.length;
 }
-function unselect() { S.sel = null; S.hi = null; S.stretch = null; S.hotRoutes = new Set(); clearInterval(panelTimer); }   // clear the selection, keep the panel up
+function unselect() { S.sel = null; S.hi = null; S.stretch = null; S.hotRoutes = new Set(); S.litRoutes = new Set(); clearInterval(panelTimer); }   // clear the selection, keep the panel up
 function select(sel) {
-  S.sel = sel; S.hi = null; S.stretch = null; S.hotRoutes = new Set();
+  S.sel = sel; S.hi = null; S.stretch = null; S.hotRoutes = new Set(); S.litRoutes = new Set();
   clearInterval(panelTimer);
   if (!sel) { $('#panel').hidden = true; panelNav.reset(); return; }
   panelView(() => select(sel));
@@ -2075,7 +2077,7 @@ function renderHost(d, sel) {
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
-    ${trafficHtml}` }, ...(rtr ? routerSections(d.ip, sel.dests) : [])] }, esc);
+    ${trafficHtml}` }, ...(sel.dev === 'self' && sceneKey() !== 'home' ? [{ html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : [])] }, esc);
   if (!d.node_only) drawSpark($('#spark'), d.rate);
 }
 function renderFlow(d) {
@@ -2212,9 +2214,43 @@ function routeChooserHtml(ips) {
       r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };
   }) } }] }, esc);
 }
+// The common routes out from home: a tree of networks (by city), busiest first. Click a branch to light its routes on the
+// map and list its destinations; the arrow folds it.
+let lastTree = null;
+function routesOutHtml() {
+  const tree = lastTree = routeTree(S.routes, S.hosts, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
+  if (!tree.children.length) return '<h3>Routes out from home</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  const rows = [], walk = (n, left) => {
+    for (const c of n.children.slice(0, left)) {
+      const open = S.treeOpen.has(c.id) || (c.depth === 0 && !S.treeOpen.has('-' + c.id)), kids = c.children.length;
+      rows.push(`<div class="tnode" style="padding-left:${c.depth * 14}px"><span class="ttog" ${kids ? `data-tog="${esc(c.id)}"` : ''}>${kids ? (open ? '▾' : '▸') : '·'}</span>` +
+        `<span class="tbr" data-branch="${esc(c.id)}" title="light these routes on the map and list the ${c.dests.size} destination${c.dests.size === 1 ? '' : 's'}">` +
+        `<span style="color:${hashHue(c.asn)}">AS${esc(c.asn)}</span> ${esc(c.as_name.split(' - ').pop() || '')}${c.city ? ' · ' + esc(c.city) : ''}</span>` +
+        `<span class="note"> ${c.dests.size} dest · ${c.pk.toLocaleString()} pkts</span></div>`);
+      if (open && kids) walk(c, 8);
+    }
+    if (n.children.length > left) rows.push(`<div class="note" style="padding-left:${(n.depth + 1) * 14}px">…and ${n.children.length - left} more</div>`);
+  };
+  walk(tree, 12);
+  return `<h3>Routes out from home <span class="empty">(${tree.dests.size} destinations)</span></h3><div class="tree">${rows.join('')}</div>` +
+    '<div class="note">networks and cities seen on saved traceroutes, busiest first; click one to see its routes</div>';
+}
+$('#panel-body').addEventListener('click', (e) => {
+  const tog = e.target.closest('[data-tog]'), br = e.target.closest('[data-branch]');
+  if (tog) {
+    const id = tog.dataset.tog, n = treeFind(lastTree, id), open = S.treeOpen.has(id) || (n && n.depth === 0 && !S.treeOpen.has('-' + id));
+    if (open) { S.treeOpen.delete(id); S.treeOpen.add('-' + id); } else { S.treeOpen.add(id); S.treeOpen.delete('-' + id); }
+    if (S.sel) refreshPanel();
+  } else if (br && lastTree) {
+    const n = treeFind(lastTree, br.dataset.branch); if (!n) return;
+    const ips = [...n.dests], pts = routeRows(ips, S.routes, S.hosts).map((r) => routePts(r.ip, S.routes.get(r.ip)));
+    select({ type: 'routes', key: 'branch:' + n.id, ips, lit: true, stretch: sharedStretch(pts),
+      title: `via AS${n.asn} ${n.as_name.split(' - ').pop() || ''}${n.city ? ' · ' + n.city : ''}` });
+  }
+});
 function renderRoutes(sel) {
   if (S.sel !== sel) return;
-  S.stretch = sel.stretch || null;
+  S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
     routeChooserHtml(live) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;

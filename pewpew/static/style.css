@@ -143,3 +143,6 @@ details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color
   background: #12305a; border: 1px solid #2e5a9a; color: #fff; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
 #reload[hidden] { display: none; }
 .app { white-space: nowrap; font-size: 11px; color: #93c5fd; cursor: help; }
+.tnode { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ttog { display: inline-block; width: 14px; color: #7d8ba3; cursor: pointer; }
+.tbr { cursor: pointer; } .tbr:hover { text-decoration: underline; }
