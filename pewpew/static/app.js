@@ -611,10 +611,11 @@ function cableFor(a, b) {
     let bs = Infinity;
     for (const s of cableSegs) {
       if (s.len < D * 0.3) continue;                             // too short to be the crossing
+      if (s.len > d3.geoDistance(s.a, s.b) * 1.5) continue;      // a loop (the Gulf of Mexico cable's U): regional, not a crossing
       for (const rev of [false, true]) {
         const e1 = rev ? s.b : s.a, e2 = rev ? s.a : s.b;
         const d1 = d3.geoDistance(a, e1), d2 = d3.geoDistance(e2, b);
-        if (d1 > 0.35 || d2 > 0.35) continue;                    // both landings within ~2200 km of the ends
+        if (d1 > 0.2 || d2 > 0.2) continue;                      // both landings within ~1300 km of the ends
         const score = d1 + d2 + Math.abs(s.len - D) * 0.3;
         if (score < bs) { bs = score; best = { s, rev }; }
       }
