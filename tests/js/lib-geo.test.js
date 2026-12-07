@@ -286,16 +286,15 @@ test('guard: no packet path ends at UNLOCATED, at 0,0, or fades over open water'
   assert.equal(trimToLand([H, [-40, 45]], land), null); assert.equal(trimToLand([H], land), null);
 });
 
-test('hopSourceBadge: a place a site rule chose is labelled as that, GeoIP wording stays for GeoIP', () => {
+test('hopSourceBadge: one "guess" tag, with how the place was chosen in its title', () => {
   const { hopSourceBadge } = require('../../pewpew/static/lib.js');
   const rule = { geo_conf: 'low', place: { value: { via: 'asn' }, how: ['Example Net sites: nearest of 3 sites to previous hop (Toronto)'] } };
   const b = hopSourceBadge(rule);
-  assert.equal(b.text, 'site rule');
-  assert.match(b.cls, /\brule\b/);
+  assert.equal(b.text, 'guess');
   assert.match(b.title, /Example Net sites: nearest of 3 sites/);
-  assert.equal(hopSourceBadge({ geo_conf: 'low', place: { value: { via: 'geoip' } } }).text, 'GeoIP guess');
-  assert.equal(hopSourceBadge({ geo_conf: 'medium', place: { value: { via: 'geoip' } } }).text, 'GeoIP ~');
-  assert.equal(hopSourceBadge({ geo_conf: 'low' }).text, 'GeoIP guess');
+  assert.equal(hopSourceBadge({ geo_conf: 'low', place: { value: { via: 'geoip' } } }).text, 'guess');
+  assert.equal(hopSourceBadge({ geo_conf: 'medium', place: { value: { via: 'geoip' } } }).text, 'guess');
+  assert.equal(hopSourceBadge({ geo_conf: 'low' }).text, 'guess');
   assert.equal(hopSourceBadge({ geo_conf: 'high', place: { value: { via: 'asn' } } }), null);
   assert.equal(hopSourceBadge(null), null);
 });
@@ -307,14 +306,13 @@ test('probable places: an unannounced address shows "probably <city> area", neve
   assert.equal(hopWhere(h), 'probably Toronto area');
   const b = hopSourceBadge(h);
   assert.equal(b.text, 'probable area');
-  assert.match(b.cls, /\bprobable\b/);
   assert.ok(b.title.startsWith(PROBABLE_NOTE));
   assert.match(PROBABLE_NOTE, /probable metro area, not a precise location/);
   assert.equal(hopDotNote([h, h]), PROBABLE_NOTE);
   // an announced site-rule place and a GeoIP place are unchanged
   const ann = { geo_conf: 'low', geo: { city: 'Montreal', cc: 'CA' }, place: { value: { via: 'asn', probable: false }, how: ['x'] } };
   assert.equal(hopWhere(ann), 'Montreal, CA');
-  assert.equal(hopSourceBadge(ann).text, 'site rule');
+  assert.equal(hopSourceBadge(ann).text, 'guess');
   assert.equal(hopWhere({ geo: { city: 'Paris', cc: 'FR' } }), 'Paris, FR');
   assert.notEqual(hopDotNote([h, ann]), PROBABLE_NOTE);
 });

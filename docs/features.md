@@ -220,7 +220,7 @@ The panel for a spot with several nodes is titled with the city, followed by its
 
 A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment, spot and exchange headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its hosts, its routers, and under "Routes through" the saved routes with a hop there, which are also lit on the map. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
 
-Hosts and routers belong to a city by its name (and country, when both give one), within 200 km of the place clicked. Words that qualify a guess, such as `probably ... area` or a `GeoIP guess` badge, stay beside the link. A country alone, an anycast or edge host, an unplaced host and bare coordinates are plain text. So are tooltips, the chips that open a segment, and the Hits page.
+Hosts and routers belong to a city by its name (and country, when both give one), within 200 km of the place clicked. Words that qualify a guess, such as `probably ... area` or a `guess` tag, stay beside the link. A country alone, an anycast or edge host, an unplaced host and bare coordinates are plain text. So are tooltips, the chips that open a segment, and the Hits page.
 
 ## Cables and exchanges overlay
 

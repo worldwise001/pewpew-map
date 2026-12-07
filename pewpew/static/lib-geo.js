@@ -65,15 +65,13 @@ function hopWhereHtml(h, esc) {
   if (hopProbable(h) && g.city) return `probably ${placeLinkHtml(g.city, g.cc, ll, esc, g.city)} area`;
   return placeLinkHtml(g.city, g.cc, ll, esc);
 }
-function hopSourceBadge(h) {
+function hopSourceBadge(h) {   // two tags only: a guess, or just the probable area; how the place was chosen is in the title
   const note = geoConfNote(h && h.geo_conf);
   if (!note) return null;
   const how = (h.place && h.place.how) || [];
-  if (hopProbable(h)) return { text: 'probable area', title: `${PROBABLE_NOTE} (${how.join('; ')})`, cls: 'geo-guess rule probable' };
-  if (h.place && h.place.value && h.place.value.via === 'asn') {
-    return { text: 'site rule', title: how.join('; ') || 'placed by a rule for this network\u2019s sites', cls: 'geo-guess rule' };
-  }
-  return { text: h.geo_conf === 'low' ? 'GeoIP guess' : 'GeoIP ~', title: note, cls: 'geo-guess' };
+  if (hopProbable(h)) return { text: 'probable area', title: `${PROBABLE_NOTE} (${how.join('; ')})`, cls: 'geo-guess' };
+  const rule = h.place && h.place.value && h.place.value.via === 'asn';
+  return { text: 'guess', title: rule ? how.join('; ') || 'placed by a rule for this network\u2019s sites' : note, cls: 'geo-guess' };
 }
 // Note for the dot standing for these routers: the weakest case that holds for all of them ('' if any is high).
 function hopDotNote(routers) {
