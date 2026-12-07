@@ -242,8 +242,17 @@ cv.addEventListener('click', (e) => {
 // The panel hangs below the bar (which wraps on a narrow screen, so its bottom is measured), and exactly one of the globe and the magnifier
 // shows as active: the magnifier while the tool is open, the globe when the Internet view is.
 function placeTraceBar() { document.getElementById('tracebar').style.setProperty('--tr-top', Math.ceil($('#bar').getBoundingClientRect().bottom + 10) + 'px'); }
+// The hop dot under the pointer, the only thing of the Trace tool that answers hover: {type: 'tracehop', i, ll}.
+function traceHit(mx, my) {
+  const rt = traceRoute(); if (!rt) return null;
+  let best = null, bd = 11;
+  rt.path.forEach((ll, i) => { const p = pt(ll); if (!p) return; const d = Math.hypot(p[0] - mx, p[1] - my); if (d < bd) { bd = d; best = { type: 'tracehop', i, ll }; } });
+  return best;
+}
+function traceHopTip(hit) { const rt = traceRoute(); return traceHopTipHtml((rt.hops || [])[hit.i], hit.ll, esc); }
 function syncTraceBar() {
   $('#trace').setAttribute('aria-pressed', String(TR.on));
+  if (TR.on) { $('#tip').style.display = 'none'; cv.classList.remove('hot'); S.hotRoutes = new Set(); S.ispHot = ''; }   // a live tooltip left from before is gone
   const g = document.querySelector('.seg [data-view="global"]'); if (g) g.classList.toggle('on', S.view === 'global' && !TR.on);
 }
 addEventListener('resize', () => { if (TR.on) placeTraceBar(); });

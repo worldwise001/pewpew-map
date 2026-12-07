@@ -98,6 +98,7 @@ function routeTip(ip, n, fog, seg) {
     `${v.at ? ' · traced ' + esc(agoShort(Date.now() / 1000 - v.at)) : ''}</span>${seg ? '<br><span class="ip">click for this segment</span>' : n > 1 ? '<br><span class="ip">click to list them</span>' : ''}`;
 }
 function hitTest(mx, my) {
+  if (typeof TR !== 'undefined' && TR.on) return traceHit(mx, my);   // the live layers are not drawn in the Trace tool: nothing of theirs answers
   const scene = sceneKey();
   if (scene !== 'home') {
     const z = scene === 'flat' ? S.zt.flat : null;
@@ -244,7 +245,8 @@ cv.addEventListener('mousemove', (e) => {
   if (hot.length !== S.hotRoutes.size || hot.some((ip) => !S.hotRoutes.has(ip))) S.hotRoutes = new Set(hot);
   if (!hit) { tip.style.display = 'none'; return; }
   let html = '';
-  if (hit.type === 'route') html = routeTip(hit.ip, hit.group.length, hit.fog, !!hit.seg);
+  if (hit.type === 'tracehop') html = traceHopTip(hit);
+  else if (hit.type === 'route') html = routeTip(hit.ip, hit.group.length, hit.fog, !!hit.seg);
   else
   if (hit.type === 'host') {
     const h = S.hosts.get(hit.ip), dev = hit.dev && S.devices.get(hit.dev);
@@ -312,7 +314,8 @@ cv.addEventListener('mousemove', (e) => {
   else if (hit.type === 'internet') html = '<b>Other</b> — traffic whose route never left your ISP’s routers or has no saved path; click to see where traffic leaves your ISP';
   if (hit.type === 'ispnode' && html) { const n = S.ispNodes.find((x) => x.key === hit.id), r = n && sumRates(n.dests, S.hosts), t = r && rateText(r.pps, r.bps); html += `<br><span class="ip">now: ${t ? esc(t) : 'idle'}</span>`; }
   tip.innerHTML = html; tip.style.display = 'block';
-  tip.style.left = Math.min(innerWidth - 280, e.clientX + 14) + 'px'; tip.style.top = (e.clientY + 14) + 'px';
+  const tw = tip.offsetWidth, th = tip.offsetHeight, tp = placeTip(e.clientX, e.clientY, tw, th, innerWidth, innerHeight);   // inside the window, flipped at an edge
+  tip.style.left = tp.left + 'px'; tip.style.top = tp.top + 'px';
 });
 cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; S.hotRoutes = new Set(); });
 

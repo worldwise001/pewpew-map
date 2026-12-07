@@ -1803,3 +1803,28 @@ test('fog path width: idle is thin, use fattens it (monotone, clamped), eased fr
   assert.equal(easeWidth(NaN, NaN, 16), FOG_W_MIN);
   assert.equal(easeWidth(0.5, 1.5, 0), 0.5);
 });
+
+test('Trace tool: only its own hop dots answer the pointer, tooltips stay in the window', () => {
+  const { TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(TRACE_LAYERS, ['tracehop']);
+  for (const t of ['host', 'cluster', 'route', 'hop', 'flow', 'ix', 'fac', 'landing', 'backbone', 'home', 'internet', 'ispnode', 'isplink', 'switch', 'fog', 'packet']) {
+    assert.equal(liveHitAllowed(t, true), false, t + ' is not live in Trace');
+    assert.equal(liveHitAllowed(t, false), true, t + ' is live outside it');
+  }
+  assert.equal(liveHitAllowed('tracehop', true), true);
+  const vw = 1000, vh = 700, w = 300, h = 80;
+  assert.deepEqual(placeTip(100, 100, w, h, vw, vh), { left: 114, top: 114 });   // room: below right of the pointer
+  assert.equal(placeTip(900, 100, w, h, vw, vh).left, 900 - 14 - w);   // near the right edge: flips left
+  assert.equal(placeTip(100, 650, w, h, vw, vh).top, 650 - 14 - h);   // near the bottom: flips up
+  for (const [x, y] of [[0, 0], [999, 699], [500, 350], [990, 10], [10, 690]]) {
+    const p = placeTip(x, y, w, h, vw, vh); assert.ok(p.left >= 8 && p.left + w <= vw - 8 && p.top >= 8 && p.top + h <= vh - 8, `${x},${y}`);
+  }
+  const p = placeTip(5, 5, 2000, 900, vw, vh); assert.deepEqual([p.left, p.top], [8, 8]);   // bigger than the window: pinned to the corner, never negative
+  const esc = (s) => String(s).replace(/</g, '&lt;');
+  const tip = traceHopTipHtml([{ ip: '203.0.113.9', name: 'r1.example.net', ttl: 4, asn: 64500, city: 'Chicago', cc: 'US' }, { ip: '203.0.113.10', ttl: 6 }], [-87.6, 41.9], esc);
+  assert.match(tip, /<b>Chicago, US<\/b> · traceroute hop · TTL 4–6/);
+  assert.match(tip, /r1\.example\.net · AS64500/);
+  assert.match(traceHopTipHtml([{ ip: '203.0.113.9' }], [-87.65, 41.88], esc), /<b>41\.9, -87\.7<\/b>/);   // no city: the place as numbers
+  assert.match(traceHopTipHtml([], [1, 2], esc), /traceroute hop/);
+  assert.match(traceHopTipHtml(null, [1, 2], esc), /<b>2\.0, 1\.0<\/b>/);
+});

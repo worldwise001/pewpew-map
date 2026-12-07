@@ -2270,3 +2270,25 @@ function easeWidth(cur, target, dtMs, tauMs = FOG_W_EASE_MS) {
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth });
 if (typeof module !== 'undefined') Object.assign(module.exports, { ispEdgeTarget, ispLinkKey });
+// Which interactive layers answer the pointer. The live map's (hosts, route arcs, hop dots, cables, fog, packets, ...) are hidden while
+// the Trace tool is open, so they must not answer either: there only the trace's own hops do (TRACE_LAYERS). `liveHitAllowed` is the
+// one rule hitTest follows, so a layer that is not drawn cannot show a tooltip or take a click.
+const TRACE_LAYERS = ['tracehop'];
+const liveHitAllowed = (type, traceOn) => !traceOn || TRACE_LAYERS.includes(type);
+// A tooltip beside the pointer (x, y), w x h big, inside the vw x vh window: below and right of the pointer, flipped to the other
+// side when it would run off an edge, and pushed back in (by `pad`) when it does not fit either way.
+function placeTip(x, y, w, h, vw, vh, gap = 14, pad = 8) {
+  let left = x + gap, top = y + gap;
+  if (left + w > vw - pad) left = x - gap - w;
+  if (top + h > vh - pad) top = y - gap - h;
+  return { left: Math.max(pad, Math.min(left, vw - pad - w)), top: Math.max(pad, Math.min(top, vh - pad - h)) };
+}
+// The tooltip of a traceroute hop dot in the Trace tool: where it is, the routers at it and the TTL (the hop pane's wording).
+function traceHopTipHtml(group, ll, esc) {
+  const g = (group || []).filter((h) => h && h.ip), first = g[0] || {}, ttls = g.map((h) => +h.ttl).filter(Number.isFinite);
+  const where = first.city ? `${first.city}${first.cc ? ', ' + first.cc : ''}` : `${(+ll[1]).toFixed(1)}, ${(+ll[0]).toFixed(1)}`;
+  const ttl = ttls.length ? ` · TTL ${Math.min(...ttls)}${Math.max(...ttls) > Math.min(...ttls) ? '\u2013' + Math.max(...ttls) : ''}` : '';
+  return `<b>${esc(where)}</b> · traceroute hop${esc(ttl)}` + g.slice(0, 3).map((h) => `<br><span class="ip">${esc(h.name || h.ip)}${h.asn ? ' · AS' + esc(h.asn) : ''}</span>`).join('') +
+    '<br><span class="ip">click for this hop</span>';
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml });
