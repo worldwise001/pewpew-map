@@ -106,8 +106,8 @@ body.embed #panel-body.pinned { min-height: calc(100vh - 92px); }   /* embedded:
 .health summary { cursor: pointer; margin: 10px 0 4px; }
 .hl-chip { font-size: 11px; padding: 1px 8px; border-radius: 99px; border: 1px solid var(--line); margin-left: 6px; font-weight: 400; }
 .hl-chip.hl-ok, .hl-tbl td.hl-ok { color: #86efac; }
-.hl-chip.hl-warn, .hl-tbl td.hl-warn { color: #fbbf24; }
-.hl-chip.hl-err, .hl-tbl td.hl-err { color: #f87171; }
+.hl-chip.hl-warn, .hl-tbl td.hl-warn { color: #facc15; }
+.hl-chip.hl-err, .hl-tbl td.hl-err { color: #ef4444; }
 .hl-chip.hl-warn { border-color: #6b5313; } .hl-chip.hl-err { border-color: #7f1d1d; } .hl-chip.hl-ok { border-color: #14532d; }
 .hl-tbl td, .hl-tbl th { font-size: 11px; } .hl-tbl td.num { text-align: right; white-space: nowrap; } .hl-tbl th { text-align: right; }
 .hl-tbl tr.hl-total td:first-child { font-weight: 600; }

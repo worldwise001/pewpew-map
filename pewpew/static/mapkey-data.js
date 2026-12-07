@@ -9,7 +9,7 @@ const MK_INK = {
   route: ['#5eead4', 'js/render-routes.js'], fog: ['#cbd5e1', 'js/render-routes.js'], error: ['#ef4444', 'js/render-home.js'],
   cable: ['#38bdf8', 'js/infra.js'], landing: ['#22d3ee', 'js/infra.js'], ix: ['#fbbf24', 'js/infra.js'], facility: ['#a78bfa', 'js/infra.js'],
   pulse: ['#5eead4', 'js/view-trace.js'], bps: ['#38bdf8', 'js/view-machine.js'], pps: ['#34d399', 'js/view-machine.js'],
-  sent: ['#38bdf8', 'css/machine.css'], recv: ['#3b2a55', 'css/machine.css'], enc: ['#34d399', 'css/machine.css'], plain: ['#f97316', 'css/machine.css'],
+  sent: ['#38bdf8', 'css/machine.css'], recv: ['#34d399', 'css/machine.css'], enc: ['#34d399', 'css/machine.css'], plain: ['#f97316', 'css/machine.css'],
 };
 
 const mkEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -97,7 +97,7 @@ function mapKeySections(c) {
       { title: 'Charts and bars', items: [
         [line(ink.bps, { w: 2 }), 'Throughput', 'Last 15 minutes.'],
         [line(ink.pps, { w: 2 }), 'Packets/s', 'Last 15 minutes.'],
-        [{ t: 'split', a: ink.sent, b: ink.recv }, 'Top talker bar', 'Sent, then received.'],
+        [{ t: 'split', a: ink.sent, b: ink.recv }, 'Top talker bar', 'Sent (blue), received (green).'],
         [{ t: 'split', a: ink.enc, b: ink.plain }, 'Encrypted vs plain', 'Share of bytes.'],
         [{ t: 'split', a: c.health.err, b: c.health.warn, share: 0.35 }, 'Health', 'Errors and warnings.'],
       ] },
