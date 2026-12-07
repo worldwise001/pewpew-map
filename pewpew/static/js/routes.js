@@ -84,7 +84,7 @@ function showBackbone(key) {
   const peers = [peerSection(`Beyond ${placeName(e.a)}`, e.sideA), peerSection(`Beyond ${placeName(e.b)}`, e.sideB)];
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${placeName(e.a)} ↔ ${placeName(e.b)} · ${Math.round(e.km).toLocaleString('en-US')} km`,
+    title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${Math.round(e.km).toLocaleString('en-US')} km`,
     at: e.mid,
     sections: [
       { h: 'Ends', table: { rows: [e.a, e.b].map((ll, i) => ({
