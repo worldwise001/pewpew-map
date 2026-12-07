@@ -1918,7 +1918,8 @@ def main():
     sibling = os.path.join(os.path.dirname(ROOT), "pewpath")
     if "site-packages" in where and os.path.isdir(os.path.join(sibling, "pewpath")):
         print(f"WARNING: running published pewpath {getattr(pewpath, '__version__', '?')}, not the checkout next to this one; "
-              "use `uv run --with-editable ../pewpath` to test local changes", file=sys.stderr)
+              "start with PEWPATH_DEV=../pewpath to test local changes (`uv run --with-editable` does not override "
+              "the copy in the project's environment)", file=sys.stderr)
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
     geo = Geo(city, asn, hints=HINTS, order="file" if args.ipinfo_vote_only else args.geo_order)
     for e in HINTS.errors:
