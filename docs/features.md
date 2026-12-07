@@ -71,7 +71,7 @@ Badges are the small chips under the title:
 
 A port in the Ports list or the lists below carries a mark for what was seen on it: 🔒 all of it encrypted, ❗ some of it in the clear, ❓ encryption unknown. Hover for the packet count. That holds for hosts, routers, switches, exchanges, facilities, cable landings, seen links and busy routes.
 
-A router on a traceroute opens the same panel as a host, because pewpew looks it up the same way. It has no traffic of its own, so its panel shows the traffic of the hosts routed through it and its routing peers: the routers seen just before and after it on your saved traceroutes.
+A router on a traceroute opens the same panel as a host, because pewpew looks it up the same way. It has no traffic of its own, so its panel shows the traffic of the hosts routed through it (with `↓ in · ↑ out since start`), then `← Previous hop` and `Next hop →`: the routers just before and after it on your saved traceroutes, each with its city, network and how many routes, `⇄ handoff` where the network changes and `via missing hops` where something between did not answer. A row opens that router.
 
 To move between panels:
 

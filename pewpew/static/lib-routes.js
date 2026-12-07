@@ -419,6 +419,26 @@ function segmentSides(lists, key, hostNet) {
   const routers = (m) => [...m.values()].sort((x, y) => y.n - x.n || (x.hop.ttl || 0) - (y.hop.ttl || 0));
   return { a: routers(a), b: routers(b), ips, pairs: [...pairs.values()].sort((x, y) => y.n - x.n) };
 }
+// The routers right before and right after one router on saved routes (routes: dest -> {hops}), private ones passed over:
+// {prev, next: [{hop, n, gaps}] on most routes first (gaps: routes where hops between the two did not answer or have no place),
+// ends: {dest, none}: routes where nothing follows, because it is the destination or no placed hop was heard past it}.
+function routerNeighbours(routes, ip) {
+  const prev = new Map(), next = new Map(), ends = { dest: 0, none: 0 };
+  const add = (m, hop, gap) => { const x = m.get(hop.ip) || { hop, n: 0, gaps: 0 }; x.n++; if (gap) x.gaps++; m.set(hop.ip, x); };
+  for (const [dest, v] of routes) {
+    const flat = ((v && v.hops) || []).flatMap((g) => g || []).filter((h) => h && h.ip).sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
+    const i = flat.findIndex((h) => h.ip === ip);
+    if (i < 0) continue;
+    for (const [m, step] of [[prev, -1], [next, 1]]) {
+      let j = i + step;
+      while (flat[j] && (flat[j].private || flat[j].ip === ip)) j += step;
+      if (flat[j]) add(m, flat[j], Math.abs(flat[j].ttl - flat[i].ttl) > Math.abs(j - i));
+      else if (step > 0) ends[ip === dest ? 'dest' : 'none']++;
+    }
+  }
+  const rows = (m) => [...m.values()].sort((a, b) => b.n - a.n || (a.hop.ip < b.hop.ip ? -1 : 1));
+  return { prev: rows(prev), next: rows(next), ends };
+}
 // Can two places this far apart answer this fast? The least round trip is the distance through fibre (FIBRE_KM_PER_RTT_MS km per ms of round
 // trip). verdict: 'unknown' without a delta, 'implausible' when the delta falls more than `slack` ms short of that, else 'ok'. A single reply
 // time is noisy (a router answers when it gets to it), so this is a flag for a person to look at, not a verdict.
@@ -487,4 +507,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, routeInk, segKey, routeSegs, segmentRoutes, segmentSides, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, routeInk, segKey, routeSegs, segmentRoutes, segmentSides, routerNeighbours, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

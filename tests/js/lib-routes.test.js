@@ -355,3 +355,19 @@ test('segment sides: only the routes on the segment give its routers and network
   const first = segmentSides(tail, segKey(H, A));
   assert.deepEqual([first.a, first.pairs[0].from, first.pairs[0].to.asn, first.pairs[0].kind], [[], null, '64500', '']);
 });
+
+test('router neighbours: the adjacent public hops, gaps, and routes where nothing follows', () => {
+  const { routerNeighbours } = require('../../pewpew/static/lib.js');
+  const h = (ttl, n, extra) => ({ ttl, ip: '192.0.2.' + n, ...extra });
+  const routes = new Map([
+    ['203.0.113.1', { hops: [[h(1, 1, { private: true }), h(2, 2)], [h(3, 9)], [h(4, 3)]] }],
+    ['203.0.113.2', { hops: [[h(2, 2)], [h(3, 9), h(6, 4)]] }],   // hops 4 and 5 are missing
+    ['192.0.2.9', { hops: [[h(2, 5), h(3, 9, {})]] }],            // it is the destination
+    ['203.0.113.3', { hops: [[h(1, 1, { private: true }), h(2, 9)]] }],
+    ['203.0.113.4', { hops: [[h(2, 7)]] }],
+  ]);
+  const r = routerNeighbours(routes, '192.0.2.9');
+  assert.deepEqual(r.prev.map((x) => [x.hop.ip, x.n, x.gaps]), [['192.0.2.2', 2, 0], ['192.0.2.5', 1, 0]]);
+  assert.deepEqual(r.next.map((x) => [x.hop.ip, x.n, x.gaps]), [['192.0.2.3', 1, 0], ['192.0.2.4', 1, 1]]);
+  assert.deepEqual(r.ends, { dest: 1, none: 1 });
+});

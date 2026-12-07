@@ -69,6 +69,10 @@ table.hops .rtt { text-align: right; color: var(--dim); white-space: nowrap; fon
 .hoplist .where .rtt { text-align: right; }
 .hoplist .rel { color: var(--dim); font-size: 11px; white-space: nowrap; margin-left: 4px; }
 .hoplist .tag { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
+/* previous / next hop: one line for the router, one for its network, cut with an ellipsis (whole text in the tooltip) */
+.adj { width: 100%; }
+.adj td.line { width: 100%; max-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.adj td.line .note { overflow: hidden; text-overflow: ellipsis; margin-top: 0; }
 .netgroup { margin: 8px 0 2px; }
 .bdgs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
 .bdg { font: inherit; font-size: 11px; line-height: 1.5; padding: 0 8px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: #cbd5e1; cursor: pointer; }

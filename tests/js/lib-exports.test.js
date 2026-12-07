@@ -24,7 +24,7 @@ mergeSeries nameHasIp nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary n
 paneHeaderHtml paneHeaderParts panelHtml parseAsnQuery parseIpQuery parseSearch pctText peerNetworks pickHit pingSummary
 pingText placeFull placeLinkHtml placeMark placeMembers placeOrder placeQuery placeRoutes placeText placeTip pointPx portChips protoBadges protoBreakdown protoCategory protoColor protoName
 protoNames protoSplit ratchetMax rateBetween rateOf rateText regionAbbr regionOf ringPush routeFog routeGroupAt routeGroups routeHops
-routeHostOk routeInk routeRows routeSegs routeTree routesNear runDiff runRtt runStats searchCities searchGroups sectionOpen
+routeHostOk routeInk routeRows routeSegs routeTree routerNeighbours routesNear runDiff runRtt runStats searchCities searchGroups sectionOpen
 seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes segmentSides segmentTraffic setSectionOpen shareSplit shareText sharedHostFacts sharedStretch shortHost
 shortNet shortSource slantGap sortBySeen sparkAt sparkPoints sparkTip statSnapshot statText stretchEnds stretchFacts
 suggestIssue suggestKey suggestUrl sumRates tagOrgs talkerRows talkerText textRank timePoints timeX tipHtml toggleLayer topN topRoutes
