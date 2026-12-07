@@ -1,11 +1,14 @@
 [project]
 name = "pewpew-map"
 version = "0.1.0"
-description = "Live 'pew pew' network map from live capture or pcap (experimental)"
+description = "Live map of your network traffic: remote hosts, traceroute paths and the LAN, from tshark capture or a pcap (experimental)"
 readme = "README.md"
 license = "MIT"
-keywords = ["network", "visualization", "pcap", "traceroute", "geoip"]
+keywords = ["network", "monitoring", "visualization", "traceroute", "geoip", "pcap", "tshark", "wireshark", "homelab"]
 classifiers = [
+  "Development Status :: 3 - Alpha",
+  "Environment :: Web Environment",
+  "Intended Audience :: System Administrators",
   "Programming Language :: Python :: 3",
   "Programming Language :: Python :: 3.10",
   "Programming Language :: Python :: 3.11",
@@ -24,6 +27,7 @@ pewpew-map = "pewpew.server:main"
 [project.urls]
 Homepage = "https://github.com/worldwise001/pewpew-map"
 Source = "https://github.com/worldwise001/pewpew-map"
+Documentation = "https://github.com/worldwise001/pewpew-map/tree/main/docs"
 Issues = "https://github.com/worldwise001/pewpew-map/issues"
 
 [build-system]
