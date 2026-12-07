@@ -14,9 +14,10 @@ from pewpew.store import Store
 
 DST = "8.8.4.4"
 # A stand-in for the system traceroute: the UDP run stops at the third hop; a TCP run to port 443 (-T on this fake's "linux")
-# reaches the target; the port argument and each run are logged, so a test can tell what was run.
+# reaches the target; the port argument and each run are logged, so a test can tell what was run. The logged line starts with a
+# word because the arguments start with -n, which Linux's /bin/sh (dash) takes as echo's own flag: the runs would share a line.
 SCRIPT = """#!/bin/sh
-echo "$@" >> "$LOG"
+echo "run $*" >> "$LOG"
 case "$*" in
   *-T*"-p 443"*)
     [ -n "$REFUSE" ] && { echo "You do not have enough privileges to use this traceroute method." >&2; exit 1; }
@@ -76,7 +77,7 @@ class FallbackTest(unittest.TestCase):
         self.assertTrue(self.lk.tcp_ok[4])
 
     def test_a_trace_that_reached_the_target_is_not_retried(self):
-        self.script("#!/bin/sh\necho \"$@\" >> \"$LOG\"\necho ' 1  9.9.9.1  1.0 ms'\necho ' 2  %s  2.0 ms'\n" % DST)
+        self.script("#!/bin/sh\necho \"run $*\" >> \"$LOG\"\necho ' 1  9.9.9.1  1.0 ms'\necho ' 2  %s  2.0 ms'\n" % DST)
         t, _ = self.trace()
         self.assertEqual(len(self.runs()), 1)
         self.assertNotIn("method", t)
@@ -122,7 +123,7 @@ class FallbackTest(unittest.TestCase):
         self.assertEqual(len(self.runs()), 2)   # one UDP run each
 
     def test_a_cancelled_trace_is_not_retried(self):
-        self.script("#!/bin/sh\necho \"$@\" >> \"$LOG\"\necho ' 1  9.9.9.1  1.0 ms'\n")
+        self.script("#!/bin/sh\necho \"run $*\" >> \"$LOG\"\necho ' 1  9.9.9.1  1.0 ms'\n")
         t = self.lk.running[DST] = {"ip": DST, "status": "running", "hops": [], "started": time.time(), "finished": None, "error": "", "cancel": True}
         self.lk._run_trace(t, 4, 30)
         self.assertLessEqual(len(self.runs()), 1)
