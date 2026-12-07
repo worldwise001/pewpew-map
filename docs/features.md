@@ -279,7 +279,7 @@ A busy route (a trunk, in networking terms) is the shared middle of many paths: 
 
 ## Suggestions
 
-`✎ Suggestions` in the header opens a list of what the map saw but could not identify well, so you can tell the project what it is. It is optional, and nothing is sent unless you send it.
+The Suggestions pane lists what the map saw but could not identify well, so you can tell the project what it is. **It is not reachable from the UI at the moment**: the header button was removed, and the pane, `GET /api/suggestions` and `pewpew/suggest.py` are still in place. It is optional, and nothing is sent unless you send it.
 
 - **Names.** A reverse-DNS name from a saved route with a token that looks like a place or site, which no pewpath rule or hint places: a code like `fra1` that pewpath doesn't know, a city glued to a role (`ashburnbk`), `site-12`, or a CLLI-like `usnyc3`. Ranked by the traffic of the routes through it, at most 30. Ordinary names, codes pewpath already knows, role and interface words (`ae1`, `xe-0-1`, `core`, `gw`), local names and residential names with the peer's address spelled in them are not listed.
 - **Networks.** A network (ASN) with at least 2% of remote bytes or at least 10 hosts, for which pewpath has no provider, cloud, exchange, edge, anycast, mobile, place or network-type fact. At most 20, biggest first. Each shows how long it has been seen (`seen 3 days` or `today`, from live host records only). That is not put in the issue.

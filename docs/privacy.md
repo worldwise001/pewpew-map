@@ -29,7 +29,7 @@ pewpew follows a local device's MAC address from the source MAC of packets it al
 
 ## Suggestions
 
-The `✎ Suggestions` pane (`GET /api/suggestions`) lists networks and names the map could not identify well. Nothing is sent automatically, and the page never posts anything. The text in the preview is exactly what the GitHub issue would contain. `Open GitHub issue` opens a prefilled link in a new tab (with `noopener`) for you to submit, and `Copy` puts the text on the clipboard. Both are your own action. Edit the text in the issue before you submit it.
+The Suggestions pane (`GET /api/suggestions`; no button in the header opens it at the moment) lists networks and names the map could not identify well. Nothing is sent automatically, and the page never posts anything. The text in the preview is exactly what the GitHub issue would contain. `Open GitHub issue` opens a prefilled link in a new tab (with `noopener`) for you to submit, and `Copy` puts the text on the clipboard. Both are your own action. Edit the text in the issue before you submit it.
 
 The list holds only:
 
