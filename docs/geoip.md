@@ -126,7 +126,7 @@ Hints, provider ranges and CDN or anycast ranges still override all of this.
 
 `--ipinfo-vote-only` is the same as `--geo-order file`.
 
-In the map, each vote in a host's panel carries a label such as `IPinfo (live, 2 days)` or `GeoLite2-City (built 14 months ago)`, with its kind (API or file), age and weight. The host record's `geo_fix` names the source that gave the fix.
+In the map, a host's panel and a hop's panel have a `location source: <name> · live`, `cached` or `built N months ago` line under the location. Open it to see every source's vote: the chosen one is marked, with its city and its distance in km from the chosen fix. A vote more than 300 km away is marked `(they disagree)`, and a file over a year old gets an `old database` tag. The line is hidden when the server sends no source.
 
 ## IPinfo API (on with a token)
 

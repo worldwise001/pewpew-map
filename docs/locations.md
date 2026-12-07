@@ -58,6 +58,8 @@ Each map label ends with a short tag, and the tooltip spells it out:
 
 A traceroute hop (◆) says in its tooltip how pewpew placed it.
 
+The host and hop panels also have a `location source` line that names the GeoIP database or IPinfo answer that gave the place, with its age. Open it to see how every source voted: [Which source sets the place](geoip.md#which-source-sets-the-place).
+
 ### GeoIP of a router is a hint
 
 For a router, GeoIP often returns the owner's registered address (a backbone router named `tor2` "in Florida") or stale data, so pewpew treats it as a weak hint. [pewpath](https://github.com/worldwise001/pewpath) gives every placed hop a confidence:
