@@ -28,8 +28,10 @@ function drawFog(a, b, k, now, boost, f) {
   if (fr < 0.995) { ctx.strokeStyle = '#5eead4'; ctx.setLineDash([3 / k, 4 / k]); ctx.lineWidth = 0.8 / k; ctx.globalAlpha = 0.17 * boost; strokeArcPart(a, b, fr, 1); }
   ctx.restore();
 }
+const NO_FOG = new Map();
 // The fog segments of a route drawn through `pts` (see routeFog), cached on the route until its points or its destination's round trip change.
 function fogOf(ip, v, pts) {
+  if (S.fogStyle !== 'path') return NO_FOG;   // fog of war (js/fog-of-war.js) or none: no fog on single paths
   const rtt = destRttOf(S.hosts.get(ip), v, ip), est = S.hosts.get(ip)?.hop_est ?? null;
   const sig = pts.length + '|' + llKey(pts[pts.length - 1]) + '|' + (rtt == null ? '' : Math.round(rtt)) + '|' + (est ?? ''), c = v._fog;
   if (c && c.sig === sig) return c.map;

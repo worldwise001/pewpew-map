@@ -28,6 +28,8 @@ const SETTINGS = [
   { id: 'mm_protos', sec: 'This machine', kind: 'toggle', label: 'Protocol split', desc: 'DNS, QUIC, TLS, HTTP, SSH and the rest.', default: true, store: null, noKey: true },
   { id: 'mm_enc', sec: 'This machine', kind: 'toggle', label: 'Encrypted vs plain', desc: 'Share of bytes that were encrypted.', default: true, store: null, noKey: true },
   { id: 'mm_capture', sec: 'This machine', kind: 'toggle', label: 'Capture source', desc: 'Where the packets come from and how long they are kept.', default: true, store: null, noKey: true },
+  { id: 'fogStyle', sec: 'Layers', kind: 'select', label: 'Fog style', desc: 'What stands for places a route cannot see into: fog on each path where hops did not reply, a fog of war over the map that clears where routes and traffic have been, or none.', default: 'path', store: 'fogstyle', noKey: true,
+    options: [['path', 'path fog (current)'], ['war', 'fog of war'], ['none', 'none']] },
   { id: 'spin', sec: 'Motion', kind: 'toggle', label: 'Spin globe', desc: 'Turn the globe slowly while nobody is touching it.', default: false, store: 'spin' },
   { id: 'fade', sec: 'Motion', kind: 'toggle', label: 'Fade idle', desc: "Fade dots that haven't been hit recently, or keep them all bright.", default: true, store: 'fade' },
   { id: 'inbound', sec: 'Filters', kind: 'toggle', label: 'Inbound only', desc: 'Only show remote-initiated traffic.', default: false, store: 'inbound' },

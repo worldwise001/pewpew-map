@@ -120,6 +120,7 @@ function globeBaseLayer() {
 function drawGlobe(now) {
   if (S.gz >= ZOOM10) load10();
   ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
+  if (S.fogStyle === 'war') fowGlobe(now);
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawHubs(1);
   drawInfraHighlight(1, d3.geoPath(ortho, ctx));
@@ -140,6 +141,7 @@ function drawFlat(now, k) {
   }
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
+  if (S.fogStyle === 'war') fowFlat(now);
   drawHubs(k);
   drawInfraHighlight(k, null);
   drawBackbone(k);
