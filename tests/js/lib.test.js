@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1117,27 +1117,38 @@ test('fitScale: 1 when the way out fits, shrinking to fit a wide or tall one, ne
   assert.equal(fitScale(wide, [400, 400], 600, 100, 600, 0.25).k, 0.25);
 });
 
-test('geo source line: age in words, stale files, votes with distance from the chosen fix, all text escaped', () => {
+test('GeoIP section: one row per source, the used one marked, disagreement said, what placed it', () => {
   const D = 86400, km = (a, b) => Math.abs(a[0] - b[0]) * 100;
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   assert.equal(builtAgo(0.5 * D), 'built today'); assert.equal(builtAgo(12 * D), 'built 12 days ago'); assert.equal(builtAgo(427 * D), 'built 14 months ago');
   assert.equal(builtAgo(3 * 365 * D), 'built 3 years ago'); assert.equal(builtAgo(null), '');
   assert.deepEqual(geoSourceInfo({ name: 'IPinfo API', kind: 'live', age: 2 * D }), { text: 'IPinfo API \u00b7 live \u00b7 2d ago', tone: 'ok' });
   assert.equal(geoSourceInfo({ name: 'IPinfo API', kind: 'cached-live', age: 7200 }).text, 'IPinfo API \u00b7 cached \u00b7 2h ago');
   assert.deepEqual(geoSourceInfo({ name: 'GeoLite2-City', kind: 'file', age: 427 * D }), { text: 'GeoLite2-City \u00b7 built 14 months ago', tone: 'stale' });
-  assert.equal(geoSourceInfo({ name: 'GeoLite2-City', kind: 'file', age: 100 * D }).tone, 'ok');   // under a year is not stale
+  assert.equal(geoSourceInfo({ name: 'GeoLite2-City', kind: 'file', age: 100 * D }).tone, 'ok');
+  assert.deepEqual(geoSourceInfo({ name: 'hints file', kind: 'rule', age: null }), { text: 'hints file', tone: 'ok' });
   assert.equal(geoSourceInfo({ name: 'mystery' }).text, 'mystery');
   assert.equal(geoSrcOf({}), null); assert.equal(geoSrcOf(null), null);
-  assert.equal(geoSrcOf({ geo: { geo_src_name: 'X', geo_src_kind: 'file', geo_src_age: 5 } }).name, 'X');   // on the host or on its geo
+  assert.equal(geoSrcOf({ geo: { geo_src_name: 'X', geo_src_kind: 'file', geo_src_age: 5 } }).name, 'X');
   assert.equal(geoSrcOf({ geo_src_name: 'Y', geo: { geo_src_name: 'X' } }).name, 'Y');
-  const votes = [{ source: 'GeoLite2', lon: 10, lat: 0, city: 'Near' }, { source: 'IPinfo', lon: 0, lat: 0, city: 'Home', chosen: true }, { source: 'Other<b>', lon: 40, lat: 0, city: '' }];
+  assert.equal(voteWhen({ kind: 'live', age: 2 * D }), 'live, 2d'); assert.equal(voteWhen({ kind: 'cached-live', age: 10800 }), 'cached, 3h'); assert.equal(voteWhen({ kind: 'file', age: 427 * D }), 'built 14 months ago'); assert.equal(voteWhen({}), '');
+  const votes = [{ source: 'GeoLite2-City', kind: 'file', age: 427 * D, lon: 10, lat: 0, city: 'Near', cc: 'XX', radius: 50 }, { source: 'IPinfo API', kind: 'live', age: 2 * D, lon: 0, lat: 0, city: 'Home', cc: 'YY', radius: '', chosen: true },
+    { source: 'Other<b>', kind: 'file', age: 10 * D, lon: 40, lat: 0, city: '' }];
   const rows = geoVoteRows(votes, km);
-  assert.deepEqual(rows.map((r) => [r.source, r.chosen, r.km]), [['IPinfo', true, 0], ['GeoLite2', false, 1000], ['Other<b>', false, 4000]]);
-  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  assert.equal(geoSourceHtml({}, km, esc), '');   // the server said nothing: no line
-  const html = geoSourceHtml({ geo_src_name: 'GeoLite2-City', geo_src_kind: 'file', geo_src_age: 427 * D, geo_votes: votes }, km, esc);
-  assert.match(html, /location source: GeoLite2-City \u00b7 built 14 months ago/); assert.match(html, /old database/); assert.match(html, /geo-src guess/);
-  assert.match(html, /3 sources voted \(they disagree\)/); assert.match(html, /\u2713 IPinfo/); assert.match(html, /1000 km away/);
-  assert.ok(!html.includes('<b>')); assert.match(html, /Other&lt;b&gt;/);
+  assert.deepEqual(rows.map((r) => [r.source, r.chosen, r.km]), [['IPinfo API', true, 0], ['GeoLite2-City', false, 1000], ['Other<b>', false, 4000]]);
+  assert.equal(rows[0].radius, null); assert.equal(rows[1].radius, 50); assert.equal(rows[1].when, 'built 14 months ago');
+  assert.equal(geoSpread(votes, km), 4000); assert.equal(geoSpread([votes[0]], km), 0); assert.equal(geoSpread(null, km), 0); assert.equal(GEO_AGREE_KM, 300);
+  assert.equal(geoSourceHtml({}, km, esc), '');   // nothing from the server: no section
+  const html = geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_src_age: 2 * D, geo_votes: votes }, km, esc);
+  assert.match(html, /^<details class="geo-sect" open><summary><b>GeoIP<\/b>/); assert.match(html, /location source: IPinfo API \u00b7 live \u00b7 2d ago/);
+  assert.match(html, /<tr class="geo-used"><td>IPinfo API<\/td><td>live, 2d<\/td><td>Home, YY<\/td><td>0\.00, 0\.00<\/td><td><\/td><td>used<\/td>/);   // the used row, no radius given
+  assert.match(html, /<tr class="geo-far"><td>Other&lt;b&gt;/); assert.match(html, /1,000 km/); assert.match(html, /50 km/);
+  assert.match(html, /databases disagree by 4,000 km/); assert.match(html, /placed by IPinfo API/); assert.ok(!html.includes('<b>Other'));
+  const stale = geoSourceHtml({ geo_src_name: 'GeoLite2-City', geo_src_kind: 'file', geo_src_age: 427 * D, geo_votes: [votes[0]] }, km, esc);
+  assert.match(stale, /old database/); assert.ok(!/disagree|sources agree/.test(stale));
+  const rule = geoSourceHtml({ geo: { geo_src_name: 'hostname rule', geo_src_kind: 'rule', geo_votes: [{ ...votes[0], chosen: false }, { ...votes[1], chosen: false }] } }, km, esc);
+  assert.match(rule, /placed by hostname rule: the databases above were ignored/); assert.ok(!/class="geo-used"/.test(rule));
+  assert.match(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_votes: [votes[1], { ...votes[0], lon: 1 }] }, km, esc), /the sources agree/);
   assert.ok(!/old database/.test(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_src_age: 5 }, km, esc)));
 });
 

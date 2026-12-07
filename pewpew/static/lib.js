@@ -338,22 +338,44 @@ function geoSourceInfo(s) {
   const kind = { live: 'live', 'cached-live': 'cached' }[s.kind] || '';
   return { text: [s.name, kind, when].filter(Boolean).join(' \u00b7 '), tone: s.kind === 'file' && s.age != null && s.age > 365 * 86400 ? 'stale' : 'ok' };
 }
-// Every source's vote, the chosen one first, then by distance from the chosen fix: [{source, city, km, chosen}]. km(a, b) is great-circle km.
+// How one vote's answer is dated: "live, 2d" (an API answer just fetched), "cached, 3h", "built 14 months ago" (a database file).
+function voteWhen(v) {
+  if (v.kind === 'file') return builtAgo(v.age);
+  const a = v.age != null ? agoShort(v.age).replace(' ago', '') : '';
+  return [{ live: 'live', 'cached-live': 'cached' }[v.kind] || '', a].filter(Boolean).join(', ');
+}
+// Every source's vote, the chosen one first, then by distance from the chosen fix: [{source, when, city, cc, lat, lon, radius, km, chosen}].
+// km(a, b) is great-circle km (0 for the chosen one). Points that are not real places (the placeholder, 0,0) keep no distance.
 function geoVoteRows(votes, km) {
-  const chosen = (votes || []).find((v) => v.chosen) || null;
-  return (votes || []).map((v) => ({ source: String(v.source || v.label || v.db || '?'), city: v.city || '', kind: v.kind || '', age: v.age, chosen: v === chosen,
-    km: chosen && v !== chosen && v.lat != null && chosen.lat != null ? Math.round(km([chosen.lon, chosen.lat], [v.lon, v.lat])) : 0 }))
+  const chosen = (votes || []).find((v) => v.chosen) || null, first = chosen || (votes || [])[0] || null;
+  return (votes || []).map((v) => ({ source: String(v.source || v.label || v.db || '?'), when: voteWhen(v), city: v.city || '', cc: v.cc || '', lat: v.lat, lon: v.lon,
+    radius: v.radius === '' || v.radius == null ? null : +v.radius, chosen: v === chosen,
+    km: first && v !== first && v.lat != null && first.lat != null ? Math.round(km([first.lon, first.lat], [v.lon, v.lat])) : 0 }))
     .sort((a, b) => (b.chosen - a.chosen) || a.km - b.km);
 }
-// The "location source" line with a list of all votes under it, as html ('' when the server gave no source). All text escaped.
+// How far apart the sources are: the greatest distance between any two votes, in km (0 with fewer than two).
+function geoSpread(votes, km) {
+  let m = 0; const v = (votes || []).filter((x) => x.lat != null);
+  for (let i = 0; i < v.length; i++) for (let j = i + 1; j < v.length; j++) m = Math.max(m, km([v[i].lon, v[i].lat], [v[j].lon, v[j].lat]));
+  return Math.round(m);
+}
+const GEO_AGREE_KM = 300;   // the same as AGREE_KM in geo.py: closer than this the sources agree
+// The GeoIP section: a collapsible block headed by the location source line, a table with one row per source (when, place, lat/lon,
+// radius, km from the fix used), a line when they disagree, and what finally placed the host. '' when the server gave no source and
+// no votes. x: a host, hop or geo; all text escaped.
 function geoSourceHtml(x, km, esc) {
-  const s = geoSrcOf(x);
-  if (!s) return '';
-  const info = geoSourceInfo(s), rows = geoVoteRows(s.votes, km);
-  const stale = info.tone === 'stale' ? ' <span class="tag geo-guess" title="a database file this old can be wrong about where networks are now">old database</span>' : '';
-  const list = rows.length > 1 ? `<details class="geo-votes"><summary>${rows.length} sources voted${rows.some((r) => r.km > 300) ? ' (they disagree)' : ''}</summary><table class="tbl">` +
-    rows.map((r) => `<tr><td>${r.chosen ? '\u2713 ' : ''}${esc(r.source)}</td><td>${esc(r.city)}</td><td>${r.chosen ? 'chosen' : esc(r.km + ' km away')}</td></tr>`).join('') + '</table></details>' : '';
-  return `<div class="note geo-src${info.tone === 'stale' ? ' guess' : ''}" title="where the displayed location came from">location source: ${esc(info.text)}${stale}</div>${list}`;
+  const s = geoSrcOf(x), g = (x && x.geo) || {}, votes = (x && x.geo_votes) || g.geo_votes || [];
+  if (!s && !votes.length) return '';
+  const info = s ? geoSourceInfo(s) : null, rows = geoVoteRows(votes, km), spread = geoSpread(votes, km), far = spread > GEO_AGREE_KM;
+  const stale = info && info.tone === 'stale' ? ' <span class="tag geo-guess" title="a database file this old can be wrong about where networks are now">old database</span>' : '';
+  const head = info ? `location source: ${esc(info.text)}${stale}` : 'location sources';
+  const body = rows.length ? '<table class="hops geo-tbl"><tr><th>source</th><th>answer</th><th>place</th><th>lat, lon</th><th>radius</th><th></th></tr>' +
+    rows.map((r) => `<tr class="${r.chosen ? 'geo-used' : r.km > GEO_AGREE_KM ? 'geo-far' : ''}"><td>${esc(r.source)}</td><td>${esc(r.when)}</td><td>${esc([r.city, r.cc].filter(Boolean).join(', '))}</td>` +
+      `<td>${r.lat != null ? esc(r.lat.toFixed(2) + ', ' + r.lon.toFixed(2)) : ''}</td><td>${r.radius != null ? esc(r.radius + ' km') : ''}</td>` +
+      `<td>${r.chosen ? 'used' : r.lat != null ? esc(r.km.toLocaleString('en-US') + ' km') : ''}</td></tr>`).join('') + '</table>' : '';
+  const warn = far ? `<div class="note guess">databases disagree by ${esc(spread.toLocaleString('en-US'))} km</div>` : rows.length > 1 ? '<div class="note">the sources agree</div>' : '';
+  const ruled = s && s.kind === 'rule', final = s ? `<div class="note">placed by ${esc(s.name)}${ruled && rows.length ? ': the databases above were ignored' : ''}</div>` : '';
+  return `<details class="geo-sect" open><summary><b>GeoIP</b> <span class="note${info && info.tone === 'stale' ? ' guess' : ''}">${head}</span></summary>${body}${warn}${final}</details>`;
 }
 // A placement sentence boiled down to its source, for a crowded line: "name: New York (hint: Hurricane Electric site code)"
 // is "hint", "name: Frankfurt (IATA code)" is "IATA code", "GeoIP: ..." is "GeoIP", "IX: ..." is "exchange".
@@ -1414,7 +1436,7 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
