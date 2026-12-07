@@ -93,26 +93,39 @@ function spotFactsHtml(want, at) {
   return rows.length ? panelHtml({ sections: [{ kv: rows }] }, esc) : '';
 }
 const SPOT_GROUP_ROWS = 4;   // rows of one network before "show all"
-function spotHostRow(h) {
-  const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
-  return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
-    `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}${h.seen ? ' · seen ' + esc(agoShort((performance.now() - h.seen) / 1000)) : ''}</span>` +
-    `${h.coarse ? ' <span class="tag geo-guess" title="its place is a guess">guess</span>' : ''}` +
-    `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}` +
-    `${S.portsOf.get(h.ip)?.apps?.length ? `<br>${appChips(S.portsOf.get(h.ip).apps, esc)}` : ''}</td></tr>`;
+// A row is a name line (with the address only when the name does not spell it, and the age) and at most one line of what is its own.
+function spotRow(ip, name, age, own, mark = '') {
+  const full = name || ip, addr = full !== ip && !nameHasIp(full, ip);
+  return `<tr><td><span class="peer" data-node="${esc(ip)}" title="${esc(full === ip ? ip : `${full} · ${ip}`)}">${mark}<span class="lbl">${esc(shortHost(full))}</span></span>${addr ? ` <span class="note">${esc(ip)}</span>` : ''}` +
+    `${own.length ? `<div>${own.join(' ')}</div>` : ''}</td><td class="num note">${esc(age)}</td></tr>`;
+}
+const spotFacts = (h) => ({ where: locTag(h)[0], ports: S.portsOf.get(h.ip)?.ports || [], apps: S.portsOf.get(h.ip)?.apps || [] });
+const portsText = (ports) => portChips(ports, esc, (p) => PORTS[p] || '');
+function spotHostRow(h, shared) {
+  const f = spotFacts(h), own = [];
+  if (!shared.where) own.push(`<span class="note">${esc(f.where)}</span>`);
+  if (h.coarse) own.push('<span class="tag geo-guess" title="its place is a guess">guess</span>');
+  if (!shared.ports && f.ports.length) own.push(portsText(f.ports));
+  if (!shared.apps && f.apps.length) own.push(appChips(f.apps, esc));
+  return spotRow(h.ip, label(h), h.seen ? agoShort((performance.now() - h.seen) / 1000) : '', own, h.act > 0.05 ? '<span class="in">●</span> ' : '');
 }
 function spotRouterRow(r) {
-  return `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span> <span class="tag">router</span><br>` +
-    `<span class="note">${esc(r.ip)}${!r.asn && r.as_name ? ' · ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}${r.tracedAt ? ' · traced ' + esc(agoShort(Date.now() / 1000 - r.tracedAt)) : ''}</span>` +
-    `${placeGuess(r) ? ' <span class="tag geo-guess" title="its place is a guess">guess</span>' : ''}</td></tr>`;
+  const own = ['<span class="tag">router</span>'];
+  if (!r.asn && r.as_name) own.push(`<span class="note">${esc(r.as_name)}</span>`);
+  if (r.ttl != null) own.push(`<span class="note">ttl ${esc(r.ttl)}</span>`);
+  if (placeGuess(r)) own.push('<span class="tag geo-guess" title="its place is a guess">guess</span>');
+  return spotRow(r.ip, r.name, r.tracedAt ? `traced ${agoShort(Date.now() / 1000 - r.tracedAt)}` : '', own);
 }
 // The networks seen here: one group per ASN holding its hosts and its routers, so no network is listed twice.
 function spotNetworksHtml(sel, hs, rts) {
   const groups = groupByAsn(hs, rts), open = sel.openNets || (sel.openNets = new Set()), count = (n, what) => (n ? `${n} ${what}${n === 1 ? '' : 's'}` : '');
-  const nets = groups.filter((x) => x.asn).length;
-  return `<h3>Networks observed here (${nets})</h3>` + (groups.length ? groups.map((x) => {
-    const rows = [...x.hosts.map(spotHostRow), ...x.routers.map(spotRouterRow)], all = open.has(x.key);
-    return `<div class="netgroup">${x.asn ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc, hashHue) : '<b>No ASN</b>'} <span class="note">${[count(x.hosts.length, 'host'), count(x.routers.length, 'router'), x.guesses ? `${x.guesses} placed by guess` : ''].filter(Boolean).join(' · ')}</span></div>` +
+  const nets = groups.filter((x) => x.asn).length, bare = groups.filter((x) => !x.asn).reduce((a, x) => a + x.hosts.length + x.routers.length, 0);
+  return `<h3>Networks observed here (${nets}${bare ? ` + ${bare} without ASN` : ''})</h3>` + (groups.length ? groups.map((x) => {
+    const shared = sharedHostFacts(x.hosts.map(spotFacts)), all = open.has(x.key);
+    const rows = [...x.hosts.map((h) => spotHostRow(h, shared)), ...x.routers.map(spotRouterRow)];
+    const common = [shared.where && `<span class="note">all ${esc(shared.where)}</span>`, shared.ports && portsText(shared.ports), shared.apps && appChips(shared.apps, esc)].filter(Boolean);
+    return `<div class="netgroup">${x.asn ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc, hashHue) : '<b>No ASN</b>'} <span class="note">${[count(x.hosts.length, 'host'), count(x.routers.length, 'router'), x.guesses ? `${x.guesses} placed by guess` : ''].filter(Boolean).join(' · ')}</span>` +
+      `${common.length ? `<div>${common.join(' ')}</div>` : ''}</div>` +
       `<table class="hops">${(all ? rows : rows.slice(0, SPOT_GROUP_ROWS)).join('')}</table>` +
       (rows.length > SPOT_GROUP_ROWS ? `<div class="chips"><span class="chip" data-netall="${esc(x.key)}">${all ? 'show fewer' : `show all ${rows.length}`}</span></div>` : '');
   }).join('') : '<div class="note">none known</div>');
@@ -142,16 +155,16 @@ function renderPlace(sel) {
   const g = (hs[0] || {}).geo || {}, r0 = rts[0] || {};
   const place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || [r0.city, r0.cc].filter(Boolean).join(', ') || 'this spot';
   const n = hs.length + rts.length, what = hs.length === n ? `${n} destination${n === 1 ? '' : 's'}` : `${n} node${n === 1 ? '' : 's'}`;
-  const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => locSource((r.how || [])[0] || 'GeoIP'))))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
+  const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => locSource((r.how || [])[0] || 'GeoIP'))))], srcs = srcAll.slice(0, 2).join(', ') + (srcAll.length > 2 ? ` +${srcAll.length - 2}` : '');
   loadPorts(sel);
   const scroll = $('#panel').scrollTop;
   // the city this spot is, when it has one: what the airports and exchanges are looked up by
   const named = g.city ? { city: g.city, cc: g.cc, ll: [g.lon, g.lat] } : r0.city ? { city: r0.city, cc: r0.cc, ll: placeLL(r0.city, r0.cc) } : null;
   const want = sel.city ? { city: sel.city, cc: sel.cc, ll: sel.at } : sel.title ? null : named;
   const at = sel.city ? sel.at : !sel.title && hs[0] && isRemote(hs[0]) ? hs[0].ll : want && want.ll;
-  const title = sel.city ? placeLink(sel.city, sel.cc, sel.at) : sel.title ? esc(sel.title) : named ? placeLink(named.city, named.cc, named.ll, place) : esc(place);
+  const title = esc(sel.title || place);   // the pane's own place: not a link to itself
   $('#panel-body').innerHTML = `<h2>${title}</h2>
-    <div class="${sel.sub ? 'sub' : 'note'}">${sel.sub ? esc(sel.sub) : n ? `${what} identified · located by ${esc(srcs)}` : 'no host or router seen here'}</div>
+    <div class="${sel.sub ? 'sub' : 'note'}"${sel.sub || !n ? '' : ` title="how they were located: ${esc(srcAll.join(', '))}"`}>${sel.sub ? esc(sel.sub) : n ? `${what} · by ${esc(srcs)}` : 'no host or router seen here'}</div>
     ${spotFactsHtml(want, at)}
     ${want ? cityRoutesHtml(sel, want, hs.map((h) => h.ip)) : ''}
     ${spotNetworksHtml(sel, hs, rts)}

@@ -20,12 +20,12 @@ hopMethodTip hopProbable hopSourceBadge hopWhere hopWhereHtml hopsAbout hoverKey
 ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath labelAt landingCables
 landingNote landingRadius landingUrl landingVisible lastHopOf latencyText layerKey layersFromJson layersOpen
 layersToJson legendShown lerpRot linkPull liveHitAllowed loadingBanner locSource macChange makerHtml makerNote
-mergeSeries nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary orderBadges orgClusters orgOf packetPath
+mergeSeries nameHasIp nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary orderBadges orgClusters orgOf packetPath
 paneHeaderHtml paneHeaderParts panelHtml parseAsnQuery parseIpQuery parseSearch pctText peerNetworks pickHit pingSummary
 pingText placeLinkHtml placeMembers placeOrder placeQuery placeRoutes placeTip pointPx portChips protoBadges protoBreakdown protoCategory protoColor protoName
 protoNames protoSplit ratchetMax rateBetween rateOf rateText ringPush routeFog routeGroupAt routeGroups routeHops
 routeHostOk routeInk routeRows routeSegs routeTree routesNear runDiff runRtt runStats searchCities searchGroups sectionOpen
-seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes segmentTraffic setSectionOpen shareSplit shareText sharedStretch
+seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes segmentTraffic setSectionOpen shareSplit shareText sharedHostFacts sharedStretch shortHost
 shortSource slantGap sortBySeen sparkAt sparkPoints sparkTip statSnapshot statText stretchEnds stretchFacts
 suggestIssue suggestKey suggestUrl sumRates tagOrgs talkerRows talkerText textRank timePoints timeX toggleLayer topN topRoutes
 traceEnter traceFailure traceFit traceHistoryAdd traceHopTipHtml traceHost traceLastTtl traceMethodNote traceRestore

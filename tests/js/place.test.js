@@ -117,3 +117,21 @@ test('topRoutes: traffic now first, then recent, then stale, however many packet
   assert.deepEqual(rows.map((r) => r.ends), [true, true, false, false, false, false]);
   assert.deepEqual(topRoutes(['live'], [], hosts, now, () => false), []);
 });
+
+test('city pane rows: a name that spells its address, a long one cut, and what a group of hosts shares', () => {
+  const { nameHasIp, shortHost, sharedHostFacts } = require('../../pewpew/static/lib.js');
+  assert.ok(nameHasIp('ec2-192-0-2-7.us-east-2.compute.example.com', '192.0.2.7'));
+  assert.ok(nameHasIp('7.2.0.192.rev.example.net', '192.0.2.7'));
+  assert.ok(!nameHasIp('ec2-192-0-2-77.compute.example.com', '192.0.2.7'));
+  assert.ok(!nameHasIp('app.example.com', '2001:db8::7'));
+  assert.equal(shortHost('app.example.com'), 'app.example.com');
+  const long = 'ec2-192-0-2-7.us-east-2.compute.example.com';
+  assert.equal(shortHost(long).length, 36);
+  assert.ok(shortHost(long).startsWith('ec2-192-0-2-7') && shortHost(long).endsWith('.example.com'));
+  const row = (where, n, app) => ({ where, ports: [[443, n, 'enc']], apps: app ? [{ name: app, count: 1 }] : [] });
+  const f = sharedHostFacts([row('cloud', 2, 'Slack'), row('cloud', 3, 'Slack Helper')]);
+  assert.deepEqual([f.where, f.ports, f.apps.length], ['cloud', [[443, 5, 'enc']], 2]);
+  const g = sharedHostFacts([row('cloud', 2, 'Slack'), row('GeoIP', 3)]);
+  assert.deepEqual([g.where, g.apps, g.ports.length], [null, null, 1]);
+  assert.deepEqual(sharedHostFacts([row('cloud', 2)]), { where: null, ports: null, apps: null });
+});

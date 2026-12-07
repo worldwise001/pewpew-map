@@ -264,6 +264,27 @@ function groupByAsn(hosts, routers) {
   const size = (g) => g.hosts.length + g.routers.length;
   return [...by.values()].sort((a, b) => !a.asn - !b.asn || size(b) - size(a) || a.asn - b.asn);
 }
+// Whether a host name spells out its own address, as cloud names do (ec2-192-0-2-7, 7.2.0.192.in-addr), so the address adds nothing.
+function nameHasIp(name, ip) {
+  const parts = String(ip || '').split('.'), n = String(name || '').toLowerCase();
+  if (parts.length !== 4) return false;
+  return [parts, [...parts].reverse()].some((p) => ['-', '.'].some((sep) => new RegExp(`(^|\\D)${p.join(sep === '.' ? '\\.' : sep)}(\\D|$)`).test(n)));
+}
+// A long host name with its middle cut out, keeping the start and the domain.
+const shortHost = (name, max = 36) => (String(name).length > max ? `${String(name).slice(0, max - 16)}…${String(name).slice(-15)}` : String(name));
+// What every host of a group has in common, to be said once above them: {where, ports, apps}, each null unless there are two hosts
+// or more and all agree. rows: [{where, ports: [[port, packets, state]], apps: [{name, count, last}]}]. Packet counts are summed.
+function sharedHostFacts(rows) {
+  const out = { where: null, ports: null, apps: null };
+  if (rows.length < 2) return out;
+  const same = (key) => { const k = key(rows[0]); return !!k && rows.every((r) => key(r) === k); };
+  if (same((r) => r.where)) out.where = rows[0].where;
+  if (same((r) => (r.ports || []).map(([p, , st]) => `${p}:${st}`).sort().join())) {
+    out.ports = rows[0].ports.map(([p, , st]) => [p, rows.reduce((a, r) => a + r.ports.find((x) => x[0] === p && x[2] === st)[1], 0), st]);
+  }
+  if (same((r) => [...new Set((r.apps || []).map((a) => appName(a.name)).filter(Boolean))].sort().join())) out.apps = rows.flatMap((r) => r.apps);
+  return out;
+}
 const placeGuess = (r) => r.geo_conf === 'low' || hopProbable(r);
 // The airports of a city in the city list ([name, lon, lat, iata, icao, cc]), in list order, at most `max`: [{iata, icao}].
 function cityAirports(want, cities, max = 3) {
@@ -329,4 +350,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
