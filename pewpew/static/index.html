@@ -29,8 +29,8 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
 <header id="bar">
   <div class="brand"><span class="dot"></span>pewpew</div>
   <div class="seg" role="tablist">
-    <button data-view="home" aria-label="Home (LAN view)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button>
     <button data-view="machine" aria-label="This machine (metrics)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="5" y="5" width="14" height="10" rx="1"/><path d="M2 19h20"/></svg></button>
+    <button data-view="home" aria-label="Home (LAN view)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 11l9-8 9 8"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></button>
     <button data-view="global" aria-label="Internet (globe)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18c-3-3-3-15 0-18z"/></svg></button>
   </div>
   <div id="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search DNS name, IP, route, ASN   /" aria-label="Search hosts, networks and routes" aria-controls="q-results"><div id="q-results" role="listbox" hidden></div></div>

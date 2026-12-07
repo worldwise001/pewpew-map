@@ -39,7 +39,7 @@ test('settings state helpers: defaults, key text, cycling', () => {
   assert.equal(d.mode, 'app');
   assert.equal(d.view, 'global');
   assert.ok(!('unknown' in d));   // an action has no default
-  assert.equal(settingKeys('view'), '1 / h, m, 2 / g');
+  assert.equal(settingKeys('view'), 'm, 1 / h, 2 / g');
   assert.equal(settingKeys('paused'), 'Space');
   assert.equal(settingKeys('trunkList'), '');
   assert.equal(keysText(shortcutFor('Escape')), 'Esc');

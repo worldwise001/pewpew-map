@@ -7,9 +7,10 @@
 // "Reset to defaults" puts back. `sec` is the section of the settings page. noKey explains a setting with no shortcut.
 const SETTINGS = [
   { id: 'view', sec: 'View', kind: 'choice', label: 'View', desc: 'Home shows the LAN as a graph; Internet shows where the traffic goes.', default: 'global', store: 'view',
-    options: [['home', 'Home (LAN)'], ['machine', 'This machine'], ['global', 'Internet']] },
+    options: [['machine', 'This machine'], ['home', 'Home (LAN)'], ['global', 'Internet']] },
   { id: 'goHome', sec: 'View', kind: 'action', label: 'Centre on home', desc: "Fly to where home is on the map and open this computer's panel.", noKey: true },
   { id: 'globe', sec: 'View', kind: 'toggle', label: 'Globe', desc: 'Draw the Internet view as a globe, or as a flat map.', default: true, store: 'globe' },
+  { id: 'trace', sec: 'View', kind: 'action', label: 'Trace a host or IP', desc: 'Open the Trace tool: type a host name or a public IP address and watch its traceroute drawn hop by hop on the globe.' },
   { id: 'unknown', sec: 'View', kind: 'action', label: 'Unplaced hosts', desc: 'List the hosts with no known place; they are never drawn on the map.' },
   { id: 'locate', sec: 'View', kind: 'action', label: 'Locate me', desc: 'Ask the browser where this computer is and use it as home.' },
   { id: 'resetZoom', sec: 'View', kind: 'action', label: 'Reset zoom', desc: 'Back to the default zoom and position.' },
@@ -49,8 +50,8 @@ const SETTING_SECTIONS = ['View', 'Layers', 'Motion', 'Filters', 'This machine',
 // Key -> target. op: toggle | set (to `value`) | cycle (through the setting's values) | run. `short` is the word in the help line.
 // `key` strings are KeyboardEvent.key values; ' ' is the space bar.
 const SHORTCUTS = [
-  { keys: ['1', 'h'], target: 'view', op: 'set', value: 'home', short: 'home view' },
   { keys: ['m'], target: 'view', op: 'set', value: 'machine', short: 'this machine' },
+  { keys: ['1', 'h'], target: 'view', op: 'set', value: 'home', short: 'home view' },
   { keys: ['2', 'g'], target: 'view', op: 'set', value: 'global', short: 'internet view' },
   { keys: ['3', 'f'], target: 'globe', op: 'toggle', short: 'globe/flat', needs: 'global' },   // `needs`: switch to that view first
   { keys: ['c'], target: 'mode', op: 'cycle', short: 'colours' },
@@ -60,6 +61,7 @@ const SHORTCUTS = [
   { keys: ['n'], target: 'infra', op: 'toggle', short: 'cables' },
   { keys: ['b'], target: 'backbone', op: 'toggle', short: 'links' },
   { keys: ['t'], target: 'trunks', op: 'toggle', short: 'busy routes' },
+  { keys: ['e'], target: 'trace', op: 'run', short: 'trace' },
   { keys: ['u'], target: 'unknown', op: 'run', short: 'unplaced' },
   { keys: ['l'], target: 'locate', op: 'run', short: 'locate me' },
   { keys: ['r'], target: 'follow', op: 'toggle', short: 'route lines' },
