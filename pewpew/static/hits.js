@@ -4,8 +4,9 @@ const $ = (s) => document.querySelector(s);
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtB = (n) => { const u = ['B', 'KB', 'MB', 'GB', 'TB']; let i = 0; while (n >= 1024 && i < 4) { n /= 1024; i++; } return (i ? n.toFixed(1) : n) + ' ' + u[i]; };
 const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 90 ? 'now' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? (s / 3600).toFixed(1) + 'h ago' : (s / 86400).toFixed(1) + 'd ago'; };
-const ENC = [['enc', '#34d399'], ['plain', '#f97316'], ['ctl', '#94a3b8'], ['unk', '#a78bfa']];
-const DIR = [['out', '#38bdf8'], ['in', '#34d399'], ['scan', '#f43f5e'], ['lan', '#94a3b8'], ['transit', '#a78bfa']];
+for (const [name, value] of Object.entries(PAL)) document.documentElement.style.setProperty(`--c-${name}`, value);
+const ENC = [['enc', PAL.green], ['plain', PAL.amber], ['ctl', PAL.grey], ['unk', PAL.violet]];
+const DIR = [['out', PAL.blue], ['in', PAL.green], ['scan', PAL.rose], ['lan', PAL.grey], ['transit', PAL.violet]];
 const PORTS = { 22: 'ssh', 23: 'telnet', 25: 'smtp', 53: 'dns', 80: 'http', 123: 'ntp', 443: 'https', 445: 'smb',
   993: 'imaps', 1900: 'ssdp', 3306: 'mysql', 3389: 'rdp', 5353: 'mdns', 5432: 'postgres', 5900: 'vnc', 6379: 'redis',
   8006: 'proxmox', 8080: 'http-alt', 8443: 'https-alt', 51820: 'wireguard' };

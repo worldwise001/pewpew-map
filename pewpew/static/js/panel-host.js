@@ -101,6 +101,6 @@ function drawSpark(c, rate) {
   const max = Math.max(1, ...vals);
   g.beginPath(); g.moveTo(0, h);
   vals.forEach((v, i) => g.lineTo((i / (N - 1)) * w, h - 3 - (v / max) * (h - 8)));
-  g.lineTo(w, h); g.closePath(); g.fillStyle = '#38bdf833'; g.fill(); g.strokeStyle = '#38bdf8'; g.lineWidth = 1.2; g.stroke();
+  g.lineTo(w, h); g.closePath(); g.fillStyle = alpha(PAL.blue, 0.2); g.fill(); g.strokeStyle = PAL.blue; g.lineWidth = 1.2; g.stroke();
   g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif'; g.fillText('peak ' + fmtBits(max * 8) + '/s', 6, 12);
 }

@@ -22,9 +22,9 @@ function drawHome(now, k) {
     l.act = ispActOf(l.dests);
     const backbone = l.a.kind === 'gateway' && l.b.kind === 'wan';   // pinned to pinned: a plain solid line
     ctx.setLineDash([]);
-    const pick = S.ispHot || (S.ispSel && S.sel === S.ispSel.sel ? S.ispSel.link : '');   // the hovered or opened edge: pink, the rest dim
+    const pick = S.ispHot || (S.ispSel && S.sel === S.ispSel.sel ? S.ispSel.link : '');   // the hovered or opened edge: selected colour and wider, the rest dim
     ctx.strokeStyle = pick === ispLinkKey(l) ? SELECTED_ROUTE_COLOR : alpha(backbone ? '#94a3b8' : l.b === internetNode ? l.a.color : l.b.color, ispLinkAlpha(l.act, backbone) * (pick ? 0.4 : 1));   // router to WAN: plain grey, not a traffic colour
-    ctx.lineWidth = (1 + Math.min(3, Math.log2(Math.max(1, l.dests.size))) * 0.7 + Math.min(2, l.act * 0.15)) / zs(k);
+    ctx.lineWidth = (1 + Math.min(3, Math.log2(Math.max(1, l.dests.size))) * 0.7 + Math.min(2, l.act * 0.15) + (pick === ispLinkKey(l) ? 2 : 0)) / zs(k);
     ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
   }
   for (const n of S.ispNodes) {
@@ -45,7 +45,7 @@ function drawHome(now, k) {
   for (const d of [...S.devices.values(), ...legacyNet()]) {
     if (d.x == null) continue;
     const base = d.kind === 'self' ? 11 : d.kind === 'gateway' ? 12 : d === internetNode ? 16 : d.kind === 'multicast' ? 6 : 8;
-    const col = KIND_COLOR[d.kind] || '#a3e635';
+    const col = KIND_COLOR[d.kind] || PAL.lime;
     // structural nodes (switches, self, gateway, internet) never fade; hosts dim when idle
     const f = d.kind === 'switch' || d.kind === 'self' || d.kind === 'gateway' || d === internetNode || selDev === d.key
       ? 1 : Math.max(0.3, freshness(d.seen, now));
@@ -97,7 +97,7 @@ function drawHomeLabels(z) {
   for (const d of [...S.devices.values(), ...legacyNet()]) {
     if (d.x == null) continue;
     const x = d.x * z.k + z.x, y = d.y * z.k + z.y + (d === internetNode ? 20 : 14) * z.k;
-    ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = d.kind === 'multicast' ? '#64748b' : d.kind === 'owned' ? '#f9a8d4' : '#cbd5e1';
+    ctx.font = '600 11px -apple-system, sans-serif'; ctx.fillStyle = d.kind === 'multicast' ? '#64748b' : d.kind === 'owned' ? PAL.pink : '#cbd5e1';
     ctx.fillText(d.label.length > 28 ? d.label.slice(0, 27) + '…' : d.label, x, y);
     if (d.sub) { ctx.font = '10px ui-monospace, Menlo, monospace'; ctx.fillStyle = '#64748b'; ctx.fillText(d.sub, x, y + 13); }
   }
@@ -111,9 +111,9 @@ function drawProjectiles(now, sk) {
   let w = 0;
   for (let i = 0; i < S.proj.length; i++) {
     const p = S.proj[i];
-    const t = (now - p.t0) / p.dur, ink = routeInk(!!p.tip && selHas(p.tip), p.color);   // a packet on the route being examined is pink
+    const t = (now - p.t0) / p.dur, ink = routeInk(!!p.tip && selHas(p.tip), p.color);   // a packet on the route being examined is in the selected colour
     if (t >= 1) {
-      if (S.flashes.length < 400 && p.fade !== 'out' && p.err === 2) S.flashes.push({ p, t0: now, color: '#ef4444', big: true });
+      if (S.flashes.length < 400 && p.fade !== 'out' && p.err === 2) S.flashes.push({ p, t0: now, color: PAL.red, big: true });
       continue;
     }
     S.proj[w++] = p;

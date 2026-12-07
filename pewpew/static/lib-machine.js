@@ -42,7 +42,7 @@ function healthSpark(series) {
   return (series || []).map(([t, total, e, w]) => ({ t, e: total ? (e / total) * 100 : 0, w: total ? (w / total) * 100 : 0 }));
 }
 // The colours of errors and warnings, shared by the bars, their legend and (in style.css, .hl-err / .hl-warn) the table.
-const HEALTH_COLORS = { err: '#ef4444', warn: '#facc15' };   // the health colour mode's own (js/modes.js)
+const HEALTH_COLORS = { err: PAL.red, warn: PAL.yellow };   // the health colour mode's own (js/modes.js)
 // The minute of the series under x pixels of a chart w wide on the fixed axis (lib.js timeX), or null. series: [[minute start s, total, errors, warnings]].
 function sparkAt(series, now, w, x, span = WINDOW_MS) {
   const T = now - span + (x / w) * span;
@@ -148,7 +148,7 @@ function foldTail(rows, maxPct = OTHER_FOLD_ABOVE) {
 }
 // A colour for a protocol that does not change between ticks: a fixed table for the well-known ones, otherwise a hue from the name.
 // The app colour mode's colours (js/modes.js), so a protocol is the same colour here as on the map.
-const PROTO_COLORS = { TLS: '#38bdf8', QUIC: '#a78bfa', HTTP: '#fbbf24', DNS: '#34d399', mDNS: '#34d399', SSH: '#f472b6', ICMP: '#facc15', ARP: '#94a3b8', NTP: '#2dd4bf', DHCP: '#94a3b8', SSDP: '#94a3b8', other: '#64748b' };
+const PROTO_COLORS = { TLS: PAL.blue, QUIC: PAL.violet, HTTP: PAL.amber, DNS: PAL.green, mDNS: PAL.green, SSH: PAL.pink, ICMP: PAL.yellow, ARP: PAL.grey, NTP: PAL.teal, DHCP: PAL.grey, SSDP: PAL.grey, other: PAL.dimgrey };
 function protoColor(label) {
   if (PROTO_COLORS[label]) return PROTO_COLORS[label];
   let h = 0;

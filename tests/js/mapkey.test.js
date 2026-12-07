@@ -10,15 +10,13 @@ const read = (f) => fs.readFileSync(path.join(STATIC, f), 'utf8');
 // stand-ins for the renderer's constants: any colour will do, each distinct
 const any = new Proxy({}, { get: (_, k) => `#${String(k).length}abcde` });
 const modes = Object.fromEntries(['app', 'cast'].map((m) => [m, { classes: new Proxy({}, { get: () => ['#123456', 'x'] }) }]));
-const sections = mapKeySections({ pink: '#ffaaee', modes, kind: any, isp: any, health: any });
+const sections = mapKeySections({ selected: '#abcdef', modes, kind: any, isp: any, health: any });
 const items = sections.flatMap((s) => s.groups.flatMap((g) => g.items));
 
-test('every colour copied from the renderer is still in the file that draws it', () => {
-  for (const [name, [colour, file]] of Object.entries(MK_INK)) {
-    const src = read(file).replace(/\s/g, '').toLowerCase();
-    const rgb = /^rgb\((\d+),(\d+),(\d+)\)$/.exec(colour);
-    const forms = rgb ? [colour, `rgba(${rgb[1]},${rgb[2]},${rgb[3]},`, `[${rgb[1]},${rgb[2]},${rgb[3]}]`] : [colour];
-    assert.ok(forms.some((f) => src.includes(f.toLowerCase())), `${name}: ${colour} is no longer in ${file}`);
+test('every ink the key names is still used by the file that draws it', () => {
+  for (const [name, [ink, file]] of Object.entries(MK_INK)) {
+    const src = read(file);
+    assert.ok([`PAL.${ink}`, `var(--c-${ink})`].some((f) => src.includes(f)), `${name}: ${ink} is no longer in ${file}`);
   }
 });
 

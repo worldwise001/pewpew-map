@@ -13,7 +13,7 @@ function mkRow(swatch, term, text) {
 function mkDetails(title) { const d = mkEl('details'); d.append(mkEl('summary', null, title)); return d; }
 function buildMapKey(current) {
   const pg = $('#spage-mapkey');
-  const colours = { pink: SELECTED_ROUTE_COLOR, modes: MODES, kind: KIND_COLOR, isp: ISP_COLOR, health: HEALTH_COLORS };
+  const colours = { selected: SELECTED_ROUTE_COLOR, modes: MODES, kind: KIND_COLOR, isp: ISP_COLOR, health: HEALTH_COLORS };
   const sections = mapKeySections(colours);
   let n = 0;
   const fill = (to, sec) => {

@@ -228,20 +228,10 @@ test('sortBySeen: most recently seen first, then traffic, then name; never seen 
   assert.deepEqual(routeRows([...hosts.keys()], routes, hosts).map((x) => x.ip), ['198.51.100.2', '198.51.100.1', '198.51.100.3']);   // equal last-seen: more traffic first; the host never heard from last
 });
 
-test('routeInk: the selected route is pink and every colour in modes.js stays well clear of it', () => {
+test('routeInk: only the selected route takes the selected colour (colors.test.js measures it)', () => {
   const { SELECTED_ROUTE_COLOR, routeInk } = require('../../pewpew/static/lib.js');
-  assert.equal(routeInk(true, '#5eead4'), SELECTED_ROUTE_COLOR);
-  assert.equal(routeInk(false, '#5eead4'), '#5eead4');
-  const src = require('fs').readFileSync(require('path').join(__dirname, '../../pewpew/static/js/modes.js'), 'utf8').split('const PORTS')[0];
-  const hexes = [...new Set(src.match(/#[0-9a-fA-F]{6}/g))], rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
-  assert.ok(hexes.length > 10);
-  for (const h of hexes) {   // the colour-by modes, the legend, the encryption and direction keys, the node kinds
-    const d = Math.hypot(...rgb(h).map((v, i) => v - rgb(SELECTED_ROUTE_COLOR)[i]));
-    assert.ok(d >= 70, `${h} is too close to the selected route colour (${Math.round(d)})`);
-  }
-  const [r, g, b] = rgb(SELECTED_ROUTE_COLOR);
-  assert.ok(r > 240 && b > 200 && g > 140 && g < 190, 'a pastel pink: light, red and blue over green');
-  assert.ok(Math.hypot(255 - r, 255 - g, 255 - b) >= 75, 'not mistaken for a white packet head');
+  assert.equal(routeInk(true, '#123456'), SELECTED_ROUTE_COLOR);
+  assert.equal(routeInk(false, '#123456'), '#123456');
 });
 
 test('segments: keys, the routes that share one (newest first), the speed floor, run statistics and run differences', () => {

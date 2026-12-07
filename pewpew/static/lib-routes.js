@@ -359,9 +359,7 @@ function lastHopOf(rt) {
   const gs = routeHops(rt).filter((g) => Array.isArray(g) && g.length);
   return gs.length ? gs[gs.length - 1][gs[gs.length - 1].length - 1] || null : null;
 }
-// The route being examined (selected, listed or a finished manual trace) is drawn in this colour, so it stands out from the traffic and the colour-by
-// modes (a test keeps it clear of every colour in modes.js). One place to tune it.
-const SELECTED_ROUTE_COLOR = '#ffaaee';
+// The line of the route being examined takes SELECTED_ROUTE_COLOR (lib-colors.js).
 const routeInk = (selected, base) => (selected ? SELECTED_ROUTE_COLOR : base);
 // ---- segments and runs: the pure parts of the segment pane and the route pane
 // A segment is the stretch between two adjacent points of a route, keyed by the two places (the same key sharedStretch uses), home first.
@@ -449,4 +447,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

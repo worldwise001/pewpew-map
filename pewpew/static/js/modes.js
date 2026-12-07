@@ -5,30 +5,32 @@
 // loaded first by index.html and exercised by tests/js.
 
 // ------------------------------------------------------------------ colour modes
+// CSS reads the palette (lib-colors.js) as --c-<name>.
+for (const [name, value] of Object.entries(PAL)) document.documentElement.style.setProperty(`--c-${name}`, value);
 const MODES = {
   app: { label: 'application', key: (e) => e.cat, classes: {
-    tls: ['#38bdf8', 'TLS / HTTPS'], quic: ['#a78bfa', 'QUIC'], http: ['#fbbf24', 'HTTP'], dns: ['#34d399', 'DNS / mDNS'],
-    ssh: ['#f472b6', 'SSH'], icmp: ['#facc15', 'ICMP'], lan: ['#94a3b8', 'ARP / DHCP / SSDP'], tcp: ['#60a5fa', 'TCP other'],
-    udp: ['#fb7185', 'UDP other'] } },
+    tls: [PAL.blue, 'TLS / HTTPS'], quic: [PAL.violet, 'QUIC'], http: [PAL.amber, 'HTTP'], dns: [PAL.green, 'DNS / mDNS'],
+    ssh: [PAL.pink, 'SSH'], icmp: [PAL.yellow, 'ICMP'], lan: [PAL.grey, 'ARP / DHCP / SSDP'], tcp: [PAL.deepblue, 'TCP other'],
+    udp: [PAL.rose, 'UDP other'] } },
   transport: { label: 'transport', key: (e) => (['tcp', 'udp', 'icmp', 'l2'].includes(e.tr) ? e.tr : 'other'), classes: {
-    tcp: ['#60a5fa', 'TCP'], udp: ['#f59e0b', 'UDP'], icmp: ['#facc15', 'ICMP'], l2: ['#94a3b8', 'ARP / L2'],
-    other: ['#c084fc', 'other (GRE, ESP, IGMP…)'] } },
+    tcp: [PAL.deepblue, 'TCP'], udp: [PAL.amber, 'UDP'], icmp: [PAL.yellow, 'ICMP'], l2: [PAL.grey, 'ARP / L2'],
+    other: [PAL.violet, 'other (GRE, ESP, IGMP…)'] } },
   enc: { label: 'encryption', key: (e) => e.enc, classes: {
-    enc: ['#34d399', 'encrypted'], plain: ['#f97316', 'plaintext'], ctl: ['#94a3b8', 'control (ICMP/ARP)'],
-    unk: ['#a78bfa', 'unknown'] } },
+    enc: [PAL.green, 'encrypted'], plain: [PAL.amber, 'plaintext'], ctl: [PAL.grey, 'control (ICMP/ARP)'],
+    unk: [PAL.violet, 'unknown'] } },
   health: { label: 'errors', key: (e) => ['ok', 'warn', 'err'][e.err] || 'ok', classes: {
-    ok: ['#38bdf8', 'ok'], warn: ['#facc15', 'warning (retransmit, zero window, name not found, TTL exceeded)'],
-    err: ['#ef4444', 'error (reset that kills or is refused, unreachable, DNS fail)'] } },
+    ok: [PAL.blue, 'ok'], warn: [PAL.yellow, 'warning (retransmit, zero window, name not found, TTL exceeded)'],
+    err: [PAL.red, 'error (reset that kills or is refused, unreachable, DNS fail)'] } },
   cast: { label: 'cast', key: (e) => e.cast || 'u', classes: {
-    u: ['#38bdf8', 'unicast'], m: ['#c084fc', 'multicast (fan-out to group)'], b: ['#f59e0b', 'broadcast (fan-out to all)'] } },
+    u: [PAL.blue, 'unicast'], m: [PAL.violet, 'multicast (fan-out to group)'], b: [PAL.amber, 'broadcast (fan-out to all)'] } },
   dir: { label: 'direction', key: (e) => e.dir, classes: {
-    out: ['#38bdf8', 'outbound'], in: ['#34d399', 'inbound'], scan: ['#f43f5e', 'scan / probe'], lan: ['#94a3b8', 'LAN'],
-    transit: ['#a78bfa', 'transit'] } },
+    out: [PAL.blue, 'outbound'], in: [PAL.green, 'inbound'], scan: [PAL.rose, 'scan / probe'], lan: [PAL.grey, 'LAN'],
+    transit: [PAL.violet, 'transit'] } },
 };
-const KIND_COLOR = { self: '#38bdf8', gateway: '#f59e0b', local: '#a3e635', owned: '#f472b6', multicast: '#64748b', switch: '#22d3ee',
-                     internet: '#38bdf8', remote: '#f43f5e' };
-const ENC_KEYS = [['enc', '#34d399', 'encrypted'], ['plain', '#f97316', 'plaintext'], ['ctl', '#94a3b8', 'control'], ['unk', '#a78bfa', 'unknown']];
-const DIR_KEYS = [['out', '#38bdf8', 'out'], ['in', '#34d399', 'in'], ['scan', '#f43f5e', 'scan'], ['lan', '#94a3b8', 'LAN'], ['transit', '#a78bfa', 'transit']];
+const KIND_COLOR = { self: PAL.blue, gateway: PAL.amber, local: PAL.lime, owned: PAL.pink, multicast: PAL.dimgrey, switch: PAL.blue,
+                     internet: PAL.blue, remote: PAL.rose };
+const ENC_KEYS = [['enc', PAL.green, 'encrypted'], ['plain', PAL.amber, 'plaintext'], ['ctl', PAL.grey, 'control'], ['unk', PAL.violet, 'unknown']];
+const DIR_KEYS = [['out', PAL.blue, 'out'], ['in', PAL.green, 'in'], ['scan', PAL.rose, 'scan'], ['lan', PAL.grey, 'LAN'], ['transit', PAL.violet, 'transit']];
 const PORTS = { 20: 'ftp-data', 21: 'ftp', 22: 'ssh', 23: 'telnet', 25: 'smtp', 53: 'dns', 67: 'dhcp', 68: 'dhcp',
   80: 'http', 110: 'pop3', 123: 'ntp', 137: 'netbios', 138: 'netbios', 143: 'imap', 161: 'snmp', 443: 'https',
   445: 'smb', 465: 'smtps', 514: 'syslog', 546: 'dhcpv6', 547: 'dhcpv6', 554: 'rtsp', 587: 'submission',

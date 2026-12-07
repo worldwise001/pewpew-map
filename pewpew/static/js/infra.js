@@ -73,7 +73,7 @@ const kmBetween = (a, b) => d3.geoDistance(a, b) * 6371;
 const hopIxs = (h) => hopIxsOf(h, S.infra, ixIdx, kmBetween);
 const cablesNear = (lon, lat, maxKm, n) => cablesNearOf(cableSegs, lon, lat, kmBetween, maxKm, n);
 // Exchanges, facilities and cable landings: one colour of their own, not one of the traffic's.
-const INFRA_COLOR = '#c8b88a';
+const INFRA_COLOR = PAL.tan;
 // Highlights: the exchanges a selected host's path crosses, and an opened exchange's nearby cables.
 function drawInfraHighlight(k, gp) {
   if (!S.infra) return;
@@ -81,7 +81,7 @@ function drawInfraHighlight(k, gp) {
   const t = S.sel && S.sel.type === 'host' ? S.traces.get(S.sel.ip) : null;
   if (t && t.hops) for (const h of t.hops) for (const x of hopIxs(h)) if (x.i !== undefined) ixs.add(x.i);
   if (S.hi && S.hi.cables && S.hi.cables.size) {
-    ctx.strokeStyle = '#38bdf8cc'; ctx.lineWidth = 1.8 / k; ctx.beginPath();
+    ctx.strokeStyle = alpha(PAL.blue, 0.8); ctx.lineWidth = 1.8 / k; ctx.beginPath();
     for (const s of cableSegs) {
       if (!S.hi.cables.has(s.name)) continue;
       if (gp) gp({ type: 'LineString', coordinates: s.coords });
@@ -149,7 +149,7 @@ const HUBS = [
 function drawInfra(k, gp, c = ctx, parts = 'base hot') {
   if (!S.showInfra || !S.infra) return;
   if (parts.includes('base')) {
-    c.lineWidth = 0.6 / k; c.strokeStyle = '#38bdf81f';
+    c.lineWidth = 0.6 / k; c.strokeStyle = alpha(PAL.blue, 0.12);
     c.setLineDash([4 / k, 3 / k]);   // dashed: cable routes are a best guess, not surveyed paths
     if (gp) { c.beginPath(); gp(cablesGeo); c.stroke(); } else if (flatPaths.cables) c.stroke(flatPaths.cables);
     c.setLineDash([]);
@@ -180,7 +180,7 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
     const now = performance.now();
     for (const [seg, t] of cableHot) {                            // cables carrying traffic right now
       if (now - t > 3000) { cableHot.delete(seg); continue; }
-      c.lineWidth = 1.6 / k; c.strokeStyle = alpha('#38bdf8', 0.75);   // lit: the cables' own colour, brighter
+      c.lineWidth = 1.6 / k; c.strokeStyle = alpha(PAL.blue, 0.75);   // lit: the cables' own colour, brighter
       if (gp) { c.beginPath(); gp({ type: 'LineString', coordinates: seg.coords }); c.stroke(); }
       else { c.beginPath(); seg.coords.forEach((x, i) => { const p = flat(x); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.stroke(); }
     }

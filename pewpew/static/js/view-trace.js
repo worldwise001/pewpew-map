@@ -119,7 +119,7 @@ function drawPulses(now, k) {
     const s = pt(p.ll); if (!s) continue;
     const f = (now - p.t0) / 1000;
     ctx.beginPath(); ctx.arc(s[0], s[1], (4 + 16 * f) / zs(k), 0, 7);
-    ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 1.6 / k; ctx.globalAlpha = 0.9 * (1 - f); ctx.stroke(); ctx.globalAlpha = 1;
+    ctx.strokeStyle = PAL.teal; ctx.lineWidth = 1.6 / k; ctx.globalAlpha = 0.9 * (1 - f); ctx.stroke(); ctx.globalAlpha = 1;
   }
 }
 function openTraceHop(ip) {
@@ -207,7 +207,7 @@ function drawTraceView(now) {
   if (rt) {
     const pts = [S.home, ...(rt.full || rt.path).filter(isDrawable)], fog = pts.length > 2 ? traceFog(rt, pts) : new Map();
     const ink = SELECTED_ROUTE_COLOR;   // the path being traced is the route being examined
-    ctx.lineCap = 'round'; ctx.strokeStyle = ink; ctx.lineWidth = PINK_W / k; ctx.globalAlpha = 0.9;
+    ctx.lineCap = 'round'; ctx.strokeStyle = ink; ctx.lineWidth = SEL_W / k; ctx.globalAlpha = 0.9;
     for (let i = 1; i < pts.length; i++) { if (fog.has(i)) drawFog(pts[i - 1], pts[i], k, 2.5, fog.get(i)); else strokeArc(pts[i - 1], pts[i], 14); }
     ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.setLineDash([]);
     ctx.font = `${10 / k}px -apple-system, sans-serif`; ctx.textBaseline = 'middle';

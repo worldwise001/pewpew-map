@@ -14,7 +14,7 @@ function setBackbone(v) {
   if (v) rebuildBackbone(); else if (S.sel && S.sel.type === 'backbone') select(null);
   S.proj.length = 0;
 }
-// The seen links, neutral (network colour is only on AS numbers in the panes) and wider the more routes use them. The opened one is drawn pink, with the layer off too (the busy route list opens them).
+// The seen links, neutral (network colour is only on AS numbers in the panes) and wider the more routes use them. The opened one is drawn in the selected colour, with the layer off too (the busy route list opens them).
 function drawBackbone(k) {
   const selKey = S.sel && S.sel.type === 'backbone' ? S.sel.key : null;
   const list = S.showBackbone ? S.bbList : selKey && S.bbEdges.has(selKey) ? [S.bbEdges.get(selKey)] : [];
@@ -22,9 +22,9 @@ function drawBackbone(k) {
   ctx.lineCap = 'round';
   for (const e of list) {
     const on = e.key === selKey, st = backboneStyle(e.n, S.bbMax);
-    ctx.strokeStyle = routeInk(on, '#cbd5e1');
+    ctx.strokeStyle = routeInk(on, PAL.neutral);
     ctx.globalAlpha = on ? 1 : st.alpha;
-    ctx.lineWidth = (on ? PINK_W : st.w) / k;
+    ctx.lineWidth = (on ? SEL_W : st.w) / k;
     ctx.setLineDash(on ? [] : [4 / k, 3 / k]);   // dashed: inferred from traceroutes, not a surveyed path
     strokeArc(e.a, e.b, 14);
   }

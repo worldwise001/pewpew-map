@@ -135,7 +135,7 @@ function homePath(da, db, gw, rh) { // node sequence a packet takes on the home 
 // as the hops were seen, then one Internet end per distinct exit. They are ordinary nodes of the force simulation (draggable, pushed apart
 // like the rest), with a soft pull along the way from the gateway to the Internet node, deeper hops further along, and links
 // that lengthen with depth. Long single-path runs are one "n routers" node until clicked.
-const ISP_COLOR = { wan: '#94a3b8', router: '#5eead4', unannounced: '#5eead4', run: '#64748b', more: '#64748b', exit: '#38bdf8' };
+const ISP_COLOR = { wan: PAL.grey, router: PAL.teal, unannounced: PAL.teal, run: PAL.dimgrey, more: PAL.dimgrey, exit: PAL.blue };
 const ispRadius = (n) => (n.kind === 'run' || n.kind === 'more' ? 7 : n.layered ? 5 + Math.min(4, Math.sqrt(n.dests.size) * 0.5) : n.kind === 'wan' ? 11 : n.kind === 'exit' ? 9 : 5 + Math.min(7, Math.sqrt(n.dests.size) * 0.9));
 // Before the ISP graph exists (no ISP known, no saved routes) a lone cloud stands for everything beyond the router.
 const legacyNet = () => (S.ispNodes.length ? [] : [internetNode]);

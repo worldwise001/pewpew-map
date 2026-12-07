@@ -69,8 +69,8 @@ function drawLinksAndDots(now, k) {
   }
   const hp = pt(S.home);
   if (hp) {
-    ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5 / sk, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], 10 / sk, 0, 7); ctx.stroke();
+    ctx.fillStyle = PAL.blue; ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5 / sk, 0, 7); ctx.fill();
+    ctx.strokeStyle = alpha(PAL.blue, 0.4); ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], 10 / sk, 0, 7); ctx.stroke();
     if (S.hoverKey === 'home') hoverRing(hp[0], hp[1], 3.5 / sk, k);
     if (S.sel?.dev === 'self') ringAt(hp[0], hp[1], 3.5 / sk, k);
   }
@@ -88,7 +88,7 @@ function hoverRing(x, y, r, k) {
   ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.arc(x, y, r + 7 / k, 0, 7); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 / k; ctx.beginPath(); ctx.arc(x, y, r + 5 / k, 0, 7); ctx.stroke();
 }
-// The ring on the selected node, the same one everywhere: dashed, in the selected route's pink, turning (still when the system asks for
+// The ring on the selected node, the same one everywhere: dashed, in the selected route's colour, turning (still when the system asks for
 // reduced motion). It is drawn by the frame loop that redraws everything anyway: no timer of its own.
 const STILL = matchMedia('(prefers-reduced-motion: reduce)');
 function selRing(x, y, r, k) {
@@ -107,7 +107,7 @@ function drawHopDots(k) {
     const px = dotPx(k, 3 + Math.min(4, winSize(through) * 0.6)), s = px / k, point = px < 2.2;   // routers and hops stay readable, and grow as traffic passes through
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
-    const col = routeInk(sel, '#cbd5e1'), guess = hopDotIsGuess([...d.routers.values()]);
+    const col = routeInk(sel, PAL.neutral), guess = hopDotIsGuess([...d.routers.values()]);
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
     ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;   // zoomed out a dot is a point; a hollow ring only shows once it is big enough
     ctx.beginPath(); ctx.arc(p[0], p[1], s, 0, 7);
@@ -147,7 +147,7 @@ function drawGlobalLabels(z) {
   cityBoxes = [];
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
-  if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
+  if (hp) { const s = toScreen(hp, z); ctx.fillStyle = PAL.blue; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
   const k = z ? z.k : 1;
   const city = selCity();
   // Names stay where they appeared and fade out: a host is named while it is busy and for 1.5 seconds after, its label

@@ -22,4 +22,4 @@ table.hits .name { font-weight: 600; }
 .mini { display: flex; height: 7px; width: 120px; border-radius: 3px; overflow: hidden; background: #0b1426; }
 .mini i { display: block; height: 100%; }
 .vol { height: 3px; background: var(--acc); border-radius: 2px; margin-top: 3px; opacity: .7; }
-.err { color: #fca5a5; } .warn { color: #fde68a; }
+.err { color: var(--c-errtext); } .warn { color: var(--c-warntext); }

@@ -4,7 +4,7 @@
 // ends are (each opens its hop pane), how much longer a reply from B takes than from A (the last run, and min / median / max over the stored
 // runs of the routes that cross it), how far apart they are and whether that is physically possible, which networks it crosses, which routes
 // share it (each opens its route pane), what traffic goes over it, whether it is a bridge over hops that never answered, and how old its
-// newest trace is. The segment is drawn pink and the other routes dim (render-routes.js). The numbers come from what the page holds plus /api/runs.
+// newest trace is. The segment is drawn in the selected colour and the other routes dim (render-routes.js). The numbers come from what the page holds plus /api/runs.
 const SEG_ROUTES = 6;    // routes whose stored runs are fetched to size the reply-time difference
 const segRuns = new Map();   // dest ip -> {at, runs} from /api/runs, kept a minute
 function openSegment(key, ip) { select({ type: 'segment', key, ip }); }

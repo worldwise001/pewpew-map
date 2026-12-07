@@ -11,12 +11,12 @@
 #tr-form { display: flex; gap: 6px; }
 #tr-q { flex: 1 1 auto; min-width: 0; font-family: var(--mono); }
 #tr-msg { min-height: 16px; margin: 6px 0; }
-#tr-msg.bad { color: #fca5a5; }
+#tr-msg.bad { color: var(--c-errtext); }
 .trhops { width: 100%; }
 .trhops tr.silent td { color: var(--dim); }
 .trsum > div { margin: 3px 0; }
 .trsum .guess { color: #fde68a; }
 button.trh { display: block; width: 100%; text-align: left; margin: 3px 0; font-family: var(--mono); font-size: 12px; }
-#tracebar .ping { font-size: 11px; color: #5eead4; }
+#tracebar .ping { font-size: 11px; color: var(--c-teal); }
 .trhops tr.pingrow td { padding-top: 0; border-top: 0; }
 @media (max-width: 759px) { #tracebar { right: 12px; width: auto; max-height: 42vh; } }   /* keep in step with traceViewport's narrow limit */

@@ -7,7 +7,7 @@ const assert = require('node:assert/strict');
 const EXPORTS = `
 CHART_BUCKET_MS CITY_CAP FIBRE_KM_PER_RTT_MS FOG_W_MAX FOG_W_MIN
 GEO_AGREE_KM GEO_GUESS_NOTE HANDOFF_KINDS HEALTH_COLORS HEALTH_ERR_PCT HEALTH_WARN_PCT HEALTH_WINDOWS LABEL_SLANT
-LANDING_MIN_K LEGEND_VIEWS LOADING_MAX_S OTHER_FOLD_ABOVE PLACE_VIAS PROBABLE_NOTE RATE_TAU SEARCH_CAP
+LANDING_MIN_K LEGEND_VIEWS LOADING_MAX_S OTHER_FOLD_ABOVE PAL PLACE_VIAS PROBABLE_NOTE RATE_TAU SEARCH_CAP
 SELECTED_ROUTE_COLOR SHOW_ISP_HOPS SUGGEST_MAX_BODY TRACE_LAYERS TRUNK_MIN UNLOCATED WINDOW_MS addWan agoShort
 airportCodes appChips appName appTotals asnGather asnLinkHtml asnShort asnTarget atPlace backboneEdges backboneStyle barSpan
 bucketMeans builtAgo bundleRoutes cableFacts cableUrl cablesNearOf cityAirports cityExchanges cityNeighbours cityQuery commonEnd coordsHtml createPanelNav dataAge

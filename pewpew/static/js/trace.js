@@ -13,9 +13,9 @@ function drawTrace(now, k) {
   const tr = S.traces.get(S.sel.ip);
   if (!tr || !tr.hops || !tr.hops.length) return;
   const pts = tracePoints(tr);
-  ctx.lineWidth = PINK_W / k;
+  ctx.lineWidth = SEL_W / k;
   for (let i = 1; i < pts.length; i++) {
-    ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink
+    ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is in the selected colour
     const st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);   // dashed next to a hop that is only a GeoIP guess
     ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
   }

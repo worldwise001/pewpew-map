@@ -1,15 +1,16 @@
 'use strict';
 /* pewpew: what the viewport's marks mean, as data for the settings page's Map key tab (pure: no DOM, no page state). js/mapkey.js
    draws it. Colours the renderer keeps in a constant (MODES, KIND_COLOR, ISP_COLOR, HEALTH_COLORS, SELECTED_ROUTE_COLOR) are passed in;
-   colours it writes inline are copied into MK_INK with the file that draws them, and tests/js/mapkey.test.js fails when they drift. */
+   the others are named in MK_INK with the file that draws them, and tests/js/mapkey.test.js fails when they drift. */
 
-// name: [colour, file under pewpew/static that draws it]
+// name: [palette name (lib-colors.js), file under pewpew/static that draws it]
+const MK_PAL = typeof PAL !== 'undefined' ? PAL : require('./lib-colors.js').PAL;
 const MK_INK = {
-  host: ['#f43f5e', 'js/render-core.js'], home: ['#38bdf8', 'js/render-hosts.js'], hop: ['#cbd5e1', 'js/render-hosts.js'],
-  route: ['#5eead4', 'js/render-routes.js'], fog: ['#cbd5e1', 'js/render-routes.js'], error: ['#ef4444', 'js/render-home.js'],
-  cable: ['#38bdf8', 'js/infra.js'], landing: ['#c8b88a', 'js/infra.js'], ix: ['#c8b88a', 'js/infra.js'], facility: ['#c8b88a', 'js/infra.js'],
-  pulse: ['#5eead4', 'js/view-trace.js'], bps: ['#38bdf8', 'js/view-machine.js'], pps: ['#34d399', 'js/view-machine.js'],
-  sent: ['#38bdf8', 'css/machine.css'], recv: ['#34d399', 'css/machine.css'], enc: ['#34d399', 'css/machine.css'], plain: ['#f97316', 'css/machine.css'],
+  host: ['rose', 'js/render-core.js'], home: ['blue', 'js/render-hosts.js'], hop: ['neutral', 'js/render-hosts.js'],
+  route: ['teal', 'js/render-routes.js'], fog: ['neutral', 'js/render-routes.js'], error: ['red', 'js/render-home.js'],
+  cable: ['blue', 'js/infra.js'], landing: ['tan', 'js/infra.js'], ix: ['tan', 'js/infra.js'], facility: ['tan', 'js/infra.js'],
+  pulse: ['teal', 'js/view-trace.js'], bps: ['blue', 'js/view-machine.js'], pps: ['green', 'js/view-machine.js'],
+  sent: ['blue', 'css/machine.css'], recv: ['green', 'css/machine.css'], enc: ['green', 'css/machine.css'], plain: ['amber', 'css/machine.css'],
 };
 
 const mkEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -22,10 +23,10 @@ const mkLine = (x0, x1, color, w = 1.5, extra = '') => `<line x1="${x0}" y1="9" 
 const mkText = (x, y, text, color, size = 10) => `<text x="${x}" y="${y}" fill="${color}" font-size="${size}" text-anchor="middle">${mkEsc(text)}</text>`;
 const MK_SHAPES = {
   // r: radius; hollow; ring: 'sel' (rotating dashed, css/settings.css) | 'home' | 'dash'; glyph: drawn inside a dark disc
-  dot: ({ c, r = 4, hollow, ring, pink, glyph }) => mkSvg(
+  dot: ({ c, r = 4, hollow, ring, selColor, glyph }) => mkSvg(
     (glyph ? mkCircle(24, 9, r, '#0a1222', ` stroke="${c}" stroke-width="1.6"`) + mkText(24, 12.5, glyph, c)
       : hollow ? mkRing(24, 9, r, c, 1.4) : mkCircle(24, 9, r, c)) +
-    (ring === 'sel' ? mkRing(24, 9, r + 3.5, pink, 1.8, ' stroke-dasharray="4 3" class="mkspin"') : '') +
+    (ring === 'sel' ? mkRing(24, 9, r + 3.5, selColor, 1.8, ' stroke-dasharray="4 3" class="mkspin"') : '') +
     (ring === 'home' ? mkRing(24, 9, r + 4.5, c, 1, ' opacity=".5"') : '') +
     (ring === 'dash' ? mkRing(24, 9, r + 3, c, 1.2, ' stroke-dasharray="2 2"') : '')),
   line: ({ c, w = 1.5, dash, op = 1 }) => mkSvg(mkLine(3, 45, c, w, `${dash ? ` stroke-dasharray="${dash}"` : ''} opacity="${op}"`)),
@@ -42,13 +43,13 @@ const MK_SHAPES = {
 const mkSwatch = (spec, id) => MK_SHAPES[spec.t](spec, id);
 
 // ---- the content: what a reader needs to read the picture, one short line each. Everything else is on hover or in the panes.
-// c: {pink, modes: MODES, kind: KIND_COLOR, isp: ISP_COLOR, health: HEALTH_COLORS}
+// c: {selected, modes: MODES, kind: KIND_COLOR, isp: ISP_COLOR, health: HEALTH_COLORS}
 // A section: {id, title, groups: [{title, items: [[swatch spec, term, one short line]]}]}.
 function mapKeySections(c) {
-  const ink = Object.fromEntries(Object.entries(MK_INK).map(([k, v]) => [k, v[0]]));
+  const ink = Object.fromEntries(Object.entries(MK_INK).map(([k, v]) => [k, MK_PAL[v[0]]]));
   const dot = (col, o) => ({ t: 'dot', c: col, ...o }), line = (col, o) => ({ t: 'line', c: col, ...o });
   const packet = { t: 'packet', c: c.modes.app.classes.tls[0] };
-  const selected = (col) => [dot(col, { ring: 'sel', pink: c.pink }), 'Rotating ring', 'Selected.'];
+  const selected = (col) => [dot(col, { ring: 'sel', selColor: c.selected }), 'Rotating ring', 'Selected.'];
   return [
     { id: 'map', title: 'Globe and flat map', groups: [
       { title: 'Dots', items: [
@@ -61,7 +62,7 @@ function mapKeySections(c) {
       { title: 'Lines', items: [
         [line(ink.route, { op: 0.5 }), 'Traced route', 'From a saved traceroute.'],
         [packet, 'Traffic', 'Colour: the legend, bottom left.'],
-        [line(c.pink, { w: 2.4 }), 'Selected', 'The route you are looking at.'],
+        [line(c.selected, { w: 2.4 }), 'Selected', 'The route you are looking at.'],
         [{ t: 'fog', c: ink.fog, line: ink.route }, 'Fog', 'Hops did not reply. Wider = more traffic.'],
         [line(ink.route, { dash: '4 3' }), 'Dashed', 'Path is a guess.'],
         [{ t: 'burst', c: ink.error }, 'Red burst', 'Network error.'],
@@ -79,18 +80,18 @@ function mapKeySections(c) {
       ] },
       { title: 'Links', items: [
         [packet, 'Traffic', 'Wider = more.'],
-        [line(c.pink, { w: 2.5 }), 'Selected', 'The link you are looking at.'],
+        [line(c.selected, { w: 2.5 }), 'Selected', 'The link you are looking at.'],
       ] },
     ] },
     { id: 'trace', title: 'Trace tool', groups: [
       { title: 'Globe', items: [
         [dot(c.kind.self), 'Home', 'Where the trace starts.'],
-        [dot(c.pink), 'Hop', 'Labelled with its TTL.'],
-        [dot(c.pink, { hollow: true }), 'Hollow hop', 'Location is a guess.'],
-        [line(c.pink, { w: 2 }), 'Path', 'To the target.'],
-        [{ t: 'fog', c: ink.fog, line: c.pink }, 'Fog', 'Hops did not reply.'],
+        [dot(c.selected), 'Hop', 'Labelled with its TTL.'],
+        [dot(c.selected, { hollow: true }), 'Hollow hop', 'Location is a guess.'],
+        [line(c.selected, { w: 2 }), 'Path', 'To the target.'],
+        [{ t: 'fog', c: ink.fog, line: c.selected }, 'Fog', 'Hops did not reply.'],
         [{ t: 'pulse', c: ink.pulse }, 'Pulse', 'A ping reply from that hop.'],
-        selected(c.pink),
+        selected(c.selected),
       ] },
     ] },
     { id: 'machine', title: 'This machine', groups: [

@@ -136,8 +136,8 @@ function renderMachine() {
     // both charts: the same fixed window, one mean per 10 s bucket. The packet rate also has the server's per-minute series, which
     // fills the part from before this page opened; the throughput starts when the page did.
     const live = bucketMeans(mm.ring.map((x) => [x[0], x[1]])), hist = healthData ? healthData.self.series.map(([m, total]) => [m * 1000 + 30000, total / 60]) : [];
-    mmDraw(mmEl('spark-bps'), 'bps', bucketMeans(mm.ring.map((x) => [x[0], x[2]])), '#38bdf8', fmtBits, 1000);
-    mmDraw(mmEl('spark-pps'), 'pps', mergeSeries(hist, live), '#34d399', (v) => Math.round(v) + ' pkt/s', 5);
+    mmDraw(mmEl('spark-bps'), 'bps', bucketMeans(mm.ring.map((x) => [x[0], x[2]])), PAL.blue, fmtBits, 1000);
+    mmDraw(mmEl('spark-pps'), 'pps', mergeSeries(hist, live), PAL.green, (v) => Math.round(v) + ' pkt/s', 5);
   }
   if (mmOn('health')) {
     const html = healthSection();

@@ -69,10 +69,10 @@ function linkVisible(l) {
   return shown(r) ? r : null;
 }
 function linkColor(l) {
-  if (S.mode === 'health' && l.errAct > 0.3) return l.errAct > 1.3 ? '#ef4444' : '#facc15';
+  if (S.mode === 'health' && l.errAct > 0.3) return l.errAct > 1.3 ? PAL.red : PAL.yellow;
   return l.e ? colorOf(l.e) : '#64748b';
 }
-const REMOTE_DOT = '#f43f5e';   // every remote host: what differs between them is size, fill and place
+const REMOTE_DOT = PAL.rose;   // every remote host: what differs between them is size, fill and place
 
 // The globe's static layers (sphere, graticule, land, borders, cable/IXP overlay) only change when the
 // view does. Projecting them through d3 every frame allocated ~50 MB/s, so they are drawn once into an

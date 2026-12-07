@@ -19,14 +19,14 @@ body.vmachine #legend, body.vmachine #hint { display: none; }
 .mmval { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .mmbar { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; }
 .mmtrack { height: 8px; background: #101a2e; border-radius: 4px; overflow: hidden; } .mmtrack i { display: block; height: 100%; background: var(--acc); }
-.mmtrack i.c-enc { background: #34d399; } .mmtrack i.c-tls { background: #38bdf8; } .mmtrack i.c-plain { background: #f97316; } .mmtrack i.c-http { background: #fbbf24; } .mmtrack i.c-quic { background: #a78bfa; }
-.mmtrack i.c-dns { background: #34d399; } .mmtrack i.c-ssh { background: #f472b6; } .mmtrack i.c-ctl, .mmtrack i.c-other, .mmtrack i.c-unk { background: #94a3b8; }
+.mmtrack i.c-enc { background: var(--c-green); } .mmtrack i.c-tls { background: var(--c-blue); } .mmtrack i.c-plain { background: var(--c-amber); } .mmtrack i.c-http { background: var(--c-amber); } .mmtrack i.c-quic { background: var(--c-violet); }
+.mmtrack i.c-dns { background: var(--c-green); } .mmtrack i.c-ssh { background: var(--c-pink); } .mmtrack i.c-ctl, .mmtrack i.c-other, .mmtrack i.c-unk { background: var(--c-grey); }
 @media (max-width: 880px) { #machine { top: 96px; } }
 
 .mmsort { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 11px; margin-bottom: 4px; }
 .mmsort button { padding: 1px 8px; font-size: 11px; } .mmsort button.on { background: #12305a; color: var(--fg); }
 .mmtalk { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; gap: 10px; }
-.mmsplit { background: #34d399; } .mmsplit i.c-out { background: #38bdf8; }
+.mmsplit { background: var(--c-green); } .mmsplit i.c-out { background: var(--c-blue); }
 .mmname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: 11px; color: var(--dim); margin: 3px 0 6px; }
 .hl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
