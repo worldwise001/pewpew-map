@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, hideHops, SHOW_ISP_HOPS } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt, seenOrder, sortBySeen } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -1371,6 +1371,28 @@ test('healthRows / healthHtml: notes follow the real classes, and connections af
   assert.match(html, /<tr class="hl-info"><td title="n">Capture gaps <span class="note">not counted above<\/span>/);
   const none = HL.healthHtml({ feed: 'flow', classes, self: { windows: { '5m': { total: 1, errors: 0, warnings: 0, classes: {} }, '1h': { total: 1, errors: 0, warnings: 0, classes: {} }, all: { total: 1, errors: 0, warnings: 0, classes: {} } }, series: [] }, top: [] }, hEsc);
   assert.doesNotMatch(none, /connections affected/);                  // a server without flow counts shows no such row
+});
+
+test('hideHops: clouds hang straight from the WAN, the hops are gone, the layout stays one tidy row; the switch is off by default', () => {
+  assert.equal(SHOW_ISP_HOPS, false);
+  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const nets = [[20940, 'AKAMAI-ASN1 - Akamai International B.V., NL'], [16625, 'AKAMAI-AS - Akamai Technologies, Inc., US'], [15169, 'GOOGLE - Google LLC, US']];
+  const routes = new Map(), hosts = new Map();
+  nets.forEach(([asn, name], i) => { const ip = '203.0.113.' + (10 + i); routes.set(ip, { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.' + (2 + i)), { ttl: 4, ip: '198.51.100.' + (10 + i), asn, as_name: name }] }); hosts.set(ip, { ll: [1, 1] }); });
+  const full = addWan(tagOrgs(ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 8 })));
+  assert.ok(full.nodes.some((n) => n.kind === 'router'));
+  const g = hideHops(full);
+  assert.deepEqual(g.nodes.map((n) => n.kind).sort(), ['exit', 'exit', 'exit', 'wan']);
+  assert.deepEqual(g.links.map((l) => l.a + '>' + l.b).sort(), ['gw>wan', 'wan>x:AS15169', 'wan>x:AS16625', 'wan>x:AS20940']);
+  assert.equal(g.links.find((l) => l.b === 'x:AS20940').dests.size, 1);
+  const sp = ispLayers(g, { x: 500, y: 700 }, 500, { w: 1000, top: 40, margin: 40, minGap: 34 });
+  const ex = g.nodes.filter((n) => n.kind === 'exit');
+  assert.equal(new Set(ex.map((n) => sp.get(n.id).y)).size, 1);   // one row, no gap above it
+  const order = ex.map((n) => n.id).sort((a, b) => sp.get(a).x - sp.get(b).x);
+  const ak = order.map((id, i) => (ex.find((n) => n.id === id).org.key === 'akamai' ? i : -1)).filter((i) => i >= 0);
+  assert.equal(ak[1] - ak[0], 1);   // the Akamai pair is still side by side
+  assert.deepEqual(ispPaths(g).get('203.0.113.10'), ['wan', 'x:AS20940']);
+  assert.equal(hideHops(null), null);
 });
 
 const { traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd } = require('../../pewpew/static/lib.js');

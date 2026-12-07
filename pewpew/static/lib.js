@@ -1153,6 +1153,18 @@ function addWan(g, ip = '') {
   const wan = { id: 'wan', kind: 'wan', depth: 0, ip, dests, pk: 0, ttls: [], label: ip ? `WAN · ${ip}` : 'WAN', sub: '' };
   return { nodes: [wan, ...g.nodes], links: [{ a: 'gw', b: 'wan', dests }, ...links], maxDepth: g.maxDepth };
 }
+// Whether the Home graph draws the ISP's router hops (and their layers) between the WAN and the clouds. Off for now: clouds hang
+// straight from the WAN (hideHops). The hop layout and panels stay, so flipping this to true brings them back.
+const SHOW_ISP_HOPS = false;
+// The way-out graph without its hops: every router, run and "more" node goes, and each cloud (exit) hangs from the WAN by one link
+// carrying all its destinations. Returns a new graph; g unchanged without a WAN node.
+function hideHops(g) {
+  if (!g || !g.nodes.some((n) => n.id === 'wan')) return g;
+  const nodes = g.nodes.filter((n) => n.kind === 'wan' || n.kind === 'exit');
+  const links = [g.links.find((l) => l.a === 'gw' && l.b === 'wan')].filter(Boolean);
+  for (const n of nodes) if (n.kind === 'exit') links.push({ a: 'wan', b: n.id, dests: n.dests });
+  return { nodes, links, maxDepth: 1 };
+}
 // How a link's recent traffic pulls its two nodes together, for the home layout. act: the link's smoothed activity (the same
 // number that thickens it). Log-scaled against `max`, then quantised into 5 buckets so the layout only moves when a link
 // crosses one: scale is the distance multiplier (1.3 idle ... 0.7 busiest), strength the multiplier on the link strength
@@ -1592,7 +1604,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${flows}${rows}</table>
     ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last hour"></canvas>${top}</details>`;
 }
-if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });

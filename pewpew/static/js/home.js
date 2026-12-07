@@ -165,7 +165,8 @@ function rebuildIspNodes() {
   let g = null;
   if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 99, [isp.name], { layers: true, cap: 8, toggled: S.ispLayerTog });
   if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispPaths = new Map(); S.ispByKey = new Map(); S.ispSig = ''; setSimNodes(); return; }
-  g = addWan(tagOrgs(g), S.wan || '');   // clouds of one organisation sit side by side (still one node per network)
+  g = addWan(tagOrgs(g), S.wan || '');
+  if (!SHOW_ISP_HOPS) g = hideHops(g);   // clouds of one organisation sit side by side (still one node per network)
   S.ispPaths = ispPaths(g);
   ensureWan();
   const byId = new Map([['gw', gw], ['internet', internetNode]]);
@@ -220,6 +221,7 @@ function clickIspNode(id) {
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
   const rateNote = () => { const r = sumRates(n.dests, S.hosts), t = rateText(r.pps, r.bps); return `<div class="note">now: ${t ? esc(t) : 'idle'} · all ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'} behind it</div>`; };
   const via = n.kind === 'exit' ? () => {   // the ISP routing behind this cloud's destinations (Other's included): where each last passed the trunk
+    if (!SHOW_ISP_HOPS) return rateNote();   // the hops are not drawn, so nothing to say about them
     const rows = viaIsp([...n.dests], S.ispNodes);
     return rateNote() + '<h3>Through your ISP</h3>' + rows.map((r) => `<div class="note">${r.id ? `last through <b>${esc(r.label)}</b>${r.sub ? ' · ' + esc(r.sub) : ''} <span class="tag">step ${r.steps}</span>` : 'no ISP router seen'}`
       + ` → ${esc(n.label)} · ${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
