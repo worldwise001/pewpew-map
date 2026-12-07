@@ -2,15 +2,15 @@
 // panel-spot.js: routes-out, stretch, spot (stacked) panel
 function routesOutHtml() {
   const isp = ispChoice();
-  if (!isp) return '<h3>Routes out from home</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  if (!isp) return '<h3>Routes</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
   const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
   lastTree = r.trunk;
   const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k)), handoff = handoffTreeHtml(r, kinds);
   return `<h3>Your ISP</h3><div><span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} <span class="chip" data-act2="isp" style="cursor:pointer" title="the wrong network? set the ASN yourself">correct…</span></div>
     <div class="note">${esc(isp.how)}${isp.how === 'set by you' ? '' : '; a guess, wrong behind a VPN, CGNAT or hidden hops'}</div>
-    <h3>Inside it <span class="empty">(${r.trunk.dests.size} routes)</span></h3>
+    <h3>Inside ISP <span class="empty">(${r.trunk.dests.size} routes)</span></h3>
     ${r.trunk.children.length ? `<div class="tree">${treeRowsHtml(r.trunk)}</div>` : '<div class="note">none of the saved routes show a router of this network first</div>'}
-    <h3>Where traffic leaves it</h3>${kinds.length ? `<div class="tree">${handoff}</div>` : '<div class="note">no routes leave it yet</div>'}
+    <h3>Egress</h3>${kinds.length ? `<div class="tree">${handoff}</div>` : '<div class="note">no routes leave it yet</div>'}
     <div class="note">${r.inside.size ? `${r.inside.size} route${r.inside.size === 1 ? '' : 's'} never leave it. ` : ''}${r.direct.size ? `${r.direct.size} route${r.direct.size === 1 ? '' : 's'} saved none of your ISP's routers, so the first network seen counts as where they left. ` : ''}${r.outside.size} route${r.outside.size === 1 ? '' : 's'} have no usable hop and are not listed.
       Handoff kinds are guesses from evidence: an exchange address, a BGP relationship if one was saved, or the network's type; transit and peer are not read from any contract or full BGP data. Open a network's arrow for why.</div>`;
 }

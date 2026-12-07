@@ -89,7 +89,7 @@ function renderHandoffs() {
       (kinds.length ? `<div class="tree">${handoffTreeHtml(r, kinds)}</div>` : '<div class="note">no routes leave it yet</div>') +
       '<div class="note">Click a group or a network for its destinations. Handoff kinds are guesses from evidence: an exchange address, a BGP relationship if one was saved, or the network\'s type; transit and peer are not read from any contract or full BGP data. Open a network\'s arrow for why.</div>';
   }
-  $('#panel-body').innerHTML = `<h2>Where traffic leaves your ISP<span class="tag">internet</span></h2>${body}` +
+  $('#panel-body').innerHTML = `<h2>ISP egress<span class="tag">internet</span></h2>${body}` +
     '<div style="margin-top:14px"><button data-act2="globe" class="tog">🌐 Show on the globe</button></div>';
   $('#panel').scrollTop = scroll;
 }

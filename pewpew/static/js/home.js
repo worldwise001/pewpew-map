@@ -218,7 +218,7 @@ function clickIspNode(id) {
   if (n.kind === 'wan') {   // the Home panel, whose ISP sections include where traffic leaves the ISP
     const me = S.devices.get('self');
     select(me ? { type: 'host', ip: me.primary, ips: me.ips, dev: 'self' } : null);
-    setTimeout(() => [...document.querySelectorAll('#panel-body h3')].find((h) => /Where traffic leaves/.test(h.textContent))?.scrollIntoView({ block: 'start' }), 500);
+    setTimeout(() => [...document.querySelectorAll('#panel-body h3')].find((h) => /Egress/.test(h.textContent))?.scrollIntoView({ block: 'start' }), 500);
     return;
   }
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
@@ -232,7 +232,7 @@ function clickIspNode(id) {
   const toggle = n.layer && (n.n > 1 || n.layered || n.kind === 'more') ? () => `<div class="note"><a href="#" data-layer="${n.layer}">${n.layered || n.kind === 'more' ? 'collapse' : 'expand'} step ${n.layer} ${n.layered || n.kind === 'more' ? 'into one node' : 'into its routers'}</a></div>` : () => '';
   const routers = n.ips && n.ips.length > 1 ? () => {   // a grouped step: every router in it, in TTL order, with what passes through it
     const rows = groupRouters(n.ips, S.routes);
-    return rateNote() + toggle() + `<h3>${rows.length} router${rows.length === 1 ? '' : 's'} in this step</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
+    return rateNote() + toggle() + `<h3>Routers at this hop (${rows.length})</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
       + `${r.city ? esc(r.city) + ' · ' : ''}${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
   } : null;
   openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`, routers || (n.layered ? () => rateNote() + toggle() : via));
