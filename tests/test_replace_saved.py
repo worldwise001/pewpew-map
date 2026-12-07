@@ -18,7 +18,12 @@ class ReplaceSavedTest(unittest.TestCase):
         self.addCleanup(self.tmp.cleanup)
         self.path = os.path.join(self.tmp.name, "s.sqlite")
         self.store = Store(self.path)
-        hints = lookups.pewpath.load([])
+        # our own `sites` rule over a documentation prefix: an ISP block GeoIP puts at its registrant's address
+        rule = os.path.join(self.tmp.name, "sites.json")
+        with open(rule, "w") as fh:
+            json.dump({"sites": [{"prefix": ["192.0.2.0/24"], "hq": {"city": "Ottawa", "cc": "CA"},
+                                  "cities": [{"city": c, "cc": "CA"} for c in ("Toronto", "Montreal")]}]}, fh)
+        hints = lookups.pewpath.load([rule])
         if not getattr(hints, "sites", None):
             self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
         self.lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, hints=hints)
@@ -26,7 +31,7 @@ class ReplaceSavedTest(unittest.TestCase):
         ott = {"lat": 45.34, "lon": -75.58, "radius": 25, "cc": "CA", "city": "Ottawa"}
         self.hops = [{"ttl": 1, "ip": "198.51.100.1", "name": "", "rtt": 0.6, "private": False, "asn": 64500,
                       "geo": {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}},
-                     {"ttl": 2, "ip": "203.0.113.102", "name": "", "rtt": 3.0, "private": False, "asn": None, "geo": dict(ott)}]
+                     {"ttl": 2, "ip": "192.0.2.102", "name": "", "rtt": 3.0, "private": False, "asn": None, "geo": dict(ott)}]
         self.store.save_trace({"ip": "203.0.113.50", "started": time.time(), "finished": time.time(), "status": "done", "hops": self.hops})
 
     def replacer(self, **kw):
@@ -39,7 +44,7 @@ class ReplaceSavedTest(unittest.TestCase):
         r = self.replacer()
         self.assertTrue(r.run_once())
         rows = self.places()
-        self.assertEqual([(x[1], x[2]) for x in rows], [("198.51.100.1", "Toronto"), ("203.0.113.102", "Toronto")])
+        self.assertEqual([(x[1], x[2]) for x in rows], [("198.51.100.1", "Toronto"), ("192.0.2.102", "Toronto")])
         unannounced = rows[1]
         self.assertEqual((unannounced[3], unannounced[4], unannounced[5], unannounced[6]), ("asn", "low", 1, 40.0))
         self.assertEqual({x[7] for x in rows}, {r.stamp})
@@ -87,10 +92,10 @@ class ReplaceSavedTest(unittest.TestCase):
         self.assertEqual(found(), copies)   # one for these rules is enough
 
     def test_a_name_the_reverse_dns_cache_has_goes_into_the_row_and_nothing_else_does(self):
-        self.store.put("rdns", "203.0.113.102", {"name": "bx1-torontoxn.example.net"})
+        self.store.put("rdns", "192.0.2.102", {"name": "core1-toronto.example.net"})
         self.replacer().run_once()
         raw = json.loads(self.store.trace_rows()[0][4])
-        self.assertEqual(raw[1]["name"], "bx1-torontoxn.example.net")
+        self.assertEqual(raw[1]["name"], "core1-toronto.example.net")
         self.assertNotIn("place", raw[1])                   # placement is never written into the evidence
         self.assertEqual(raw[1]["geo"]["city"], "Ottawa")
 

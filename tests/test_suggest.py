@@ -39,7 +39,7 @@ class TokenTest(unittest.TestCase):
     def test_site_looking_names(self):
         self.assertEqual(suggest.site_tokens("ae1.cr2.fra1.example.net"), [])   # an airport code pewpath knows
         self.assertEqual(suggest.site_tokens("gw.usnyc3-vip.example.net"), ["usnyc3"])
-        self.assertEqual(suggest.site_tokens("ashburnbk.example.net"), ["ashburnbk"])
+        self.assertEqual(suggest.site_tokens("ashburnxx.example.net"), ["ashburnxx"])
         self.assertEqual(suggest.site_tokens("r1.site-12.example.net"), ["site-12"])
         self.assertEqual(suggest.site_tokens("gw.zzq9.example.co.uk"), ["zzq9"])
 
@@ -66,15 +66,15 @@ class ThresholdTest(unittest.TestCase):
 
 class NameItemsTest(unittest.TestCase):
     def test_only_unresolved_site_looking_names_ranked_by_traffic(self):
-        hops = [hop("8.8.8.1", "ashburnbk.example.net", weight=10, path="a"),
+        hops = [hop("8.8.8.1", "ashburnxx.example.net", weight=10, path="a"),
                 hop("8.8.8.2", "r1.site-12.example.org", weight=500, path="b"),
                 hop("8.8.8.3", "xe-0-1.br1.example.net", weight=9999),              # ordinary name
                 hop("8.8.8.4", "cr1.sttlwa01.example.net", weight=9999),            # a code pewpath knows
                 hop("8.8.8.5", "", weight=9999),                                    # no name
-                hop("8.8.8.1", "ashburnbk.example.net", weight=10, path="c")]
+                hop("8.8.8.1", "ashburnxx.example.net", weight=10, path="c")]
         out = suggest.name_items(hops)
         self.assertEqual([(e["name"], e["weight"], len(e["paths"])) for e in out],
-                         [("r1.site-12.example.org", 500, 1), ("ashburnbk.example.net", 20, 2)])
+                         [("r1.site-12.example.org", 500, 1), ("ashburnxx.example.net", 20, 2)])
 
     def test_private_own_local_and_residential_style_names_are_skipped(self):
         hops = [hop("192.168.1.5", "r1.site-12.example.net"), hop("8.8.8.9", "r1.site-12.example.net"),
@@ -107,11 +107,11 @@ class EntityItemsTest(unittest.TestCase):
 class BuildTest(unittest.TestCase):
     def test_shape_and_no_addresses(self):
         data = {"total": 1000.0, "hosts": [host("8.8.8.1", 64500, 900)],
-                "hops": [hop("8.8.4.4", "ashburnbk.example.net", weight=500)]}
+                "hops": [hop("8.8.4.4", "ashburnxx.example.net", weight=500)]}
         out = suggest.build(data)
         self.assertEqual(set(out), {"names", "entities"})
         n, e = out["names"][0], out["entities"][0]
-        self.assertEqual((n["kind"], n["size"], n["tokens"]), ("name", "10%+", ["ashburnbk"]))
+        self.assertEqual((n["kind"], n["size"], n["tokens"]), ("name", "10%+", ["ashburnxx"]))
         self.assertEqual((e["kind"], e["asn"], e["size"]), ("entity", 64500, "10%+"))
         text = repr(out)
         for ip in ("8.8.8.1", "8.8.4.4"):
@@ -130,7 +130,7 @@ class GatherTest(unittest.TestCase):
                        "proto": "TLSv1.3", "info": "", "sport": 50000, "dport": 443, "sni": "", "dhcp_name": "",
                        "answers": (), "qname": "", "tr": "tcp"})
             hops = [{"ttl": 1, "ip": "192.168.1.1", "private": True, "name": "gw.lan", "geo": None, "rtt": 1.0},
-                    {"ttl": 2, "ip": "8.8.8.77", "private": False, "name": "ashburnbk.example.net", "asn": 64500,
+                    {"ttl": 2, "ip": "8.8.8.77", "private": False, "name": "ashburnxx.example.net", "asn": 64500,
                      "as_name": "EXAMPLE-NET", "geo": {"cc": "US"}, "rtt": 9.0}]
             store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
             lk = Lookups(geo, store, offline=True, shodan=False)
@@ -138,4 +138,4 @@ class GatherTest(unittest.TestCase):
             self.assertEqual([h["ip"] for h in data["hosts"]], ["93.184.216.34"])   # not the LAN host
             self.assertEqual([h["ip"] for h in data["hops"]], ["8.8.8.77"])         # not the private hop
             self.assertEqual(data["hops"][0]["weight"], data["total"])
-            self.assertEqual([n["name"] for n in suggest.build(data)["names"]], ["ashburnbk.example.net"])
+            self.assertEqual([n["name"] for n in suggest.build(data)["names"]], ["ashburnxx.example.net"])

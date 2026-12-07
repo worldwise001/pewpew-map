@@ -208,7 +208,8 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(new["city"], "Montreal")                    # the shared answer is not written to
         self.assertEqual(self.store.last_trace("198.51.100.78")["hops"][0]["geo"]["lat"], 56.0)   # reading rewrites nothing
 
-    def bell_trace(self, dst, **hop):
+    # AS577 below is covered by a `sites` rule in pewpath's packaged hints
+    def isp_trace(self, dst, **hop):
         ott = {"lat": 45.34, "lon": -75.58, "radius": 100, "cc": "CA", "city": "Ottawa"}
         tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
         hops = [{"ttl": 1, "ip": "198.51.100.1", "name": "", "rtt": 0.6, "private": False, "asn": 64500, "geo": dict(tor), "geo_src": "geoip"},
@@ -218,7 +219,7 @@ class LookupsTest(unittest.TestCase):
 
     def test_the_chain_and_full_path_follow_the_placed_hop_not_its_geoip_record(self):
         # pewpath put the third hop "at the best prior hop" (no listed site in ping range); its stored GeoIP record says Ottawa
-        self.bell_trace("198.51.100.90")
+        self.isp_trace("198.51.100.90")
         real = lookups.pewpath.place_path
 
         def placed(hops, **kw):
@@ -236,7 +237,7 @@ class LookupsTest(unittest.TestCase):
 
     def test_a_geo_radius_that_is_not_a_number_does_not_stop_a_trace_being_placed(self):
         # a fix from a source that gives no radius used to carry "" and pewpath compared it with a number
-        self.bell_trace("198.51.100.93")
+        self.isp_trace("198.51.100.93")
         hops = self.store.last_trace("198.51.100.93")["hops"]
         for h in hops:
             h["geo"]["radius"] = ""
@@ -246,7 +247,7 @@ class LookupsTest(unittest.TestCase):
         self.assertIsNotNone(out["path"])
 
     def test_a_hop_pewpath_calls_unplaced_has_no_city_and_no_point(self):
-        self.bell_trace("198.51.100.91")
+        self.isp_trace("198.51.100.91")
         real = lookups.pewpath.place_path
 
         def placed(hops, **kw):
@@ -261,13 +262,13 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(r["chain"][2]["cc"], "CA")
         self.assertNotIn([-75.58, 45.34], r["full"])
 
-    def test_a_saved_trace_through_bell_with_home_in_toronto_draws_no_ottawa_point(self):
-        """Needs a pewpath with the `sites` hint (Bell's interconnect cities)."""
+    def test_a_saved_trace_through_a_sites_network_with_home_in_toronto_draws_no_ottawa_point(self):
+        """Needs a pewpath with `sites` hints (a network's interconnect cities)."""
         hints = lookups.pewpath.load([])
         if not getattr(hints, "sites", None):
             self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
         lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, hints=hints)
-        self.bell_trace("198.51.100.92")
+        self.isp_trace("198.51.100.92")
         r = lk.routes(origin=(43.65, -79.38))["198.51.100.92"]
         self.assertNotIn([-75.58, 45.34], r["full"])                       # pewpew's own line follows the placement
         self.assertEqual([c.get("city") for c in r["chain"]][-1], "Toronto")
@@ -275,7 +276,7 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(len(self.lk.trace("198.51.100.92")["hops"]), 3)
 
     def test_without_a_home_from_the_page_the_machines_measured_location_anchors_a_sites_rule(self):
-        """/api/routes is called without lat/lon until the user sets home; Bell hops then had no anchor and every path was empty."""
+        """/api/routes is called without lat/lon until the user sets home; a sites network's hops then had no anchor and every path was empty."""
         hints = lookups.pewpath.load([])
         if not getattr(hints, "sites", None):
             self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
@@ -286,7 +287,7 @@ class LookupsTest(unittest.TestCase):
             return [{"ttl": 4, "ip": "93.184.216.1", "name": "", "rtt": 2.0, "private": False, "asn": 577, "geo": dict(ott), "geo_src": "geoip"}]
         h = hops()
         lk._replace(h)
-        self.assertEqual(h[0]["place"]["value"]["via"], "unplaced")           # nothing to anchor the Bell hop: honestly unplaced
+        self.assertEqual(h[0]["place"]["value"]["via"], "unplaced")           # nothing to anchor the hop: honestly unplaced
         lk.where = lambda: {"lat": 43.65, "lon": -79.38, "src": "public IP"}   # this machine, as pops.whereami measures it
         h = hops()
         lk._replace(h)
@@ -323,8 +324,8 @@ class LookupsTest(unittest.TestCase):
         far = lk.place_path(slow, [-79.38, 43.65])["hops"][0]["place"]["value"]["city"]
         self.assertEqual(far, "Montreal")
 
-    def test_every_bell_naming_pattern_follows_the_sites_rule_not_the_ottawa_registry_address(self):
-        """Bell's own routers and the interconnect ports that carry its name have no site code and GeoIP says Ottawa."""
+    def test_every_naming_pattern_follows_the_sites_rule_not_the_ottawa_registry_address(self):
+        """The network's own routers and interconnect ports have no site code and GeoIP says Ottawa."""
         hints = lookups.pewpath.load([])
         if not getattr(hints, "sites", None):
             self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
@@ -335,9 +336,9 @@ class LookupsTest(unittest.TestCase):
 
         def hop(ttl, ip, rtt, asn=577, **kw):
             return {"ttl": ttl, "ip": ip, "name": "", "rtt": rtt, "private": False, "asn": asn, "geo": dict(ott), "geo_src": "geoip", **kw}
-        patterns = {"example-icn netname": {"owner": "EXAMPLE-ICN21"}, "bellcanada netname": {"owner": "EXAMPLENET-5"},
-                    "BACOM as name": {"as_name": "BACOM - Bell Canada, CA"}, "no name at all": {},
-                    "bell.ca name without a site": {"name": "bx9-core1.example.net"}}
+        patterns = {"interconnect netname": {"owner": "EXAMPLE-ICN21"}, "block netname": {"owner": "EXAMPLENET-5"},
+                    "an as name": {"as_name": "EXAMPLENET - Example Net, CA"}, "no name at all": {},
+                    "a name without a site": {"name": "core9.example.net"}}
         for label, extra in patterns.items():
             hops = [{"ttl": 1, "ip": "203.0.113.1", "name": "", "rtt": 0.6, "private": False, "asn": 64500, "geo": dict(tor), "geo_src": "geoip"},
                     hop(2, "203.0.113.7", 12.0, **extra)]
@@ -349,7 +350,7 @@ class LookupsTest(unittest.TestCase):
                 self.assertIn(v["city"], sites, label)
             self.assertNotIn([-75.58, 45.34], (out["path"] or {}).get("path", []), label)
 
-    def test_a_real_site_code_in_a_bell_name_wins_and_a_non_bell_bell_name_is_left_alone(self):
+    def test_a_real_site_code_in_a_name_wins_and_another_networks_name_is_left_alone(self):
         hints = lookups.pewpath.load([])
         if not getattr(hints, "sites", None):
             self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
@@ -361,7 +362,7 @@ class LookupsTest(unittest.TestCase):
                "geo": {"lat": 41.88, "lon": -87.63, "radius": 20, "cc": "US", "city": "Chicago"}, "geo_src": "geoip"}
         lk._replace([named, cdn], (43.65, -79.38))
         self.assertEqual((named["place"]["value"]["via"], named["geo"]["city"]), ("name", "Toronto"))   # the name's site code wins
-        self.assertNotIn("sites", " ".join(cdn["place"]["how"]).lower())   # "bell" in someone else's name is not Bell's rule
+        self.assertNotIn("sites", " ".join(cdn["place"]["how"]).lower())   # a look-alike word in another network's name does not bring in the rule
         self.assertEqual(cdn["geo"]["city"], "Chicago")
 
     def test_one_trace_pewpath_cannot_place_does_not_stop_the_others(self):
