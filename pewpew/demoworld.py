@@ -15,6 +15,7 @@ import random
 HOME = (43.65, -79.38)   # downtown Toronto (lat, lon): the demo's home, and nothing more precise
 HOME_CITY = "Toronto"
 GATEWAY = "192.168.1.1"
+GATEWAY6 = "fd00:192:168:1::1"   # the same router, for an IPv6 trace
 MAX_TTL = 30
 KM_PER_MS = 100.0        # one way, in fibre, about 200 km per ms: a round trip is 0.01 ms per km
 
@@ -143,7 +144,8 @@ class World:
         self._v6 = iter(range(1, 65535))  # 2001:db8:f::x: their IPv6 twins
         self._dv4 = iter(range(10, 255))  # 203.0.113.x: destinations
         self._dv6 = iter(range(1, 65535))  # 2001:db8:d::x
-        self.access = self._build_access()
+        self.access = self._build_access(False)
+        self.access6 = self._build_access(True)
         for i, (name, org, city, share) in enumerate(MAIN):
             self._add_dest(name, org, city, share, i, v6=i in (0, 1, 7, 10))
         for i in range(EDGES):
@@ -161,13 +163,14 @@ class World:
         self.by_ip[ip] = r
         return r
 
-    def _build_access(self):
-        """The way out of the home network: the router, two access routers in the metro whose blocks are not announced (no AS
-        number, a registry record that points to the ISP's head office city), and a named border router."""
+    def _build_access(self, v6):
+        """The way out of the home network: two access routers in the metro whose blocks are not announced (no AS number, a registry
+        record that points to the ISP's head office city), and a named border router. IPv6 has its own addresses for them."""
         dom, hq = ORGS["isp"][2:]
-        a1 = self._router(("acc", 1), "192.0.2.10", "", "isp", HOME_CITY, silent=False, geo_city=hq, announced=False, role="access")
-        a2 = self._router(("acc", 2), "192.0.2.11", "", "isp", HOME_CITY, silent=False, geo_city=hq, announced=False, role="access")
-        bd = self._router(("acc", 3), "192.0.2.12", f"bdr1.tor.{dom}", "isp", HOME_CITY, silent=False, geo_city=hq, role="border")
+        ip = (lambda n: f"2001:db8:a::{n:x}") if v6 else (lambda n: f"192.0.2.{n}")
+        a1 = self._router(("acc", 1, v6), ip(10), "", "isp", HOME_CITY, silent=False, geo_city=hq, announced=False, role="access")
+        a2 = self._router(("acc", 2, v6), ip(11), "", "isp", HOME_CITY, silent=False, geo_city=hq, announced=False, role="access")
+        bd = self._router(("acc", 3, v6), ip(12), f"bdr1.tor.{dom}", "isp", HOME_CITY, silent=False, geo_city=hq, role="border")
         return [a1, a2, bd]
 
     def _transit(self, city, idx, v6):
@@ -201,7 +204,7 @@ class World:
             waypoints = WAYPOINTS_OFFICE_LONDON if city == "London" else ["Toronto", "Montreal", "Halifax", "Cork", "Dublin"]
         else:
             waypoints = WAYPOINTS[city]
-        path = list(self.access)
+        path = list(self.access6 if v6 else self.access)
         for n, c in enumerate(waypoints):
             for k in range(1 if c in ("Halifax", "Montreal") and n else 2):
                 path.append(self._transit(c, k, v6))
@@ -267,14 +270,16 @@ class World:
         n = int(_h01("stand-in", ip) * 1e6)
         city = EDGE_CITIES[n % len(EDGE_CITIES)]
         d = Dest(ip, "", "hosting", city, 0.1, "ok", 64, ":" in ip)
-        d.path = list(self.access) + [self._transit(c, 0, d.v6) for c in WAYPOINTS[city]] + [self._edge("hosting", city, 0, d.v6)]
+        d.path = list(self.access6 if d.v6 else self.access) + [self._transit(c, 0, d.v6) for c in WAYPOINTS[city]]
+        d.path.append(self._edge("hosting", city, 0, d.v6))
         self.by_ip[ip] = d
         return d
 
     def trace(self, ip, rng, method="udp"):
         """One traceroute as [(ttl, ip or "", rtt ms or None)], from home to `ip`, as the system tool would print it."""
         d = self.dest_for(ip)
-        path = [GATEWAY] + [r for r in d.path] + [d]
+        gw = GATEWAY6 if d.v6 else GATEWAY
+        path = [gw] + [r for r in d.path] + [d]
         infl = 1.3 + 0.7 * _h01("infl", d.ip)
         pos = [HOME]
         km = 0.0
@@ -310,10 +315,10 @@ class World:
             if silent:
                 out.append((ttl, "", None))
                 continue
-            ip_s = GATEWAY if isinstance(x, str) else x.ip
+            ip_s = x if isinstance(x, str) else x.ip
             city = HOME_CITY if isinstance(x, str) else (x.true_city if isinstance(x, Router) else x.city)
             within[city] = within.get(city, 0) + 1
-            access = 0.5 if i == 0 else 5.0 + 0.4 * i   # the last mile: a few ms before anything else
+            access = 0.5 if i == 0 else 1.0 + 0.6 * i   # the last mile: a couple of ms to the first routers
             rtt = access + 0.01 * legs[i] * infl + 0.12 * within[city] + rng.lognormvariate(-1.2, 0.5)
             if isinstance(x, Router) and rng.random() < 0.07:
                 rtt += rng.uniform(15, 90)   # a router that answers slowly: ICMP is rate limited, the path is not
@@ -323,6 +328,16 @@ class World:
             for ttl in range(out[-1][0] + 1, MAX_TTL + 1):
                 out.append((ttl, "", None))
         return out
+
+    def ping(self, ip, rng):
+        """The fastest of a few echo replies from `ip`, in ms, or None for an address that does not answer (a silent router, a stranger)."""
+        x = self.by_ip.get(ip)
+        if x is None or (isinstance(x, Router) and x.silent):
+            return None
+        d = x if isinstance(x, Dest) else next((d for d in self.dests if x in d.path), None)
+        if d is None:
+            return None
+        return next((rtt for _, hip, rtt in self.trace(d.ip, rng, "tcp") if hip == ip), None)
 
     def passive_ttl(self, ip, rng):
         """The TTL a packet from `ip` arrives with: the start value less the hops it has been through (the way back may differ)."""

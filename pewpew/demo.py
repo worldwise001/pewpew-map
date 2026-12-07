@@ -12,7 +12,9 @@ import bisect
 import random
 import time
 
-from . import demoworld
+from . import demoworld, tcptrace
+from .geo import Geo
+from .lookups import Lookups
 
 ME = "192.168.1.23"
 LAN = [("192.168.1.10", "demo-speaker", "Sonos"), ("192.168.1.31", "demo-tv", "Google"), ("192.168.1.44", "demo-phone", "Apple, Inc."),
@@ -254,3 +256,162 @@ def run(state, args, info=None):
         delay, r = tr.next(time.time())
         state.ingest(r)
         time.sleep(delay)
+
+
+# ---------------------------------------------------------------------- lookups: no network, the world answers
+class DemoGeo(Geo):
+    """GeoIP for the demo: the world's own records for its addresses, the real databases for anything else."""
+
+    def lookup(self, ip):
+        g = demoworld.world().geo(ip)
+        return g if g is not None else super().lookup(ip)
+
+
+class DemoPops:
+    """Stands in for the CDN PoP finder: nothing to probe, and home is downtown Toronto whatever machine runs the demo."""
+
+    def get(self):
+        return {}
+
+    def whereami(self):
+        return {"lat": demoworld.HOME[0], "lon": demoworld.HOME[1], "city": demoworld.HOME_CITY, "src": "demo"}
+
+    def wan_ip(self):
+        return None
+
+    def run(self):
+        pass
+
+
+def hop_dict(w, ttl, ip, rtt, method):
+    """One hop as a saved trace holds it, with the name, network and place the lookups would have found."""
+    h = {"ttl": ttl, "ip": ip, "rtt": rtt, "geo": None, "name": "", "private": False, "method": method}
+    if ip in (demoworld.GATEWAY, demoworld.GATEWAY6):
+        h["private"] = True
+    elif ip:
+        h["geo"], h["name"] = w.geo(ip), w.rdns(ip)
+        a = w.asn(ip)
+        if a:
+            h.update(asn=a["asn"], as_name=a["name"], prefix=a["prefix"])
+        elif w.owner(ip):
+            h["owner"] = w.owner(ip)
+    return h
+
+
+def mark_boundaries(hops):
+    """as_change on each hop whose AS number differs from the last one seen (what Lookups._enrich does)."""
+    prev = None
+    for h in hops:
+        if h.get("asn"):
+            h["as_change"] = prev is not None and h["asn"] != prev
+            prev = h["asn"]
+
+
+def run_trace(w, ip, rng, probe=None):
+    """A finished trace's hops, the way Lookups makes one: a UDP run, then TCP probes when it did not get there, keeping whichever got
+    further. Returns (hops, tried), tried being the TCP runs made."""
+    hops = [hop_dict(w, ttl, hip, rtt, "udp") for ttl, hip, rtt in w.trace(ip, rng, "udp")]
+    tried = []
+    if tcptrace.needs_retry(hops, ip):
+        for port in tcptrace.PORTS:
+            cand = [hop_dict(w, ttl, hip, rtt, "tcp") for ttl, hip, rtt in w.trace(ip, rng, "tcp")]
+            tried.append({"method": "tcp", "port": port, "reached": tcptrace.reached(cand, ip), "last_ttl": tcptrace.last_ttl(cand)})
+            if tcptrace.further(cand, hops, ip):
+                hops = tcptrace.combine(cand, hops)
+                tried[-1]["kept"] = True
+                break
+    mark_boundaries(hops)
+    return hops, tried
+
+
+def seed_traces(store, now, seed=7, w=None):
+    """Saved traces for every demo destination, one to three runs each, so the routes and their history are there from the start."""
+    w = w or demoworld.world()
+    rng = random.Random(seed ^ 0xBEEF)
+    for i, d in enumerate(w.dests):
+        for k in range(i % 3, -1, -1):   # oldest first
+            started = now - (k * 5400 + 300 + rng.random() * 3000)
+            hops, _ = run_trace(w, d.ip, rng)
+            store.save_trace({"ip": d.ip, "started": started, "finished": started + rng.uniform(5, 25), "status": "done", "hops": hops})
+
+
+class DemoLookups(Lookups):
+    """Lookups with the network taken out: traces, pings, names and networks come from the world, so the Trace tool and the
+    background tracer work offline and reveal nothing about the machine that runs them."""
+
+    HOP_DELAY = 0.08   # seconds between two hops appearing, as the real tool prints them
+
+    def __init__(self, *a, seed=7, **kw):
+        super().__init__(*a, **kw)
+        self.world = demoworld.world()
+        self.rng = random.Random(seed ^ 0x51ED)
+        self.resolver = self.world.resolve   # the Trace tool resolves demo names, never the real DNS
+
+    def capabilities(self):
+        return {**super().capabilities(), "trace": True}
+
+    def _probe(self, t, into, version, max_hops, namers, method="udp", extra=(), wait=90):
+        for ttl, ip, rtt in self.world.trace(t["ip"], self.rng, method):
+            if t.get("cancel"):
+                break
+            time.sleep(self.HOP_DELAY)
+            with self.lock:
+                into.append(hop_dict(self.world, ttl, ip, rtt, method))
+        return 0, ""
+
+    def _tcp_fallback(self, t, version, max_hops, namers):
+        for port in tcptrace.PORTS:
+            cand = []
+            self._probe(t, cand, version, max_hops, namers, "tcp")
+            if t.get("cancel"):
+                return
+            with self.lock:
+                t.setdefault("tried", []).append({"method": "tcp", "port": port, "reached": tcptrace.reached(cand, t["ip"]),
+                                                  "last_ttl": tcptrace.last_ttl(cand)})
+                if tcptrace.further(cand, t["hops"], t["ip"]):
+                    t["hops"][:] = tcptrace.combine(cand, t["hops"])
+                    t["method"], t["tcp_port"] = "tcp", port
+                    return
+
+    def _enrich(self, t, namers):
+        with self.lock:
+            mark_boundaries(t["hops"])
+
+    def _annotate_bgp(self, t):
+        prev = None
+        for h in t["hops"]:
+            if h.get("asn"):
+                if prev and h["asn"] != prev:
+                    h["rel"] = "upstream" if h["asn"] == demoworld.ORGS["transit"][0] or prev == demoworld.ORGS["isp"][0] else "downstream"
+                prev = h["asn"]
+
+    def rdns_cached(self, ip):
+        return self.world.rdns(ip)
+
+    def asn_for(self, ips):
+        out = {ip: a for ip in dict.fromkeys(ips) if (a := self.world.asn(ip))}
+        for v in out.values():
+            self.as_names.setdefault(v["asn"], v["name"])
+        return out
+
+    def _owner(self, ip):
+        return self.world.owner(ip)
+
+    def _rdap(self, ip):
+        return {"found": False}
+
+    def asn_details(self, asn):
+        return {"asn": asn, "name": self.as_names.get(asn, ""), "peeringdb": None, "neighbours": None, "errors": []}
+
+    def ix_prefixes(self):
+        return {4: [], 6: []}
+
+    def _ix_names(self, asn):
+        return set()
+
+    def registry_place(self, ip, cc=None):
+        return None
+
+    def _ping_once(self, ip, version, count=3, timeout=12):
+        time.sleep(0.05)
+        return self.world.ping(ip, self.rng)

@@ -1496,7 +1496,7 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/trace":   # the Trace tool: {target} starts one, {cancel: ip} stops one
             if body.get("cancel"):
                 return self._json({"ok": lk.cancel_custom(str(body["cancel"]))})
-            res, code = customtrace.start(lk, self.trace_gate, body)
+            res, code = customtrace.start(lk, self.trace_gate, body, resolver=getattr(lk, "resolver", None) or customtrace.resolve)
             return self._json(res, code)
         self._json({"error": "not found"}, 404)
 
@@ -1900,6 +1900,7 @@ def main():
             watch.append((ipaddress.ip_network(net.strip(), strict=False), label.strip()))
         except ValueError:
             ap.error(f"bad --watch {w!r}")
+    netaddr.set_demo(args.source == "demo")   # the demo's world is documentation addresses, which count as public there
     if args.source == "demo":  # made-up LAN: screenshots of the demo must not show the real machine or network
         self_ips, gw = {"192.168.1.23"}, "192.168.1.1"
     else:
@@ -1915,7 +1916,7 @@ def main():
               "start with PEWPATH_DEV=../pewpath to test local changes (`uv run --with-editable` does not override "
               "the copy in the project's environment)", file=sys.stderr)
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
-    geo = Geo(city, asn, hints=HINTS, order="file" if args.ipinfo_vote_only else args.geo_order)
+    geo = (demo.DemoGeo if args.source == "demo" else Geo)(city, asn, hints=HINTS, order="file" if args.ipinfo_vote_only else args.geo_order)
     for e in HINTS.errors:
         print(f"hints: {e}", file=sys.stderr)
     args.db = resolve_db(args.db, args.source)
@@ -1930,9 +1931,12 @@ def main():
         ownlookups.install()
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
-    lookups = Lookups(geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS,
-                      ping=args.ping_hosts and args.source != "demo",
-                      shodan_auto=args.shodan_auto and args.source != "demo")   # demo traffic is made up: never ask about it
+    lookups = (demo.DemoLookups if args.source == "demo" else Lookups)(
+        geo, store, offline=args.offline, shodan=args.shodan, hints=HINTS, ping=args.ping_hosts,
+        shodan_auto=args.shodan_auto and args.source != "demo",   # demo traffic is made up: never ask about it
+        **({"seed": args.demo_seed} if args.source == "demo" else {}))
+    if args.source == "demo":
+        demo.seed_traces(store, time.time(), args.demo_seed)   # saved routes from the start: the world answers, nothing is probed
     state.lookups = lookups
     if not args.offline:
         threading.Thread(target=state.geo_worker, daemon=True, name="geo-hints").start()
@@ -1990,7 +1994,10 @@ def main():
     Handler.allowed_hosts = None if args.auth else local_host_names(args.bind)
     # Which CDN/anycast PoPs serve us: places anycast hosts where they really are. Skipped for --demo:
     # the traffic is made up, and real PoPs would reveal where the machine running the demo is.
-    if not args.offline and args.source != "demo":
+    if args.source == "demo":
+        Handler.pops = demo.DemoPops()   # home is downtown Toronto, not wherever this machine is
+        lookups.where = Handler.pops.whereami
+    elif not args.offline:
         Handler.pops = pops.PopFinder(geo=geo)
         lookups.where = Handler.pops.whereami
         threading.Thread(target=Handler.pops.run, daemon=True, name="pops").start()
@@ -2015,7 +2022,7 @@ def main():
     info["apps"] = state.attr is not None
     threading.Thread(target=SOURCES[args.source], args=(state, args, info), daemon=True).start()
     threading.Thread(target=broadcaster, args=(state, 0.1, args.retention), daemon=True).start()
-    if args.auto_trace > 0 and not args.offline and args.source != "demo":  # demo: real traces would reveal your path
+    if args.auto_trace > 0 and not args.offline:   # in the demo the tracer runs against the made-up world, not the network
         Handler.tracer = autotrace.AutoTracer(lookups, workers=args.auto_trace, burst=args.trace_burst, fine_asns=fine_asns(lookups.hints),
                                              refresh=max(5, args.trace_refresh) * 60, active_refresh=max(0, args.retrace_active) * 60)
         Handler.tracer.start(state)
