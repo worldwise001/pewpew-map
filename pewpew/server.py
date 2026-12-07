@@ -1775,6 +1775,13 @@ def fine_asns(hints):
     """Networks whose addresses are sold in blocks as small as a /32: a path found for one address says little about
     its /24 neighbours. Datacenter providers (own datacenters, or a hosting provider by ASN)."""
     hosting = {a for a, prov in hints.provider_asns.items() if hints.provider_kinds.get(prov) == "hosting"}
+def pewpath_info():
+    """Which pewpath this process imported, for /api/info: its hints decide where routers are placed, and a published
+    release in place of a checkout silently ignores newer hints."""
+    where = os.path.dirname(pewpath.__file__)
+    return {"version": getattr(pewpath, "__version__", "?"), "path": where, "published": "site-packages" in where}
+
+
     return set(getattr(hints, "own_datacenter_asns", ())) | hosting
 
 
@@ -1959,6 +1966,7 @@ def main():
             "watch": [{"net": str(n), "label": lab} for n, lab in watch]}
     poller = mikrotik.from_env_and_args(args.mikrotik, args.mikrotik_insecure, args.mikrotik_every)
     if poller:
+            "pewpath": pewpath_info(),
         poller.on_update = state.apply_topology
         threading.Thread(target=poller.run, daemon=True).start()
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")

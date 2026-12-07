@@ -231,5 +231,14 @@ class AuthServerTest(HTTPTest):
         self.assertEqual(self.get("/api/providers", {"Authorization": good})[0], 200)
 
 
+class PewpathInfoTest(unittest.TestCase):
+    def test_info_says_which_pewpath_runs(self):
+        import pewpath
+        i = server.pewpath_info()
+        self.assertEqual(i["version"], pewpath.__version__)
+        self.assertEqual(i["path"], os.path.dirname(pewpath.__file__))
+        self.assertIsInstance(i["published"], bool)
+
+
 if __name__ == "__main__":
     unittest.main()
