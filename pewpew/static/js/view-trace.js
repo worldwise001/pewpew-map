@@ -229,6 +229,14 @@ cv.addEventListener('click', (e) => {
 }, true);
 
 // ------------------------------------------------------------------ open and close
+// The panel hangs below the bar (which wraps on a narrow screen, so its bottom is measured), and exactly one of the globe and the magnifier
+// shows as active: the magnifier while the tool is open, the globe when the Internet view is.
+function placeTraceBar() { document.getElementById('tracebar').style.setProperty('--tr-top', Math.ceil($('#bar').getBoundingClientRect().bottom + 10) + 'px'); }
+function syncTraceBar() {
+  $('#trace').setAttribute('aria-pressed', String(TR.on));
+  const g = document.querySelector('.seg [data-view="global"]'); if (g) g.classList.toggle('on', S.view === 'global' && !TR.on);
+}
+addEventListener('resize', () => { if (TR.on) placeTraceBar(); });
 function openTrace() {
   if (!TR.on) {
     TR.prev = S.view;
@@ -236,7 +244,7 @@ function openTrace() {
     select(null);
     TR.internal = true; if (S.view !== 'global') switchView('global'); TR.internal = false;
     TR.on = true;
-    trEl('tracebar').hidden = false; $('#trace').setAttribute('aria-pressed', 'true');
+    trEl('tracebar').hidden = false; placeTraceBar(); syncTraceBar();
     renderTraceBody(); renderTraceHist(); showTraceMsg();
     if (TR.busy && TR.meta) pollTrace(TR.run);
   }
@@ -247,15 +255,16 @@ function closeTrace(keepView) {
   TR.on = false; cancelTrace(); TR.run++; clearTimeout(TR.timer); setBusy(false);   // a run left behind would hold one of the two slots
   clearTraceDots();
   select(null);
-  trEl('tracebar').hidden = true; $('#trace').setAttribute('aria-pressed', 'false');
+  trEl('tracebar').hidden = true;
   if (!keepView && TR.prev && TR.prev !== S.view) { TR.internal = true; switchView(TR.prev); TR.internal = false; }
-  syncSettings();
+  syncTraceBar(); syncSettings();
+  if (!keepView) $('#trace').focus();   // back where the tool was opened from
 }
 SET_RUN.trace = () => (TR.on ? closeTrace() : openTrace());
 $('#trace').addEventListener('click', () => (TR.on ? closeTrace() : openTrace()));
 // Choosing a view (its icon or key) while the tool is open leaves the tool and goes there.
 const switchViewBase = switchView;
-switchView = function (v) { if (TR.on && !TR.internal) closeTrace(true); return switchViewBase(v); };   // eslint-disable-line no-func-assign
+switchView = function (v) { if (TR.on && !TR.internal) closeTrace(true); const r = switchViewBase(v); syncTraceBar(); return r; };   // eslint-disable-line no-func-assign
 // Esc closes the hop panel first (keys.js), and the tool when no panel is open.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !TR.on || !$('#settings').hidden || !$('#panel').hidden) return;
