@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
+from . import customtrace
 from . import geo as geo_mod
 from . import shodan as shodan_mod
 
@@ -269,9 +270,14 @@ class Lookups:
             t = t or self.custom_done.get(ip)
             if t is None:
                 return {"status": "none", "hops": []}
-            hops = [dict(h) for h in t["hops"]]
+            hops = [dict(h, pings=list(h.get("pings") or [])) for h in t["hops"] if h.get("ready")]   # only hops already looked up and shown
             meta = {k: v for k, v in t.items() if k != "hops"}
+            if t.get("presenting") or t.get("pinging"):   # the run is not over for the page until every hop is shown and pinged
+                meta["status"] = "running"
+        pings = [h["pings"] for h in hops]
         placed = self._replace(hops, origin)   # on the copies; the same placement the saved routes get
+        for h, p in zip(hops, pings, strict=True):
+            h["pings"] = p
         chain = self.hop_chain(hops)
         route = (dict(placed["path"], full=self.full_path(hops), chain=chain) if placed["path"]
                  else {"path": [], "hops": [], "tail": len(hops), "full": [], "chain": chain})
@@ -280,8 +286,8 @@ class Lookups:
     def cancel_custom(self, ip):
         """Stop a running custom trace; False when none is running for this address."""
         with self.lock:
-            t = self.running.get(ip)
-            if not t or not t.get("custom"):
+            t = self.running.get(ip) or self.custom_done.get(ip)
+            if not t or not t.get("custom") or not (t["status"] == "running" or t.get("presenting") or t.get("pinging")):
                 return False
             t["cancel"] = True
             return True
@@ -304,6 +310,8 @@ class Lookups:
             if custom:
                 t["custom"] = True
         threading.Thread(target=self._run_trace, args=(t, a.version, max_hops), daemon=True).start()
+        if custom:   # looks each hop up, then shows it on a schedule and pings it (customtrace.present)
+            threading.Thread(target=customtrace.present, args=(self, t, a.version), daemon=True).start()
         return {"ok": True}
 
     def ping(self, ip):
@@ -335,14 +343,14 @@ class Lookups:
         finally:
             self._ping_gate.release()
 
-    def _ping_once(self, ip, version):
+    def _ping_once(self, ip, version, count=3, timeout=12):
         tool = (shutil.which("ping6") or shutil.which("ping")) if version == 6 else shutil.which("ping")
         if not tool:
             return None
         v6_flag = ["-6"] if version == 6 and os.path.basename(tool) == "ping" and sys.platform != "darwin" else []
-        cmd = [tool, "-c", "3", "-n", "-q", *v6_flag, ip]
+        cmd = [tool, "-c", str(count), "-n", "-q", *v6_flag, ip]
         try:
-            out = subprocess.run(cmd, capture_output=True, text=True, timeout=12,
+            out = subprocess.run(cmd, capture_output=True, text=True, timeout=timeout,
                                  stdin=subprocess.DEVNULL).stdout
         except (OSError, subprocess.SubprocessError):
             return None
@@ -670,7 +678,7 @@ class Lookups:
         if t.get("custom"):   # the Trace tool's runs stay in memory: a few, newest last, never saved or placed on the map
             with self.lock:
                 self.custom_done.pop(t["ip"], None)
-                self.custom_done[t["ip"]] = snap
+                self.custom_done[t["ip"]] = t   # the live dict: its hops are still being shown and pinged (customtrace.present)
                 while len(self.custom_done) > CUSTOM_KEPT:
                     del self.custom_done[next(iter(self.custom_done))]
         else:

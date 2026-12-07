@@ -116,3 +116,115 @@ def start(lookups, gate, body, resolver=resolve):
     if res.get("error"):
         return res, 400
     return {"ok": True, "ip": ip, "target": host, "name": name, "addresses": addrs[:8], "family": 6 if ":" in ip else 4}, 200
+
+
+# ------------------------------------------------------------------ showing a run
+# A custom run is shown to the page on a schedule: each hop is looked up first (name, network, owner, GeoIP), then revealed, one every
+# REVEAL_GAP seconds but never more than MAX_LAG after it was found, and then pinged a few times, spaced out. The page only draws the hops
+# the server has revealed, so a hop never shows up unplaced and then moves.
+REVEAL_GAP = 0.7    # seconds between two hops appearing
+MAX_LAG = 4.0       # a hop is never shown later than this after it answered
+PREP_WAIT = 6.0     # longest wait for one hop's lookups
+PINGS = 4           # echo requests per hop
+PING_SPACE = 1.0    # seconds between two of them
+PING_TIMEOUT = 3    # seconds one echo request may take
+PING_CAP = 160      # echo requests per trace
+PING_SLOTS = threading.BoundedSemaphore(6)   # at most this many echo requests at once, over every custom trace
+
+
+def reveal_at(arrival, prev_reveal, gap=None, max_lag=None):
+    """When a hop that answered at `arrival` is shown, the one before it having been shown at `prev_reveal`: a gap after the
+    previous one, never before it answered and never more than max_lag after."""
+    gap, max_lag = REVEAL_GAP if gap is None else gap, MAX_LAG if max_lag is None else max_lag
+    return min(max(arrival, prev_reveal + gap), arrival + max_lag)
+
+
+def schedule(arrivals, gap=None, max_lag=None):
+    """The reveal time of every hop, given when each answered (in order)."""
+    out, prev = [], float("-inf")
+    for a in arrivals:
+        prev = reveal_at(a, prev, gap, max_lag)
+        out.append(prev)
+    return out
+
+
+def _prep(lk, hop):
+    """Everything the page shows for one hop, before it is shown: its name, network, owner and a fresh GeoIP fix."""
+    ip = hop.get("ip")
+    if not ip or hop.get("private"):
+        return
+    name = lk.rdns_cached(ip)
+    asn = lk.asn_for([ip]).get(ip)
+    owner = "" if asn else lk._owner(ip)
+    with lk.lock:
+        hop["name"] = name
+        if asn:
+            hop.update(asn=asn["asn"], as_name=asn.get("name", ""), prefix=asn.get("prefix", ""))
+        elif owner:
+            hop["owner"] = owner
+    lk._fresh_geo([hop])
+
+
+def _ping_hop(lk, t, hop, version, sleep=time.sleep):
+    """PINGS echo requests to one hop, PING_SPACE apart; each result (ms, or None for no reply) lands in hop['pings'] as it arrives."""
+    try:
+        for k in range(PINGS):
+            with lk.lock:
+                if t.get("cancel") or t["ping_n"] >= PING_CAP:
+                    return
+                t["ping_n"] += 1
+            started = time.time()
+            with PING_SLOTS:
+                rtt = lk._ping_once(hop["ip"], version, count=1, timeout=PING_TIMEOUT)
+            with lk.lock:
+                hop["pings"].append(rtt)
+            if k < PINGS - 1:
+                sleep(max(0.0, PING_SPACE - (time.time() - started)))
+    finally:
+        with lk.lock:
+            t["pinging"] -= 1
+
+
+def present(lk, t, version, sleep=time.sleep):
+    """Runs beside a custom trace: prepares each hop as it answers, shows it on schedule and starts its pings. Ends when the trace is
+    over and every hop has been shown (or the run was cancelled); the pings go on a little longer (t['pinging'] counts them)."""
+    with lk.lock:
+        t.update(presenting=True, pinging=0, ping_n=0)
+    seen, preps, i, prev = [], [], 0, float("-inf")
+    try:
+        while True:
+            with lk.lock:
+                n, over, cancel = len(t["hops"]), t["status"] != "running", t.get("cancel")
+            if cancel:
+                return
+            while len(preps) < n:   # each hop's lookups start as soon as it answers, side by side
+                hop = t["hops"][len(preps)]
+                with lk.lock:
+                    hop["pings"] = []
+                th = threading.Thread(target=_prep, args=(lk, hop), daemon=True)
+                th.start()
+                preps.append(th)
+                seen.append(time.time())
+            if i < n:
+                preps[i].join(max(0.0, seen[i] + PREP_WAIT - time.time()))
+                wait = reveal_at(seen[i], prev) - time.time()
+                if wait > 0:
+                    sleep(min(wait, 0.25))
+                    continue   # looks again: the run may have been cancelled meanwhile
+                hop = t["hops"][i]
+                prev = time.time()
+                with lk.lock:
+                    hop["ready"] = True
+                    ping = bool(hop.get("ip")) and not hop.get("private") and classify(hop["ip"])[0] and not t.get("cancel")
+                    if ping:
+                        t["pinging"] += 1
+                if ping:
+                    threading.Thread(target=_ping_hop, args=(lk, t, hop, version), daemon=True).start()
+                i += 1
+            elif over:
+                return
+            else:
+                sleep(0.1)
+    finally:
+        with lk.lock:
+            t["presenting"] = False

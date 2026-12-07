@@ -1,6 +1,8 @@
 import json
 import os
 import tempfile
+import threading
+import time
 import unittest
 import urllib.error
 import urllib.request
@@ -123,6 +125,8 @@ class CustomRunTest(unittest.TestCase):
         self.lk._hop_line(t, " 1  198.51.100.1  1.2 ms")
         self.lk._hop_line(t, " 2  * ")
         self.lk._hop_line(t, " 3  203.0.113.7  9.9 ms")
+        for h in t["hops"]:
+            h["ready"] = True   # shown already (customtrace.present does that on a schedule)
         return t
 
     def test_a_custom_trace_is_never_saved_and_is_served_from_memory(self):
@@ -219,3 +223,119 @@ class TraceEndpointTest(HTTPTest):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class ScheduleTest(unittest.TestCase):
+    def test_hops_come_a_gap_apart_and_never_late_or_early(self):
+        # the first answers at 0, then three at once, then one a long time later
+        got = customtrace.schedule([0, 0, 0, 0, 30], gap=0.7, max_lag=4.0)
+        self.assertEqual([round(x, 6) for x in got], [0, 0.7, 1.4, 2.1, 30])
+        self.assertTrue(all(r >= a for r, a in zip(got, [0, 0, 0, 0, 30], strict=True)))   # never before it answered
+
+    def test_a_long_backlog_is_shown_at_most_max_lag_late(self):
+        arrivals = [0.0] * 20   # twenty hops found at once
+        got = customtrace.schedule(arrivals, gap=0.7, max_lag=4.0)
+        self.assertEqual(max(got), 4.0)   # capped: not 14 seconds
+        self.assertEqual(got, sorted(got))   # still in order
+        self.assertEqual([round(x, 6) for x in got[:6]], [0, 0.7, 1.4, 2.1, 2.8, 3.5])
+
+    def test_the_defaults_are_the_module_constants(self):
+        self.assertEqual(customtrace.reveal_at(10, 10), 10 + customtrace.REVEAL_GAP)
+        self.assertEqual(customtrace.reveal_at(10, 0), 10)
+        self.assertEqual(customtrace.schedule([]), [])
+
+
+class PresentTest(unittest.TestCase):
+    """present() with a fake tracer and a fake pinger: lookups before a hop is shown, pacing, pings, caps, cancel."""
+
+    def setUp(self):
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        self.lk = Lookups(Geo(None, None), Store(os.path.join(self.tmp.name, "p.sqlite")), offline=True, shodan=False)
+        self.order = []
+        self.lk.rdns_cached = lambda ip: self.order.append(("name", ip)) or "r" + ip.replace(".", "-")
+        self.lk.asn_for = lambda ips: {ips[0]: {"asn": 64500, "name": "Example Net", "prefix": "203.0.113.0/24"}}
+        self.lk._owner = lambda ip: ""
+        self.lk._fresh_geo = lambda hops: None
+        self.pinged = []
+        self.lk._ping_once = lambda ip, v, count=3, timeout=12: self.pinged.append(ip) or (10.0 + len(self.pinged) if ip != "9.9.9.9" else None)
+        for name, val in [("REVEAL_GAP", 0.05), ("MAX_LAG", 0.3), ("PING_SPACE", 0.01), ("PREP_WAIT", 1.0)]:
+            p = mock.patch.object(customtrace, name, val)
+            p.start()
+            self.addCleanup(p.stop)
+
+    def run_present(self, lines, **kw):
+        ip = "203.0.113.50"
+        self.lk.offline = False
+        t = self.lk.running[ip] = {"ip": ip, "status": "running", "hops": [], "started": time.time(), "finished": None, "error": "", "custom": True}
+        th = threading.Thread(target=customtrace.present, args=(self.lk, t, 4), daemon=True)
+        th.start()
+        for line in lines:
+            self.lk._hop_line(t, line)
+            time.sleep(0.02)
+        return t, th
+
+    def finish(self, t, th):
+        self.lk._finish(t, "done")
+        th.join(5)
+        for _ in range(100):
+            if not t.get("pinging"):
+                break
+            time.sleep(0.02)
+
+    def test_a_hop_is_looked_up_before_it_is_shown_and_pinged_after(self):
+        with mock.patch.object(Lookups, "_hop_name", lambda self, hop: None):
+            t, th = self.run_present([" 1  198.51.100.1  1.0 ms", " 2  *", " 3  8.8.8.8  9.0 ms"])
+            self.finish(t, th)
+        hops = t["hops"]
+        self.assertTrue(all(h["ready"] for h in hops))
+        self.assertEqual(hops[2]["name"], "r8-8-8-8")   # the lookups landed before the reveal
+        self.assertEqual(hops[2]["asn"], 64500)
+        self.assertEqual(hops[0].get("asn"), None)   # a private hop gets no network lookup
+        self.assertEqual(sorted(set(self.pinged)), ["8.8.8.8"])   # never the private hop, never the silent one
+        self.assertEqual(len(hops[2]["pings"]), customtrace.PINGS)
+        self.assertEqual(hops[1]["pings"], [])
+        self.assertFalse(t["presenting"])
+        self.assertEqual(t["pinging"], 0)
+
+    def test_the_page_sees_only_shown_hops_and_the_run_is_running_until_pings_end(self):
+        with mock.patch.object(Lookups, "_hop_name", lambda self, hop: None):
+            t, th = self.run_present([" 1  8.8.8.8  1.0 ms"])
+            t["hops"][0]["ready"] = False   # not shown yet
+            d = self.lk.custom_trace("203.0.113.50")
+            self.assertEqual((d["hops"], d["status"]), ([], "running"))
+            self.finish(t, th)
+        d = self.lk.custom_trace("203.0.113.50")
+        self.assertEqual(d["status"], "done")
+        self.assertEqual(len(d["hops"]), 1)
+        self.assertEqual(d["hops"][0]["pings"], t["hops"][0]["pings"])
+
+    def test_no_reply_pings_are_kept_as_none(self):
+        with mock.patch.object(Lookups, "_hop_name", lambda self, hop: None):
+            t, th = self.run_present([" 1  9.9.9.9  1.0 ms"])
+            self.finish(t, th)
+        self.assertEqual(t["hops"][0]["pings"], [None] * customtrace.PINGS)
+
+    def test_pings_are_capped_per_trace(self):
+        with mock.patch.object(customtrace, "PING_CAP", 6), mock.patch.object(Lookups, "_hop_name", lambda self, hop: None):
+            t, th = self.run_present([f" {i}  8.8.8.{i}  1.0 ms" for i in range(1, 6)])
+            self.finish(t, th)
+        self.assertLessEqual(len(self.pinged), 6)
+
+    def test_cancel_stops_showing_and_pinging(self):
+        with mock.patch.object(Lookups, "_hop_name", lambda self, hop: None):
+            t, th = self.run_present([" 1  8.8.8.8  1.0 ms"])
+            self.assertTrue(self.lk.cancel_custom("203.0.113.50"))
+            th.join(5)
+            self.assertFalse(t["presenting"])
+            n = len(self.pinged)
+            self.lk._finish(t, "cancelled")
+            time.sleep(0.2)
+        self.assertLessEqual(len(self.pinged) - n, 1)   # at most the one already in flight
+
+    def test_cancel_still_works_while_the_hops_are_being_shown(self):
+        with mock.patch.object(Lookups, "_hop_name", lambda self, hop: None):
+            t, th = self.run_present([" 1  8.8.8.8  1.0 ms"])
+            self.finish(t, th)
+            t["presenting"] = True   # pretend it is still being shown
+        self.assertTrue(self.lk.cancel_custom("203.0.113.50"))
