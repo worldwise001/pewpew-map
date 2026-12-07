@@ -72,9 +72,12 @@ function renderSegment(sel) {
     const r0 = (e.rs || [])[0] || {}, g = (e.kind === 'dest' && S.hosts.get(e.ip)?.geo) || {};
     const where = e.kind === 'hop' ? hopDotLink(e.d) : e.kind === 'home' ? 'this machine' : S.hosts.get(e.ip)?.unplaced ? esc(g.city || '') : placeLink(g.city, g.cc, [g.lon, g.lat], g.city || '');
     const attrs = e.kind === 'hop' ? ` class="go" data-hopkey="${esc(e.key)}" title="open this hop"` : e.kind === 'dest' ? ` class="go" data-node="${esc(e.ip)}" title="open this host"` : '';
-    const src = e.kind === 'hop' ? locSource((r0.how || [])[0] || 'GeoIP') : '', tag = dotNoteTag(e.note);
+    // how the end was placed: the shared location mark, the source, and the reasoning in the tooltip
+    const m = e.kind === 'hop' && e.rs.length ? dotMark(e.rs) : e.kind === 'dest' && S.hosts.get(e.ip) ? placeMark(S.hosts.get(e.ip)) : null;
+    const src = e.kind === 'hop' ? locSource((r0.how || [])[0] || 'GeoIP') : '';
+    const word = !m ? '' : m.key === 'probable' ? m.label : m.key === 'doubtful' ? `${src} guess`.trim() : src;
     const names = e.kind === 'hop' && e.rs.length ? `<div class="ip">${esc(e.rs.slice(0, 2).map((r) => r.name || r.ip).join(', '))}${e.rs.length > 2 ? ` +${e.rs.length - 2}` : ''}</div>` : '';
-    const under = [src ? esc(src) : '', tag ? `<span class="tag geo-guess" title="${esc(tag.title)}">${tag.text}</span>` : ''].filter(Boolean).join(' ');
+    const under = m ? `<span title="${esc(e.note || m.explanation)}">${placeMark.html(m)} ${esc(word)}</span>` : '';
     return `<tr${attrs}><td class="num">${which}</td><td class="host">${e.kind === 'dest' ? `${esc(e.label)}<div>${where}</div>` : where}${names}${under ? `<div class="note">${under}</div>` : ''}</td></tr>`;
   };
   const traceAt = Math.max(0, ...routes.map((r) => r.at)), dests = routes.map((r) => r.ip).filter((ip) => S.hosts.has(ip)), sum = sumRates(dests, S.hosts);
