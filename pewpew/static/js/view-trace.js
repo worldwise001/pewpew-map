@@ -6,7 +6,7 @@
 // run in memory, so it never reaches the map's routes or the saved traces; the recent list here is memory only too. Clicking a hop opens
 // the ordinary hop panel (its dot is registered in S.hopDots while this view is open). The pure parts are in lib.js (traceTarget,
 // traceRows, traceSummary, traceHistoryAdd).
-const TR = { on: false, prev: null, text: '', meta: null, trace: null, busy: false, err: '', hist: [], timer: null, sig: '', fitted: 0, added: new Map(), gen: -1, run: 0 };
+const TR = { pulses: [], pingSeen: new Map(), on: false, prev: null, text: '', meta: null, trace: null, busy: false, err: '', hist: [], timer: null, sig: '', fitted: 0, added: new Map(), gen: -1, run: 0 };
 const trEl = (id) => document.getElementById(id);
 
 function buildTraceBar() {
@@ -44,7 +44,7 @@ async function runTrace(text) {
   const t = traceTarget(text);
   TR.err = ''; TR.text = text;
   if (!t.ok) { TR.err = t.why || 'type a host name or an IP address'; showTraceMsg(); return; }
-  setBusy(true); clearTimeout(TR.timer); TR.trace = null; TR.meta = null; TR.sig = ''; TR.fitted = 0; clearTraceDots(); renderTraceBody();
+  setBusy(true); clearTimeout(TR.timer); TR.pulses = []; TR.pingSeen.clear(); TR.trace = null; TR.meta = null; TR.sig = ''; TR.fitted = 0; clearTraceDots(); renderTraceBody();
   const run = ++TR.run, fail = (status, body) => { TR.err = traceFailure(status, body); setBusy(false); TR.sig = ''; showTraceMsg(); renderTraceBody(); };
   let r, d = null;
   try {
@@ -64,7 +64,7 @@ async function pollTrace(run) {
     TR.trace = d; applyTrace();
     if (d.status !== 'running') { finishTrace(d); return; }
   } catch { /* the server may be restarting: keep asking */ }
-  TR.timer = setTimeout(() => pollTrace(run), 900);
+  TR.timer = setTimeout(() => pollTrace(run), 500);
 }
 function finishTrace(d) {
   setBusy(false);
@@ -98,7 +98,27 @@ function applyTrace() {
     });
     TR.gen = S.routesGen;
   }
-  renderTraceBody(); fitTrace();
+  notePings(); renderTraceBody(); fitTrace();
+}
+// A pulse at a hop's dot whenever one of its pings is answered (only for hops drawn on the globe).
+function notePings() {
+  const rt = traceRoute(); if (!rt) return;
+  const at = new Map();
+  rt.path.forEach((ll, i) => { for (const h of (rt.hops || [])[i] || []) if (h.ip) at.set(h.ip, ll); });
+  for (const h of TR.trace.hops) {
+    const n = (h.pings || []).filter((x) => x != null).length, was = TR.pingSeen.get(h.ip) || 0;
+    if (n > was && at.has(h.ip)) TR.pulses.push({ ll: at.get(h.ip), t0: performance.now() });
+    TR.pingSeen.set(h.ip, n);
+  }
+}
+function drawPulses(now, k) {
+  TR.pulses = TR.pulses.filter((p) => now - p.t0 < 1000);
+  for (const p of TR.pulses) {
+    const s = pt(p.ll); if (!s) continue;
+    const f = (now - p.t0) / 1000;
+    ctx.beginPath(); ctx.arc(s[0], s[1], (4 + 16 * f) / zs(k), 0, 7);
+    ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 1.6 / k; ctx.globalAlpha = 0.9 * (1 - f); ctx.stroke(); ctx.globalAlpha = 1;
+  }
 }
 function openTraceHop(ip) {
   for (const [key, d] of S.hopDots) if (TR.added.has(key) && d.routers.has(ip)) return showHop(key);
@@ -106,7 +126,7 @@ function openTraceHop(ip) {
 
 function renderTraceBody() {
   const rows = traceRows(TR.trace ? TR.trace.hops : []), s = traceSummary(TR.trace ? TR.trace.hops : [], TR.meta && TR.meta.ip);
-  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt]), TR.busy, TR.trace && TR.trace.status, TR.err]);
+  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings]), TR.busy, TR.trace && TR.trace.status, TR.err]);
   if (sig === TR.sig) return;
   TR.sig = sig;
   const dotIps = new Set([...TR.added.keys()].flatMap((k) => [...S.hopDots.get(k).routers.keys()]));
@@ -115,7 +135,8 @@ function renderTraceBody() {
     ? `<tr class="silent"><td>${esc(r.ttl)}</td><td colspan="4" class="note">no reply</td></tr>`
     : `<tr${dotIps.has(r.ip) ? ` class="go" data-trip="${esc(r.ip)}" title="click for this hop's panel"` : ' title="not placed on the map"'}><td>${esc(r.ttl)}</td>` +
       `<td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${r.private ? '<span class="tag">private</span>' : ''}</td>` +
-      `<td>${net(r)}</td><td>${esc(r.place)}${r.src ? `<div class="ip">${esc(r.src)}</div>` : ''}</td><td class="rtt">${r.rtt == null ? '' : esc(r.rtt.toFixed(1)) + ' ms'}</td></tr>`).join('')}</table>`
+      `<td>${net(r)}</td><td>${esc(r.place)}${r.src ? `<div class="ip">${esc(r.src)}</div>` : ''}</td><td class="rtt">${r.rtt == null ? '' : esc(r.rtt.toFixed(1)) + ' ms'}</td></tr>` +
+      (r.pings.length ? `<tr class="pingrow"><td></td><td colspan="4" class="ip ping">ping ${esc(pingText(r.pings)).replace('\n', ' &nbsp; ')}</td></tr>` : '')).join('')}</table>`
     : (TR.busy ? '<div class="note">waiting for the first hop…</div>' : '<div class="note">Type a host name or an address and press Run. Public addresses only; names are looked up by the server, which uses the first address it finds.</div>');
   const done = TR.trace && TR.trace.status && TR.trace.status !== 'running';
   const sum = rows.length ? `<div class="trsum"><h3>${done ? 'Summary' : 'So far'}</h3>` +
@@ -187,6 +208,7 @@ function drawTraceView(now) {
       ctx.fillStyle = '#e2e8f0'; ctx.fillText(ttls.length ? (Math.min(...ttls) === Math.max(...ttls) ? String(ttls[0]) : `${Math.min(...ttls)}–${Math.max(...ttls)}`) : '', s[0] + 7 / k, s[1] - 7 / k);
     });
     ctx.lineCap = 'butt';
+    drawPulses(now, k);
   }
   ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
 }

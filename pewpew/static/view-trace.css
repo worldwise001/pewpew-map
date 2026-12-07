@@ -1,6 +1,6 @@
 /* The Trace tool (js/view-trace.js): a panel on the left, over the globe. The hop panel opens on the right as usual. */
 #trace[aria-pressed="true"] { background: #12305a; color: #fff; }
-#tracebar { position: fixed; top: 52px; left: 12px; bottom: 44px; width: 440px; max-width: calc(100vw - 24px); z-index: 4;
+#tracebar { position: fixed; top: 52px; left: 12px; bottom: 44px; width: 480px; max-width: calc(100vw - 24px); z-index: 4;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; backdrop-filter: blur(6px); padding: 14px 16px; }
 #tracebar[hidden] { display: none; }
 #tracebar h2 { margin: 0 30px 8px 0; font-size: 16px; }
@@ -15,3 +15,5 @@
 .trsum > div { margin: 3px 0; }
 .trsum .guess { color: #fde68a; }
 button.trh { display: block; width: 100%; text-align: left; margin: 3px 0; font-family: var(--mono); font-size: 12px; }
+#tracebar .ping { font-size: 11px; color: #5eead4; }
+.trhops tr.pingrow td { padding-top: 0; border-top: 0; }

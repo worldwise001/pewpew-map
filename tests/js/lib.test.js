@@ -1512,3 +1512,19 @@ test('layer state: collapsed by default, stable keys, toggle both ways, survives
   assert.deepEqual([g.nodes.filter((n) => n.layer === 2 && n.layered).length, g.nodes.filter((n) => n.kind === 'more').length], [2, 1]);   // still expanded, spread capped by one "more" node
   assert.equal(g.nodes.filter((n) => n.layer === 1 && n.layered).length, 0);   // step 1 stays collapsed
 });
+
+test('pingSummary and pingText: min, average and loss; each reply as it comes; no reply when all are lost', () => {
+  const { pingSummary, pingText } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(pingSummary([10, null, 20, 30]), { n: 4, got: 3, min: 10, avg: 20, loss: 25 });
+  assert.deepEqual(pingSummary([null, null]), { n: 2, got: 0, min: null, avg: null, loss: 100 });
+  assert.deepEqual(pingSummary([]), { n: 0, got: 0, min: null, avg: null, loss: 0 });
+  assert.deepEqual(pingSummary(undefined), { n: 0, got: 0, min: null, avg: null, loss: 0 });
+  assert.equal(pingText([]), '');
+  assert.equal(pingText([12.34]), '12 ms');   // one reply so far, whole ms from ten up
+  assert.equal(pingText([1.234, null]), '1.2 \u00b7 - ms');
+  assert.equal(pingText([10, 11, null, 13]), '10 \u00b7 11 \u00b7 - \u00b7 13 ms\nmin 10 \u00b7 avg 11 \u00b7 loss 25%');
+  assert.equal(pingText([null, null, null, null]), 'no reply');
+  assert.equal(pingText([null, null]), '- \u00b7 - ms');   // not all in yet: no verdict
+  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8', pings: [5] }])[0].pings, [5]);
+  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8' }])[0].pings, []);
+});
