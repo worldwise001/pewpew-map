@@ -190,13 +190,23 @@ def present(lk, t, version, sleep=time.sleep):
     over and every hop has been shown (or the run was cancelled); the pings go on a little longer (t['pinging'] counts them)."""
     with lk.lock:
         t.update(presenting=True, pinging=0, ping_n=0)
-    seen, preps, i, prev = [], [], 0, float("-inf")
+    seen, preps, objs, i, prev = [], [], [], 0, float("-inf")
     try:
         while True:
             with lk.lock:
                 n, over, cancel = len(t["hops"]), t["status"] != "running", t.get("cancel")
             if cancel:
                 return
+            for j in range(min(len(objs), n)):   # a TCP retry replaced some hops (in place): they get their lookups, and are shown again
+                cur = t["hops"][j]
+                if cur is not objs[j]:
+                    objs[j] = cur
+                    with lk.lock:
+                        cur["pings"] = []
+                    preps[j] = threading.Thread(target=_prep, args=(lk, cur), daemon=True)
+                    preps[j].start()
+                    seen[j] = time.time()
+                    i = min(i, j)
             while len(preps) < n:   # each hop's lookups start as soon as it answers, side by side
                 hop = t["hops"][len(preps)]
                 with lk.lock:
@@ -204,7 +214,11 @@ def present(lk, t, version, sleep=time.sleep):
                 th = threading.Thread(target=_prep, args=(lk, hop), daemon=True)
                 th.start()
                 preps.append(th)
+                objs.append(hop)
                 seen.append(time.time())
+            if i < n and t["hops"][i].get("ready"):   # kept from before a retry: already shown and pinged
+                i += 1
+                continue
             if i < n:
                 preps[i].join(max(0.0, seen[i] + PREP_WAIT - time.time()))
                 wait = reveal_at(seen[i], prev) - time.time()

@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import customtrace
+from . import customtrace, tcptrace
 from . import geo as geo_mod
 from . import shodan as shodan_mod
 
@@ -185,6 +185,8 @@ class Lookups:
         self.as_names = {}
         self.tool4 = shutil.which("traceroute") or "/usr/sbin/traceroute"
         self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
+        self.tcp_ok = {4: None, 6: None}   # whether this system's traceroute can send TCP probes; found out on the first try, never forced
+        self._tcp_tried = {}   # prefix -> when the TCP fallback last ran for it (automatic traces)
 
     def capabilities(self):
         return {"online": not self.offline, "shodan": self.shodan_enabled, "shodan_auto": self.shodan_auto,
@@ -358,20 +360,22 @@ class Lookups:
         m = PING_RE.search(out)
         return float(m.group(1)) if m else None   # the fastest of the three: closest to the path's real delay
 
-    def _run_trace(self, t, version, max_hops):
+    def _probe(self, t, into, version, max_hops, namers, method="udp", extra=(), wait=90):
+        """Run the system traceroute once and add each hop it prints to `into`. Returns (exit status, what it said on stderr; only
+        kept for the TCP method). Raises OSError when the tool cannot start."""
         tool = self.tool6 if version == 6 else self.tool4
-        cmd = [tool, "-n", "-q", "1", "-w", "1", "-m", str(max_hops), t["ip"]]
+        cmd = [tool, "-n", "-q", "1", "-w", "1", "-m", str(max_hops), *extra, t["ip"]]
         # traceroute block-buffers when piped; a pty makes it emit each hop as it lands.
         master, slave = pty.openpty()
         try:
-            p = subprocess.Popen(cmd, stdout=slave, stderr=subprocess.DEVNULL, stdin=subprocess.DEVNULL)
-        except OSError as e:
+            p = subprocess.Popen(cmd, stdout=slave, stderr=subprocess.DEVNULL if method == "udp" else subprocess.PIPE,
+                                 stdin=subprocess.DEVNULL)
+        except OSError:
             os.close(master)
             os.close(slave)
-            self._finish(t, "error", str(e))
-            return
+            raise
         os.close(slave)
-        buf, deadline, namers = b"", time.time() + 90, []
+        buf, deadline = b"", time.time() + wait
         try:
             while time.time() < deadline and not t.get("cancel"):
                 try:
@@ -383,17 +387,90 @@ class Lookups:
                 buf += chunk
                 while b"\n" in buf:
                     line, buf = buf.split(b"\n", 1)
-                    self._hop_line(t, line.decode("utf-8", "replace"), namers)
+                    self._hop_line(t, line.decode("utf-8", "replace"), namers, method, into)
         finally:
             os.close(master)
             if p.poll() is None:
                 p.kill()
             p.wait()
+        err = ""
+        if p.stderr is not None:
+            err = p.stderr.read(2000).decode("utf-8", "replace")
+            p.stderr.close()
+        return p.returncode, err
+
+    def _run_trace(self, t, version, max_hops):
+        namers = []
+        try:
+            self._probe(t, t["hops"], version, max_hops, namers)
+        except OSError as e:
+            self._finish(t, "error", str(e))
+            return
+        if not t.get("cancel") and tcptrace.needs_retry(t["hops"], t["ip"]):
+            try:
+                self._tcp_fallback(t, version, max_hops, namers)
+            except Exception as e:   # the fallback is extra: the UDP result stands
+                t["tcp_error"] = f"{type(e).__name__}: {e}"
         try:
             self._enrich(t, namers)
         except Exception as e:   # a trace left "running" would block re-tracing and keep its probes excluded
             t["enrich_error"] = f"{type(e).__name__}: {e}"
         self._finish(t, "cancelled" if t.get("cancel") else "done")
+
+    def _tcp_note(self, version, ok, why=""):
+        """Remember whether TCP probes work here and say so once (a line on stderr, no address in it)."""
+        if self.tcp_ok[version] is ok:
+            return
+        self.tcp_ok[version] = ok
+        v = f"IPv{version}"
+        msg = (f"tcp traceroute fallback ({v}): working, traces that stop early are retried with TCP probes at port "
+               f"{tcptrace.PORTS[0]}, then {tcptrace.PORTS[1]}" if ok else
+               f"tcp traceroute fallback ({v}): not available here ({why}); traces stay UDP only. It needs a traceroute that can send "
+               "TCP probes without root; nothing is run with sudo")
+        print(msg, file=sys.stderr, flush=True)
+
+    def _tcp_may_try(self, t, version):
+        if self.tcp_ok[version] is False:
+            return False
+        if t.get("custom"):   # the user asked for this one; the Trace tool's own rate limit applies
+            return True
+        a = valid_ip(t["ip"])
+        key = str(ipaddress.ip_network(f"{t['ip']}/{24 if version == 4 else 48}", strict=False)) if a else t["ip"]
+        now = time.time()
+        with self.lock:
+            if now - self._tcp_tried.get(key, 0) < tcptrace.RETRY_GAP:
+                return False   # one fallback per prefix per refresh: its neighbours' traces go the same way
+            if len(self._tcp_tried) > 5000:
+                self._tcp_tried = {k: v for k, v in self._tcp_tried.items() if now - v < tcptrace.RETRY_GAP}
+            self._tcp_tried[key] = now
+        return True
+
+    def _tcp_fallback(self, t, version, max_hops, namers):
+        """The trace did not reach its destination: run it again with TCP-SYN probes (port 443, then 80) and keep that run if it got
+        further (tcptrace.combine). Public addresses only, one trace's worth of processes at a time, and never as root."""
+        if not self._tcp_may_try(t, version):
+            return
+        for port in tcptrace.PORTS:
+            extra = tcptrace.args(version, port)
+            if extra is None:
+                self._tcp_note(version, False, "this system's traceroute has no TCP probes for IPv6")
+                return
+            cand = []
+            rc, err = self._probe(t, cand, version, max_hops, namers, "tcp", extra, tcptrace.TCP_WAIT)
+            why = tcptrace.unusable(cand, rc, err)
+            if why:
+                self._tcp_note(version, False, why)
+                return
+            self._tcp_note(version, True)
+            if t.get("cancel"):
+                return
+            with self.lock:
+                t.setdefault("tried", []).append({"method": "tcp", "port": port, "reached": tcptrace.reached(cand, t["ip"]),
+                                                  "last_ttl": tcptrace.last_ttl(cand)})
+                if tcptrace.further(cand, t["hops"], t["ip"]):
+                    t["hops"][:] = tcptrace.combine(cand, t["hops"])   # in place: whoever shows the hops keeps its list
+                    t["method"], t["tcp_port"] = "tcp", port
+                    return
 
     def _enrich(self, t, namers):
         # the saved trace must carry the router names (and the placements they refine), so wait for the lookups
