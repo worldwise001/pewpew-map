@@ -28,8 +28,8 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 | `-i IFACE`, `--iface IFACE` | capture interface for `tshark` (default: the one that holds the default route) |
 | `-f FILTER`, `--filter FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
 | `-r FILE`, `--pcap FILE`, `--speed N` | replay a pcap or pcapng file, at N times its speed (default 1) |
-| `--exclude-port N` | also drop UDP traffic on this port (repeatable). Collector feeds are dropped by default |
-| `--no-exclude` | keep collector feeds and the UI's own traffic |
+| `--exclude-port N` | also drop UDP traffic on this port (repeatable). The NetFlow, IPFIX, sFlow and TZSP export ports (2055, 4739, 6343, 9995, 9996, 37008) are dropped by default |
+| `--no-exclude` | keep traffic on those export ports, and the page's own traffic |
 | `--watch IP[/LEN][=LABEL]` | your public IPs or DNAT targets, for the [homelab inbound view](features.md#homelab-inbound-mode) (repeatable) |
 
 ### Web UI
