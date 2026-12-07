@@ -43,6 +43,7 @@ function onBatch(msg) {
     if (e.cast !== 'u' && ds) { if (!S.groups.has(d)) S.groups.set(d, new Set()); S.groups.get(d).add(ds.key); }
     if (S.paused || hiddenNow(e) || (S.inboundOnly && !inbound)) { dbg('drop:paused, hidden class or inbound-only'); continue; }
     if (e.cast !== 'u') { dbg('multicast/broadcast'); if (S.view === 'home' && ds) fanOut(e, ds, gw, now); continue; }
+    if (S.view === 'machine') continue;   // no map to draw packets on
     S.lastShot = now;
     spawn(e, hs, hd, ds, dd, gw, now);
   }

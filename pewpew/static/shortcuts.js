@@ -7,7 +7,8 @@
 // "Reset to defaults" puts back. `sec` is the section of the settings page. noKey explains a setting with no shortcut.
 const SETTINGS = [
   { id: 'view', sec: 'View', kind: 'choice', label: 'View', desc: 'Home shows the LAN as a graph; Internet shows where the traffic goes.', default: 'global', store: 'view',
-    options: [['home', 'Home (LAN)'], ['global', 'Internet']] },
+    options: [['home', 'Home (LAN)'], ['machine', 'This machine'], ['global', 'Internet']] },
+  { id: 'goHome', sec: 'View', kind: 'action', label: 'Centre on home', desc: "Fly to where home is on the map and open this computer's panel.", noKey: true },
   { id: 'globe', sec: 'View', kind: 'toggle', label: 'Globe', desc: 'Draw the Internet view as a globe, or as a flat map.', default: true, store: 'globe' },
   { id: 'unknown', sec: 'View', kind: 'action', label: 'Unplaced hosts', desc: 'List the hosts with no known place; they are never drawn on the map.' },
   { id: 'locate', sec: 'View', kind: 'action', label: 'Locate me', desc: 'Ask the browser where this computer is and use it as home.' },
@@ -18,6 +19,14 @@ const SETTINGS = [
   { id: 'follow', sec: 'Layers', kind: 'toggle', label: 'Route lines', desc: 'Draw saved traceroutes, and send packets along them where a route is known.', default: true, store: 'follow' },
   { id: 'trunkList', sec: 'Layers', kind: 'action', label: 'Busy route list', desc: 'List the busy routes.', noKey: true },
   { id: 'bundles', sec: 'Layers', kind: 'action', label: 'Route bundles', desc: "List the routers of each network in each city, seen across saved traceroutes; your ISP's way out first.", noKey: true },
+  { id: 'mm_numbers', sec: 'This machine', kind: 'toggle', label: 'Numbers', desc: 'The big current numbers: packets/s, in, out, flows, hosts talking.', default: true, store: null, noKey: true },
+  { id: 'mm_charts', sec: 'This machine', kind: 'toggle', label: 'Charts', desc: 'Throughput and packet-rate charts for the last hour.', default: true, store: null, noKey: true },
+  { id: 'mm_health', sec: 'This machine', kind: 'toggle', label: 'Health', desc: 'Error and warning shares, per flow, 5 min / 1 h / since start.', default: true, store: null, noKey: true },
+  { id: 'mm_talkers', sec: 'This machine', kind: 'toggle', label: 'Top talkers', desc: 'Remote hosts by bytes.', default: true, store: null, noKey: true },
+  { id: 'mm_apps', sec: 'This machine', kind: 'toggle', label: 'Top applications', desc: 'Programs behind the busiest peers (needs --apps).', default: true, store: null, noKey: true },
+  { id: 'mm_protos', sec: 'This machine', kind: 'toggle', label: 'Protocol split', desc: 'DNS, QUIC, TLS, HTTP, SSH and the rest.', default: true, store: null, noKey: true },
+  { id: 'mm_enc', sec: 'This machine', kind: 'toggle', label: 'Encrypted vs plain', desc: 'Share of bytes that were encrypted.', default: true, store: null, noKey: true },
+  { id: 'mm_capture', sec: 'This machine', kind: 'toggle', label: 'Capture source', desc: 'Where the packets come from and how long they are kept.', default: true, store: null, noKey: true },
   { id: 'spin', sec: 'Motion', kind: 'toggle', label: 'Spin globe', desc: 'Turn the globe slowly while nobody is touching it.', default: false, store: 'spin' },
   { id: 'fade', sec: 'Motion', kind: 'toggle', label: 'Fade idle', desc: "Fade dots that haven't been hit recently, or keep them all bright.", default: true, store: 'fade' },
   { id: 'inbound', sec: 'Filters', kind: 'toggle', label: 'Inbound only', desc: 'Only show remote-initiated traffic.', default: false, store: 'inbound' },
@@ -35,12 +44,13 @@ const SETTINGS = [
   { id: 'back', sec: 'Panels', kind: 'action', label: 'Back', desc: 'Back one step in the detail panel.' },
   { id: 'search', sec: 'Panels', kind: 'action', label: 'Search', desc: 'Focus the search box (Esc clears it).' },
 ];
-const SETTING_SECTIONS = ['View', 'Layers', 'Motion', 'Filters', 'Data', 'Panels'];
+const SETTING_SECTIONS = ['View', 'Layers', 'Motion', 'Filters', 'This machine', 'Data', 'Panels'];
 
 // Key -> target. op: toggle | set (to `value`) | cycle (through the setting's values) | run. `short` is the word in the help line.
 // `key` strings are KeyboardEvent.key values; ' ' is the space bar.
 const SHORTCUTS = [
   { keys: ['1', 'h'], target: 'view', op: 'set', value: 'home', short: 'home view' },
+  { keys: ['m'], target: 'view', op: 'set', value: 'machine', short: 'this machine' },
   { keys: ['2', 'g'], target: 'view', op: 'set', value: 'global', short: 'internet view' },
   { keys: ['3', 'f'], target: 'globe', op: 'toggle', short: 'globe/flat', needs: 'global' },   // `needs`: switch to that view first
   { keys: ['c'], target: 'mode', op: 'cycle', short: 'colours' },

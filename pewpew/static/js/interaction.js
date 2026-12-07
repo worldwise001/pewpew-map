@@ -292,7 +292,7 @@ cv.addEventListener('mousemove', (e) => {
     else if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through ${esc(n.net || 'your ISP')}<br><span class="ip">${esc(n.sub)} · ${ttl} · ${rt}${n.ips.length ? '<br>' + n.ips.map(esc).join(' → ') : ''}<br>click to show them</span>`;
     else if (n?.kind === 'more') html = `<b>${esc(n.label)}</b> · routers of step ${n.layer} that did not fit<br><span class="ip">${rt} · click to list them</span>`;
     else if (n?.other) html = `<b>Other</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">everything that does not go through a named network above, and routes with no usable hop · click to choose one</span>`;
-    else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">entered ${n.entries.slice(0, 3).map((e) => [e.city, e.name || e.ip, e.ttls.length ? 'TTL ' + e.ttls.join(', ') : ''].filter(Boolean).map(esc).join(' · ')).join(' ; ')}${n.entries.length > 3 ? ' ; …' : ''}<br>${ttl} · click to choose one</span>`;
+    else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">${SHOW_ISP_HOPS ? `entered ${n.entries.slice(0, 3).map((e) => [e.city, e.name || e.ip, e.ttls.length ? 'TTL ' + e.ttls.join(', ') : ''].filter(Boolean).map(esc).join(' · ')).join(' ; ')}${n.entries.length > 3 ? ' ; …' : ''}<br>` : ''}${ttl} · click to choose one</span>`;
     else if (n) html = `<b>${esc(n.net || n.name || n.ip)}</b>${n.unannounced ? ' <span class="ip">(unannounced)</span>' : ''}${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
       `<span class="ip">${esc(n.name)}${n.name ? ' · ' : ''}${n.as_name && !n.unannounced ? esc(n.as_name) + ' · ' : ''}${n.city ? esc(n.city) + ' · ' : ''}${ttl || 'TTL unknown'} · ${rt} · click to choose one</span>`;
   }
@@ -310,6 +310,7 @@ function switchView(v) {
   S.proj.length = 0; S.flashes.length = 0;
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('#globe').closest('.srow').style.display = v === 'global' ? '' : 'none';
+  $('#machine').hidden = v !== 'machine'; document.body.classList.toggle('vmachine', v === 'machine');
   applyZoom(); updateHint();
 }
 function toggleGlobe() {
@@ -363,7 +364,6 @@ function goHome() {
   if (S.home) flyTo(S.home);
   if (selfDev) select({ type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' });
 }
-$('#gohome').addEventListener('click', goHome);
 $('#gear').addEventListener('click', (e) => { e.stopPropagation(); setSettings($('#settings').hidden); });
 document.addEventListener('click', (e) => { if (!$('#settings').hidden && !e.target.closest('#settings')) setSettings(false); });
 $('#globe').addEventListener('click', toggleGlobe);
@@ -408,6 +408,7 @@ function buildLegend() {
   }
 }
 function updateHint() {
+  if (S.view === 'machine') { $('#hint').textContent = ''; return; }
   $('#hint').innerHTML = S.view === 'global'
     ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · ${esc(keysHint())}`
     : 'drag to pan · click a device or link · click WAN for where traffic leaves your ISP · click a ☁ for its destinations · ' + esc(keysHint());

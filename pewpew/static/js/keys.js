@@ -8,7 +8,7 @@ function showHiddenClasses() { S.hidden = {}; save('hidden2', S.hidden); buildLe
 const SET_RUN = {
   globe: () => toggleGlobe(), inbound: () => toggleInbound(), fade: () => setFade(!S.fade), infra: () => setInfra(!S.showInfra),
   backbone: () => setBackbone(!S.showBackbone), trunks: () => setTrunks(!S.showTrunks), follow: () => setFollow(!S.follow), spin: () => setSpin(!S.spin),
-  paused: () => togglePause(), unknown: () => showUnknown(), locate: () => locateHome(true), hidden: () => showHiddenClasses(),
+  goHome: () => goHome(), paused: () => togglePause(), unknown: () => showUnknown(), locate: () => locateHome(true), hidden: () => showHiddenClasses(),
   trunkList: () => showTrunks(), bundles: () => showBundles(), traceq: () => showTraceQueue(),
   settings: () => setSettings($('#settings').hidden), search: () => searchBox.input.focus(),
   close: () => { if (!$('#settings').hidden) setSettings(false); else select(null); },
@@ -36,6 +36,7 @@ $('#settings').addEventListener('click', (e) => {
   const run = e.target.closest('[data-run]'), tab = e.target.closest('[data-tab]');
   if (tab) { showSettingsTab(tab.dataset.tab); return; }
   if (run) SET_RUN[run.dataset.run]();
+  if (run && run.dataset.run === 'goHome') setSettings(false);
   if (e.target.closest('#trunk-list, #bundles, #approx, #traceq')) setSettings(false);   // these open a panel: the page gets out of its way
   if (e.target.closest('#settings-reset')) resetSettings();
   syncSettings();
@@ -51,6 +52,7 @@ function resetSettings() {
   setInfra(d.infra); setBackbone(d.backbone); setTrunks(d.trunks); setFollow(d.follow); setSpin(d.spin); setFade(d.fade);
   if (S.paused !== d.paused) togglePause();
   showHiddenClasses();
+  if (typeof resetMachine === 'function') resetMachine();
   syncSettings();
 }
 syncSettings();

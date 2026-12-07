@@ -35,6 +35,7 @@
 | `js/search.js` | top-bar search box (DNS name, IP/prefix/CIDR, ASN, route); matching helpers are in `lib.js` |
 | `js/keys.js` | the keyboard handler and the settings page's buttons, driven by `shortcuts.js` |
 | `js/about.js` | the About tab of the settings page (`/api/about`, licences, links, copy diagnostics) |
+| `js/view-machine.js` | the "This machine" view: metrics-only dashboard (numbers, charts, health, talkers, applications, protocol and encryption split, capture source); sums are in `lib.js` |
 | `js/tips.js` | the text tooltip for the icon buttons in the top bar |
 | `js/routes.js` | observed backbone routes |
 | `js/boot.js` | startup and timers |
