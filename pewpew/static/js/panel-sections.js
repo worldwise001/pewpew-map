@@ -138,7 +138,7 @@ function exchangesOnPath(t) {
   const seen = new Map();
   for (const h of t.hops) for (const x of hopIxs(h)) if (!seen.has(x.name) || x.via === 'lan') seen.set(x.name, x);
   if (!seen.size) return '';
-  const chip = (x) => `<span class="tag ix${x.via === 'lan' ? '' : ' guess'}"${x.i !== undefined ? ` data-ix="${x.i}"` : ''}>${esc(x.name)}${x.via === 'lan' ? '' : ' (likely)'}</span>`;
+  const chip = (x) => `<span class="tag ix${x.via === 'lan' ? '' : ' guess'}">${ixLink(x.name)}${x.via === 'lan' ? '' : ' (likely)'}</span>`;
   return `<h3>IXPs on path</h3><div>${[...seen.values()].sort((a, b) => (a.via === 'lan' ? 0 : 1) - (b.via === 'lan' ? 0 : 1)).map(chip).join(' ')}</div>
     <div class="note">Crossed: a hop address is in the IXP peering LAN. Likely: both networks are members; they may peer elsewhere.</div>`;
 }
@@ -159,10 +159,9 @@ function traceSection(ip, est = null) {   // est: the hop count estimated from t
 // The hop-by-hop list of a trace {hops} (hopListHtml), with its exchanges (also the route pane's).
 function hopTableHtml(t) {
   const ix = (h) => hopIxs(h).map((x) => {
-    const at = x.i !== undefined ? ` data-ix="${x.i}"` : '';
     return x.via === 'lan'
-      ? `<div><span class="tag ix"${at} title="${esc(x.name)}: the hop address is on its peering LAN (PeeringDB)">IX ${esc(x.name)}</span></div>`
-      : `<div><span class="tag ix guess"${at} title="both networks are members of ${esc(x.name)}, ${x.km} km from this hop; the path may not use it">likely ${esc(x.name)}</span></div>`;
+      ? `<div><span class="tag ix" title="${esc(x.name)}: the hop address is on its peering LAN (PeeringDB)">IX ${ixLink(x.name)}</span></div>`
+      : `<div><span class="tag ix guess" title="both networks are members of ${esc(x.name)}, ${x.km} km from this hop; the path may not use it">likely ${ixLink(x.name)}</span></div>`;
   }).join('');
   const attrs = (h) => { const g = h.geo || {}; return ` class="go" data-node="${esc(h.ip)}"${g.lat != null ? ` data-ll="${g.lon},${g.lat}"` : ''} title="open this address as a node, and centre the map on it"`; };
   return hopListHtml(t.hops, { place: 'full', attrs, extra: ix }, esc) + exchangesOnPath(t);

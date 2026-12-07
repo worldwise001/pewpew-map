@@ -18,7 +18,7 @@ function showHop(key) {
     sections: [
       { h: 'Routers here', html: hopListHtml(rs.slice().sort((a, b) => String(a.asn || a.owner || '').localeCompare(String(b.asn || b.owner || '')) || (a.ttl || 0) - (b.ttl || 0)), { place: 'mark',
         attrs: (r) => ` class="go" data-node="${esc(r.ip)}" title="click for the traffic through this router"`,
-        extra: (r) => `${r.ix ? `<div><span class="tag ix" title="${esc(r.ix)}">IX ${esc(r.ix)}</span></div>` : ''}${r.provider ? `<div class="note" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}` }, esc) },
+        extra: (r) => `${r.ix ? `<div><span class="tag ix" title="${esc(r.ix)}">IX ${ixLink(r.ix)}</span></div>` : ''}${r.provider ? `<div class="note" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}` }, esc) },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) })),   // one line per source the routers here were placed by
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,

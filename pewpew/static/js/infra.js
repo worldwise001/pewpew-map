@@ -69,15 +69,18 @@ function ixIdx(name) {   // exchange name -> index into S.infra.ixps
   if (ixIndexAt !== S.infra) { ixIndexAt = S.infra; ixIndex = new Map(S.infra.ixps.map((x, i) => [x.name, i])); }
   return ixIndex.get(name);
 }
+// An exchange's name, linking to its PeeringDB page when the loaded data has it. The click is the link's alone: no row around it acts.
+const ixLink = (name) => ixLinkHtml(name, S.infra?.ixps[ixIdx(name)]?.url, esc);
+document.addEventListener('click', (e) => { if (e.target.closest('a.ix-link')) e.stopPropagation(); }, true);
 const kmBetween = (a, b) => d3.geoDistance(a, b) * 6371;
 const hopIxs = (h) => hopIxsOf(h, S.infra, ixIdx, kmBetween);
 const cablesNear = (lon, lat, maxKm, n) => cablesNearOf(cableSegs, lon, lat, kmBetween, maxKm, n);
 // Exchanges, facilities and cable landings: one colour of their own, not one of the traffic's.
 const INFRA_COLOR = PAL.tan;
-// Highlights: the exchanges a selected host's path crosses, and an opened exchange's nearby cables.
+// Highlights: the exchanges a selected host's path crosses, and an opened facility's nearby cables.
 function drawInfraHighlight(k, gp) {
   if (!S.infra) return;
-  const ixs = new Set(S.hi && S.hi.ix !== undefined ? [S.hi.ix] : []);
+  const ixs = new Set();
   const t = S.sel && S.sel.type === 'host' ? S.traces.get(S.sel.ip) : null;
   if (t && t.hops) for (const h of t.hops) for (const x of hopIxs(h)) if (x.i !== undefined) ixs.add(x.i);
   if (S.hi && S.hi.cables && S.hi.cables.size) {
@@ -97,8 +100,7 @@ function drawInfraHighlight(k, gp) {
   for (const i of ixs) {
     const x = S.infra.ixps[i], p = x && pt([x.lon, x.lat]); if (!p) continue;
     const r = (3 + Math.sqrt(x.nets) * 0.25) / zs(k);
-    if (S.hi?.ix === i) selRing(p[0], p[1], r, k);   // the opened one; the others are on the selected host's path
-    else { ctx.beginPath(); ctx.arc(p[0], p[1], r + 5 / k, 0, 7); ctx.stroke(); }
+    ctx.beginPath(); ctx.arc(p[0], p[1], r + 5 / k, 0, 7); ctx.stroke();
   }
 }
 // Spin or pan the map to a place and pulse a ring there (clicking a traceroute hop in the panel).
@@ -220,26 +222,28 @@ function showInfraGroup(items) {
   const first = rows[0] && (rows[0].type === 'ix' ? I.ixps : rows[0].type === 'fac' ? I.facilities : I.landings)[rows[0].i];
   $('#panel-body').innerHTML = `<h2>${rows.length} place${rows.length === 1 ? "" : "s"} here</h2>
     <div class="note">Exchanges, facilities and cable landing areas drawn at this spot.</div>${first ? coordsHtml([first.lon, first.lat]) : ''}
-    <table class="hops">${rows.map((r) => `<tr class="go" data-infra="${r.type}:${r.i}"><td><span class="lbl">${esc(r.name)}</span><br><span class="note">${esc(r.note)}</span></td></tr>`).join('')}</table>
+    <table class="hops">${rows.map((r) => `<tr class="go" data-infra="${r.type}:${r.i}"><td><span class="lbl">${r.type === 'ix' ? ixLink(r.name) : esc(r.name)}</span><br><span class="note">${esc(r.note)}</span></td></tr>`).join('')}</table>
     <div class="note">click one for its details</div>`;
 }
+// A facility's pane. An exchange has none: its marker opens the city, which lists it with its PeeringDB link.
 function showInfraItem(hit) {
   const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
+  if (x && hit.type === 'ix' && x.city) return openCity(x.city, x.cc, [x.lon, x.lat]);
+  if (x && hit.type === 'ix') return showInfraGroup([hit]);   // no city on record: the one-row list
   unselect();
   if (!x) return select(null);
   panelView(() => showInfraItem(hit));
   const cabs = cablesNear(x.lon, x.lat);
-  S.hi = { ix: hit.type === 'ix' ? hit.i : undefined, cables: new Set(cabs.map((c) => c[0])) };
+  S.hi = { cables: new Set(cabs.map((c) => c[0])) };
   $('#panel').hidden = false;
-  const what = hit.type === 'ix' ? 'exchange' : 'facility';
   $('#panel-body').innerHTML = panelHtml({
-    title: x.name, tag: hit.type === 'ix' ? 'IXP' : 'facility', sub: [x.city, x.cc].filter(Boolean).join(', '), subHtml: placeLink(x.city, x.cc, [x.lon, x.lat]), at: [x.lon, x.lat],
+    title: x.name, tag: 'facility', sub: [x.city, x.cc].filter(Boolean).join(', '), subHtml: placeLink(x.city, x.cc, [x.lon, x.lat]), at: [x.lon, x.lat],
     sections: [
-      { kv: [[hit.type === 'ix' ? 'members' : 'networks', x.nets.toLocaleString()], x.ixs ? ['exchanges here', String(x.ixs)] : null,
+      { kv: [['networks', x.nets.toLocaleString()], x.ixs ? ['exchanges here', String(x.ixs)] : null,
         ['source', `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a>`]].filter(Boolean) },
       cabs.length ? { h: 'Nearby cables', table: { rows: cabs.map(([n, km]) => ({ cells: [esc(n), `<span class="rtt">${Math.round(km)} km</span>`] })) } } : null,
-      cabs.length ? { note: `Cables ending within 400 km of this ${what}'s city, highlighted. A cable may reach the city overland: a guide, not a route.` } : null,
-      { note: hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).' : 'A carrier hotel / interconnection facility: where networks physically connect.' }] }, esc);
+      cabs.length ? { note: `Cables ending within 400 km of this facility's city, highlighted. A cable may reach the city overland: a guide, not a route.` } : null,
+      { note: 'A carrier hotel / interconnection facility: where networks physically connect.' }] }, esc);
 }
 // A cable landing area: the cables that land there (click one to highlight just that cable), exchanges and facilities
 // within 50 km, and where the data came from. Landing points are towns; the cable list is approximate unless exact.
@@ -257,7 +261,7 @@ function showLanding(hit) {
   $('#panel').hidden = false;
   const cableRows = rows.map((c) => ({ cls: 'go', attrs: ` data-cable="${esc(c.name)}"`,
     cells: [`${esc(c.name)}<div class="note">${esc(cableFacts(c))}</div>`, `<a href="${esc(cableUrl(c.id))}" target="_blank" rel="noopener noreferrer">↗</a>`] }));
-  const ixRows = ixs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-ix="${i}"`, cells: [esc(S.infra.ixps[i].name), `${Math.round(km)} km`] }));
+  const ixRows = ixs.map(({ i, km }) => ({ cells: [ixLinkHtml(S.infra.ixps[i].name, S.infra.ixps[i].url, esc), `${Math.round(km)} km`] }));
   const facRows = facs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-fac="${i}"`,
     cells: [`${esc(S.infra.facilities[i].name)}<div class="note">${placeLink(S.infra.facilities[i].city, S.infra.facilities[i].cc, [S.infra.facilities[i].lon, S.infra.facilities[i].lat], S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div>`, `${Math.round(km)} km`] }));
   $('#panel-body').innerHTML = panelHtml({

@@ -52,7 +52,7 @@ table.hops tr.go:hover td { background: #16294a; }
 table.hops tr.sel td { background: #12304a; }
 .kv dd.warn { color: var(--c-yellow); }
 .tag.ix.guess { border-style: dashed; color: #d6c27a; }
-.tag[data-ix] { cursor: pointer; }
+.ix-link { color: inherit; text-decoration: underline dotted; }
 table.hops .ttl { color: var(--dim); text-align: right; width: 22px; font-family: var(--mono); }
 table.hops .ip { font-family: var(--mono); }
 /* a long hostname wraps anywhere, so no column is pushed off the pane */

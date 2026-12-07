@@ -39,6 +39,8 @@ function renderHost(d, sel) {
   const summary = nodeSummary({ ip: d.ip, remote: isRemote(d), where: loc, whereHtml, how: (nodeLocBy || placedBy || '').split(' · ').filter(Boolean),
     paths: others.size, bytes: thruBytes ? fmtB(thruBytes) : null,
     rtts: rttsThrough(d.ip), pingMs: hh?.pingMs, provider: prov, providerHow: provHow, providerKey: provKey }, esc);
+  const exName = d.probable?.exchange?.value?.name || rtr?.ix;   // the exchange whose peering LAN holds this address
+  if (exName) summary.push(['exchange', ixLink(exName)]);
   const trafficHtml = d.node_only ? '' : `
     <h3>Traffic · last 60s</h3><canvas class="spark" id="spark"></canvas>
     <dl class="kv" style="margin-top:6px"><dt>sent</dt><dd><span class="out">↑</span> ${fmtB(d.bytes_out)}</dd>

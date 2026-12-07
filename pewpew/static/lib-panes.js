@@ -429,4 +429,9 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, noteRegion, regionOf, regionAbbr, placeText, placeFull, cityNeighbours, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
+// An exchange's name as a link to its PeeringDB page (`url` as its record gives it); plain text without one: a page is never guessed.
+function ixLinkHtml(name, url, esc) {
+  return /^https:\/\/www\.peeringdb\.com\/ix\/\d+$/.test(url || '')
+    ? `<a class="ix-link" href="${esc(url)}" target="_blank" rel="noopener noreferrer" title="${esc(name)} on PeeringDB (opens a new tab)">${esc(name)} \u2197</a>` : esc(name);
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, noteRegion, regionOf, regionAbbr, placeText, placeFull, cityNeighbours, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, ixLinkHtml, LEGEND_VIEWS, legendShown });

@@ -17,7 +17,7 @@ fogSpan fogUsageWidth foldTail geoConfNote geoSourceHtml geoSourceInfo geoSpread
 geoVoteRows geoVotesNote greatCircleMid groupByAsn groupRouters handoffEvidence handoffKind healthChip healthHtml healthPps
 healthRows healthSpark healthTone hideHops hitPx homeQuery hopDotIsGuess hopDotNote hopIsGuess hopIxsOf hopListHtml hopMethodTag
 hopMethodTip hopProbable hopRuns hopSourceBadge hopTipHtml hopWhere hopWhereHtml hopsAbout hoverKey ipRank ipToBig isDrawable isPlaced ispEdgeTarget ispLayers
-ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath labelAt landingCables
+ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots ixLinkHtml kmLL knownPath labelAt landingCables
 landingNote landingRadius landingUrl landingVisible lastHopOf latencyText layerKey layersFromJson layersOpen
 layersToJson legendShown lerpRot linkPull liveHitAllowed loadingBanner locSource macChange makerHtml makerNote
 mergeSeries nameHasIp nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary noteRegion orderBadges orgClusters orgOf packetPath

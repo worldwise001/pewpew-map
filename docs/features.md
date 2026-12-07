@@ -225,13 +225,13 @@ The panel for a spot with several nodes, or for a city, is titled with the city.
   - A host row is its name (a long one cut in the middle, whole on hover), its address unless the name spells it, and when it was last seen; then the location symbol, its ports with the 🔒 / ❗ / ❓ marks and its likely app. What all the hosts of a group share is said once under the group's name instead. A ● marks a host with traffic now.
   - A router row is tagged `router` and has its name, address, hop number and when it was last traced, and the location symbol.
 - **Adjacent cities.** The cities one step away on saved routes, in either direction, most routes first. Under each, the networks on that step as `this city's → that city's`, tagged `backbone` when they are one network and `handoff` when the traffic changes network, with how many routes use it. `via missing hops` marks a step over hops that never answered or have no place, and `guess` one with a hop placed by guess. 4 cities show until you press "show all".
-- **Internet exchanges** in the city, from PeeringDB, most member networks first. A row opens the exchange. None of this looks anything up when you click.
+- **Internet exchanges** in the city, from PeeringDB, most member networks first. An exchange name, here and in every pane, links to its PeeringDB page (`↗`, new tab); one without a PeeringDB record is plain text. None of this looks anything up when you click.
 
 Click a row to open that node. Within a group rows keep their order while the panel is open, and newcomers go last; a group moves only when it outgrows another. A spot that is not a city has no airport, routes, adjacent cities or exchanges.
 
 ### Place names
 
-A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment, spot and exchange headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its airport, top routes, networks and exchanges. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
+A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment and spot headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its airport, top routes, networks and exchanges. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
 
 A place reads `City, ON, CA`: the state or province code in the United States, Canada, Australia and Brazil, the country code everywhere, and the full names on hover. The state is whatever a GeoIP answer for that city said (MaxMind, IPinfo), so it is left out when none did. Short cells and map labels show the city alone.
 
@@ -248,7 +248,7 @@ It draws four things:
 - **Internet exchanges.** Amber dots, sized by member count.
 - **Facilities.** Purple squares for the 2000 busiest interconnection datacenters.
 
-Click an exchange or facility for its details and its PeeringDB page.
+Click a facility for its details and its PeeringDB page. Click an exchange to open its city, which lists the exchanges there with links to PeeringDB.
 
 Click a landing for the cables that come ashore there, the exchanges and facilities within 50 km, and a link to TeleGeography's page. Click a cable in that list to highlight it alone. Two limits apply:
 

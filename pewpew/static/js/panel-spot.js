@@ -39,7 +39,7 @@ $('#panel-body').addEventListener('click', (e) => {
       const n = g.nets.find((x) => x.id === id);
       if (!n) continue;
       const to = `handed to ${n.as_name.split(' - ').pop() || 'AS' + n.asn}${n.ix ? ' at ' + n.ix : ''}`;
-      return openRoutes('handoff:' + id, [...n.dests], to + (n.city ? ' · ' + n.city : ''), undefined, esc(to) + (n.city ? ' · ' + placeLink(n.city, n.cc, null, n.city) : ''));
+      return openRoutes('handoff:' + id, [...n.dests], to + (n.city ? ' · ' + n.city : ''), undefined, esc(to.slice(0, to.length - (n.ix || '').length)) + (n.ix ? ixLink(n.ix) : '') + (n.city ? ' · ' + placeLink(n.city, n.cc, null, n.city) : ''));
     }
   }
 });
@@ -167,7 +167,7 @@ $('#panel-body').addEventListener('click', (e) => {
 function spotExchangesHtml(want) {
   const ixs = cityExchanges(want, S.infra && S.infra.ixps);
   return `<h3>Internet exchanges (${ixs.length})</h3>` + (ixs.length
-    ? `<table class="hops">${ixs.map(({ x, i }) => `<tr class="go" data-ix="${i}" title="open this exchange"><td>${esc(x.name)}</td><td class="num">${x.nets.toLocaleString()} members</td></tr>`).join('')}</table>`
+    ? `<table class="hops">${ixs.map(({ x }) => `<tr><td class="host">${ixLinkHtml(x.name, x.url, esc)}</td><td class="num">${x.nets.toLocaleString()} members</td></tr>`).join('')}</table>`
     : `<div class="note">${S.infra && S.infra.ixps.length ? 'none known' : 'none known: no exchange data loaded'}</div>`);
 }
 $('#panel-body').addEventListener('click', (e) => {

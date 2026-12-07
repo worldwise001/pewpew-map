@@ -59,7 +59,7 @@ function handoffTreeHtml(r, kinds) {
           const eo = S.treeOpen.has('e:' + n.id), ev = n.ev;
           // under an organisation header only what differs is named; the whole network name is the row's tooltip
           const name = n.as_name.split(' - ').pop() || '', city = n.city ? placeLink(n.city, n.cc, null, n.city) : '';
-          const where = [n.ix ? esc(n.ix) : '', city].filter(Boolean), number = `AS${esc(n.asn)}`;
+          const where = [n.ix ? ixLink(n.ix) : '', city].filter(Boolean), number = `AS${esc(n.asn)}`;
           const who = grp.length < 2 ? [`${number} ${esc(name)}`, ...where] : [manyAsn || !where.length ? number : '', ...where].filter(Boolean);
           return `<div class="tnode" style="padding-left:${pad}px"><span class="ttog" data-tog="e:${esc(n.id)}" title="${eo ? 'hide' : 'show'} why it is counted as ${esc(k)}">${eo ? '▾' : '▸'}</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
             `<span class="tbr" data-handoff="${esc(n.id)}" title="${number} ${esc(name)}">${who.join(' · ')}</span> ` +

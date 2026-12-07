@@ -113,8 +113,6 @@ $('#panel-body').addEventListener('click', (e) => {
   }
   const facEl = e.target.closest('[data-fac]');
   if (facEl) { showInfraItem({ type: 'fac', i: +facEl.dataset.fac }); return; }
-  const ixEl = e.target.closest('[data-ix]');
-  if (ixEl) { showInfraItem({ type: 'ix', i: +ixEl.dataset.ix }); return; }
   const nodeEl = e.target.closest('[data-node]');   // any IP address (hop, router, host, peer): one first-class node, one way in
   if (nodeEl && !e.target.closest('.asn-link')) {
     const ll = nodeEl.dataset.ll || nodeEl.closest('tr[data-ll]')?.dataset.ll;
