@@ -43,18 +43,6 @@ function loadExtras(ip) {
     api(`/api/ipinfo?ip=${encodeURIComponent(ip)}`).then((d) => S.ipinfo.set(ip, d)).catch(() => S.ipinfo.delete(ip));
   }
   if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}${homeQuery(S.homeSet, S.home)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); });
-  keepTrace(ip);
-}
-// A trace you looked at stays drawn, faintly, after you click away. The last KEEP_TRACES hosts are remembered (and
-// their traces fetched again after a reload).
-const KEEP_TRACES = 40;
-function keepTrace(ip) {
-  if (!isRemote(S.hosts.get(ip) || { kind: 'remote' })) return;
-  S.keep = [ip, ...S.keep.filter((x) => x !== ip)].slice(0, KEEP_TRACES);
-  save('keep', S.keep);
-}
-function loadKept() {
-  for (const ip of S.keep) if (!S.traces.has(ip)) api(`/api/trace?ip=${encodeURIComponent(ip)}${homeQuery(S.homeSet, S.home)}`).then((t) => { if (t.status !== 'none') S.traces.set(ip, t); }).catch(() => {});
 }
 async function refreshPanel() {
   const sel = S.sel; if (!sel) return;
