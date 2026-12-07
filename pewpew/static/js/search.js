@@ -129,7 +129,3 @@ searchBox.input.addEventListener('keydown', (ev) => {
   else if (ev.key === 'Enter') { ev.preventDefault(); if (searchBox.flat[searchBox.active]) pickSearch(searchBox.flat[searchBox.active].e); }
   else if (ev.key === 'Escape') { ev.preventDefault(); searchBox.input.value = ''; searchBox.list.hidden = true; searchBox.input.blur(); }
 });
-document.addEventListener('keydown', (ev) => {
-  if (ev.key !== '/' || ev.ctrlKey || ev.metaKey || ev.altKey || ['INPUT', 'SELECT', 'TEXTAREA'].includes(ev.target.tagName)) return;
-  ev.preventDefault(); searchBox.input.focus();
-});

@@ -10,7 +10,7 @@ const S = {
   globe: params.get('view') === 'flat' ? false : store('globe', true),
   mode: params.get('color') in MODES ? params.get('color') : store('mode', 'app'),
   inboundOnly: params.has('inbound') ? params.get('inbound') !== '0' : store('inbound', false),
-  spin: params.has('spin') ? params.get('spin') !== '0' : EMBED,
+  spin: params.has('spin') ? params.get('spin') !== '0' : store('spin', EMBED),
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
   showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
   showBackbone: params.has('backbone') ? params.get('backbone') !== '0' : store('backbone', false),

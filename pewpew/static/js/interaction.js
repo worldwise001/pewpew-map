@@ -309,7 +309,7 @@ function switchView(v) {
   S.view = v; save('view', v);
   S.proj.length = 0; S.flashes.length = 0;
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
-  $('#globe').style.display = v === 'global' ? '' : 'none';
+  $('#globe').closest('.srow').style.display = v === 'global' ? '' : 'none';
   applyZoom(); updateHint();
 }
 function toggleGlobe() {
@@ -356,7 +356,7 @@ function setFade(v) {
 function togglePause() { S.paused = !S.paused; $('#pause').classList.toggle('on', S.paused); $('#pause').textContent = S.paused ? '▶' : '❚❚'; }
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 // Display settings live in a popover behind the gear; every control keeps its id and handler.
-function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); }
+function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); if (open) syncSettings(); }
 // The home button: fly to where home is on the map and open home's own panel.
 function goHome() {
   const selfDev = S.devices.get('self');
@@ -392,28 +392,6 @@ $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
 $('#back').addEventListener('click', () => panelBack());
 $('#traceq').addEventListener('click', () => showTraceQueue());
-document.addEventListener('keydown', (e) => {
-  if (['INPUT', 'SELECT'].includes(e.target.tagName)) return;
-  const keys = Object.keys(MODES);
-  if (e.key === '1' || e.key === 'h') switchView('home');
-  else if (e.key === '2' || e.key === 'g') switchView('global');
-  else if (e.key === '3' || e.key === 'f') { if (S.view !== 'global') switchView('global'); toggleGlobe(); }
-  else if (e.key === 'c') setMode(keys[(keys.indexOf(S.mode) + 1) % keys.length]);
-  else if (e.key === 'i') toggleInbound();
-  else if (e.key === 'a') S.spin = !S.spin;
-  else if (e.key === 'd') setFade(!S.fade);
-  else if (e.key === 'n') setInfra(!S.showInfra);
-  else if (e.key === 'b') setBackbone(!S.showBackbone);
-  else if (e.key === 't') setTrunks(!S.showTrunks);
-  else if (e.key === 'u') showUnknown();
-  else if (e.key === 'l') locateHome(true);
-  else if (e.key === 'r') { S.follow = !S.follow; save('follow', S.follow); S.proj.length = 0; }
-  else if (e.key === ' ') { e.preventDefault(); togglePause(); }
-  else if (e.key === ',') setSettings($('#settings').hidden);
-  else if (e.key === 'Escape') { if (!$('#settings').hidden) setSettings(false); else select(null); }
-  else if (e.key === 'Backspace' && !$('#panel').hidden) { e.preventDefault(); panelBack(); }
-  else if (e.key === '0') { S.gz = 1; d3.select(cv).transition().duration(400).call(zoom.transform, d3.zoomIdentity); }
-});
 function buildLegend() {
   const el = $('#legend'); el.innerHTML = '';
   const hidden = new Set(S.hidden[S.mode] || []);
@@ -431,8 +409,8 @@ function buildLegend() {
 }
 function updateHint() {
   $('#hint').innerHTML = S.view === 'global'
-    ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · l locate me · 1/2/3 views · c colours · i inbound · r routes · 0 reset`
-    : 'drag to pan · click a device or link · click WAN for where traffic leaves your ISP · click a ☁ for its destinations · 1/2/3 views · c colours · i inbound · 0 reset';
+    ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · ${esc(keysHint())}`
+    : 'drag to pan · click a device or link · click WAN for where traffic leaves your ISP · click a ☁ for its destinations · ' + esc(keysHint());
   if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML += `<br><span class="credit">${esc(S.infra.attribution)}</span>`;
 }
 

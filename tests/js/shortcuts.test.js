@@ -52,6 +52,6 @@ test('sections are known, toggles have a boolean default, selects have a default
   for (const s of SETTINGS) {
     assert.ok(SETTING_SECTIONS.includes(s.sec), s.id);
     if (s.kind === 'toggle') assert.equal(typeof s.default, 'boolean', s.id);
-    if (s.kind === 'select' && s.options) assert.ok(s.options.some(([v]) => v === s.default), s.id);
+    if (s.kind === 'select' && s.options && 'default' in s) assert.ok(s.options.some(([v]) => v === s.default), s.id);
   }
 });

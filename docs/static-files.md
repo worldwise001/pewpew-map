@@ -8,6 +8,7 @@
 | `shortcuts.js` | the one table of settings and keyboard shortcuts (pure; read by `js/keys.js`, `js/settings.js` and the help line) |
 | `js/modes.js` | colour modes, palettes, `KIND_COLOR`, constants |
 | `js/state.js` | shared state `S` |
+| `js/settings.js` | the settings page behind the gear: built from `shortcuts.js`; keeps the older control ids |
 | `js/canvas.js` | canvas, resize, projections |
 | `js/hosts.js` | host records, placement |
 | `js/home.js` | Home view devices (LAN graph) |
@@ -31,6 +32,7 @@
 | `js/panel-queue.js` | trace queue, loading banner, switch, topology, `selectIp` |
 | `js/panel-suggest.js` | Suggestions pane |
 | `js/search.js` | top-bar search box (DNS name, IP/prefix/CIDR, ASN, route); matching helpers are in `lib.js` |
+| `js/keys.js` | the keyboard handler and the settings page's buttons, driven by `shortcuts.js` |
 | `js/routes.js` | observed backbone routes |
 | `js/boot.js` | startup and timers |
 
