@@ -46,7 +46,27 @@ uv run python scripts/fetch_vendor.py   # d3 and the maps are not in git; pip an
 uv run pewpew-map --demo
 ```
 
-To watch your own traffic, install `tshark` (part of Wireshark) and run `pewpew-map`. It needs capture rights, and captures on the interface that holds your default route. Pick another with `-i`, for example `pewpew-map -i en0`.
+## Install tshark
+
+To watch your own traffic, pewpew-map needs `tshark`, the command-line part of Wireshark. Live capture and pcap replay (`-r`) both use it. Only `--demo` runs without it.
+
+| System | Install | Capture without root |
+|---|---|---|
+| macOS (Homebrew) | `brew install --cask wireshark-app` | included: the cask installs ChmodBPF |
+| macOS, no app | `brew install wireshark`, then `brew install --cask wireshark-chmodbpf` | the second command |
+| Debian, Ubuntu | `sudo apt install tshark` | `sudo dpkg-reconfigure wireshark-common` (answer yes), then `sudo usermod -aG wireshark $USER` |
+| Fedora | `sudo dnf install wireshark-cli` | `sudo usermod -aG wireshark $USER` |
+| Arch | `sudo pacman -S wireshark-cli` | `sudo usermod -aG wireshark $USER` |
+
+Log out and in again after a `usermod`. Then check that tshark can see your interfaces without `sudo`:
+
+```bash
+tshark -D
+```
+
+Then run `pewpew-map`. It captures on the interface that holds your default route. Pick another with `-i`, for example `pewpew-map -i en0`. pewpew-map runs on macOS and Linux; Windows is not supported.
+
+## Place hosts on the map
 
 To place remote hosts on the map, download the free MaxMind GeoLite2 City and ASN databases and pass them in:
 
