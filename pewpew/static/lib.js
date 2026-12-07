@@ -1542,7 +1542,73 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
+// ------------------------------------------------------------------ packet health (the Health section of this machine's panel)
+// Tone thresholds, in percent of packets: more warnings than this is amber, more errors than this is red.
+const HEALTH_WARN_PCT = 5, HEALTH_ERR_PCT = 1;
+const HEALTH_WINDOWS = [['5m', 'last 5 min'], ['1h', 'last hour'], ['all', 'since start']];
+// "0.8%", "12%", "<0.1%", "0%"; '–' when there were no packets to take a share of.
+function pctText(part, total) {
+  if (!total) return '–';
+  const p = (part / total) * 100;
+  return part <= 0 ? '0%' : p < 0.1 ? '<0.1%' : p < 10 ? p.toFixed(1) + '%' : Math.round(p) + '%';
+}
+// 'none' with no packets, else 'err' above HEALTH_ERR_PCT errors, 'warn' above HEALTH_WARN_PCT warnings, else 'ok'.
+function healthTone(win) {
+  if (!win || !win.total) return 'none';
+  const e = (win.errors / win.total) * 100, w = (win.warnings / win.total) * 100;
+  return e > HEALTH_ERR_PCT ? 'err' : w > HEALTH_WARN_PCT ? 'warn' : 'ok';
+}
+// The one-line chip: "0.8% errors · 2.1% warnings", or "no packets yet".
+function healthChip(win) {
+  return win && win.total ? `${pctText(win.errors, win.total)} errors · ${pctText(win.warnings, win.total)} warnings` : 'no packets yet';
+}
+// Per-class rows for the table. `classes` is the server's capability list [{id, label, level, note, measurable}], `windows` its windows.
+// seen: measurable classes with a count in any window, most in the last hour first; quiet: measurable ones never seen;
+// blind: the ones this feed cannot see (never shown as 0%).
+function healthRows(classes, windows) {
+  const count = (c, w) => (windows[w] && windows[w].classes && windows[w].classes[c.id]) || 0;
+  const seen = [], quiet = [], blind = [];
+  for (const c of classes || []) {
+    if (!c.measurable) { blind.push(c); continue; }
+    const row = { ...c, counts: Object.fromEntries(HEALTH_WINDOWS.map(([w]) => [w, count(c, w)])) };
+    (row.counts.all > 0 || row.counts['1h'] > 0 ? seen : quiet).push(row);
+  }
+  seen.sort((a, b) => b.counts['1h'] - a.counts['1h'] || b.counts.all - a.counts.all);
+  return { seen, quiet, blind };
+}
+// The last hour as per-minute shares for the sparkline: [{t, e, w}] in percent (0 for a minute with no packets).
+function healthSpark(series) {
+  return (series || []).map(([t, total, e, w]) => ({ t, e: total ? (e / total) * 100 : 0, w: total ? (w / total) * 100 : 0 }));
+}
+// The Health section as HTML: the chip, the windows, the classes, what cannot be measured, the worst remote hosts. data: the /api/health
+// body (null while loading); label(ip) names a host for its chip; esc escapes. open: whether the <details> is open.
+function healthHtml(data, esc, label = (ip) => ip, open = true) {
+  const head = (chip, tone) => `<summary><b>Health</b> <span class="hl-chip hl-${tone}">${esc(chip)}</span></summary>`;
+  if (!data) return `<details class="health" data-sect="health"${open ? ' open' : ''}>${head('loading…', 'none')}</details>`;
+  const w = data.self.windows, tone = healthTone(w['1h']);
+  const { seen, quiet, blind } = healthRows(data.classes, w);
+  const head3 = HEALTH_WINDOWS.map(([k, t]) => `<th title="${esc(w[k].total.toLocaleString('en-US'))} packets">${esc(t)}</th>`).join('');
+  const cell = (lvl, k) => {
+    const t = w[k].total, n = w[k][lvl], limit = lvl === 'errors' ? HEALTH_ERR_PCT : HEALTH_WARN_PCT;
+    const cls = !t ? 'none' : (n / t) * 100 > limit ? (lvl === 'errors' ? 'err' : 'warn') : 'ok';
+    return `<td class="num hl-${cls}" title="${esc(n.toLocaleString('en-US'))} of ${esc(t.toLocaleString('en-US'))} packets">${esc(pctText(n, t))}</td>`;
+  };
+  const total = (lvl) => HEALTH_WINDOWS.map(([k]) => cell(lvl, k)).join('');
+  const rows = seen.map((r) => `<tr><td title="${esc(r.note)}">${esc(r.label)} <span class="note">${r.level}</span></td>` +
+    HEALTH_WINDOWS.map(([k]) => `<td class="num" title="${esc(r.counts[k].toLocaleString('en-US'))} packets">${esc(pctText(r.counts[k], w[k].total))}</td>`).join('') + '</tr>').join('');
+  const sub = [data.synthetic ? '<div class="note guess">demo data: these packets are made up</div>' : '',
+    `<div class="note">${esc(w.all.total.toLocaleString('en-US'))} packets since start, of this machine only; a share is of those packets</div>`].join('');
+  const quietLine = quiet.length ? `<div class="note">none seen: ${quiet.map((c) => esc(c.label)).join(', ')}</div>` : '';
+  const blindLine = blind.length ? `<div class="note">not measurable from this feed: ${blind.map((c) => `<span title="${esc(c.note)}">${esc(c.label)}</span>`).join(', ')}${data.feed_note ? ' (' + esc(data.feed_note) + ')' : ''}</div>` : '';
+  const top = (data.top || []).length ? `<h4>Most errors by host <span class="empty">(click to jump)</span></h4><div class="chips">${data.top.map((t) =>
+    `<span class="chip" data-node="${esc(t.ip)}" title="${esc(t.errors.toLocaleString('en-US'))} error packets of ${esc(t.packets.toLocaleString('en-US'))}">${esc(label(t.ip))} · ${esc(pctText(t.errors, t.packets))}</span>`).join('')}</div>` : '';
+  return `<details class="health" data-sect="health"${open ? ' open' : ''}>${head(healthChip(w['1h']), tone)}${sub}
+    <table class="hops hl-tbl"><tr><th></th>${head3}</tr>
+    <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${rows}</table>
+    ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last hour"></canvas>${top}</details>`;
+}
 if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, groupOrgs, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
+if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, pctText, healthTone, healthChip, healthRows, healthSpark, healthHtml });

@@ -1277,3 +1277,76 @@ test('ispRoutes: networks handed off to fold into one entry per organisation, wi
   const he = nets.find((n) => n.asn === 6939);
   assert.deepEqual([he.orgAsns, he.as_name], [[6939], 'HURRICANE - Hurricane Electric LLC, US']);   // an unknown lone network is left alone
 });
+
+const HL = require('../../pewpew/static/lib.js');
+const hEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+test('pctText: sensible rounding, <0.1%, and a dash with no packets', () => {
+  assert.equal(HL.pctText(0, 0), '–');
+  assert.equal(HL.pctText(0, 1000), '0%');
+  assert.equal(HL.pctText(1, 10000), '<0.1%');
+  assert.equal(HL.pctText(1, 1000), '0.1%');
+  assert.equal(HL.pctText(8, 1000), '0.8%');
+  assert.equal(HL.pctText(21, 1000), '2.1%');
+  assert.equal(HL.pctText(99, 1000), '9.9%');
+  assert.equal(HL.pctText(123, 1000), '12%');
+  assert.equal(HL.pctText(1000, 1000), '100%');
+});
+
+test('healthTone: thresholds are strictly above the constants', () => {
+  assert.equal(HL.healthTone(null), 'none');
+  assert.equal(HL.healthTone({ total: 0, errors: 0, warnings: 0 }), 'none');
+  assert.equal(HL.healthTone({ total: 1000, errors: 10, warnings: 50 }), 'ok');       // exactly 1% and 5%
+  assert.equal(HL.healthTone({ total: 1000, errors: 11, warnings: 0 }), 'err');
+  assert.equal(HL.healthTone({ total: 1000, errors: 0, warnings: 51 }), 'warn');
+  assert.equal(HL.healthTone({ total: 1000, errors: 11, warnings: 900 }), 'err');      // an error outranks a warning
+  assert.deepEqual([HL.HEALTH_WARN_PCT, HL.HEALTH_ERR_PCT], [5, 1]);
+});
+
+test('healthChip: the one-line summary', () => {
+  assert.equal(HL.healthChip({ total: 1000, errors: 8, warnings: 21 }), '0.8% errors · 2.1% warnings');
+  assert.equal(HL.healthChip({ total: 0, errors: 0, warnings: 0 }), 'no packets yet');
+  assert.equal(HL.healthChip(undefined), 'no packets yet');
+});
+
+const HCLASSES = [{ id: 'tcp_reset', label: 'TCP reset', level: 'error', note: 'n', measurable: true },
+  { id: 'dns_error', label: 'DNS failure', level: 'error', note: 'n', measurable: true },
+  { id: 'retransmission', label: 'TCP retransmission', level: 'warning', note: 'n', measurable: true },
+  { id: 'bad_checksum', label: 'Bad checksum', level: 'error', note: 'off by default', measurable: false }];
+const HWIN = { '5m': { total: 100, errors: 1, warnings: 2, classes: { tcp_reset: 1, retransmission: 2 } },
+  '1h': { total: 1000, errors: 8, warnings: 21, classes: { tcp_reset: 3, dns_error: 5, retransmission: 21 } },
+  all: { total: 5000, errors: 8, warnings: 21, classes: { tcp_reset: 3, dns_error: 5, retransmission: 21 } } };
+
+test('healthRows: seen first by hour count, quiet ones apart, unmeasurable never as zero', () => {
+  const r = HL.healthRows(HCLASSES, HWIN);
+  assert.deepEqual(r.seen.map((c) => c.id), ['retransmission', 'dns_error', 'tcp_reset']);
+  assert.deepEqual(r.quiet, []);
+  assert.deepEqual(r.blind.map((c) => c.id), ['bad_checksum']);
+  assert.equal(r.seen[0].counts.all, 21);
+  const q = HL.healthRows(HCLASSES, { '5m': { total: 1, classes: {} }, '1h': { total: 1, classes: {} }, all: { total: 1, classes: {} } });
+  assert.equal(q.seen.length, 0);
+  assert.deepEqual(q.quiet.map((c) => c.id), ['tcp_reset', 'dns_error', 'retransmission']);
+  assert.deepEqual(HL.healthRows(undefined, HWIN), { seen: [], quiet: [], blind: [] });
+});
+
+test('healthSpark: per-minute shares, zero for a quiet minute', () => {
+  assert.deepEqual(HL.healthSpark([[60, 100, 2, 10], [120, 0, 0, 0]]), [{ t: 60, e: 2, w: 10 }, { t: 120, e: 0, w: 0 }]);
+  assert.deepEqual(HL.healthSpark(undefined), []);
+});
+
+test('healthHtml: loading, demo label, not-measurable line, host chips, escaping', () => {
+  assert.match(HL.healthHtml(null, hEsc), /loading/);
+  const data = { feed: 'tshark', synthetic: true, feed_note: '', classes: HCLASSES, self: { windows: HWIN, series: [] },
+    top: [{ ip: '198.51.100.7', packets: 400, errors: 40, warnings: 0 }] };
+  const html = HL.healthHtml(data, hEsc, (ip) => `<b>${ip}</b>`);
+  assert.match(html, /0\.8% errors · 2\.1% warnings/);
+  assert.match(html, /hl-ok/);                                      // 0.8% errors and 2.1% warnings are inside the limits
+  assert.match(html, /demo data/);
+  assert.match(html, /not measurable from this feed: <span title="off by default">Bad checksum/);
+  assert.doesNotMatch(html, /Bad checksum[^<]*<\/td>/);                // not a table row with a 0%
+  assert.match(html, /data-node="198\.51\.100\.7"[^>]*>&lt;b&gt;198\.51\.100\.7&lt;\/b&gt; · 10%/);
+  const bad = HL.healthHtml({ ...data, synthetic: false, self: { windows: { ...HWIN, '1h': { total: 1000, errors: 50, warnings: 0, classes: {} } }, series: [] } }, hEsc);
+  assert.match(bad, /hl-err/);
+  assert.doesNotMatch(bad, /demo data/);
+  assert.match(HL.healthHtml(data, hEsc, (ip) => ip, false), /<details class="health" data-sect="health">/);
+});
