@@ -118,9 +118,24 @@ tr.e2 td { color: #fca5a5 !important; } tr.e1 td { color: #fde68a !important; }
 .note { color: var(--dim); font-size: 11px; margin-top: 4px; }
 .scan { color: #f43f5e; }
 #bar button, #bar a.btn, #bar label { white-space: nowrap; }
-@media (max-width: 1300px) { .stats span:nth-child(3), .stats span:nth-child(4) { display: none; } }
-@media (max-width: 900px) { .stats { display: none; } .brand { display: none; } #bar { gap: 6px 10px; } }
+/* top bar: one row. The search box shrinks first, then the least important items drop out (stats, then button labels, then the
+   brand); only on a narrow screen does the bar wrap, with the search on its own row. Nothing wraps inside an item. */
+#bar { flex-wrap: nowrap; }
+#bar > * { flex: 0 0 auto; }
+#bar > #search { flex: 1 1 260px; min-width: 110px; max-width: 320px; }
+#q { width: 100%; max-width: none; }
+.stats, .stats span { white-space: nowrap; }
+.right { flex-shrink: 0; }
+#mode { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (max-width: 1500px) { .stats span:nth-child(3), .stats span:nth-child(4) { display: none; } }
+@media (max-width: 1200px) { .stats { display: none; } }
+@media (max-width: 1040px) { #bar .lbl { display: none; } #bar { gap: 8px 10px; } }
+@media (max-width: 900px) { .brand { display: none; } }
 /* narrow / mobile: the bar wraps onto extra rows, so every control stays reachable */
+@media (max-width: 880px) {
+  #bar { flex-wrap: wrap; }
+  #bar > #search { order: 9; flex: 1 0 100%; max-width: none; }
+}
 @media (max-width: 600px) {
   #bar { padding: 6px 8px; gap: 6px 6px; }
   #bar button, #bar a.btn { padding: 4px 8px; }

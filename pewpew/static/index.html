@@ -35,7 +35,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
   <button id="gohome" class="tog" title="Centre the map on home and show its panel">🏠</button>
   <button id="traceq" class="tog" hidden title="Background traceroutes: running now · queued. Click for the queue."></button>
   <button id="approx" class="tog" hidden>◌ 0 unplaced</button>
-  <button id="suggest" class="tog" title="Names and networks the map could not identify: review them and, if you like, open a GitHub issue yourself. Nothing is sent automatically.">✎ Suggestions</button>
+  <button id="suggest" class="tog" title="Names and networks the map could not identify: review them and, if you like, open a GitHub issue yourself. Nothing is sent automatically.">✎<span class="lbl"> Suggestions</span></button>
   <div class="stats">
     <span><b id="st-pps">0</b> pkt/s</span>
     <span><b id="st-bps">0 b</b>/s</span>
@@ -44,7 +44,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
   </div>
   <div class="right">
     <button id="gear" class="tog" title="Display settings (,)" aria-expanded="false">⚙</button>
-    <a href="/hits" class="btn" title="What's been hit, over a time window">☰ Hits</a>
+    <a href="/hits" class="btn" title="What's been hit, over a time window">☰<span class="lbl"> Hits</span></a>
     <span id="mode" class="pill">connecting…</span>
     <button id="pause" title="Pause (space)">❚❚</button>
   </div>
