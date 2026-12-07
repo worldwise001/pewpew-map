@@ -13,7 +13,7 @@ const hiddenNow = (e) => !!(S.hidden[S.mode] || []).includes(MODES[S.mode].key(e
 // Counts of what happened to each event, readable as pewDebug in the console (pewDebug.reset() clears them).
 const pewDebug = window.pewDebug = { reset() { for (const k of Object.keys(this)) if (typeof this[k] === 'number') this[k] = 0; } };
 const dbg = (k) => { pewDebug[k] = (pewDebug[k] || 0) + 1; };
-let lastStats = null, statT = performance.now(), inCount = 0;
+let lastStats = null, statT = performance.now();
 function onBatch(msg) {
   for (const m of msg.meta) upsertHost(m);
   for (const [a, b, n] of msg.fn || []) linkFor(a, b).name = n;  // what the connection was for (SNI / DNS)
@@ -26,7 +26,7 @@ function onBatch(msg) {
     dbg('events');
     if (!hs || !hd) { dbg('drop:no host record'); continue; }
     const inbound = dir === 'in' || dir === 'scan';
-    if (inbound) { inCount += n; (isRemote(hs) ? hs : hd).inb += n; }
+    if (inbound) (isRemote(hs) ? hs : hd).inb += n;
     else if (dir === 'out') { const r = isRemote(hs) ? hs : isRemote(hd) ? hd : null; if (r) r.outb = (r.outb || 0) + n; }
     const bump = Math.min(3, 0.4 + Math.log10(1 + bytes) * 0.35);
     hs.act += bump; hd.act += bump; hs.seen = hd.seen = now;
@@ -50,9 +50,8 @@ function onBatch(msg) {
     const dt = (now - statT) / 1000;
     $('#st-pps').textContent = Math.round((msg.stats.pkts - lastStats.pkts) / dt).toLocaleString();
     $('#st-bps').textContent = fmtBits((msg.stats.bytes - lastStats.bytes) * 8 / dt);
-    $('#st-in').textContent = Math.round(inCount / dt).toLocaleString();
     $('#st-hosts').textContent = msg.stats.hosts.toLocaleString();
-    lastStats = msg.stats; statT = now; inCount = 0;
+    lastStats = msg.stats; statT = now;
   } else if (!lastStats) { lastStats = msg.stats; statT = now; }
 }
 

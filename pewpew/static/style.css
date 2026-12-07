@@ -127,7 +127,7 @@ tr.e2 td { color: #fca5a5 !important; } tr.e1 td { color: #fde68a !important; }
 .stats, .stats span { white-space: nowrap; }
 .right { flex-shrink: 0; }
 #mode { max-width: 150px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-@media (max-width: 1500px) { .stats span:nth-child(3), .stats span:nth-child(4) { display: none; } }
+@media (max-width: 1500px) { .stats span:nth-child(3) { display: none; } }
 @media (max-width: 1200px) { .stats { display: none; } }
 @media (max-width: 1040px) { #bar .lbl { display: none; } #bar { gap: 8px 10px; } }
 @media (max-width: 900px) { .brand { display: none; } }
