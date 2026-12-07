@@ -379,6 +379,46 @@ function routeSegs(pts) {
 function segmentRoutes(lists, key) {
   return (lists || []).filter((r) => routeSegs(r.pts).some((s) => s.key === key)).sort((x, y) => (y.at || 0) - (x.at || 0) || (x.ip < y.ip ? -1 : 1));
 }
+// Which hop group of a saved route each point of its drawn line stands for (-1: none; home, the first point, and the host's own dot never are), taken in route
+// order, so a route that comes back to a place keeps its two visits apart.
+function pointGroups(pts, v) {
+  const path = (v && v.path) || [], own = ((v && (v.full || v.path)) || []).filter(isDrawable).length;
+  let from = 0;
+  return (pts || []).map((ll, i) => {
+    const at = !i || i > own ? -1 : routeGroupAt({ path: path.slice(from) }, ll);
+    if (at < 0) return -1;
+    from += at;
+    return from;
+  });
+}
+// Who is on a segment, from the routes that share it and no others (a city's hop dot holds every router ever seen there).
+// lists as for segmentRoutes, with v (the saved route); hostNet(ip) -> {asn, name} of a destination, for an end no hop group stands for.
+// Result: {a, b: [{hop, n, at}] the routers at each end, on most routes first; ips: Map dest -> [ips at a, ips at b];
+// pairs: [{from, to, n, bridged, kind}] the networks of the two routers the link joins, on most routes first: from/to are {asn, name}
+// or null (home, or nothing known), kind 'backbone' (one ASN), 'handoff' (two) or '' (not both known), bridged: routes where hops
+// between the two did not answer}.
+function segmentSides(lists, key, hostNet) {
+  const a = new Map(), b = new Map(), ips = new Map(), pairs = new Map();
+  const net = (h) => (h && (h.asn || h.as_name) ? { asn: h.asn ? String(h.asn) : '', name: h.as_name || '' } : null);
+  const note = (m, group, at) => { for (const hop of group) { const x = m.get(hop.ip) || { hop, n: 0, at }; x.n++; m.set(hop.ip, x); } };
+  for (const r of segmentRoutes(lists, key)) {
+    const s = routeSegs(r.pts).find((x) => x.key === key), at = pointGroups(r.pts, r.v), path = (r.v && r.v.path) || [];
+    const group = (i) => (i < 0 ? [] : (((r.v && r.v.hops) || [])[i] || []).filter((h) => h && h.ip));
+    const ia = at[s.i - 1], ib = at[s.i], ga = group(ia), gb = group(ib), last = s.i === r.pts.length - 1;
+    note(a, ga, path[ia]); note(b, gb, path[ib]);
+    ips.set(r.ip, [ga.map((h) => h.ip), gb.length ? gb.map((h) => h.ip) : last ? [r.ip] : []]);
+    const ha = [...ga].reverse().find((h) => !h.private), hb = gb.find((h) => !h.private);
+    const from = net(ha), to = net(hb) || (!gb.length && last && hostNet ? hostNet(r.ip) : null);
+    if (!from && !to) continue;
+    const id = (n) => (n ? n.asn || n.name : ''), k = id(from) + '>' + id(to);
+    let p = pairs.get(k);
+    if (!p) pairs.set(k, p = { from, to, n: 0, bridged: 0, kind: from && to && from.asn && to.asn ? (from.asn === to.asn ? 'backbone' : 'handoff') : '' });
+    p.n++;
+    if (ha && hb && hb.ttl - ha.ttl > 1) p.bridged++;
+  }
+  const routers = (m) => [...m.values()].sort((x, y) => y.n - x.n || (x.hop.ttl || 0) - (y.hop.ttl || 0));
+  return { a: routers(a), b: routers(b), ips, pairs: [...pairs.values()].sort((x, y) => y.n - x.n) };
+}
 // Can two places this far apart answer this fast? The least round trip is the distance through fibre (FIBRE_KM_PER_RTT_MS km per ms of round
 // trip). verdict: 'unknown' without a delta, 'implausible' when the delta falls more than `slack` ms short of that, else 'ok'. A single reply
 // time is noisy (a router answers when it gets to it), so this is a flag for a person to look at, not a verdict.
@@ -447,4 +487,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, routeInk, segKey, routeSegs, segmentRoutes, segmentSides, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

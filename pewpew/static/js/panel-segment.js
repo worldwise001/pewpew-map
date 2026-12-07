@@ -14,15 +14,30 @@ function segmentLists() {
   return out;
 }
 // One end of a segment as the pane shows it: Home, a hop dot (its routers, its place and how it was placed) or the destination's own dot.
-function segEnd(ll, dest) {
+// `side` (segmentSides) narrows a hop end to the routers of the routes on this segment; without it the end is the whole city's dot.
+function segEnd(ll, dest, side) {
   if (kmBetween(ll, S.home) < 1) return { kind: 'home', label: 'Home', ll };
-  const d = S.hopDots.get(llKey(ll));
+  let d = side ? null : S.hopDots.get(llKey(ll));
+  if (side && side.length) d = { ...(S.hopDots.get(llKey(side[0].at)) || { key: llKey(side[0].at), ll: side[0].at, dests: new Set() }), routers: new Map(side.map((x) => [x.hop.ip, x.hop])) };
   if (d) {
-    const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
+    const rs = side ? [...d.routers.values()] : [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
     return { kind: 'hop', label: hopDotLabel(d).split(',')[0], key: d.key, d, rs, note: hopDotNote(rs), ll };
   }
   const h = S.hosts.get(dest);
-  return { kind: 'dest', label: h ? label(h) : dest, ip: dest, ll };
+  return { kind: 'dest', label: h ? label(h) : dest || `${(+ll[1]).toFixed(1)}, ${(+ll[0]).toFixed(1)}`, ip: dest, ll };
+}
+// The networks the segment's link joins, a row per pair, most routes first.
+const SEG_PAIRS = 8;
+function segPairsHtml(pairs) {
+  const net = (n) => (n ? `<span title="${esc(n.name)}">${asnLinkHtml(n.asn, shortNet(n.name), esc, hashHue)}</span>` : '<span class="note">no ASN</span>');
+  const row = (p) => {
+    const nets = p.kind === 'backbone' ? net(p.from) : p.from && p.to ? `${net(p.from)} → ${net(p.to)}` : net(p.from || p.to);
+    const mark = p.kind === 'handoff' ? '<span title="the two ends are in different networks">⇄ handoff</span>' : p.kind === 'backbone' ? '<span title="both ends are in one network">backbone</span>' : '';
+    const gap = p.bridged ? `<span title="hops between the two did not answer, so another network may sit between them">${p.bridged === p.n ? 'hops missing' : `hops missing on ${p.bridged}`}</span>` : '';
+    return `<tr><td class="host">${nets}${mark || gap ? `<div class="note">${[mark, gap].filter(Boolean).join(' · ')}</div>` : ''}</td><td class="num">${p.n} route${p.n === 1 ? '' : 's'}</td></tr>`;
+  };
+  if (!pairs.length) return '<div class="note">no ASN for either end</div>';
+  return `<table class="hops">${pairs.slice(0, SEG_PAIRS).map(row).join('')}</table>${pairs.length > SEG_PAIRS ? `<div class="note">+${pairs.length - SEG_PAIRS} rarer pairs</div>` : ''}`;
 }
 // An end's short name; a hop's is its city, so that is a place link. Home and a destination's own name are not places.
 const segEndHtml = (e) => (e.kind === 'hop' ? placeLink((e.rs[0] || {}).city, (e.rs[0] || {}).cc, e.d.ll, e.label) : esc(e.label));
@@ -41,24 +56,18 @@ function renderSegment(sel) {
   if (!seg) { $('#panel-body').innerHTML = '<h2>Segment</h2><div class="empty">no saved route includes this segment</div>'; return; }
   const scroll = $('#panel').scrollTop, now = Date.now() / 1000, routes = segmentRoutes(lists, sel.key);
   const dest = (mine && mine.pts[mine.pts.length - 1] && llKey(mine.pts[mine.pts.length - 1]) === llKey(seg.b) ? mine.ip : null) || (routes.find((r) => llKey(r.pts[r.pts.length - 1]) === llKey(seg.b)) || {}).ip;
-  const A = segEnd(seg.a, null), B = segEnd(seg.b, dest);
+  const sides = segmentSides(lists, sel.key, (ip) => { const n = S.hosts.get(ip)?.asn; return n && n.asn ? { asn: String(n.asn), name: n.name || '' } : null; });
+  const A = segEnd(seg.a, null, sides.a), B = segEnd(seg.b, dest, sides.b);
   // the runs of the first few routes: the reply-time difference between the two ends, run by run
-  const ends = (r) => {
-    const v = S.routes.get(r.ip), at = (ll, e) => { if (e.kind === 'home') return 'home'; const i = routeGroupAt(v, ll); return i >= 0 ? ((v.hops || [])[i] || []).filter((h) => h && h.ip).map((h) => h.ip) : (llKey(ll) === llKey(r.pts[r.pts.length - 1]) ? [r.ip] : []); };
-    return [at(seg.a, A), at(seg.b, B)];
-  };
   const top = routes.slice(0, SEG_ROUTES);
   segFetchRuns(top.map((r) => r.ip), () => renderSegment(sel));
   const deltas = [];
-  for (const r of top) { const runs = (segRuns.get(r.ip) || {}).runs; if (!runs) continue; const [pa, pb] = ends(r); if (pa.length && pb.length) deltas.push(...segmentDeltas(runs, pa, pb)); }
+  for (const r of top) { const runs = (segRuns.get(r.ip) || {}).runs; if (!runs) continue; const [ga, pb] = sides.ips.get(r.ip) || [[], []], pa = A.kind === 'home' ? 'home' : ga; if (pa.length && pb.length) deltas.push(...segmentDeltas(runs, pa, pb)); }
   deltas.sort((a, b) => b.started - a.started);
   const st = runStats(deltas.map((d) => d.ms)), last = deltas.length ? deltas[0].ms : null, km = kmBetween(seg.a, seg.b), fl = segmentFloor(km, st.n ? st.median : last);
   const ms = (x) => (x == null ? '' : x < 10 && x > -10 ? x.toFixed(1) : String(Math.round(x)));
   const loading = top.some((r) => !(segRuns.get(r.ip) || {}).runs);
   const fog = mine ? fogOf(mine.ip, mine.v, mine.pts).get(seg.i) : null;
-  const nets = new Map();
-  for (const e of [A, B]) for (const h of (e.rs || [])) if (h.asn && !nets.has(String(h.asn))) nets.set(String(h.asn), h.as_name || '');
-  if (B.kind === 'dest') { const h = S.hosts.get(B.ip); if (h && h.asn && h.asn.asn && !nets.has(String(h.asn.asn))) nets.set(String(h.asn.asn), h.asn.name || ''); }
   const endRow = (e, which) => {
     const r0 = (e.rs || [])[0] || {}, g = (e.kind === 'dest' && S.hosts.get(e.ip)?.geo) || {};
     const where = e.kind === 'hop' ? hopDotLink(e.d) : e.kind === 'home' ? 'this machine' : S.hosts.get(e.ip)?.unplaced ? esc(g.city || '') : placeLink(g.city, g.cc, [g.lon, g.lat], g.city || '');
@@ -83,7 +92,7 @@ function renderSegment(sel) {
       <dt>distance</dt><dd>${esc(Math.round(km).toLocaleString())} km, so at least ${esc(ms(fl.floorMs))} ms there and back through fibre</dd></dl>
     ${fl.verdict === 'implausible' ? `<div class="note guess">Δ ${esc(ms(fl.deltaMs))} ms is below fibre propagation for this distance. Reply times include router delay and asymmetric return paths; one end may be misplaced.</div>` : ''}
     ${fog ? `<div class="note guess">Bridges unanswered hops: ${esc(fog.how)}.${fog.n != null ? ` ${fog.n} hop${fog.n === 1 ? '' : 's'} ${/about|~/.test(fog.how) ? 'estimated' : 'missing'}.` : ''}</div>` : ''}
-    <h3>ASNs</h3>${nets.size ? `<div class="chips">${[...nets].map(([a, n]) => `<span class="chip">${asnLinkHtml(a, n.split(' - ').pop(), esc, hashHue)}</span>`).join('')}</div>` : '<div class="note">no ASN for either end</div>'}
+    <h3>Networks</h3>${segPairsHtml(sides.pairs)}
     <h3>Traffic</h3><dl class="kv"><dt>destinations</dt><dd>${esc(traffic.destinations)}</dd>
       <dt>packets</dt><dd>${esc(traffic.packets)}</dd></dl>`;
   $('#panel').scrollTop = scroll;

@@ -360,9 +360,9 @@ Two side panes show one stretch of a route, and one whole route, in detail. Back
 Click a stretch of a route line on the globe or the flat map (the tooltip says "click: segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn in light green and the other routes dim. The sections are:
 
 - **Destination routes**, newest first. Each opens its route pane. Eight are listed; `show all N` lists the rest, up to 50.
-- **Endpoints.** Each end opens its hop.
+- **Endpoints.** Each end opens its hop. The routers named are those of the routes on this segment, not everything seen in that city.
 - **RTT & distance.** The reply-time difference across the segment, with the minimum, median and maximum over the stored runs, and the distance against the speed-of-light floor.
-- **ASNs**, with links to each ASN.
+- **Networks.** The two ASNs the link joins, one row per pair, with how many routes: `backbone` when both ends are one network, `⇄ handoff` when they differ, and `hops missing` when hops between them did not answer.
 - **Traffic.** How many destinations go via the segment, with their rate now, or how long ago the last packet was, and their packet totals since page load.
 
 Chips mark `N routes`, the age of the newest trace among them (`traced 5m ago`, or `never traced`), `hops missing` and `faster than light allows`. The last one comes with a note that the time difference is below fibre propagation for the distance.

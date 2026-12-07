@@ -326,3 +326,32 @@ test('a point under the pointer wins over a line: pickHit takes the finders in o
   assert.equal(labelAt(boxes, 40, 80), null);
   assert.equal(hoverKey({ type: 'city', name: 'Chicago' }), 'city:Chicago');
 });
+
+test('segment sides: only the routes on the segment give its routers and network pairs, not everything at the two places', () => {
+  const { segKey, segmentSides } = require('../../pewpew/static/lib.js');
+  const H = [-5, 5], A = [10, 10], B = [20, 20], C = [30, 30];
+  const hop = (ttl, n, asn) => ({ ttl, ip: '192.0.2.' + n, asn, as_name: asn ? 'NET' + asn + ' - Example ' + asn : '' });
+  const route = (ip, path, hops) => ({ ip, pts: [H, ...path], at: 1, v: { path, hops } });
+  const lists = [
+    route('203.0.113.1', [A, B], [[hop(2, 1, 64500), hop(3, 2, 64501)], [hop(4, 3, 64501)]]),
+    route('203.0.113.2', [A, B], [[hop(3, 2, 64501)], [hop(6, 4, 64502)]]),   // two hops did not answer
+    route('203.0.113.3', [A, C], [[hop(2, 5, 64509)], [hop(3, 6, 64509)]]),   // through A, but not to B
+    route('203.0.113.4', [C, B], [[hop(2, 7, 64510)], [hop(3, 8, 64510)]]),   // to B, but not from A
+    route('203.0.113.5', [A, B], [[hop(2, 1, 64500), hop(3, 2, 64501)], [hop(4, 3, 64501)]]),
+  ];
+  const s = segmentSides(lists, segKey(A, B));
+  assert.deepEqual(s.a.map((x) => [x.hop.ip, x.n]), [['192.0.2.2', 3], ['192.0.2.1', 2]]);
+  assert.deepEqual(s.b.map((x) => x.hop.ip), ['192.0.2.3', '192.0.2.4']);
+  assert.deepEqual(s.pairs.map((p) => [p.from.asn, p.to.asn, p.kind, p.n, p.bridged]), [['64501', '64501', 'backbone', 2, 0], ['64501', '64502', 'handoff', 1, 1]]);
+  assert.deepEqual(s.ips.get('203.0.113.2'), [['192.0.2.2'], ['192.0.2.4']]);
+  // the first segment starts at home; a destination end that no hop stands for takes the destination's own network
+  const D = [40, 40], tail = [{ ip: '203.0.113.9', pts: [H, A, D], at: 1, v: { path: [A], hops: [[hop(2, 1, 64500)]] } }];
+  const end = segmentSides(tail, segKey(A, D), () => ({ asn: '64511', name: 'Example' }));
+  assert.deepEqual([end.b, end.pairs[0].to.asn, end.pairs[0].kind], [[], '64511', 'handoff']);
+  assert.deepEqual(end.ips.get('203.0.113.9'), [['192.0.2.1'], ['203.0.113.9']]);
+  // home next to a later hop must not claim that hop and hide the ones before it
+  const NEAR = [20.1, 20.1], loop = [{ ip: '203.0.113.8', pts: [NEAR, A, B], at: 1, v: { path: [A, B], hops: [[hop(2, 1, 64500)], [hop(3, 3, 64501)]] } }];
+  assert.deepEqual(segmentSides(loop, segKey(A, B)).ips.get('203.0.113.8'), [['192.0.2.1'], ['192.0.2.3']]);
+  const first = segmentSides(tail, segKey(H, A));
+  assert.deepEqual([first.a, first.pairs[0].from, first.pairs[0].to.asn, first.pairs[0].kind], [[], null, '64500', '']);
+});
