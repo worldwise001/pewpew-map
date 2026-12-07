@@ -86,3 +86,24 @@ test('headings and summary rows take the linked form in place of the text', () =
   const rows = nodeSummary({ ip: '192.0.2.1', remote: true, where: 'Toronto, CA', whereHtml: link, how: [], paths: 0, rtts: [] }, esc);
   assert.ok(rows.find((r) => r[0] === 'location')[1].startsWith('<span class="place-link"'));
 });
+
+const { groupByAsn, cityAirports, cityExchanges } = require('../../pewpew/static/lib.js');
+
+test('groupByAsn: one group per network with its hosts and routers, largest first, no ASN last, guesses counted', () => {
+  const h = (ip, asn, coarse) => ({ ip, asn: asn ? { asn, name: 'Example ' + asn } : null, coarse });
+  const r = (ip, asn, over) => ({ ip, asn, as_name: asn ? 'Example ' + asn : 'EXAMPLE-ACCESS', ...over });
+  const g = groupByAsn([h('192.0.2.1', 64501), h('192.0.2.2', null, true)], [r('198.51.100.1', 64500, { geo_conf: 'low' }), r('198.51.100.2', 64500), r('198.51.100.3', null)]);
+  assert.deepEqual(g.map((x) => [x.asn, x.name, x.hosts.length, x.routers.length, x.guesses]),
+    [[64500, 'Example 64500', 0, 2, 1], [64501, 'Example 64501', 1, 0, 0], [null, '', 1, 1, 1]]);
+  assert.deepEqual(groupByAsn([], []), []);
+});
+
+test('cityAirports and cityExchanges: only the city asked for, exchanges busiest first', () => {
+  const cities = [['London', -0.13, 51.51, 'LHR', '', 'GB'], ['London', -81.25, 42.98, 'YXU', 'CYXU', 'CA'], ['Toronto', -79.38, 43.65, 'YYZ', 'CYYZ', 'CA']];
+  assert.deepEqual(cityAirports({ city: 'London', cc: 'CA', ll: LONDON_ON }, cities), [{ iata: 'YXU', icao: 'CYXU' }]);
+  assert.deepEqual(cityAirports({ city: 'Ottawa', ll: OTTAWA }, cities), []);
+  const ix = (name, city, nets, lon, lat) => ({ name, city, cc: 'CA', nets, lon, lat });
+  const ixps = [ix('A-IX', 'Toronto/ON', 5, ...TORONTO), ix('B-IX', 'Ottawa', 9, ...OTTAWA), ix('C-IX', 'Toronto', 30, ...TORONTO)];
+  assert.deepEqual(cityExchanges({ city: 'Toronto', cc: 'CA', ll: TORONTO }, ixps).map(({ x, i }) => [x.name, i]), [['C-IX', 2], ['A-IX', 0]]);
+  assert.deepEqual(cityExchanges({ city: 'Toronto' }, null), []);
+});

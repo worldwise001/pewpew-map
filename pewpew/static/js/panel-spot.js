@@ -84,6 +84,53 @@ $('#panel-body').addEventListener('mouseover', (e) => {
   if (ip ? !(S.hotRoutes.size === 1 && S.hotRoutes.has(ip)) : S.hotRoutes.size) S.hotRoutes = ip ? new Set([ip]) : new Set();
 });
 $('#panel-body').addEventListener('mouseleave', () => { S.hotRoutes = new Set(); });
+// Coordinates and the airport codes of the city (from pewpath's city list: one airport per city).
+function spotFactsHtml(want, at) {
+  const air = want ? cityAirports(want, S.cities) : [];
+  const rows = [];
+  if (isDrawable(at)) rows.push(['lat, lon', `${(+at[1]).toFixed(2)}, ${(+at[0]).toFixed(2)}`]);
+  if (want) rows.push(['airport', air.length ? air.map((a) => [a.iata && `IATA ${esc(a.iata)}`, a.icao && `ICAO ${esc(a.icao)}`].filter(Boolean).join(' · ')).join('<br>') : '<span class="note">none known</span>']);
+  return rows.length ? panelHtml({ sections: [{ kv: rows }] }, esc) : '';
+}
+const SPOT_GROUP_ROWS = 4;   // rows of one network before "show all"
+function spotHostRow(h) {
+  const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
+  return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
+    `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}${h.seen ? ' · seen ' + esc(agoShort((performance.now() - h.seen) / 1000)) : ''}</span>` +
+    `${h.coarse ? ' <span class="tag geo-guess" title="its place is a guess">guess</span>' : ''}` +
+    `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}` +
+    `${S.portsOf.get(h.ip)?.apps?.length ? `<br>${appChips(S.portsOf.get(h.ip).apps, esc)}` : ''}</td></tr>`;
+}
+function spotRouterRow(r) {
+  return `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span> <span class="tag">router</span><br>` +
+    `<span class="note">${esc(r.ip)}${!r.asn && r.as_name ? ' · ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}${r.tracedAt ? ' · traced ' + esc(agoShort(Date.now() / 1000 - r.tracedAt)) : ''}</span>` +
+    `${placeGuess(r) ? ' <span class="tag geo-guess" title="its place is a guess">guess</span>' : ''}</td></tr>`;
+}
+// The networks seen here: one group per ASN holding its hosts and its routers, so no network is listed twice.
+function spotNetworksHtml(sel, hs, rts) {
+  const groups = groupByAsn(hs, rts), open = sel.openNets || (sel.openNets = new Set()), count = (n, what) => (n ? `${n} ${what}${n === 1 ? '' : 's'}` : '');
+  const nets = groups.filter((x) => x.asn).length;
+  return `<h3>Networks observed here (${nets})</h3>` + (groups.length ? groups.map((x) => {
+    const rows = [...x.hosts.map(spotHostRow), ...x.routers.map(spotRouterRow)], all = open.has(x.key);
+    return `<div class="netgroup">${x.asn ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc, hashHue) : '<b>No ASN</b>'} <span class="note">${[count(x.hosts.length, 'host'), count(x.routers.length, 'router'), x.guesses ? `${x.guesses} placed by guess` : ''].filter(Boolean).join(' · ')}</span></div>` +
+      `<table class="hops">${(all ? rows : rows.slice(0, SPOT_GROUP_ROWS)).join('')}</table>` +
+      (rows.length > SPOT_GROUP_ROWS ? `<div class="chips"><span class="chip" data-netall="${esc(x.key)}">${all ? 'show fewer' : `show all ${rows.length}`}</span></div>` : '');
+  }).join('') : '<div class="note">none known</div>');
+}
+// Internet exchanges PeeringDB lists in the city, from the overlay data the server already holds (nothing is asked for on a click).
+function spotExchangesHtml(want) {
+  const ixs = cityExchanges(want, S.infra && S.infra.ixps);
+  return `<h3>Internet exchanges (${ixs.length})</h3>` + (ixs.length
+    ? `<table class="hops">${ixs.map(({ x, i }) => `<tr class="go" data-ix="${i}" title="open this exchange"><td>${esc(x.name)}</td><td class="num">${x.nets.toLocaleString()} members</td></tr>`).join('')}</table>`
+    : `<div class="note">${S.infra && S.infra.ixps.length ? 'none known' : 'none known: no exchange data loaded'}</div>`);
+}
+$('#panel-body').addEventListener('click', (e) => {
+  const b = e.target.closest('[data-netall]');
+  if (!b || !S.sel || S.sel.type !== 'place') return;
+  const open = S.sel.openNets, key = b.dataset.netall;
+  if (open.has(key)) open.delete(key); else open.add(key);
+  renderPlace(S.sel);
+});
 function renderPlace(sel) {
   if (S.sel !== sel) return;
   const city = sel.city ? placeMembers({ city: sel.city, cc: sel.cc, ll: sel.at }, S.hosts, S.hopDots, isRemote) : null;   // a place link: the whole city
@@ -96,21 +143,18 @@ function renderPlace(sel) {
   const place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || [r0.city, r0.cc].filter(Boolean).join(', ') || 'this spot';
   const n = hs.length + rts.length, what = hs.length === n ? `${n} destination${n === 1 ? '' : 's'}` : `${n} node${n === 1 ? '' : 's'}`;
   const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => locSource((r.how || [])[0] || 'GeoIP'))))], srcs = srcAll.slice(0, 3).join(', ') + (srcAll.length > 3 ? ` +${srcAll.length - 3} more` : '');
-  const cityRow = S.cities.find((c) => c[0] === (g.city || r0.city)), codes = airportCodes(cityRow);   // the city's airport codes, by its name
   loadPorts(sel);
   const scroll = $('#panel').scrollTop;
-  const named = g.city ? placeLink(g.city, g.cc, [g.lon, g.lat], place) : placeLink(r0.city, r0.cc, null, place);
-  $('#panel-body').innerHTML = `<h2>${sel.city ? placeLink(sel.city, sel.cc, sel.at) : sel.title ? esc(sel.title) : named}${sel.title ? '' : codes.map((c) => `<span class="tag" title="airport code">${esc(c)}</span>`).join('')}</h2>
-    <div class="${sel.sub ? 'sub' : 'note'}">${sel.sub ? esc(sel.sub) : n ? `${what} identified · located by ${esc(srcs)}` : 'no host or router seen here'}</div>${sel.city ? coordsHtml(sel.at) : sel.title ? '' : hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
-    ${hs.length ? `<h3>Hosts (${hs.length})</h3><table class="hops">${hs.map((h) => {
-      const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
-      return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +
-        `<span class="note">${esc(h.ip)}${h.asn?.asn ? ' · AS' + esc(h.asn.asn) : ''}${org ? ' ' + esc(org) : ''} · ${esc(locTag(h)[0])}${h.seen ? ' · seen ' + esc(agoShort((performance.now() - h.seen) / 1000)) : ''}</span>` +
-        `${S.portsOf.get(h.ip)?.ports?.length ? `<br>${portChips(S.portsOf.get(h.ip).ports, esc, (p) => PORTS[p] || '')}` : ''}` +
-        `${S.portsOf.get(h.ip)?.apps?.length ? `<br>${appChips(S.portsOf.get(h.ip).apps, esc)}` : ''}</td></tr>`;
-    }).join('')}</table>` : ''}
-    ${rts.length ? `<h3>Routers (${rts.length})</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
-      `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}${r.tracedAt ? ' · traced ' + esc(agoShort(Date.now() / 1000 - r.tracedAt)) : ''}</span></td></tr>`).join('')}</table>` : ''}
+  // the city this spot is, when it has one: what the airports and exchanges are looked up by
+  const named = g.city ? { city: g.city, cc: g.cc, ll: [g.lon, g.lat] } : r0.city ? { city: r0.city, cc: r0.cc, ll: placeLL(r0.city, r0.cc) } : null;
+  const want = sel.city ? { city: sel.city, cc: sel.cc, ll: sel.at } : sel.title ? null : named;
+  const at = sel.city ? sel.at : !sel.title && hs[0] && isRemote(hs[0]) ? hs[0].ll : want && want.ll;
+  const title = sel.city ? placeLink(sel.city, sel.cc, sel.at) : sel.title ? esc(sel.title) : named ? placeLink(named.city, named.cc, named.ll, place) : esc(place);
+  $('#panel-body').innerHTML = `<h2>${title}</h2>
+    <div class="${sel.sub ? 'sub' : 'note'}">${sel.sub ? esc(sel.sub) : n ? `${what} identified · located by ${esc(srcs)}` : 'no host or router seen here'}</div>
+    ${spotFactsHtml(want, at)}
+    ${spotNetworksHtml(sel, hs, rts)}
+    ${want ? spotExchangesHtml(want) : ''}
     ${city ? cityRoutesHtml(sel) : ''}`;
   $('#panel').scrollTop = scroll;
 }

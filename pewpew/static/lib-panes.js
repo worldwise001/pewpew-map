@@ -233,6 +233,32 @@ function placeRoutes(want, routes) {
   }
   return { dests: dests.sort((a, b) => b.at - a.at || (a.dest < b.dest ? -1 : 1)).map((x) => x.dest), hops: hops.size, guesses: [...hops.values()].filter(Boolean).length };
 }
+// ---- the city / spot pane (js/panel-spot.js)
+// The hosts and routers of a spot grouped by network, the largest group first and those with no ASN last. A host or router keeps the
+// order it was given in. guesses counts the ones whose place is a guess (a hollow dot, or a hop placed by GeoIP alone or as an area).
+function groupByAsn(hosts, routers) {
+  const by = new Map();
+  const group = (asn, name) => {
+    const key = asn ? String(asn) : '';
+    let g = by.get(key);
+    if (!g) { g = { key, asn: asn || null, name: '', hosts: [], routers: [], guesses: 0 }; by.set(key, g); }
+    if (asn && !g.name) g.name = name || '';
+    return g;
+  };
+  for (const h of hosts) { const g = group(h.asn?.asn, h.asn?.name); g.hosts.push(h); if (h.coarse) g.guesses++; }
+  for (const r of routers) { const g = group(r.asn, r.as_name); g.routers.push(r); if (placeGuess(r)) g.guesses++; }
+  const size = (g) => g.hosts.length + g.routers.length;
+  return [...by.values()].sort((a, b) => !a.asn - !b.asn || size(b) - size(a) || a.asn - b.asn);
+}
+const placeGuess = (r) => r.geo_conf === 'low' || hopProbable(r);
+// The airports of a city in the city list ([name, lon, lat, iata, icao, cc]), in list order, at most `max`: [{iata, icao}].
+function cityAirports(want, cities, max = 3) {
+  return (cities || []).filter((c) => (c[3] || c[4]) && atPlace(want, { city: c[0], cc: c[5], ll: [c[1], c[2]] })).slice(0, max).map((c) => ({ iata: c[3] || '', icao: c[4] || '' }));
+}
+// The exchanges PeeringDB puts in a city, most members first, as their indexes in the overlay's list.
+function cityExchanges(want, ixps) {
+  return (ixps || []).map((x, i) => ({ x, i })).filter(({ x }) => x.city && atPlace(want, { city: x.city, cc: x.cc, ll: [x.lon, x.lat] })).sort((a, b) => b.x.nets - a.x.nets);
+}
 // ---- the ASN pane (js/panel-asn.js)
 // What an ASN link or search result points at: a number ("8075", "AS8075") or, for an unannounced address block, its owner name
 // ("owner:EXAMPLE-ICN21"). Returns {kind, asn | name, key} or null for anything else.
@@ -289,4 +315,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
