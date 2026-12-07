@@ -16,7 +16,7 @@ classifiers = [
   "Topic :: System :: Networking :: Monitoring",
 ]
 requires-python = ">=3.10"
-dependencies = ["pewpath>=0.4.3"]  # trace/hostname location inference; otherwise stdlib only (tshark is optional)
+dependencies = ["pewpath>=0.5.0"]  # trace/hostname location inference; otherwise stdlib only (tshark is needed for live capture and pcap replay)
 
 [project.scripts]
 pewpew-map = "pewpew.server:main"
