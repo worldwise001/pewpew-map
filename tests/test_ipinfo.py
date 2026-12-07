@@ -340,6 +340,9 @@ class GeoWithApiTest(unittest.TestCase):
         g.api = IpinfoApi(self.cache, SENTINEL, fetch=Fetch(answer or FLAT), clock=self.clock, log=lambda m: None, on_result=g.forget)
         return g
 
+    def fresh_cache(self):
+        self.cache = IpinfoCache(":memory:", clock=self.clock)
+
     def local(self, lat, lon, cty, age_days=10):
         return MMDB(build_mmdb(os.path.join(self.tmp.name, "c.mmdb"), [("93.184.216.0/24", city(lat, lon, "XL", "Exampleland", cty, 20))],
                                build_epoch=int(DEC1 - age_days * 86400)))
@@ -360,7 +363,7 @@ class GeoWithApiTest(unittest.TestCase):
         g.lookup(PUBLIC)
         g.api.work_one()
         r = g.lookup(PUBLIC)
-        self.assertEqual((r["city"], r["loc_src"], r["radius"]), ("Springfield", "ipinfo", ""))
+        self.assertEqual((r["city"], r["loc_src"], r["radius"]), ("Springfield", "ipinfo", 25))   # IPinfo gave none: the city default
         self.assertEqual([v["db"] for v in r["geo_votes"]], ["ipinfo api", "c.mmdb"])
 
     def test_order_file_keeps_the_files_first_and_the_api_a_vote(self):
@@ -375,20 +378,100 @@ class GeoWithApiTest(unittest.TestCase):
         g.api.work_one()
         self.assertEqual(g.lookup(PUBLIC)["city"], "Springfield")
 
-    def test_a_far_fresh_vote_makes_the_place_imprecise_but_the_live_answer_still_sets_it(self):
+    def test_a_fresh_live_answer_is_not_blurred_by_a_file_that_disagrees(self):
         g = self.geo(self.local(40.7, -74.0, "Elsewhere"))   # an ocean from the API's answer, both fresh
         g.lookup(PUBLIC)
         g.api.work_one()
         r = g.lookup(PUBLIC)
-        self.assertEqual(r["city"], "Springfield")
+        self.assertEqual((r["city"], r["radius"]), ("Springfield", 25))      # city-level, not continental
+        self.assertGreater(r["geo_disagree_km"], 5000)                       # the disagreement stays visible
+        self.assertEqual([v["chosen"] for v in r["geo_votes"]], [True, False])
+
+    def test_the_api_radius_is_kept_when_it_gives_one(self):
+        g = self.geo(answer={"city": "Town", "geo": {"latitude": 50.0, "longitude": 8.0, "country_code": "XL", "radius": 7}})
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        self.assertEqual(g.lookup(PUBLIC)["radius"], 7)
+        self.fresh_cache()
+        g2 = self.geo(answer={"loc": "50.0,8.0", "country": "XL"})           # no city in the answer: an area, not a city
+        g2.lookup(PUBLIC)
+        g2.api.work_one()
+        self.assertEqual(g2.lookup(PUBLIC)["radius"], 100)
+
+    def test_files_that_disagree_still_widen_when_there_is_no_api_answer(self):
+        a = self.local(50.3, 8.6, "A")
+        b = MMDB(build_mmdb(os.path.join(self.tmp.name, "b.mmdb"), [("93.184.216.0/24", city(40.7, -74.0, "XL", "Exampleland", "B", 20))],
+                            build_epoch=int(DEC1 - 5 * 86400)))
+        r = Geo([a, b], clock=self.clock).lookup(PUBLIC)
         self.assertGreaterEqual(r["radius"], 500)
+        self.assertEqual(r["geo_disagree_km"], int(r["radius"]))
+
+    def test_a_stale_api_answer_does_not_get_the_fresh_answer_treatment(self):
+        class Stale:
+            ttl = 30 * 86400
+
+            def answer(self, ip):
+                rec = parse(FLAT)
+                return {"rec": rec, "fetched": DEC1 - 35 * 86400}      # past its TTL: weighs under a new file
+
+        g = Geo(self.local(40.7, -74.0, "Elsewhere"), clock=self.clock)
+        g.api = Stale()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["geo_votes"][0]["source"]), ("Elsewhere", "GeoLite2-City"))   # the file outranks it
+        self.assertGreaterEqual(r["radius"], 500)                                                  # and the disagreement widens
+
+    # ---- no API answer: the files decide exactly as before, and the host is placed again when one arrives
+    def files_only(self):
+        return Geo(self.local(50.3, 8.6, "Town"), clock=self.clock).lookup(PUBLIC)
+
+    def test_every_way_of_having_no_api_answer_leaves_the_files_in_charge(self):
+        base = self.files_only()
+        self.assertEqual((base["city"], base["radius"], base["geo_src_kind"]), ("Town", 20, "file"))
+        # 1. pending: asked for, nothing back yet
+        g = self.geo(self.local(50.3, 8.6, "Town"))
+        self.assertEqual({k: v for k, v in g.lookup(PUBLIC).items() if k != "geo_votes"}, {k: v for k, v in base.items() if k != "geo_votes"})
+        self.assertEqual(len(g.api.q), 1)
+        # 2. a negative answer: no location
+        self.fresh_cache()
+        g = self.geo(self.local(50.3, 8.6, "Town"), answer={"bogon": True})
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["radius"], r["geo_src_kind"], len(r["geo_votes"])), ("Town", 20, "file", 1))
+        # 3. a 429: nothing is fetched, the cache stays empty, the file stands
+        self.fresh_cache()
+        g = self.geo(self.local(50.3, 8.6, "Town"), answer=RateLimited)
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["radius"], g.api.status()["paused_until"] is not None), ("Town", 20, True))
+        self.fresh_cache()
+        # 4. budget used up
+        g = self.geo(self.local(50.3, 8.6, "Town"))
+        g.api.monthly_limit = 100
+        self.cache.db.execute("INSERT INTO used (period, n) VALUES ('2026-12', 95)")
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        self.assertEqual(g.lookup(PUBLIC)["city"], "Town")
+        self.assertIsNone(g.api.cached(PUBLIC))
+        # 5. no token at all: no API object
+        self.assertIsNone(Geo(self.local(50.3, 8.6, "Town"), clock=self.clock).api)
+
+    def test_the_host_is_placed_again_when_the_answer_arrives(self):
+        g = self.geo(self.local(50.3, 8.6, "Town"))
+        self.assertEqual(g.lookup(PUBLIC)["city"], "Town")                                 # the files decide meanwhile
+        g.api.work_one()                                                                   # on_result forgets the cached placement
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["geo_src_name"], r["geo_src_kind"]), ("Springfield", "IPinfo API", "live"))
+
+
 
     def test_a_stale_file_that_disagrees_loses(self):
         g = self.geo(self.local(40.7, -74.0, "Elsewhere", age_days=800))
         g.lookup(PUBLIC)
         g.api.work_one()
         r = g.lookup(PUBLIC)
-        self.assertEqual((r["city"], r["radius"]), ("Springfield", ""))   # it did not make the place imprecise
+        self.assertEqual((r["city"], r["radius"]), ("Springfield", 25))   # it did not make the place imprecise
         self.assertEqual([v["db"] for v in r["geo_votes"]], ["ipinfo api", "c.mmdb"])   # but it is still listed
         self.assertEqual(r["geo_votes"][1]["weight"], 0.05)
 

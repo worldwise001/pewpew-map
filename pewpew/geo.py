@@ -350,6 +350,7 @@ AGREE_KM = 300   # City databases whose fixes are this close agree
 
 # ---- which source to believe first
 FRESH_DAYS, STALE_DAYS = 30, 365   # a database under 30 days old counts in full, one over a year only breaks ties
+API_CITY_RADIUS, API_AREA_RADIUS = 25, 100   # km: IPinfo's radius when its answer gives none, with and without a city
 STALE_W = 0.5                      # a source lighter than this does not widen the uncertainty when it disagrees
 ORDERS = ("fresh", "file", "api")
 
@@ -549,11 +550,20 @@ class Geo:
                     g["city"] = c["city"]
             if votes:
                 g["geo_votes"] = votes
-                counted = [v for v in votes if v["weight"] >= STALE_W] or votes   # a stale source that disagrees loses
-                spread = vote_spread_km(counted)
-                if spread > AGREE_KM:
-                    # the sources disagree: do not draw it as precise (a radius of 500 km or more is "country-level")
-                    g["radius"] = max(int(spread), g.get("radius") or 0)
+                total_spread = vote_spread_km(votes)
+                if total_spread > AGREE_KM:
+                    g["geo_disagree_km"] = int(total_spread)   # visible whichever source won
+                top = votes[0]
+                if top["kind"] != "file" and top["weight"] >= 1.0 and top["chosen"]:
+                    # a fresh IPinfo answer is the better source: older files that disagree do not blur it
+                    if not isinstance(g.get("radius"), (int, float)) or isinstance(g.get("radius"), bool):
+                        g["radius"] = API_CITY_RADIUS if g.get("city") else API_AREA_RADIUS
+                else:
+                    counted = [v for v in votes if v["weight"] >= STALE_W] or votes   # a stale source that disagrees loses
+                    spread = vote_spread_km(counted)
+                    if spread > AGREE_KM:
+                        # the sources disagree: do not draw it as precise (a radius of 500 km or more is "country-level")
+                        g["radius"] = max(int(spread), g.get("radius") or 0)
             if self.asn:
                 r = self.asn.get(ip) or {}
                 if r.get("autonomous_system_number"):
