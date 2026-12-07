@@ -376,9 +376,9 @@ class GeoWithApiTest(unittest.TestCase):
         self.assertEqual((r["city"], r["lat"], r["lon"], r["radius"], r["geo_src_name"], r["geo_fix"]),
                          ("Toronto", 43.65, -79.38, 25, "IPinfo API", "IPinfo (live, today)"))
         self.assertIs(r["radius_assumed"], True)
-        chosen = [v for v in r["geo_votes"] if v["chosen"]][0]
+        chosen = next(v for v in r["geo_votes"] if v["chosen"])
         self.assertEqual((chosen["city"], chosen["radius"], chosen.get("radius_assumed")), ("Toronto", 25, True))
-        other = [v for v in r["geo_votes"] if not v["chosen"]][0]
+        other = next(v for v in r["geo_votes"] if not v["chosen"])
         self.assertEqual((other["city"], other["radius"], "radius_assumed" in other), ("Exampleton", 20, False))
 
     def test_a_chosen_source_without_a_city_does_not_borrow_the_files(self):
