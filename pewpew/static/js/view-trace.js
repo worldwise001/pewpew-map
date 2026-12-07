@@ -135,7 +135,7 @@ function renderTraceBody() {
   const hops = (TR.trace ? TR.trace.hops : []).slice().sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
   const list = hopListHtml(hops, { place: 'full',
     attrs: (h) => (dotIps.has(h.ip) ? ` class="go" data-trip="${esc(h.ip)}" title="click for this hop's panel"` : ' title="not placed on the map"'),
-    extra: (h) => { const name = h.ix && (h.ix.name || h.ix); return typeof name === 'string' ? `<div><span class="tag ix" title="${esc(name)}">IX ${esc(name)}</span></div>` : ''; },
+    extra: (h) => { const name = h.ix && (h.ix.name || h.ix); return typeof name === 'string' ? `<div><span class="tag ix" title="${esc(name)}">IX ${ixLink(name)}</span></div>` : ''; },
     after: (h) => (h.pings && h.pings.length ? `<tr class="pingrow"><td></td><td colspan="2" class="ip ping">ping ${esc(pingText(h.pings)).replace('\n', ' &nbsp; ')}</td></tr>` : '') }, esc);
   const body = rows.length ? list
     : (TR.busy ? '<div class="note">waiting for the first hop…</div>' : '<div class="note">Host name or public IP, then Run. The server resolves names and uses the first address.</div>');
