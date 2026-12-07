@@ -60,6 +60,18 @@ class HTTPTest(unittest.TestCase):
                 return e.code, e.headers, e.read()
 
 
+class HealthEndpointTest(HTTPTest):
+    def test_health_is_counts_and_a_capability_table(self):
+        code, _, body = self.get("/api/health")
+        d = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual((d["feed"], d["synthetic"]), ("tshark", False))
+        self.assertEqual(set(d["self"]["windows"]), {"5m", "1h", "all"})
+        self.assertEqual(len(d["self"]["series"]), 60)
+        self.assertFalse(next(c for c in d["classes"] if c["id"] == "bad_checksum")["measurable"])
+        self.assertNotIn("93.184.216.34", json.dumps(d["self"]))   # no addresses in the self counters
+
+
 class FailingEndpointTest(HTTPTest):
     def test_a_bug_in_an_endpoint_is_a_json_500_and_the_server_keeps_answering(self):
         import io

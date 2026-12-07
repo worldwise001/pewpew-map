@@ -55,6 +55,7 @@ from . import (
     shodan,
     suggest,
 )
+from . import health as health_mod
 from .geo import Geo, find_dbs, rule_source
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
@@ -161,6 +162,13 @@ def classify(r):
             err, errk = 2, {2: "DNS SERVFAIL", 3: "DNS NXDOMAIN", 5: "DNS REFUSED"}.get(r["rcode"], f"DNS rcode {r['rcode']}")
         if not err and "[Malformed Packet" in info:
             err, errk = 2, "malformed"
+        if not err and "Alert (Level: " in info and p.startswith(("TLS", "SSL")):
+            if "Level: Fatal" in info:
+                err, errk = 2, "TLS fatal alert"
+            elif "close_notify" not in info:   # the routine end of a session is not a warning
+                err, errk = 1, "TLS warning alert"
+        if not err and "Fragmented IP protocol" in info:
+            err, errk = 1, "IP fragment"
         if not err:
             for w in WARN_INFO:
                 if w in info:
@@ -380,6 +388,7 @@ class State:
         self.m_traffic = collections.Counter()   # (dir, enc, tr) -> [pkts, bytes] via two counters
         self.m_bytes = collections.Counter()
         self.m_errs = collections.Counter()
+        self.health = health_mod.Health()   # this machine's packet health; main() sets the feed
         self.m_inbound = collections.Counter()   # (cc, port label, dir) -> pkts
         self.hosts, self.flows = {}, {}
         self.geo, self.store = geo, store
@@ -855,6 +864,8 @@ class State:
             self.m_bytes[mk] += ln
             if r["err"]:
                 self.m_errs[r["errk"]] += n
+            if hs.kind == "self" or hd.kind == "self":   # this machine's packets, once each (counts only: nothing is stored)
+                self.health.note(n, r["err"], r["errk"])
             if d in ("in", "scan"):
                 rem = hs if not ls else hd
                 self.m_inbound[((rem.geo or {}).get("cc") or "??", port_label(port), d)] += n
@@ -1463,6 +1474,11 @@ class Handler(BaseHTTPRequestHandler):
         st, lk = self.state, self.lookups
         if u.path == "/events":
             return self._sse()
+        if u.path == "/api/health":
+            with st.lock:
+                rows = [(ip, h.pkts, collections.Counter(h.errs)) for ip, h in st.hosts.items() if h.kind == "remote" and h.errs]
+                body = health_mod.payload(st.health, rows)
+            return self._json(body)
         if u.path == "/api/snapshot":
             return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
                                "autotrace": self.tracer.status() if self.tracer else None})
@@ -1840,6 +1856,7 @@ def main():
     store = Store(args.db)
     state = State(geo, store, self_ips, gw,
                   {"udp": args.exclude_udp, "tcp_self": set() if args.no_exclude else {args.port}}, watch, hints=HINTS)
+    state.health = health_mod.Health(feed=args.source, synthetic=args.source == "demo")
     if args.source == "demo":
         state.self_name = "demo-laptop"
     elif not args.show_own_lookups:
