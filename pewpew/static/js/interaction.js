@@ -71,8 +71,8 @@ cv.addEventListener('click', (e) => {
 });
 cv.addEventListener('mousemove', (e) => {
   const hit = hitTest(e.clientX, e.clientY);
-  cv.classList.toggle('hot', !!hit);
   S.hoverKey = hoverKey(hit);   // the render loop rings that node: no redraw here
+  cv.classList.toggle('hot', !!hit && !(hit.type === 'ispnode' && !S.hoverKey));   // a node with no key is not clickable
   S.ispHot = hit?.type === 'isplink' ? ispLinkKey(S.ispLinks[hit.i]) : '';   // the edge a click would open: drawn in the selected colour, the others dim
   const tip = $('#tip');
   const hot = hit?.type === 'route' ? hit.group.slice(0, 1) : [];   // the one the click would pick, not the whole bundle
@@ -121,7 +121,7 @@ cv.addEventListener('mousemove', (e) => {
       const last = (...parts) => [...parts, rate].filter(Boolean).map(esc).join(' · ');
       if (n.kind === 'wan') {
         const isp = ispChoice(), guess = isp && S.ispAuto && isp === S.ispAuto;   // from the public IP: a guess behind CGNAT or a VPN
-        html = tipHtml(`<b>WAN</b>${n.ip ? ' · ' + esc(n.ip) : ''}`, isp ? esc(asnShort(isp.asn, isp.name)) + (guess ? ' ~guess' : '') : 'ISP unknown', last(), 'click: ISP exits');
+        html = tipHtml(`<b>WAN</b>${n.ip ? ' · ' + esc(n.ip) : ''}`, isp ? esc(asnShort(isp.asn, isp.name)) + (guess ? ' ~guess' : '') : 'ISP unknown', last());
       } else if (n.kind === 'run') html = tipHtml(`<b>${esc(n.label)}</b> · ${esc(shortNet(n.net) || 'your ISP')}`, n.ips.map(esc).join(' → '), last(ttl, count(n.dests.size, 'route')));
       else if (n.kind === 'more') html = tipHtml(`<b>${esc(n.label)}</b> · step ${n.layer}`, last(count(n.dests.size, 'route')));
       else if (n.other) html = tipHtml('<b>Other</b>', 'no named network or saved path', last(count(n.dests.size, 'dest', 'dests')));

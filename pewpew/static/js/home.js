@@ -215,12 +215,7 @@ $('#panel-body').addEventListener('click', (e) => {
 });
 function clickIspNode(id) {
   const n = S.ispNodes.find((x) => x.key === id); if (!n) return;
-  if (n.kind === 'wan') {   // the Home panel, whose ISP sections include where traffic leaves the ISP
-    const me = S.devices.get('self');
-    select(me ? { type: 'host', ip: me.primary, ips: me.ips, dev: 'self' } : null);
-    setTimeout(() => [...document.querySelectorAll('#panel-body h3')].find((h) => /Egress/.test(h.textContent))?.scrollIntoView({ block: 'start' }), 500);
-    return;
-  }
+  if (n.kind === 'wan') return;   // synthetic, not a thing to open: a click on it does nothing (and never reaches the link under it)
   if (n.kind === 'run') { S.ispOpen.add(n.ids[0]); rebuildIspNodes(); return; }
   const rateNote = () => { const r = sumRates(n.dests, S.hosts), t = rateText(r.pps, r.bps); return `<div class="note">now: ${t ? esc(t) : 'idle'} · all ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'} behind it</div>`; };
   const via = n.kind === 'exit' ? () => {   // the ISP routing behind this cloud's destinations (Other's included): where each last passed the trunk

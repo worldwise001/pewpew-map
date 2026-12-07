@@ -201,7 +201,7 @@ function hoverKey(hit) {
     case 'home': return 'home';
     case 'city': return 'city:' + hit.name;
     case 'tracehop': return 'tracehop:' + hit.i;
-    case 'ispnode': return 'n:' + hit.id;
+    case 'ispnode': return hit.id === 'wan' ? '' : 'n:' + hit.id;   // WAN answers hover with its tooltip only: no ring, no pointer
     case 'switch': return 'n:' + hit.dev;
     case 'internet': return 'n:internet';
     default: return '';
