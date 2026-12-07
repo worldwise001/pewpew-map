@@ -157,7 +157,7 @@ class TraceMixin:
         os.close(slave)
         buf, deadline = b"", time.time() + wait
         try:
-            while time.time() < deadline and not t.get("cancel") and not (into and into[-1]["ttl"] >= t.get("end_ttl", max_hops + 1)):
+            while time.time() < deadline and not t.get("cancel") and not self._far_enough(t, into):
                 try:
                     chunk = os.read(master, 4096)
                 except OSError:
@@ -178,6 +178,13 @@ class TraceMixin:
             err = p.stderr.read(2000).decode("utf-8", "replace")
             p.stderr.close()
         return p.returncode, err
+
+    @staticmethod
+    def _far_enough(t, into):
+        """Whether a run has gone past where the merged path ends. A TCP run that is still hearing routers there goes on: its way
+        is the one shown (multitrace.merge)."""
+        end = t.get("end_ttl")
+        return bool(end and into and into[-1]["ttl"] >= end and not (into[-1]["method"] == "tcp" and into[-1]["ip"] and into[-1]["ip"] != t["ip"]))
 
     def _probe_args(self, method, version, port):
         return multitrace.args(method, version, port)

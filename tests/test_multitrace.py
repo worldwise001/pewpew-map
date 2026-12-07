@@ -25,19 +25,37 @@ def run_of(method, *ips, over=False):
 
 
 class MergeTest(unittest.TestCase):
-    def test_first_answer_stays_and_other_addresses_are_listed_with_their_methods(self):
+    def test_tcp_takes_a_row_over_and_the_other_addresses_are_listed_with_their_methods(self):
         rows = []
         udp, tcp, icmp = run_of("udp", R1, R2), run_of("tcp", R1), run_of("icmp")
         multitrace.merge(rows, [udp, tcp, icmp], DST)
-        self.assertEqual([r["ip"] for r in rows], [R1, R2])
-        self.assertEqual(rows[0]["methods"], ["udp", "tcp"])
-        shown = rows[1]
+        self.assertEqual([r["ip"] for r in rows], [R1, R2])           # UDP fills in where TCP has said nothing yet
+        self.assertEqual((rows[0]["methods"], rows[1]["methods"]), (["udp", "tcp"], ["udp"]))
+        first = rows[0]
         tcp["hops"].append(hop(2, R3, "tcp"))
         icmp["hops"] = [hop(1, R1, "icmp"), hop(2, R3, "icmp")]
         multitrace.merge(rows, [udp, tcp, icmp], DST)
-        self.assertIs(rows[1], shown)
+        self.assertIs(rows[0], first)                                  # the same address stays the same object
         self.assertEqual(rows[0]["methods"], ["udp", "tcp", "icmp"])
-        self.assertEqual([(a["ip"], a["methods"]) for a in shown["also"]], [(R3, ["tcp", "icmp"])])
+        self.assertEqual((rows[1]["ip"], rows[1]["methods"]), (R3, ["tcp", "icmp"]))
+        self.assertEqual([(a["ip"], a["methods"]) for a in rows[1]["also"]], [(R2, ["udp"])])
+
+    def test_where_tcp_got_no_answer_udp_then_icmp_fill_the_row(self):
+        rows = []
+        multitrace.merge(rows, [run_of("icmp", R2), run_of("udp", R1), run_of("tcp", "")], DST)
+        self.assertEqual((rows[0]["ip"], rows[0]["methods"]), (R1, ["udp"]))
+
+    def test_a_shorter_way_by_udp_does_not_cut_off_the_tcp_path(self):
+        rows = []
+        udp, tcp = run_of("udp", R1, DST, over=True), run_of("tcp", R1, R2)
+        self.assertIsNone(multitrace.merge(rows, [udp, tcp], DST))
+        self.assertEqual([r["ip"] for r in rows], [R1, R2])
+        self.assertEqual([a["ip"] for a in rows[1]["also"]], [DST])
+        tcp["hops"].append(hop(3, DST, "tcp"))
+        self.assertEqual(multitrace.merge(rows, [udp, tcp], DST), 3)
+        self.assertEqual([r["ip"] for r in rows], [R1, R2, DST])
+        self.assertFalse(Lookups._far_enough({"ip": DST, "end_ttl": 2}, tcp["hops"][:2]))
+        self.assertTrue(Lookups._far_enough({"ip": DST, "end_ttl": 2}, udp["hops"]))
 
     def test_a_ttl_is_silent_only_when_every_run_still_going_has_passed_it(self):
         rows = []
@@ -49,14 +67,14 @@ class MergeTest(unittest.TestCase):
         self.assertEqual([r["ip"] for r in rows], [R1, ""])
         self.assertEqual(rows[1]["methods"], [])
 
-    def test_the_list_ends_where_any_method_reaches_the_destination(self):
+    def test_the_list_ends_where_the_destination_answered(self):
         rows = []
         udp = run_of("udp", R1, R2, R3, "", "", over=True)
         multitrace.merge(rows, [udp], DST)
         self.assertEqual(len(rows), 5)
         tcp = run_of("tcp", R1, R2, DST, over=True)
         self.assertEqual(multitrace.merge(rows, [udp, tcp], DST), 3)
-        self.assertEqual([r["ip"] for r in rows], [R1, R2, DST])      # the destination takes the row over from the router
+        self.assertEqual([r["ip"] for r in rows], [R1, R2, DST])
         self.assertEqual(rows[2]["methods"], ["tcp"])
         self.assertEqual([a["ip"] for a in rows[2]["also"]], [R3])
 

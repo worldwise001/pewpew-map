@@ -352,7 +352,7 @@ class DemoLookups(Lookups):
 
     def _probe(self, t, into, version, max_hops, namers, method="udp", extra=(), wait=90):
         for ttl, ip, rtt in self.world.trace(t["ip"], self.rng, method):
-            if t.get("cancel") or (into and into[-1]["ttl"] >= t.get("end_ttl", max_hops + 1)):
+            if t.get("cancel") or self._far_enough(t, into):
                 break
             time.sleep(self.HOP_DELAY)
             with self.lock:

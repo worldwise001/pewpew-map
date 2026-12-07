@@ -8,7 +8,8 @@ import time
 
 from . import tcptrace
 
-METHODS = ("udp", "tcp", "icmp")
+METHODS = ("udp", "tcp", "icmp")   # the order a row lists them in
+FIRST = ("tcp", "udp", "icmp")     # whose answer a row shows when they differ: TCP, then what fills in where it got none
 WAIT = {"udp": 90, "tcp": tcptrace.TCP_WAIT, "icmp": tcptrace.TCP_WAIT}   # longest one run may take, seconds
 
 
@@ -21,30 +22,36 @@ def args(method, version, port=None, platform=None):
 
 def merge(rows, runs, ip):
     """Bring `rows`, the hop list shown (changed in place), up to date with `runs`: [{"method", "hops", "over"}]. Returns the ttl the
-    destination answered at, or None.
+    path ends at (the destination answered there), or None.
 
     One row per ttl, added in order, as soon as some method has an answer for it; a ttl is only given up as silent once every run
-    still going has passed it. A row keeps the answer it showed first (the destination's answer takes over from a router's, since the
-    list ends there). The row says which methods got that answer ("methods"); other addresses at the same ttl are in "also". A row
-    that stays the same address stays the same object, so what is already shown is not looked up or pinged again."""
-    answers, printed, ends = {}, {}, []
+    still going has passed it. A row shows the TCP answer, else UDP's, else ICMP's: one that arrives later takes the row over. The
+    path ends at the first ttl where the destination answered, unless TCP found a router there (its way is longer). The row says
+    which methods got its address ("methods"); other addresses at the same ttl are in "also". A row that stays the same address stays
+    the same object, so what is already shown is not looked up or pinged again."""
+    answers, printed = {}, {}
     for r in runs:
         for h in list(r["hops"]):
             printed.setdefault(h["ttl"], []).append(h)
             if h["ip"]:
                 answers.setdefault(h["ttl"], []).append((r["method"], h))
-                if tcptrace.reached([h], ip):
-                    ends.append(h["ttl"])
-    end = min(ends) if ends else None
+    for got in answers.values():
+        got.sort(key=lambda x: FIRST.index(x[0]))
+    end = None
+    for n in sorted(answers):
+        if any(tcptrace.reached([h], ip) for _, h in answers[n]):
+            tcp = [h for m, h in answers[n] if m == "tcp"]
+            if not tcp or tcptrace.reached(tcp, ip):
+                end = n
+                break
     top = end or max(printed, default=0)
     for n in range(1, top + 1):
         old = rows[n - 1] if n <= len(rows) else None
         got = answers.get(n, [])
-        there = [h for _, h in got if tcptrace.reached([h], ip)]
-        if old is not None and old["ip"] and (not there or tcptrace.reached([old], ip)):
-            row = old
-        elif got:
-            row = there[0] if there else got[0][1]
+        if got:
+            row = next((h for _, h in got if n == end and tcptrace.reached([h], ip)), got[0][1])
+            if old is not None and old["ip"] == row["ip"]:
+                row = old
         elif old is not None:
             row = old
         else:
@@ -120,7 +127,9 @@ def run(lk, t, version, max_hops, namers, sleep=time.sleep):
         with lk.lock:
             end = merge(t["hops"], runs, t["ip"])
             if end:
-                t["end_ttl"] = end   # the other runs stop once they are this far: nothing past it is used
+                t["end_ttl"] = end   # the other runs stop once they are this far: nothing past it is used (_far_enough)
+            else:
+                t.pop("end_ttl", None)
             for r in runs:
                 if r["over"] and not r["noted"] and not r["why"]:
                     r["noted"] = True
