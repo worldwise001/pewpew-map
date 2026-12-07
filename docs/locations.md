@@ -58,7 +58,7 @@ Each map label ends with a short tag, and the tooltip spells it out:
 
 A traceroute hop (◆) says in its tooltip how pewpew placed it.
 
-The host and hop panels also have a `location source` line that names the GeoIP database or IPinfo answer that gave the place, with its age. Open it to see how every source voted: [Which source sets the place](geoip.md#which-source-sets-the-place).
+The host and hop panels also have a `GeoIP` section that names the database or IPinfo answer that gave the place, with its age, and lists how every source voted: [Which source sets the place](geoip.md#which-source-sets-the-place).
 
 ### GeoIP of a router is a hint
 
@@ -86,7 +86,7 @@ When several GeoIP databases place an address more than 300 km apart, pewpew tre
 
 ## Where a place came from, in the API
 
-Every place the server sends carries the source that gave it. This holds for the `geo` of a host (in the feed, in `/api/host`) and of a traceroute hop (in `/api/trace` and `/api/routes`). The panels' "location source" line reads these fields.
+Every place the server sends carries the source that gave it. This holds for the `geo` of a host (in the feed, in `/api/host`) and of a traceroute hop (in `/api/trace` and `/api/routes`). The panels' `GeoIP` section reads these fields.
 
 | Field | Meaning |
 |---|---|

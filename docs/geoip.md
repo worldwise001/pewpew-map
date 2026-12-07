@@ -126,7 +126,14 @@ Hints, provider ranges and CDN or anycast ranges still override all of this.
 
 `--ipinfo-vote-only` is the same as `--geo-order file`.
 
-In the map, a host's panel and a hop's panel have a `location source: <name> · live`, `cached` or `built N months ago` line under the location. Open it to see every source's vote: the chosen one is marked, with its city and its distance in km from the chosen fix. A vote more than 300 km away is marked `(they disagree)`, and a file over a year old gets an `old database` tag. The line is hidden when the server sends no source.
+In the map, a host's panel and a hop's panel have a collapsible `GeoIP` section, headed `location source: <name> · live`, `cached` or `built N months ago`. It is a table with one row per source that answered:
+
+- the source, its answer (`live, 2d`, `cached, 3h` or `built 14 months ago`), the place (city, country), latitude and longitude, the radius, and the distance in km from the fix used
+- the row that was used is marked `used` and bold. Rows more than 300 km from it are amber. A line follows: `databases disagree by N km` or `the sources agree`
+- a file over a year old gets an `old database` tag
+- the last line reads `placed by <name>`, with `: the databases above were ignored` when a rule (hostname, hints file, cloud range and so on) placed the host instead
+
+The section is hidden when the server sends no source or no votes. Sources that returned nothing are not listed, because the server sends only the votes that answered.
 
 ## IPinfo API (on with a token)
 
