@@ -44,7 +44,7 @@ pewpew-map --demo
 open http://127.0.0.1:8765
 ```
 
-`--demo` uses made-up traffic. Stop it with **Ctrl-C**. `pewpew-map --help` lists every flag.
+`--demo` uses made-up traffic. Stop it with **Ctrl-C**. `pewpew-map --help` lists every flag. What the demo shows, and what it does not touch, is in [The demo](demo.md).
 
 ## When something fails
 

@@ -23,7 +23,8 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 | Flag | What it does |
 |---|---|
 | `--source NAME` | where traffic comes from (table above). Default: `tshark`, or `pcap` with `-r` |
-| `--demo` | same as `--source demo` |
+| `--demo` | same as `--source demo` ([what the demo is](demo.md)) |
+| `--demo-seed N` | seed for the demo traffic (default 7). The same number gives the same packets in the same order; the clock still decides their timestamps |
 | `-i IFACE` | capture interface for `tshark` (default: the one that holds the default route) |
 | `-f FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
 | `-r FILE`, `--speed N` | replay a pcap or pcapng file, at N times its speed (default 1) |
