@@ -52,7 +52,7 @@ function showSuggestions() {
   renderSuggestions();
   if (!sg.items) loadSuggestions();
 }
-$('#suggest').addEventListener('click', showSuggestions);
+// the header button is gone; showSuggestions() has no caller until the pane is wired up again or removed
 $('#panel-body').addEventListener('input', (e) => {
   const t = e.target, k = t.dataset && (t.dataset.sg ?? t.dataset.guess);
   if (k === undefined || !sg.items?.[k]) return;
