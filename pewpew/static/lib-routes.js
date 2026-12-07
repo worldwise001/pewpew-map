@@ -388,6 +388,14 @@ function segmentRoutes(lists, key) {
 // Can two places this far apart answer this fast? The least round trip is the distance through fibre (FIBRE_KM_PER_RTT_MS km per ms of round
 // trip). verdict: 'unknown' without a delta, 'implausible' when the delta falls more than `slack` ms short of that, else 'ok'. A single reply
 // time is noisy (a router answers when it gets to it), so this is a flag for a person to look at, not a verdict.
+// The segment pane lists this many routes before "show all", and never more than the most.
+const SEG_LIST_FIRST = 8, SEG_LIST_MOST = 50;
+// How much of a list of `total` routes to draw: {n, toggle: the expander's text or '', note: the line saying it is cut or ''}.
+function segmentListCut(total, all) {
+  const n = Math.min(total, all ? SEG_LIST_MOST : SEG_LIST_FIRST);
+  const toggle = total <= SEG_LIST_FIRST ? '' : all ? 'show fewer' : total > SEG_LIST_MOST ? `show the first ${SEG_LIST_MOST}` : `show all ${total}`;
+  return { n, toggle, note: all && total > n ? `showing the first ${n} of ${total}` : '' };
+}
 function segmentFloor(km, deltaMs, slack = 1) {
   const floorMs = km > 0 ? km / FIBRE_KM_PER_RTT_MS : 0;
   const verdict = deltaMs == null ? 'unknown' : deltaMs + slack < floorMs ? 'implausible' : 'ok';
@@ -440,4 +448,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

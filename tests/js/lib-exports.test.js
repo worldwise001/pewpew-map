@@ -25,7 +25,7 @@ paneHeaderHtml paneHeaderParts panelHtml parseAsnQuery parseIpQuery parseSearch 
 pingText placeLinkHtml placeMembers placeOrder placeQuery placeRoutes placeTip portChips protoBadges protoBreakdown protoCategory protoColor protoName
 protoNames protoSplit ratchetMax rateBetween rateOf rateText ringPush routeFog routeGroupAt routeGroups routeHops
 routeHostOk routeInk routeRows routeSegs routeTree routesNear runDiff runRtt runStats searchGroups sectionOpen
-seenOrder segDist segKey segmentDeltas segmentFloor segmentRoutes setSectionOpen shareSplit shareText sharedStretch
+seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes setSectionOpen shareSplit shareText sharedStretch
 shortSource slantGap sortBySeen sparkAt sparkPoints sparkTip statSnapshot statText stretchEnds stretchFacts
 suggestIssue suggestKey suggestUrl sumRates tagOrgs talkerRows talkerText textRank timePoints timeX toggleLayer topN
 traceEnter traceFailure traceFit traceHistoryAdd traceHopTipHtml traceHost traceLastTtl traceMethodNote traceRestore

@@ -308,3 +308,12 @@ test('segment ends: the hop group at a place, and a list of addresses for the re
   assert.deepEqual(segmentDeltas([run], ['a', 'b'], ['c']), [{ started: 1, ms: 6 }]);
   assert.deepEqual(segmentDeltas([run], 'home', ['a']), [{ started: 1, ms: 4 }]);
 });
+
+test('segmentListCut: eight routes, then an expander, never more than fifty', () => {
+  const { segmentListCut } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(segmentListCut(8, false), { n: 8, toggle: '', note: '' });
+  assert.deepEqual(segmentListCut(12, false), { n: 8, toggle: 'show all 12', note: '' });
+  assert.deepEqual(segmentListCut(12, true), { n: 12, toggle: 'show fewer', note: '' });
+  assert.deepEqual(segmentListCut(70, false), { n: 8, toggle: 'show the first 50', note: '' });
+  assert.deepEqual(segmentListCut(70, true), { n: 50, toggle: 'show fewer', note: 'showing the first 50 of 70' });
+});
