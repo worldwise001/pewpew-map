@@ -4,7 +4,7 @@ import pathlib
 import types
 import unittest
 
-from pewpew import server
+from pewpew import cli, server
 
 ROOT = pathlib.Path(server.__file__).resolve().parent
 
@@ -15,14 +15,14 @@ class SourcesTest(unittest.TestCase):
             compile(p.read_text(encoding="utf-8"), str(p), "exec")
 
     def test_pewpath_info_names_the_running_pewpath(self):
-        i = server.pewpath_info()
+        i = cli.pewpath_info()
         self.assertEqual(set(i), {"version", "path", "published"})
         self.assertIsInstance(i["published"], bool)
 
     def test_fine_asns_returns_datacenter_and_hosting_networks(self):
         hints = types.SimpleNamespace(own_datacenter_asns=(64500,), provider_asns={64501: "host", 64502: "isp"},
                                       provider_kinds={"host": "hosting", "isp": "access"})
-        self.assertEqual(server.fine_asns(hints), {64500, 64501})
+        self.assertEqual(cli.fine_asns(hints), {64500, 64501})
 
     def test_api_info_gets_the_pewpath_key_unconditionally(self):
         """main() builds the /api/info dict: the key must be in that literal, not inside an `if poller:` block."""

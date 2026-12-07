@@ -1,3 +1,4 @@
+import argparse
 import collections
 import ipaddress
 import os
@@ -5,7 +6,7 @@ import tempfile
 import time
 import unittest
 
-from pewpew import capture, server, state
+from pewpew import api_places, capture, classify, cli, state
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -21,7 +22,7 @@ class ClassifyTest(unittest.TestCase):
     def c(self, **kw):
         base = {"proto": "TCP", "sport": 50000, "dport": 443, "info": ""}
         base.update(kw)
-        return server.classify(base)
+        return classify.classify(base)
 
     def test_categories_and_encryption(self):
         self.assertEqual((self.c()["cat"], self.c()["enc"]), ("tls", "enc"))
@@ -43,38 +44,38 @@ class ClassifyTest(unittest.TestCase):
         self.assertEqual(self.c()["err"], 0)
 
     def test_helpers(self):
-        self.assertEqual(server.cast_of("10.0.0.255"), "b")
-        self.assertEqual(server.cast_of("10.0.0.5", "ff:ff:ff:ff:ff:ff"), "b")
-        self.assertEqual(server.cast_of("224.0.0.251"), "m")
-        self.assertEqual(server.cast_of("10.0.0.5", "01:00:5e:00:00:fb"), "m")
-        self.assertEqual(server.cast_of("10.0.0.5"), "u")
-        self.assertEqual(server.ip_kind("192.168.1.5"), "local")
-        self.assertEqual(server.ip_kind("239.255.255.250"), "multicast")
-        self.assertEqual(server.ip_kind("1.1.1.1"), "remote")
-        self.assertTrue(server.server_is_dst(50000, 443))
-        self.assertFalse(server.server_is_dst(22, 50000))
-        self.assertEqual(server.port_label(443), "443")
-        self.assertEqual(server.port_label(40000), "other")
-        self.assertEqual(server.parse_duration("7d"), 7 * 86400)
-        self.assertEqual(server.parse_duration("90m"), 5400)
-        with self.assertRaises(server.argparse.ArgumentTypeError):
-            server.parse_duration("soon")
+        self.assertEqual(classify.cast_of("10.0.0.255"), "b")
+        self.assertEqual(classify.cast_of("10.0.0.5", "ff:ff:ff:ff:ff:ff"), "b")
+        self.assertEqual(classify.cast_of("224.0.0.251"), "m")
+        self.assertEqual(classify.cast_of("10.0.0.5", "01:00:5e:00:00:fb"), "m")
+        self.assertEqual(classify.cast_of("10.0.0.5"), "u")
+        self.assertEqual(classify.ip_kind("192.168.1.5"), "local")
+        self.assertEqual(classify.ip_kind("239.255.255.250"), "multicast")
+        self.assertEqual(classify.ip_kind("1.1.1.1"), "remote")
+        self.assertTrue(classify.server_is_dst(50000, 443))
+        self.assertFalse(classify.server_is_dst(22, 50000))
+        self.assertEqual(classify.port_label(443), "443")
+        self.assertEqual(classify.port_label(40000), "other")
+        self.assertEqual(cli.parse_duration("7d"), 7 * 86400)
+        self.assertEqual(cli.parse_duration("90m"), 5400)
+        with self.assertRaises(argparse.ArgumentTypeError):
+            cli.parse_duration("soon")
 
     def test_parse_line(self):
-        vals = dict.fromkeys(server.FIELDS, "")
+        vals = dict.fromkeys(classify.FIELDS, "")
         vals.update({"frame.time_epoch": "1700000000.5", "frame.len": "120", "ip.src": "192.168.1.10",
                      "ip.dst": "93.184.216.34", "tcp.srcport": "50000", "tcp.dstport": "443", "ip.proto": "6",
                      "_ws.col.protocol": "TLSv1.3", "tls.handshake.extensions_server_name": "example.com",
                      "tcp.flags.syn": "1", "tcp.flags.ack": "0", "eth.src": "02:00:00:00:00:01"})
-        r = server.parse_line("\t".join(vals[f] for f in server.FIELDS))
+        r = classify.parse_line("\t".join(vals[f] for f in classify.FIELDS))
         self.assertEqual((r["src"], r["dport"], r["tr"], r["sni"], r["syn"], r["ack"]),
                          ("192.168.1.10", 443, "tcp", "example.com", True, False))
-        self.assertIsNone(server.parse_line("\t" * 5))
-        dns = dict.fromkeys(server.FIELDS, "")
+        self.assertIsNone(classify.parse_line("\t" * 5))
+        dns = dict.fromkeys(classify.FIELDS, "")
         dns.update({"ip.src": "192.168.1.1", "ip.dst": "192.168.1.10", "udp.srcport": "53", "udp.dstport": "5000",
                     "dns.flags.response": "1", "dns.qry.name": "example.com", "dns.a": "93.184.216.34",
                     "icmp.type": "", "frame.time_epoch": "x"})
-        r = server.parse_line("\t".join(dns[f] for f in server.FIELDS))
+        r = classify.parse_line("\t".join(dns[f] for f in classify.FIELDS))
         self.assertEqual((r["qname"], list(r["answers"]), r["tr"]), ("example.com", ["93.184.216.34"], "udp"))
 
 
@@ -83,7 +84,7 @@ class StateTest(unittest.TestCase):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
         self.store = Store(os.path.join(self.tmp.name, "t.sqlite"))
-        self.st = server.State(Geo(None, None), self.store, {"192.168.1.10"}, "192.168.1.1",
+        self.st = state.State(Geo(None, None), self.store, {"192.168.1.10"}, "192.168.1.1",
                                {"udp": {2055}, "tcp_self": {8765}},
                                [(ipaddress.ip_network("203.0.113.10/32"), "web-vm")])
 
@@ -196,7 +197,7 @@ class StateTest(unittest.TestCase):
 
     def test_stale_or_mdns_lookups_dont_name_connections(self):
         me, ip = "192.168.1.10", "93.184.216.34"
-        old = time.time() - server.CLIENT_DNS_AGE - 60
+        old = time.time() - state.CLIENT_DNS_AGE - 60
         self.ingest(rec("192.168.1.1", me, 53, 50001, proto="DNS", tr="udp", qname="old.example", answers=[ip], ts=old))
         self.ingest(rec(me, ip, 50000, 443))
         self.assertEqual(self.st.flow_detail(me, ip)["names"], [])
@@ -218,7 +219,7 @@ class StateTest(unittest.TestCase):
         self.st.lookups = Lk()
         self.ingest(probe, reply, done)               # no trace running: ordinary traffic
         self.assertIn(hop, self.st.hosts)
-        self.st = server.State(Geo(None, None), self.store, {me}, "192.168.1.1", {"udp": set(), "tcp_self": set()}, [])
+        self.st = state.State(Geo(None, None), self.store, {me}, "192.168.1.1", {"udp": set(), "tcp_self": set()}, [])
         Lk.targets = {target}
         self.st.lookups = Lk()
         self.ingest(probe, reply, done)
@@ -251,7 +252,7 @@ class StateTest(unittest.TestCase):
         self.assertNotIn(rmac, self.st.mac_owner)
         self.assertEqual((self.st.hosts[routed].mac, self.st.hosts[routed].vendor), ("", ""))
         # one that took the router's MAC before it was known to be the router's gives it back
-        self.st = server.State(Geo(None, None), self.store, {me}, gw, {"udp": set(), "tcp_self": set()}, [])
+        self.st = state.State(Geo(None, None), self.store, {me}, gw, {"udp": set(), "tcp_self": set()}, [])
         self.ingest(rec(routed, me, 50000, 443, smac=rmac, vendor="Qotom"))
         self.assertEqual(self.st.hosts[routed].vendor, "Qotom")
         self.ingest(rec(gw, me, 50001, 443, smac=rmac, vendor="Qotom"))
@@ -351,7 +352,7 @@ class StateTest(unittest.TestCase):
     def test_hits_groups_persist_and_metrics(self):
         self.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443, n=2, length=500),
                     rec("45.33.32.7", "203.0.113.10", 40000, 22, syn=True, ack=False))
-        for g in server.State.HIT_GROUPS:
+        for g in state.State.HIT_GROUPS:
             with self.subTest(group=g):
                 rep = self.st.hits_report(3600, g)
                 self.assertGreater(rep["total_rows"], 0)
@@ -375,7 +376,7 @@ class BroadcastTickTest(unittest.TestCase):
         from unittest import mock
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        st = server.State(Geo(None, None), Store(os.path.join(tmp.name, "b.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(Geo(None, None), Store(os.path.join(tmp.name, "b.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "198.51.100.1", 50000, 443))
         q = queue.Queue()
@@ -383,7 +384,7 @@ class BroadcastTickTest(unittest.TestCase):
         with (mock.patch.object(st, "persist", side_effect=OSError("disk full")),
               mock.patch.object(st.store, "prune", side_effect=OSError("database is locked")),
               mock.patch.object(sys, "stderr")):
-            server.broadcast_tick(st, 6000, 86400)   # n is a multiple of both 100 and 6000
+            state.broadcast_tick(st, 6000, 86400)   # n is a multiple of both 100 and 6000
         self.assertIn("198.51.100.1", q.get_nowait())   # the batch went out before housekeeping ran
 
 
@@ -395,9 +396,9 @@ class LoadHintsTest(unittest.TestCase):
         with open(path, "w") as fh:
             fh.write('{"asn": [1, 2]}')
         with self.assertRaises(SystemExit) as cm:
-            server.load_hints([path])
+            cli.load_hints([path])
         self.assertIn("--hints", str(cm.exception))
-        self.assertIsNotNone(server.load_hints([]))
+        self.assertIsNotNone(cli.load_hints([]))
 
 
 class CaptureGlueTest(unittest.TestCase):
@@ -405,28 +406,28 @@ class CaptureGlueTest(unittest.TestCase):
         from types import SimpleNamespace
         from unittest import mock
         a = SimpleNamespace(filter="not port 22", no_exclude=False, exclude_udp={2055, 4739}, pcap=None)
-        self.assertEqual(server.build_bpf(a), "(not port 22) and not (udp port 2055 or udp port 4739)")
-        self.assertEqual(server.build_bpf(SimpleNamespace(filter="", no_exclude=True, exclude_udp={1})), "")
+        self.assertEqual(capture.build_bpf(a), "(not port 22) and not (udp port 2055 or udp port 4739)")
+        self.assertEqual(capture.build_bpf(SimpleNamespace(filter="", no_exclude=True, exclude_udp={1})), "")
         with mock.patch.object(capture, "find_tool", return_value="/usr/bin/tshark"):
-            cmd = server.tshark_cmd(a, "en0")
+            cmd = capture.tshark_cmd(a, "en0")
             self.assertEqual(cmd[0], "/usr/bin/tshark")
             self.assertIn("-f", cmd)
             self.assertEqual(cmd[cmd.index("-i") + 1], "en0")
-            self.assertEqual(cmd[cmd.index("-M") + 1], str(server.TSHARK_RESET))  # bounded memory on live capture
+            self.assertEqual(cmd[cmd.index("-M") + 1], str(capture.TSHARK_RESET))  # bounded memory on live capture
             a.pcap = "x.pcapng"
-            self.assertEqual(server.tshark_cmd(a)[-2:], ["-r", "x.pcapng"])
-            self.assertNotIn("-M", server.tshark_cmd(a))
+            self.assertEqual(capture.tshark_cmd(a)[-2:], ["-r", "x.pcapng"])
+            self.assertNotIn("-M", capture.tshark_cmd(a))
         with mock.patch.object(capture, "find_tool", return_value=None), self.assertRaises(SystemExit):
-            server.tshark_cmd(a)
+            capture.tshark_cmd(a)
 
     def test_pump_paces_replay(self):
         from types import SimpleNamespace
-        vals = dict.fromkeys(server.FIELDS, "")
+        vals = dict.fromkeys(classify.FIELDS, "")
         vals.update({"frame.time_epoch": "1700000000", "frame.len": "60", "ip.src": "10.0.0.1", "ip.dst": "10.0.0.2",
                      "udp.srcport": "1", "udp.dstport": "2"})
-        line = "\t".join(vals[f] for f in server.FIELDS) + "\n"
+        line = "\t".join(vals[f] for f in classify.FIELDS) + "\n"
         got = []
-        server.pump(SimpleNamespace(ingest=got.append), SimpleNamespace(stdout=[line, "junk\n", line]), pace=100)
+        capture.pump(SimpleNamespace(ingest=got.append), SimpleNamespace(stdout=[line, "junk\n", line]), pace=100)
         self.assertEqual(len(got), 2)
         self.assertGreater(got[0]["ts"], 1700000000 + 1e6)   # replayed packets are re-stamped to now
 
@@ -435,10 +436,10 @@ class CaptureGlueTest(unittest.TestCase):
         import sys
         from types import SimpleNamespace
         from unittest import mock
-        vals = dict.fromkeys(server.FIELDS, "")
+        vals = dict.fromkeys(classify.FIELDS, "")
         vals.update({"frame.time_epoch": "1700000000", "frame.len": "60", "ip.src": "10.0.0.1", "ip.dst": "10.0.0.2",
                      "udp.srcport": "1", "udp.dstport": "2"})
-        line = "\t".join(vals[f] for f in server.FIELDS) + "\n"
+        line = "\t".join(vals[f] for f in classify.FIELDS) + "\n"
         got = []
 
         def ingest(r):
@@ -446,7 +447,7 @@ class CaptureGlueTest(unittest.TestCase):
             if len(got) == 1:
                 raise KeyError("smac")   # some record shape nobody planned for
         with mock.patch.object(sys, "stderr"):
-            server.pump(SimpleNamespace(ingest=ingest), SimpleNamespace(stdout=[line, line]))
+            capture.pump(SimpleNamespace(ingest=ingest), SimpleNamespace(stdout=[line, line]))
         self.assertEqual(len(got), 2)   # the second one still arrived: the capture thread lived
 
 
@@ -457,7 +458,7 @@ class GeoHintStateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = {"cc": "US", "country": "United States"}
-        st = server.State(geo, Store(os.path.join(tmp.name, "r.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(geo, Store(os.path.join(tmp.name, "r.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443))
         geo.lookup.return_value = {"lat": 50.0, "lon": 8.0, "radius": 25, "city": "Springfield", "loc_src": "ipinfo"}
@@ -475,7 +476,7 @@ class GeoHintStateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = {"lat": 43.81, "lon": -79.45, "radius": 100, "city": "Exampleton", "cc": "CA", "geo_fix": "GeoLite2"}
-        st = server.State(geo, Store(os.path.join(tmp.name, "l.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(geo, Store(os.path.join(tmp.name, "l.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443))
         self.assertEqual(st.hosts["93.184.216.34"].geo["city"], "Exampleton")
@@ -492,7 +493,7 @@ class GeoHintStateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = {"lat": 37.751, "lon": -97.822, "radius": 1000, "cc": "US", "country": "United States"}
-        st = server.State(geo, Store(os.path.join(tmp.name, "g.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(geo, Store(os.path.join(tmp.name, "g.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "52.84.150.11", 50000, 443))
         with mock.patch("socket.gethostbyaddr", return_value=("server-52-84-150-11.yto50.r.cloudfront.net", [], [])):
@@ -507,7 +508,7 @@ class GeoHintStateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}
-        st = server.State(geo, Store(os.path.join(tmp.name, "he.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(geo, Store(os.path.join(tmp.name, "he.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "216.66.24.130", 50000, 443))
         with mock.patch("socket.gethostbyaddr", return_value=("hundredgige0-0-0-7.core3.tor2.he.net", [], [])):
@@ -520,7 +521,7 @@ class GeoHintStateTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = {"lat": 26.139, "lon": -80.121, "radius": 5, "cc": "US", "city": "Fort Lauderdale"}
-        st = server.State(geo, Store(os.path.join(tmp.name, "g2.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(geo, Store(os.path.join(tmp.name, "g2.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "52.84.150.12", 50000, 443))
         with mock.patch("socket.gethostbyaddr", return_value=("core3.yto2.example.net", [], [])):
@@ -538,7 +539,7 @@ class PlaceEvidenceTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = lookup
-        return server.State(geo, Store(os.path.join(tmp.name, "p.sqlite")), {"192.168.1.10"}, None, {"udp": set(), "tcp_self": set()})
+        return state.State(geo, Store(os.path.join(tmp.name, "p.sqlite")), {"192.168.1.10"}, None, {"udp": set(), "tcp_self": set()})
 
     def named(self, name, lookup):
         from unittest import mock
@@ -553,7 +554,7 @@ class PlaceEvidenceTest(unittest.TestCase):
         self.assertEqual((g["city"], g["loc_src"], g["loc_name"]), ("Toronto", "hostname", "hundredgige0-0-0-7.core3.tor2.he.net"))
         self.assertEqual(g["loc_raw"]["city"], "Fort Lauderdale")
         self.assertTrue(g["loc_how"].startswith("hint"))
-        ev = server.place_evidence(g, 6939)
+        ev = api_places.place_evidence(g, 6939)
         self.assertEqual((ev["name"], ev["geo"]["city"], ev["asn"]), (g["loc_name"], "Fort Lauderdale", 6939))
         self.assertNotIn("loc_src", ev["geo"])
 
@@ -561,7 +562,7 @@ class PlaceEvidenceTest(unittest.TestCase):
         import pewpath
         g = self.named("ae1.syd1.example.net", {"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US"})
         self.assertEqual(g["city"], "Sydney")
-        ev = server.place_evidence(g, 64500)
+        ev = api_places.place_evidence(g, 64500)
         self.assertEqual(pewpath.place(ev)["value"]["city"], "Sydney")
         v = pewpath.place(dict(ev, rtt=5, home=[-79.38, 43.65]))["value"]
         self.assertEqual((v["at"], v["ping_bad"]), (None, True))
@@ -580,9 +581,9 @@ class PlaceEvidenceTest(unittest.TestCase):
         self.assertEqual(g["city"], "Toronto")
 
     def test_an_edge_mark_from_an_older_version_is_not_evidence(self):
-        ev = server.place_evidence({"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US", "edge": True, "loc_src": "edge"}, 20940)
+        ev = api_places.place_evidence({"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US", "edge": True, "loc_src": "edge"}, 20940)
         self.assertEqual(ev["geo"], {"lat": 37.75, "lon": -97.82, "radius": 1000, "cc": "US"})
-        self.assertEqual(server.place_evidence(None, None), {"geo": {}, "asn": None, "name": None})
+        self.assertEqual(api_places.place_evidence(None, None), {"geo": {}, "asn": None, "name": None})
 
     def test_the_geo_worker_no_longer_marks_an_edge_network(self):
         st = self.state({"lat": 37.751, "lon": -97.822, "radius": 1000, "cc": "US"})
@@ -614,7 +615,7 @@ class GeoWorkerTest(unittest.TestCase):
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
         geo.lookup.return_value = {"lat": 37.751, "lon": -97.822, "radius": 1000, "cc": "US", "country": "United States"}
-        st = server.State(geo, Store(os.path.join(tmp.name, "w.sqlite")), {"192.168.1.10"}, None,
+        st = state.State(geo, Store(os.path.join(tmp.name, "w.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         for ip in ("198.51.100.1", "198.51.100.2"):
             st.ingest(rec("192.168.1.10", ip, 50000, 443))

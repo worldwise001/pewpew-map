@@ -2,7 +2,7 @@ import os
 import tempfile
 import unittest
 
-from pewpew import server
+from pewpew import classify, state
 from pewpew.geo import Geo
 from pewpew.store import Store
 from tests.test_state import rec
@@ -12,17 +12,17 @@ class HopEstimateCaptureTest(unittest.TestCase):
     def setUp(self):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
-        self.st = server.State(Geo(None, None), Store(os.path.join(tmp.name, "t.sqlite")), {"192.168.1.10"}, "192.168.1.1",
+        self.st = state.State(Geo(None, None), Store(os.path.join(tmp.name, "t.sqlite")), {"192.168.1.10"}, "192.168.1.1",
                                {"udp": set(), "tcp_self": set()}, [])
 
     def test_ttl_is_read_from_tshark_lines(self):
-        vals = dict.fromkeys(server.FIELDS, "")
+        vals = dict.fromkeys(classify.FIELDS, "")
         vals.update({"ip.src": "8.8.4.4", "ip.dst": "192.168.1.10", "ip.ttl": "57", "frame.time_epoch": "1700000000.0"})
-        self.assertEqual(server.parse_line("\t".join(vals[f] for f in server.FIELDS))["ttl"], 57)
+        self.assertEqual(classify.parse_line("\t".join(vals[f] for f in classify.FIELDS))["ttl"], 57)
         vals.update({"ip.ttl": "", "ipv6.hlim": "120"})
-        self.assertEqual(server.parse_line("\t".join(vals[f] for f in server.FIELDS))["ttl"], 120)
+        self.assertEqual(classify.parse_line("\t".join(vals[f] for f in classify.FIELDS))["ttl"], 120)
         vals["ipv6.hlim"] = ""
-        self.assertEqual(server.parse_line("\t".join(vals[f] for f in server.FIELDS))["ttl"], 0)
+        self.assertEqual(classify.parse_line("\t".join(vals[f] for f in classify.FIELDS))["ttl"], 0)
 
     def test_estimate_comes_from_packets_that_arrive_from_the_remote_host(self):
         for ttl in (57, 57, 56, 57):

@@ -7,7 +7,8 @@ import unittest
 import urllib.error
 import urllib.request
 
-from pewpew import server
+from pewpew import cli, server, state, web
+from pewpew import store as store_mod
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
@@ -15,10 +16,10 @@ from pewpew.store import Store
 
 class ResolveDbTest(unittest.TestCase):
     def test_demo_never_uses_the_real_history(self):
-        self.assertEqual(server.resolve_db(None, "demo"), ":memory:")
-        self.assertEqual(server.resolve_db("", "demo"), ":memory:")
-        self.assertEqual(server.resolve_db("/x/y.sqlite", "demo"), "/x/y.sqlite")   # unless asked for
-        self.assertEqual(server.resolve_db(None, "tshark"), server.default_path())
+        self.assertEqual(cli.resolve_db(None, "demo"), ":memory:")
+        self.assertEqual(cli.resolve_db("", "demo"), ":memory:")
+        self.assertEqual(cli.resolve_db("/x/y.sqlite", "demo"), "/x/y.sqlite")   # unless asked for
+        self.assertEqual(cli.resolve_db(None, "tshark"), store_mod.default_path())
 
 
 class HTTPTest(unittest.TestCase):
@@ -29,7 +30,7 @@ class HTTPTest(unittest.TestCase):
     def setUpClass(cls):
         cls.tmp = tempfile.TemporaryDirectory()
         store = Store(os.path.join(cls.tmp.name, "h.sqlite"))
-        cls.state = server.State(Geo(None, None), store, {"192.168.1.10"}, "192.168.1.1",
+        cls.state = state.State(Geo(None, None), store, {"192.168.1.10"}, "192.168.1.1",
                                  {"udp": set(), "tcp_self": set()})
         cls.state.ingest({"ts": 1e9, "len": 100, "src": "192.168.1.10", "dst": "93.184.216.34", "smac": "",
                           "vendor": "", "proto": "TLSv1.3", "info": "", "sport": 50000, "dport": 443, "sni": "",
@@ -40,7 +41,7 @@ class HTTPTest(unittest.TestCase):
         H.state, H.lookups, H.auth = cls.state, Lookups(Geo(None, None), store, offline=True, shodan=False), cls.auth
         H.allowed_hosts = cls.allowed_hosts
         H.info = {"source": "test", "mode": "test", "retention": 86400}
-        cls.httpd = server.QuietServer(("127.0.0.1", 0), H)
+        cls.httpd = web.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=cls.httpd.serve_forever, daemon=True).start()
         cls.base = f"http://127.0.0.1:{cls.httpd.server_address[1]}"
 
@@ -183,7 +184,7 @@ class OpenServerTest(HTTPTest):
 
 
 class LoopbackHostTest(HTTPTest):
-    allowed_hosts = server.local_host_names("127.0.0.1")
+    allowed_hosts = web.local_host_names("127.0.0.1")
 
     def test_rebound_hostnames_are_refused(self):
         self.assertEqual(self.get("/api/snapshot", {"Host": "evil.example"})[0], 421)
@@ -195,16 +196,16 @@ class LoopbackHostTest(HTTPTest):
                 self.assertEqual(self.get("/api/snapshot", {"Host": ok})[0], 200)
 
     def test_only_loopback_binds_restrict_hosts(self):
-        self.assertIsNone(server.local_host_names("0.0.0.0"))
-        self.assertIsNone(server.local_host_names("192.0.2.10"))
-        self.assertIn("localhost", server.local_host_names("localhost"))
+        self.assertIsNone(web.local_host_names("0.0.0.0"))
+        self.assertIsNone(web.local_host_names("192.0.2.10"))
+        self.assertIn("localhost", web.local_host_names("localhost"))
 
 
 class QuietServerTest(unittest.TestCase):
     def test_disconnects_are_silent_other_errors_are_not(self):
         import io
         from contextlib import redirect_stderr
-        srv = server.QuietServer.__new__(server.QuietServer)
+        srv = web.QuietServer.__new__(web.QuietServer)
         for exc, loud in ((ConnectionResetError(54, "reset"), False), (BrokenPipeError(), False), (ValueError("bug"), True)):
             buf = io.StringIO()
             with redirect_stderr(buf):
@@ -234,7 +235,7 @@ class AuthServerTest(HTTPTest):
 class PewpathInfoTest(unittest.TestCase):
     def test_info_says_which_pewpath_runs(self):
         import pewpath
-        i = server.pewpath_info()
+        i = cli.pewpath_info()
         self.assertEqual(i["version"], pewpath.__version__)
         self.assertEqual(i["path"], os.path.dirname(pewpath.__file__))
         self.assertIsInstance(i["published"], bool)

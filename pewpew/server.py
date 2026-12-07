@@ -12,7 +12,6 @@ browser over Server-Sent Events, and rolled up into a windowed SQLite history.
 
 Stdlib only.  python3 server.py --help
 """
-import argparse  # noqa: F401  (tests read server.argparse)
 import ipaddress
 import os
 import sys
@@ -44,65 +43,18 @@ from . import (
     shodan,
 )
 from . import health as health_mod
-from .api_hosts import HostRoutes, node_detail  # noqa: F401
+from .api_hosts import HostRoutes
 from .api_live import LiveRoutes
 from .api_meta import MetaRoutes
-from .api_places import PLACEMENT_BATCH, PlaceRoutes, cities_payload, place_evidence  # noqa: F401
+from .api_places import PlaceRoutes
 from .api_trace import TraceRoutes
-from .capture import (  # noqa: F401  (re-exported, as below)
-    COLLECTOR_UDP_PORTS,
-    MAC_WS_BIN,
-    SOURCES,
-    TSHARK_RESET,
-    build_bpf,
-    default_iface,
-    find_tool,
-    local_addrs,
-    pump,
-    run_demo,
-    run_tshark,
-    safe_ingest,
-    stderr_logger,
-    tshark_cmd,
-)
-from .classify import (  # noqa: F401  (re-exported: tests and older callers read them from here)
-    CTL_PROTOS,
-    ENC_PORTS,
-    ENC_PROTOS,
-    FIELDS,
-    IP_PROTO,
-    NOTE_INFO,
-    PLAIN_PORTS,
-    PLAIN_PROTOS,
-    SERVICE_PORTS,
-    WARN_INFO,
-    F,
-    app_category,
-    cast_of,
-    classify,
-    ip_kind,
-    parse_line,
-    port_label,
-    server_is_dst,
-)
-from .cli import build_parser, fine_asns, load_hints, parse_duration, pewpath_info, resolve_db, want_apps  # noqa: F401
+from .capture import COLLECTOR_UDP_PORTS, SOURCES, default_iface, local_addrs
+from .cli import build_parser, fine_asns, load_hints, pewpath_info, resolve_db, want_apps
 from .geo import Geo, find_dbs
 from .lookups import Lookups
-from .state import (  # noqa: F401  (re-exported, as above)
-    CLIENT_DNS_AGE,
-    CLIENT_DNS_MAX,
-    GEO_BACKLOG_MAX,
-    HOSTS_MAX,
-    MAC_TABLE_MAX,
-    PTR_BACKLOG_MAX,
-    UNSPECIFIED,
-    Host,
-    State,
-    broadcast_tick,
-    broadcaster,
-)
-from .store import Store, default_path  # noqa: F401  (re-exported)
-from .web import HERE, STATIC, BaseHandler, QuietServer, _request_failed, local_host_names, static_rev  # noqa: F401
+from .state import State, broadcaster
+from .store import Store
+from .web import HERE, STATIC, BaseHandler, QuietServer, local_host_names
 
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 

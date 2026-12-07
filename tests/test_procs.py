@@ -104,10 +104,10 @@ class StateWiring(unittest.TestCase):
     ME, PEER = "192.0.2.5", "203.0.113.9"
 
     def state(self, attr):
-        from pewpew import server
+        from pewpew import state
         from pewpew.geo import Geo
         from pewpew.store import Store
-        st = server.State(Geo(None, None), Store(":memory:"), {self.ME}, "192.0.2.1", {"udp": set(), "tcp_self": set()})
+        st = state.State(Geo(None, None), Store(":memory:"), {self.ME}, "192.0.2.1", {"udp": set(), "tcp_self": set()})
         st.attr = attr
         return st
 
@@ -145,8 +145,8 @@ class StateWiring(unittest.TestCase):
     def test_flag_is_off_by_default_and_live_only(self):
         from types import SimpleNamespace as NS
 
-        from pewpew import server
-        self.assertFalse(server.want_apps(NS(apps=False, source="tshark")))
-        self.assertTrue(server.want_apps(NS(apps=True, source="tshark")))
-        self.assertFalse(server.want_apps(NS(apps=True, source="pcap")))
-        self.assertFalse(server.want_apps(NS(apps=True, source="demo")))
+        from pewpew import cli
+        self.assertFalse(cli.want_apps(NS(apps=False, source="tshark")))
+        self.assertTrue(cli.want_apps(NS(apps=True, source="tshark")))
+        self.assertFalse(cli.want_apps(NS(apps=True, source="pcap")))
+        self.assertFalse(cli.want_apps(NS(apps=True, source="demo")))

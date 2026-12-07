@@ -3,7 +3,7 @@ import ipaddress
 import re
 import unittest
 
-from pewpew import demo, demoworld, hopest, netaddr, server
+from pewpew import classify, demo, demoworld, hopest, netaddr, state
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -68,7 +68,7 @@ class TrafficTest(unittest.TestCase):
         enc = collections.Counter()
         for r in self.recs:
             r = dict(r)
-            server.classify(r)
+            classify.classify(r)
             enc[r["enc"]] += r["len"]
         total = sum(enc.values())
         self.assertGreater(enc["enc"] / total, 0.9)
@@ -121,7 +121,7 @@ class TrafficTest(unittest.TestCase):
 
 class IngestTest(unittest.TestCase):
     def test_state_takes_the_traffic_and_places_nothing_at_home(self):
-        st = server.State(Geo(None, None), Store(":memory:"), {demo.ME}, "192.168.1.1", {"udp": set(), "tcp_self": set()})
+        st = state.State(Geo(None, None), Store(":memory:"), {demo.ME}, "192.168.1.1", {"udp": set(), "tcp_self": set()})
         netaddr.set_demo(True)
         try:
             for r in records(7, 3000)[0]:

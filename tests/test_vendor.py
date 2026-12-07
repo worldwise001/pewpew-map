@@ -10,10 +10,10 @@ import re
 import tarfile
 import unittest
 
-from pewpew import frontend, server
+from pewpew import frontend, web
 from tests import test_http
 
-STATIC = server.STATIC
+STATIC = web.STATIC
 VENDOR = os.path.join(STATIC, "vendor")
 SCRIPT = os.path.join(os.path.dirname(STATIC), "..", "scripts", "fetch_vendor.py")
 HAVE = not frontend.missing(VENDOR)   # a fresh clone or CI has none: scripts/fetch_vendor.py downloads them

@@ -1,7 +1,7 @@
 """Packet health: what share of this machine's packets are errors or warnings.
 
 One place defines the classes (CLASSES), which feed can see which (FEEDS) and how `classify` kinds (the `errk` strings
-server.classify writes on every packet) map to a class. Nothing here stores a packet, a payload or an address: the tracker
+classify.classify writes on every packet) map to a class. Nothing here stores a packet, a payload or an address: the tracker
 keeps one small counter per minute for the last hour plus totals since start.
 
 Shares are of packets, and also of connections: "flows" is the connections first seen in the window and "flows_bad" those
@@ -18,7 +18,7 @@ import time
 
 ERROR, WARNING, INFO = "error", "warning", "info"   # info: shown as its own line, never part of the error or warning share
 
-# id, label, level, what it is. `kinds` are the errk strings server.classify produces; a prefix ends in "*".
+# id, label, level, what it is. `kinds` are the errk strings classify.classify produces; a prefix ends in "*".
 CLASSES = (
     {"id": "tcp_reset", "label": "TCP reset", "level": ERROR, "kinds": ("TCP reset", "TCP refused"),
      "note": "an RST that killed a connection still carrying data, or refused one (answered a SYN); a reset after a FIN "

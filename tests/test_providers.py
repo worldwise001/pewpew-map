@@ -5,7 +5,8 @@ import unittest
 import urllib.request
 from unittest import mock
 
-from pewpew import lookups, providers, refresh, server
+from pewpew import lookups, providers, refresh, server, web
+from pewpew import state as state_mod
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -139,7 +140,7 @@ class EndpointTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         store = Store(os.path.join(tmp.name, "p.sqlite"))
-        state = server.State(Geo(None, None), store, set(), "192.168.1.1", {"udp": set(), "tcp_self": set()})
+        state = state_mod.State(Geo(None, None), store, set(), "192.168.1.1", {"udp": set(), "tcp_self": set()})
 
         class H(server.Handler):
             pass
@@ -147,7 +148,7 @@ class EndpointTest(unittest.TestCase):
         H.info = {"source": "test", "mode": "test", "retention": 86400}
         H.refresher = refresher(FakeStore({("source", "peeringdb-providers:v1"): {"raw": {"netfac": NETFAC, "fac": FAC}}}))
         H.refresher.tick()
-        httpd = server.QuietServer(("127.0.0.1", 0), H)
+        httpd = web.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self.addCleanup(httpd.server_close)
         self.addCleanup(httpd.shutdown)

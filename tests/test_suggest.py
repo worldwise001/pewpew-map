@@ -5,7 +5,7 @@ import unittest
 
 import pewpath
 
-from pewpew import server, suggest
+from pewpew import api_places, state, suggest
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
@@ -125,7 +125,7 @@ class GatherTest(unittest.TestCase):
         with tempfile.TemporaryDirectory() as d:
             store = Store(os.path.join(d, "s.sqlite"))
             geo = Geo(None, None)
-            st = server.State(geo, store, {"192.168.1.10"}, "192.168.1.1", {"udp": set(), "tcp_self": set()})
+            st = state.State(geo, store, {"192.168.1.10"}, "192.168.1.1", {"udp": set(), "tcp_self": set()})
             st.ingest({"ts": 1e9, "len": 100, "src": "192.168.1.10", "dst": "93.184.216.34", "smac": "", "vendor": "",
                        "proto": "TLSv1.3", "info": "", "sport": 50000, "dport": 443, "sni": "", "dhcp_name": "",
                        "answers": (), "qname": "", "tr": "tcp"})
@@ -134,7 +134,7 @@ class GatherTest(unittest.TestCase):
                      "as_name": "EXAMPLE-NET", "geo": {"cc": "US"}, "rtt": 9.0}]
             store.save_trace({"ip": "93.184.216.34", "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
             lk = Lookups(geo, store, offline=True, shodan=False)
-            data = suggest.gather(st, lk, server.place_evidence)
+            data = suggest.gather(st, lk, api_places.place_evidence)
             self.assertEqual([h["ip"] for h in data["hosts"]], ["93.184.216.34"])   # not the LAN host
             self.assertEqual([h["ip"] for h in data["hops"]], ["8.8.8.77"])         # not the private hop
             self.assertEqual(data["hops"][0]["weight"], data["total"])

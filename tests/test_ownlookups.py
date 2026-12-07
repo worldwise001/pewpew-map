@@ -54,12 +54,12 @@ class RegistryTests(unittest.TestCase):
         self.assertIn(PEER, reg)
 
     def test_state_drops_own_lookup_flows_unless_disabled(self):
-        from pewpew import server
+        from pewpew import state
         from pewpew.geo import Geo
         from pewpew.store import Store
         reg = Registry()
         reg.add(PEER)
-        st = server.State(Geo(None, None), Store(":memory:"), {ME}, "192.0.2.1", {"udp": set(), "tcp_self": set()})
+        st = state.State(Geo(None, None), Store(":memory:"), {ME}, "192.0.2.1", {"udp": set(), "tcp_self": set()})
         r = pkt(ME, PEER, 50000, 443)
         self.assertFalse(st.is_excluded(dict(r)))     # off by default (--show-own-lookups)
         st.own_lookups = reg

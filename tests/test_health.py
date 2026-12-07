@@ -3,7 +3,7 @@ import os
 import tempfile
 import unittest
 
-from pewpew import health, server
+from pewpew import classify, health, state
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -12,7 +12,7 @@ BASE = {"smac": "", "vendor": "", "sni": "", "dhcp_name": "", "answers": (), "qn
 
 
 def pkt(**kw):
-    return server.classify({**BASE, **kw})
+    return classify.classify({**BASE, **kw})
 
 
 class ClassifyTest(unittest.TestCase):
@@ -46,13 +46,13 @@ class ClassifyTest(unittest.TestCase):
     def test_every_kind_classify_writes_has_a_class_of_its_own(self):
         kinds = [(2, k) for k in ("TCP reset", "TCP refused", "ICMP unreachable", "ICMP parameter problem", "DNS SERVFAIL",
                                   "DNS REFUSED", "DNS rcode 4", "malformed", "TLS fatal alert")]
-        kinds += [(1, w.strip("[]")) for w in server.WARN_INFO]
+        kinds += [(1, w.strip("[]")) for w in classify.WARN_INFO]
         kinds += [(1, k) for k in ("TTL exceeded", "IP fragment", "TLS warning alert", "DNS NXDOMAIN")]
         for err, k in kinds:
             cid = health.class_of(k, err)
             self.assertNotIn(cid, ("other_error", "other_warning"), k)
             self.assertEqual(health.level_of(cid), health.ERROR if err == 2 else health.WARNING, k)
-        for w in server.NOTE_INFO:   # the notes name classes of their own, at the info level
+        for w in classify.NOTE_INFO:   # the notes name classes of their own, at the info level
             self.assertEqual(health.level_of(health._kind_class(w.strip("[]"))), health.INFO, w)
         self.assertEqual(health.level_of(health._kind_class("TCP reset (benign)")), health.INFO)
         self.assertEqual(health.class_of("something new", 2), "other_error")
@@ -199,7 +199,7 @@ class StateTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.st = server.State(Geo(None, None), Store(os.path.join(self.tmp.name, "h.sqlite")), {"192.168.1.10"}, "192.168.1.1",
+        self.st = state.State(Geo(None, None), Store(os.path.join(self.tmp.name, "h.sqlite")), {"192.168.1.10"}, "192.168.1.1",
                                {"udp": set(), "tcp_self": set()})
 
     def rec(self, src, dst, **kw):

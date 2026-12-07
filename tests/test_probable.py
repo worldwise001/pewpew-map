@@ -9,7 +9,8 @@ from unittest import mock
 
 from pewpath import datasets
 
-from pewpew import lookups, probable, providers, refresh, server
+from pewpew import lookups, probable, providers, refresh, server, web
+from pewpew import state as state_mod
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -228,7 +229,7 @@ class EndpointTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         store = Store(os.path.join(tmp.name, "p.sqlite"))
-        state = server.State(Geo(None, None), store, {"192.168.1.10"}, "192.168.1.1", {"udp": set(), "tcp_self": set()})
+        state = state_mod.State(Geo(None, None), store, {"192.168.1.10"}, "192.168.1.1", {"udp": set(), "tcp_self": set()})
         state.ingest({"ts": 1e9, "len": 100, "src": "192.168.1.10", "dst": "100.64.0.5", "smac": "", "vendor": "", "proto": "TLSv1.3", "info": "",
                       "sport": 50000, "dport": 443, "sni": "", "dhcp_name": "", "answers": (), "qname": "", "tr": "tcp"})
 
@@ -237,7 +238,7 @@ class EndpointTest(unittest.TestCase):
         H.state, H.lookups, H.auth, H.allowed_hosts = state, lookups.Lookups(Geo(None, None), store, offline=True, shodan=False), None, None
         H.info = {"source": "test", "mode": "test", "retention": 86400}
         H.refresher = loaded()
-        httpd = server.QuietServer(("127.0.0.1", 0), H)
+        httpd = web.QuietServer(("127.0.0.1", 0), H)
         threading.Thread(target=httpd.serve_forever, daemon=True).start()
         self.addCleanup(httpd.server_close)
         self.addCleanup(httpd.shutdown)
