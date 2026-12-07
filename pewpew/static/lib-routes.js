@@ -396,6 +396,11 @@ function segmentListCut(total, all) {
   const toggle = total <= SEG_LIST_FIRST ? '' : all ? 'show fewer' : total > SEG_LIST_MOST ? `show the first ${SEG_LIST_MOST}` : `show all ${total}`;
   return { n, toggle, note: all && total > n ? `showing the first ${n} of ${total}` : '' };
 }
+// The two rows of the segment pane's Traffic section, from how many destinations go over it, their current rate ('' when idle) and
+// the packet totals of their hosts since the page loaded.
+function segmentTraffic(n, rate, sent, received) {
+  return { destinations: `${n} via this segment${rate ? ` · ${rate} now` : ''}`, packets: `↑ ${sent.toLocaleString('en-US')} · ↓ ${received.toLocaleString('en-US')} since page load` };
+}
 function segmentFloor(km, deltaMs, slack = 1) {
   const floorMs = km > 0 ? km / FIBRE_KM_PER_RTT_MS : 0;
   const verdict = deltaMs == null ? 'unknown' : deltaMs + slack < floorMs ? 'implausible' : 'ok';
@@ -448,4 +453,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

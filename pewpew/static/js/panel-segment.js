@@ -71,6 +71,7 @@ function renderSegment(sel) {
   const sent = dests.reduce((a, ip) => a + (S.hosts.get(ip).outb || 0), 0), recv = dests.reduce((a, ip) => a + (S.hosts.get(ip).inb || 0), 0), seenAt = Math.max(0, ...dests.map((ip) => S.hosts.get(ip).seen || 0));
   const cut = segmentListCut(routes.length, sel.all), routeRowsHtml = routes.slice(0, cut.n).map((r) => { const h = S.hosts.get(r.ip);
     return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td>${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
+  const traffic = segmentTraffic(dests.length, rateText(sum.pps, sum.bps), sent, recv);
   $('#panel-body').innerHTML = `<h2>${segEndHtml(A)} → ${segEndHtml(B)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
     <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
     <h3>Destination routes (${routes.length})</h3><div class="note">newest first; click for the route</div><table class="hops">${routeRowsHtml}</table>${cut.note ? `<div class="note">${cut.note}</div>` : ''}${cut.toggle ? `<div class="chips"><span class="chip" data-segall="1">${cut.toggle}</span></div>` : ''}
@@ -81,9 +82,9 @@ function renderSegment(sel) {
     ${fl.verdict === 'implausible' ? `<div class="note guess">Δ ${esc(ms(fl.deltaMs))} ms is below fibre propagation for this distance. Reply times include router delay and asymmetric return paths; one end may be misplaced.</div>` : ''}
     ${fog ? `<div class="note guess">Bridges unanswered hops: ${esc(fog.how)}.${fog.n != null ? ` ${fog.n} hop${fog.n === 1 ? '' : 's'} ${/about|~/.test(fog.how) ? 'estimated' : 'missing'}.` : ''}</div>` : ''}
     <h3>ASNs</h3>${nets.size ? `<div class="chips">${[...nets].map(([a, n]) => `<span class="chip">${asnLinkHtml(a, n.split(' - ').pop(), esc, hashHue)}</span>`).join('')}</div>` : '<div class="note">no ASN for either end</div>'}
-    <h3>Traffic</h3><dl class="kv"><dt>destinations</dt><dd>${dests.length} behind it${rateText(sum.pps, sum.bps) ? ` · ${esc(rateText(sum.pps, sum.bps))} now` : ''}</dd>
-      <dt>packets</dt><dd>↑ ${sent.toLocaleString()} sent, ↓ ${recv.toLocaleString()} received (their hosts, since this page opened)</dd></dl>
-    <h3>Last seen</h3><div class="note">${traceAt ? `traced ${esc(agoShort(now - traceAt))}` : 'never traced'}${seenAt ? ` · traffic to a host behind it ${esc(agoShort((performance.now() - seenAt) / 1000))}` : ''}</div>`;
+    <h3>Traffic</h3><dl class="kv"><dt>destinations</dt><dd>${esc(traffic.destinations)}</dd>
+      <dt>packets</dt><dd>${esc(traffic.packets)}</dd></dl>
+    <h3>Last seen</h3><div class="note">${traceAt ? `traced ${esc(agoShort(now - traceAt))}` : 'never traced'}${seenAt ? ` · traffic via this segment ${esc(agoShort((performance.now() - seenAt) / 1000))}` : ''}</div>`;
   $('#panel').scrollTop = scroll;
 }
 $('#panel-body').addEventListener('click', (e) => {

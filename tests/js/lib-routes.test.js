@@ -317,3 +317,9 @@ test('segmentListCut: eight routes, then an expander, never more than fifty', ()
   assert.deepEqual(segmentListCut(70, false), { n: 8, toggle: 'show the first 50', note: '' });
   assert.deepEqual(segmentListCut(70, true), { n: 50, toggle: 'show fewer', note: 'showing the first 50 of 70' });
 });
+
+test('segmentTraffic: the Traffic rows, with a rate only when there is one', () => {
+  const { segmentTraffic } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(segmentTraffic(3, '2 pkt/s', 1200, 40), { destinations: '3 via this segment · 2 pkt/s now', packets: '↑ 1,200 · ↓ 40 since page load' });
+  assert.equal(segmentTraffic(0, '', 0, 0).destinations, '0 via this segment');
+});
