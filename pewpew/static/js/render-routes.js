@@ -11,7 +11,7 @@ function routePts(ip, v) {   // home, the saved path, then the host's own dot wh
 // is gone in the middle and fades back in (fogDensity: thickest in the centre, nothing at the ends), the fog being a soft grey band
 // as wide as the traffic over it; what is left of the segment is a faint dashed bridge. Cheap: a few short strokes per piece.
 const FOG_PIECES = 8;
-function drawFog(a, b, k, _now, boost, f, wm = FOG_W_MIN) {
+function drawFog(a, b, k, boost, f, wm = FOG_W_MIN) {
   const fr = f.frac == null ? 1 : f.frac;
   ctx.save(); ctx.lineCap = 'round';
   for (let i = 0; i < FOG_PIECES; i++) {
@@ -65,7 +65,7 @@ function drawPinkRoutes(sets, k, now) {
         const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]);
         if (drawn.has(key)) continue;
         drawn.add(key);
-        if (fog.has(i)) { const sw = ctx.strokeStyle; drawFog(pts[i - 1], pts[i], k, now, boost, fog.get(i), fogWidths.get(key)?.w ?? FOG_W_MIN); ctx.strokeStyle = sw; } else strokeArc(pts[i - 1], pts[i], 6);
+        if (fog.has(i)) { const sw = ctx.strokeStyle; drawFog(pts[i - 1], pts[i], k, boost, fog.get(i), fogWidths.get(key)?.w ?? FOG_W_MIN); ctx.strokeStyle = sw; } else strokeArc(pts[i - 1], pts[i], 6);
       }
     }
   }
@@ -93,7 +93,7 @@ function drawSavedRoutes(k) {
     }
   }
   const fogKeys = new Set();
-  for (const [a, b, f] of fogSegs) { const key = llKey(a) + '>' + llKey(b); fogKeys.add(key); drawFog(a, b, k, now, segSel || focus.on ? 0.3 : 1, f, fogWidthOf(key, fogUse.get(key), now)); }
+  for (const [a, b, f] of fogSegs) { const key = llKey(a) + '>' + llKey(b); fogKeys.add(key); drawFog(a, b, k, segSel || focus.on ? 0.3 : 1, f, fogWidthOf(key, fogUse.get(key), now)); }
   for (const key of fogWidths.keys()) if (!fogKeys.has(key)) fogWidths.delete(key);
   ctx.lineCap = 'round'; ctx.strokeStyle = '#5eead4';
   if (segSel) {
@@ -101,7 +101,7 @@ function drawSavedRoutes(k) {
       const v = S.routes.get(r), pts = routePts(r, v), s = routeSegs(pts).find((x) => x.key === segSel.key); if (!s) continue;
       const f = fogOf(r, v, pts).get(s.i);
       ctx.lineWidth = PINK_W / k; ctx.globalAlpha = 0.95; ctx.strokeStyle = SELECTED_ROUTE_COLOR;
-      if (f) drawFog(s.a, s.b, k, now, 4, f, fogWidths.get(s.key)?.w ?? FOG_W_MIN); else strokeArc(s.a, s.b, 6);
+      if (f) drawFog(s.a, s.b, k, 4, f, fogWidths.get(s.key)?.w ?? FOG_W_MIN); else strokeArc(s.a, s.b, 6);
       break;   // the same two places for every route that shares it: one drawing
     }
   }

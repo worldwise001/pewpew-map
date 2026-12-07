@@ -87,7 +87,7 @@ function mapKeySections(c) {
         [dot(c.kind.self), 'Home', 'Where the trace starts.'],
         [dot(c.pink), 'Hop', 'Labelled with its TTL.'],
         [dot(c.pink, { hollow: true }), 'Hollow hop', 'Location is a guess.'],
-        [line(c.pink, { w: 2 }), 'Path', 'Dashed where it is a guess.'],
+        [line(c.pink, { w: 2 }), 'Path', 'To the target.'],
         [{ t: 'fog', c: ink.fog, line: c.pink }, 'Fog', 'Hops did not reply.'],
         [{ t: 'pulse', c: ink.pulse }, 'Pulse', 'A ping reply from that hop.'],
         selected(c.pink),
