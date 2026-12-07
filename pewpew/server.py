@@ -1,16 +1,15 @@
 #!/usr/bin/env python3
-"""pewpew — live "pew pew" network map.
+"""pewpew-map: a live map of your network traffic, served as a local web page.
 
 Sources (pick one with --source):
-  tshark  live capture on an interface (default; or a mirror/SPAN port)
+  tshark  live capture on an interface (the default)
   pcap    replay a capture file (-r FILE)
-  demo    synthetic traffic
+  demo    made-up traffic in a made-up world; needs no tshark and no network
 
-Traffic is aggregated into host/flow state, classified (application, transport,
-encryption, errors), geolocated offline from MaxMind .mmdb files, streamed to the
-browser over Server-Sent Events, and rolled up into a windowed SQLite history.
+It places remote hosts on a globe or flat map from GeoIP files (see docs/geoip.md),
+traces the routes to them, and draws the LAN. Open http://127.0.0.1:8765 once it runs.
 
-Stdlib only.  python3 server.py --help
+Guides: https://github.com/worldwise001/pewpew-map/tree/main/docs
 """
 import ipaddress
 import os

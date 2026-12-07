@@ -67,8 +67,8 @@ def build_parser(description):
     src.add_argument("--hints", action="append", default=[], metavar="PATH",
                      help="extra location hints JSON (same schema as hints.json; repeatable)")
     web = ap.add_argument_group("web")
-    web.add_argument("--port", type=int, default=8765)
-    web.add_argument("--bind", default="127.0.0.1", help="use 0.0.0.0 to view from other machines (set --auth!)")
+    web.add_argument("--port", type=int, default=8765, help="port to listen on (default 8765)")
+    web.add_argument("--bind", default="127.0.0.1", help="address to listen on (default 127.0.0.1); use 0.0.0.0 for other machines (set --auth!)")
     web.add_argument("--cdn", action="store_true",
                      help="load d3, topojson and the basemaps from jsdelivr (pinned versions, SRI-checked) instead of the "
                           "copies bundled in the package; default is bundled, so the page works offline and contacts no third party")
