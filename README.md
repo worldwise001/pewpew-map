@@ -66,15 +66,38 @@ tshark -D
 
 Then run `pewpew-map`. It captures on the interface that holds your default route. Pick another with `-i`, for example `pewpew-map -i en0`. pewpew-map runs on macOS and Linux; Windows is not supported.
 
-## Place hosts on the map
+## Get GeoIP data
 
-To place remote hosts on the map, download the free MaxMind GeoLite2 City and ASN databases and pass them in:
+pewpew-map places remote hosts with a GeoIP database, and none is bundled. Without one most hosts stay off the map. The free [DB-IP City Lite](https://db-ip.com/db/download/ip-to-city-lite) file needs no account:
 
 ```bash
-pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
+mkdir -p ~/.local/share/pewpew/geoip && cd ~/.local/share/pewpew/geoip
 ```
 
-No account? In a git clone, `uv run python scripts/fetch_geoip.py` downloads the free [DB-IP City Lite](https://db-ip.com) database (CC BY 4.0), which pewpew then finds by itself.
+```bash
+curl -fLO "https://download.db-ip.com/free/dbip-city-lite-$(date +%Y-%m).mmdb.gz" && gunzip dbip-city-lite-*.mmdb.gz
+```
+
+That is about 60 MB to download and 125 MB on disk. pewpew-map always looks in `~/.local/share/pewpew/geoip`, so start it as before and check the `geo:` line it prints:
+
+```
+geo:     DBIP-City-Lite (/home/you/.local/share/pewpew/geoip/dbip-city-lite-2026-12.mmdb; built 2026-12-01, 6 days ago; sets the place)
+```
+
+`geo:     none` means it found nothing.
+
+- **A 404 from curl.** DB-IP publishes one file a month. In the first days of a month, put last month in the name (for example `dbip-city-lite-2026-11.mmdb.gz`).
+- **Each month.** Run the two commands again. pewpew-map loads only the newest `dbip-city-lite-*.mmdb`, so you can delete the older ones.
+- **In a git clone.** `uv run python scripts/fetch_geoip.py` does the same download and checks the file.
+- **Licence.** DB-IP City Lite is CC BY 4.0. If you publish a map or screenshot made with it, credit [IP Geolocation by DB-IP](https://db-ip.com).
+
+MaxMind GeoLite2 (free account) is the database pewpew-map is tested against, and its ASN file adds the network owner. Put `GeoLite2-City.mmdb` and `GeoLite2-ASN.mmdb` in the same folder, or pass a file from anywhere:
+
+```bash
+pewpew-map --mmdb /path/to/GeoLite2-City.mmdb --mmdb /path/to/GeoLite2-ASN.mmdb
+```
+
+[GeoIP databases](https://github.com/worldwise001/pewpew-map/blob/main/docs/geoip.md) has the other sources, the other folders pewpew-map searches, and how several databases combine.
 
 pewpew-map can also replay a pcap file. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).
 
