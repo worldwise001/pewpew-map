@@ -92,14 +92,27 @@ The laptop icon in the view toggle, or the `m` key, opens a view with no map: nu
 
 Each block can be hidden under Settings, in the This machine section, and the choice is remembered. It reads the data the page already has: this machine's host detail, the Health counters and, with `--apps`, the programs behind the busiest peers.
 
+### Trace tool
+
+The magnifying-glass button in the top bar, the `e` key, or the Trace a host or IP action in the settings page (View) opens a view of its own over the globe, or over the flat map if that is the one in use. It is not the live traffic scene: no hosts, links or packets are drawn.
+
+- **Run one.** Type a host name or an IP address and press Run. A pasted URL or `host:port` is cut down to its host. A name is resolved on the server, and the first address is used and shown.
+- **What you see.** The traceroute is drawn hop by hop in the style of saved routes: a node per hop with its TTL, fog where hops did not answer, hollow dots for GeoIP guesses. A left panel holds the live hop table (TTL, router, network, place with its source, round-trip time, `no reply` rows) and a summary: hops answered of the total, the last reply's round trip, whether the target replied, the countries and networks crossed in order, and where the trace went blind.
+- **Controls.** Cancel stops a run and Run again repeats it. A Recent list keeps up to 8 targets, one per target, in memory only, and it is gone on reload.
+- **Hops.** Click a hop's dot or its row for the ordinary hop panel on the right. `Esc` once that panel is closed, or the close button, returns to the view you came from.
+- **Limits.** Only public addresses are traced. A private, loopback, link-local, multicast, CGNAT, reserved or documentation target is refused with a message that says which. Two traces run at once, one starts per 2 seconds, and 30 an hour.
+- **Where the data lives.** A custom trace is kept in memory only (the last 16 finished runs). It is never written to the traces table, so it cannot reach the map's routes, the automatic trace queue, the hosts list or the statistics. Hops are placed like saved routes, with the same pewpath placement and per-hop GeoIP lookups.
+
+`POST /api/trace` with `{"target": "..."}` starts one, and `{"cancel": "<ip>"}` stops a run. It needs the `X-Pewpew` header and a same-origin `Origin`. `GET /api/trace/custom?ip=` reads a run.
+
 ## Settings page and top bar
 
 **The top bar** is one row at every width, and holds, left to right:
 
-- the brand and a three-part view toggle: Home (LAN), This machine (a laptop icon, in the middle) and Internet (globe). Tooltips show the keys;
+- the brand and a three-part view toggle: This machine (a laptop icon), Home (LAN) and Internet (globe). Tooltips show the keys;
 - the search box ([Search](#search));
 - the stats: packets per second, bits per second and hosts;
-- the live status, the pause button and the gear.
+- the live status, the Trace button (a magnifying glass), the pause button and the gear.
 
 When the window narrows, the search box shrinks first. The hosts stat, then the other stats, then the button labels, then the brand drop out in turn, and below 880 px the bar wraps with the search on its own row. Pause stays on the bar because it is an action for while you watch, not a display option.
 

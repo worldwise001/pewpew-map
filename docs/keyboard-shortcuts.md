@@ -15,6 +15,7 @@ Every key works on the map page when no text box has focus. The same list is und
 | `n` | Cables and IXPs overlay |
 | `b` | Seen links overlay |
 | `t` | Busy routes overlay |
+| `e` | Open the Trace tool: trace a host or IP you type |
 | `u` | List the hosts with no known place |
 | `l` | Locate me: ask the browser where this computer is and use it as home |
 | `r` | Route lines: draw saved traceroutes and send packets along them |

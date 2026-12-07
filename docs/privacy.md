@@ -164,6 +164,8 @@ pewpew runs a traceroute when you click a host. It also traces in the background
 - one per /24 (IPv6 /48) per refresh interval (`--trace-refresh`, an hour by default), or one per address for datacenter providers, who sell small blocks to different customers
 - with a pause between starts (1.5 s, 0.5 s during the burst)
 
+The Trace tool ([features](features.md#trace-tool)) runs a traceroute to an address or name that you type, which can be any public host, not only one you already talk to. A name is resolved by the server. Only public addresses are accepted, at most 2 run at once, one starts per 2 seconds and 30 an hour. The run and its hops stay in memory (the last 16) and never reach the SQLite file, the automatic queue or the statistics.
+
 `--auto-trace 0` turns the background part off. The Traceroute queue action in the settings page (Data) shows the queue.
 
 pewpew leaves its own probes, and the replies from hop routers, out of the map and totals.
@@ -218,7 +220,7 @@ This is about the page only. The server's own lookups (cable data, RDAP, Peering
 
 ## Request safety
 
-Endpoints that trigger lookups need an `X-Pewpew: 1` header, so another website open in your browser can't make pewpew send requests.
+Endpoints that trigger lookups need an `X-Pewpew: 1` header, so another website open in your browser can't make pewpew send requests. `POST /api/trace` also needs a same-origin `Origin`.
 
 ## Secrets
 
