@@ -71,14 +71,14 @@ function renderSegment(sel) {
   $('#panel-body').innerHTML = `<h2>${esc(A.label)} → ${esc(B.label)}<span class="tag">segment</span></h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
     <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
     <h3>Ends</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>
-    <h3>Time and distance</h3><dl class="kv">
+    <h3>RTT & distance</h3><dl class="kv">
       <dt>reply time</dt><dd>${st.n ? `${esc(ms(last))} ms last run (B minus A)<div class="note">over ${st.n} stored run${st.n === 1 ? '' : 's'}: min ${esc(ms(st.min))}, median ${esc(ms(st.median))}, max ${esc(ms(st.max))} ms</div>` : loading ? '<span class="note">loading the stored runs…</span>' : '<span class="note">no stored run has a reply from both ends</span>'}</dd>
       <dt>distance</dt><dd>${esc(Math.round(km).toLocaleString())} km, so at least ${esc(ms(fl.floorMs))} ms there and back through fibre</dd></dl>
     ${fl.verdict === 'implausible' ? `<div class="note guess">The time difference (${esc(ms(fl.deltaMs))} ms) is less than light through fibre needs for this distance. Reply times include the router's own delay and the way back can differ, so look at the two ends: one of them may be placed wrongly.</div>` : ''}
     ${fog ? `<div class="note guess">This stretch bridges hops that did not reply: ${esc(fog.how)}.${fog.n != null ? ` ${fog.n} hop${fog.n === 1 ? '' : 's'} ${/about|~/.test(fog.how) ? 'estimated' : 'missing'}.` : ''}</div>` : ''}
-    <h3>Networks it crosses</h3>${nets.size ? `<div class="chips">${[...nets].map(([a, n]) => `<span class="chip">${asnLinkHtml(a, n.split(' - ').pop(), esc, hashHue)}</span>`).join('')}</div>` : '<div class="note">no network is known for either end</div>'}
-    <h3>Routes that share it (${routes.length})</h3><div class="note">newest trace first; click one for its route</div><table class="hops">${routeRowsHtml}</table>${routes.length > 50 ? `<div class="note">showing the first 50 of ${routes.length}</div>` : ''}
-    <h3>Traffic over it</h3><dl class="kv"><dt>destinations</dt><dd>${dests.length} behind it${rateText(sum.pps, sum.bps) ? ` · ${esc(rateText(sum.pps, sum.bps))} now` : ''}</dd>
+    <h3>ASNs</h3>${nets.size ? `<div class="chips">${[...nets].map(([a, n]) => `<span class="chip">${asnLinkHtml(a, n.split(' - ').pop(), esc, hashHue)}</span>`).join('')}</div>` : '<div class="note">no network is known for either end</div>'}
+    <h3>Routes (${routes.length})</h3><div class="note">newest trace first; click one for its route</div><table class="hops">${routeRowsHtml}</table>${routes.length > 50 ? `<div class="note">showing the first 50 of ${routes.length}</div>` : ''}
+    <h3>Traffic</h3><dl class="kv"><dt>destinations</dt><dd>${dests.length} behind it${rateText(sum.pps, sum.bps) ? ` · ${esc(rateText(sum.pps, sum.bps))} now` : ''}</dd>
       <dt>packets</dt><dd>↑ ${sent.toLocaleString()} sent, ↓ ${recv.toLocaleString()} received (their hosts, since this page opened)</dd></dl>
     <h3>Last seen</h3><div class="note">${traceAt ? `traced ${esc(agoShort(now - traceAt))}` : 'never traced'}${seenAt ? ` · traffic to a host behind it ${esc(agoShort((performance.now() - seenAt) / 1000))}` : ''}</div>`;
   $('#panel').scrollTop = scroll;
