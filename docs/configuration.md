@@ -46,9 +46,10 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 |---|---|
 | `--mmdb PATH` | a GeoLite2 City or ASN `.mmdb` file (repeatable; see [GeoIP files](#geoip-files)) |
 | `--ipinfo-vote-only` | an IPinfo `.mmdb` is one more vote in the order given, instead of going first and setting the place (see [GeoIP databases](geoip.md#where-to-put-the-files)) |
-| `--ipinfo-api` | ask the IPinfo API about hosts no database places at city level. Sends their public IP addresses to ipinfo.io, so it is off by default. Needs the token in the environment (see [IPinfo API](geoip.md#ipinfo-api-opt-in)). Never with `--demo` or `--offline` |
+| `--no-ipinfo` | don't use the IPinfo API even when a token is in the environment. The API is otherwise on whenever there is a token, and sends the public addresses of hosts and hop routers to ipinfo.io (see [IPinfo API](geoip.md#ipinfo-api-on-with-a-token)). Never with `--demo` or `--offline` |
 | `--ipinfo-token-env NAME` | the environment variable that holds the IPinfo token (default `IPINFO_TOKEN`). The token is never a flag |
-| `--ipinfo-daily-cap N` | most IPinfo API requests a day (default 2000) |
+| `--ipinfo-monthly-limit N` | the IPinfo plan's requests a month (default 150000). pewpew stops at 95% and spreads the rest over the month |
+| `--ipinfo-ttl DUR` | how long an IPinfo answer is trusted before it is asked again (default `30d`) |
 | `--hints PATH` | extra location hints in the [pewpath hints format](https://github.com/worldwise001/pewpath/blob/main/docs/hints-format.md) (repeatable; see [your own hints](locations.md#your-own-hints)) |
 | `--ping-hosts` | opt in to one ping per remote host per day, to rule out places a ping time makes impossible. Never with `--demo` or `--offline` (see [privacy](privacy.md#active-ping-opt-in)) |
 
@@ -115,7 +116,7 @@ Setup: [MikroTik](mikrotik.md).
 | `PEWPEW_DB` | SQLite path, instead of `--db` |
 | `PEWPEW_MMDB`, `PEWPEW_GEOIP_DIR` | GeoIP files, or a directory that holds them, instead of `--mmdb` |
 | `PEWPEW_MIKROTIK`, `PEWPEW_MIKROTIK_PASSWORD` | RouterOS REST endpoints and the password of their user |
-| `IPINFO_TOKEN` | the IPinfo API token, only with `--ipinfo-api` (the variable name can be changed with `--ipinfo-token-env`) |
+| `IPINFO_TOKEN` | the IPinfo API token. With it set, the IPinfo API is on (the variable name can be changed with `--ipinfo-token-env`) |
 | `SHODAN_API_KEY` | the Shodan API; without it `--shodan` uses the keyless InternetDB |
 | `PEERINGDB_API_KEY` | optional; raises PeeringDB's rate limits |
 

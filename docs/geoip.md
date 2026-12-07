@@ -49,7 +49,7 @@ Notes:
 
 - **GeoLite2 is the one pewpew is built and tested against.** Start there.
 - **City plus ASN.** The City databases above give a place. For the network owner, add GeoLite2 ASN (or MaxMind's paid GeoIP2 ISP). DB-IP also publishes an ASN Lite file, but I have not checked that pewpew reads its fields.
-- **IPinfo.** pewpew reads IPinfo's MMDB files: `ipinfo_location.mmdb` is a City source and `ipinfo_asn.mmdb` fills the ASN slot. IPinfo's privacy files are skipped. IPinfo does not publish the type string inside its MMDB files, so pewpew recognises one by `ipinfo` in its type or file name, or else by the shape of its first record. IPinfo Lite has no city, so it places hosts at country level only. There is also an IPinfo API option that sends addresses to a third party: see [IPinfo API](#ipinfo-api-opt-in).
+- **IPinfo.** pewpew reads IPinfo's MMDB files: `ipinfo_location.mmdb` is a City source and `ipinfo_asn.mmdb` fills the ASN slot. IPinfo's privacy files are skipped. IPinfo does not publish the type string inside its MMDB files, so pewpew recognises one by `ipinfo` in its type or file name, or else by the shape of its first record. IPinfo Lite has no city, so it places hosts at country level only. There is also an IPinfo API, which sends addresses to a third party when a token is set: see [IPinfo API](#ipinfo-api-on-with-a-token).
 - **Not supported:** IP2Location LITE is `.bin` or `.csv`, and pewpew reads only MMDB.
 
 ### MaxMind GeoLite2
@@ -101,22 +101,23 @@ geo:     none
 
 Then open the map. Hosts should appear in cities, and a host's panel should name its network.
 
-## IPinfo API (opt in)
+## IPinfo API (on with a token)
 
-This is the one feature that **sends the addresses of hosts you talk to to a third party** (`ipinfo.io`), so it is off by default.
+This feature **sends the addresses of hosts you talk to, and of routers on your paths, to a third party** (`ipinfo.io`). It is on whenever an IPinfo token is in the environment, and off otherwise. Without a token nothing is sent.
 
 ```bash
-export IPINFO_TOKEN=YOUR_TOKEN
-pewpew-map --ipinfo-api
+IPINFO_TOKEN=YOUR_TOKEN pewpew-map --apps --mmdb /path/to/GeoLite2-City.mmdb
 ```
 
-- **Token.** It comes only from the environment. `--ipinfo-token-env NAME` changes the variable name (default `IPINFO_TOKEN`). The token is never an option, and pewpew never logs it, stores it or puts it in a URL: it goes in an `Authorization` header.
-- **Which hosts.** Only hosts that no hint, cloud range, CDN or anycast range, or database city places, and only public unicast addresses. Private, loopback, link-local, multicast and CGNAT addresses, this machine, the gateway and your WAN address are never sent.
-- **What is sent.** Only the IP address.
-- **Limits.** Answers, and "no location", are cached for 30 days in the existing SQLite file. `--ipinfo-daily-cap N` (default 2000) is a hard daily limit. Two requests run at a time. pewpew backs off on errors and on HTTP 429, and a refused token turns the feature off for that run.
-- **Startup.** pewpew prints `ipinfo api: on, sends public IPs of hosts we cannot place to ipinfo.io (at most N a day)`, and the `geo:` line lists `ipinfo api (N cached)`. It does not run with `--demo` or `--offline`.
-- **In the map.** A host placed this way shows `loc_src` `ipinfo` and an "ipinfo api" vote.
+- **Token.** It comes only from the environment: `IPINFO_TOKEN`, or the variable named by `--ipinfo-token-env`. The token is never an option, and pewpew never logs it, stores it or shows it. It goes in an `Authorization` header. `--no-ipinfo` turns the feature off even when a token is set. It never runs with `--demo` or `--offline`.
+- **What is asked.** The public address of every host and hop router pewpew places or describes, newest first. Private, loopback, link-local, multicast and CGNAT addresses, this machine, the gateway and your WAN address are never sent. Only the IP address is sent.
+- **Cache.** Answers live in their own file, `ipinfo-cache.sqlite`, next to the main database, so history pruning and the sanity check never touch it. You can copy or delete it freely. Git ignores it. It holds one row per address, or per covering prefix when a response states a network (the standard `/json` response does not, so it is usually per address). The whole response is stored, and "no location" answers too. `--ipinfo-ttl DUR` (default `30d`) says how long an answer is trusted.
+- **Budget.** `--ipinfo-monthly-limit N` (default 150000, the plan size) is the number of requests a month. pewpew stops at 95% and spreads the rest over the days left in the UTC month, so one busy day cannot use up the month. A 429 pauses all requests until the next UTC month, and pewpew remembers that across restarts. The map keeps working from the cache and the local databases.
+- **Counter.** At startup pewpew prints `ipinfo api: on, sends public IPs of hosts and hop routers to ipinfo.io`, then `ipinfo api: N of 150,000 requests this month, M cached`. That line repeats at every 5% step. `/api/info` has an `ipinfo` object with the month, used, limit, ceiling, today, cached, queued, hit rate, paused until and off.
+- **How it counts.** The answer is one more vote, shown as `ipinfo api` in the votes. It never overrides a hint, a provider range, an anycast range or a city that a local database gives. It widens the radius when it disagrees with the place by more than 300 km. It places a host (`loc_src` `ipinfo`) only when no database names a city.
 - **Not verified.** The API path (`https://ipinfo.io/IP/json` with a `Bearer` header) has not been tested against the live service. The IPinfo API documentation I could read did not describe what it does on a 429.
+
+The IPinfo MMDB files described above are an optional extra, separate from the API.
 
 ## Updating
 
