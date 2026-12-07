@@ -135,7 +135,16 @@ function labelSpot(ip, i) {
 // Two label styles: what is active now, and the map's own background names.
 const LABEL_ON = '#e2e8f0', LABEL_BG = '#64748b';
 const CITY_FONT = '12px -apple-system, sans-serif';
+let cityBoxes = [];   // the city names drawn in the last frame, for hit testing: only a name you can see can be clicked
+// A city name at (x, y); the one under the pointer is white and underlined.
+function drawCityName(name, ll, t, x, y, w, lit) {
+  const hover = S.hoverKey === 'city:' + name;
+  cityBoxes.push({ name, ll, x, y, w });
+  ctx.fillStyle = hover ? '#fff' : lit ? LABEL_ON : LABEL_BG; ctx.fillText(t, x, y);
+  if (hover) ctx.fillRect(x, y + 7, w, 1);
+}
 function drawGlobalLabels(z) {
+  cityBoxes = [];
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
@@ -198,7 +207,7 @@ function drawGlobalLabels(z) {
     const lit = isHot(lon, lat), s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
     const t = cityText(name, lit), tw = ctx.measureText(t).width;
     if (boxed(name, [lon, lat]) || x < 0 || y < 0 || x > W || y > H || (!lit && clash(x, y, tw))) continue;
-    placed.push([x, y, tw]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(t, x, y);
+    placed.push([x, y, tw]); drawCityName(name, [lon, lat], t, x, y, tw, lit);
   }
   // more city names the closer you look: pewpath's gazetteer, most important first, wherever one fits
   const n = Math.min(S.cities.length, Math.round(40 + 70 * (k - 1)));
@@ -211,10 +220,11 @@ function drawGlobalLabels(z) {
     const s = toScreen(p, z), x = s[0] + 5, y = s[1] + 7;
     const t = cityText(name, lit), tw = ctx.measureText(t).width;
     if (boxed(name, [lon, lat]) || x < 0 || y < 0 || x > W || y > H || (!lit && clash(x, y, tw))) continue;
-    placed.push([x, y, tw]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(t, x, y);
+    placed.push([x, y, tw]); drawCityName(name, [lon, lat], t, x, y, tw, lit);
   }
   if (box) {
     ctx.fillStyle = 'rgba(4,6,12,0.85)'; ctx.beginPath(); ctx.roundRect(box.x - 6, box.y - 10, box.w + 12, 20, 5); ctx.fill();
     ctx.font = '600 13px -apple-system, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(box.t, box.x, box.y);
+    cityBoxes.push({ name: city.name, ll: city.ll, x: box.x, y: box.y, w: box.w });
   }
 }

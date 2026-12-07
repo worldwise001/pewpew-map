@@ -45,6 +45,7 @@ cv.addEventListener('click', (e) => {
     return select(selfDev ? { type: 'host', ip: selfDev.primary, ips: selfDev.ips, dev: 'self' } : null);
   }
   if (hit.type === 'internet') return showHandoffs();
+  if (hit.type === 'city') return openCity(hit.name, hit.cc, hit.ll);
   if (hit.type === 'ispnode') return clickIspNode(hit.id);
   if (hit.type === 'isplink') {   // an edge of the way out: a stretch of a route (segment pane), or a cloud's route (route pane)
     const l = S.ispLinks[hit.i], ends = (n) => ({ kind: n.kind, ips: n.ips || (n.ip ? [n.ip] : []) });
@@ -143,6 +144,7 @@ cv.addEventListener('mousemove', (e) => {
     else if (n) html = `<b>${esc(n.net || n.name || n.ip)}</b>${n.unannounced ? ' <span class="ip">(unannounced)</span>' : ''}${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
       `<span class="ip">${esc(n.name)}${n.name ? ' · ' : ''}${n.as_name && !n.unannounced ? esc(n.as_name) + ' · ' : ''}${n.city ? esc(n.city) + ' · ' : ''}${ttl || 'TTL unknown'} · ${rt} · click to choose one</span>`;
   }
+  else if (hit.type === 'city') html = `<b>${esc(hit.name)}</b>`;
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Other</b> — traffic whose route never left your ISP’s routers or has no saved path; click to see where traffic leaves your ISP';
   if (hit.type === 'ispnode' && html) { const n = S.ispNodes.find((x) => x.key === hit.id), r = n && sumRates(n.dests, S.hosts), t = r && rateText(r.pps, r.bps); html += `<br><span class="ip">now: ${t ? esc(t) : 'idle'}</span>`; }

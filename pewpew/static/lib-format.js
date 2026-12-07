@@ -8,6 +8,16 @@ function dotPx(k, full) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1
 // Click radius in screen px: generous when zoomed out, where dots are points and crowd together (a click then lists
 // everything under it), settling to 9 px by k = 10. The markers keep the positions they were reported at.
 function hitPx(k) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, k)) / Math.log2(10))); return 20 - 11 * t; }
+// How near the pointer must be to a point (a dot) to pick it: a little more than hitPx, which lines are measured from, so a dot where
+// many lines meet is easy to target.
+function pointPx(k) { return hitPx(k) + 3; }
+// The first finder that finds something, in the order given: points are listed before lines, so a point under the pointer wins.
+function pickHit(...finders) { for (const f of finders) { const h = f(); if (h) return h; } return null; }
+// The drawn label under (x, y): boxes are {x (left), y (middle), w}, 12px text; the one drawn last is on top.
+function labelAt(boxes, x, y, pad = 3) {
+  for (let i = boxes.length - 1; i >= 0; i--) { const b = boxes[i]; if (x >= b.x - pad && x <= b.x + b.w + pad && Math.abs(y - b.y) <= 7 + pad) return b; }
+  return null;
+}
 // Extra marker radius in px for `packets` seen in the sliding window (decayed, see WIN_TAU in js/render-core.js): 20 packets ~ +0.7,
 // 200 ~ +2.3, 20 000 ~ +6.6, never more than 7.
 const winSize = (packets) => Math.min(7, Math.log10(1 + (packets || 0) / 20) * 2.2);
@@ -75,4 +85,4 @@ function useLoaded(load, use, failed = () => {}, what = 'loaded data', log = con
   return load.then((v) => { try { use(v); } catch (e) { log(`${what}: ${e && e.message ? e.message : e}`, e); } }, failed);
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { dotPx, hitPx, winSize, zs, dataAge, agoShort, builtAgo, ttlText, RATE_TAU, rateOf, sumRates, rateText, destPkts, pctText, shareText, useLoaded });
+if (typeof module !== 'undefined') Object.assign(module.exports, { dotPx, hitPx, pointPx, pickHit, labelAt, winSize, zs, dataAge, agoShort, builtAgo, ttlText, RATE_TAU, rateOf, sumRates, rateText, destPkts, pctText, shareText, useLoaded });

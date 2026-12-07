@@ -199,6 +199,7 @@ function hoverKey(hit) {
     case 'cluster': return 'cluster:' + hit.key;
     case 'hop': return 'hop:' + hit.key;
     case 'home': return 'home';
+    case 'city': return 'city:' + hit.name;
     case 'tracehop': return 'tracehop:' + hit.i;
     case 'ispnode': return 'n:' + hit.id;
     case 'switch': return 'n:' + hit.dev;
@@ -209,7 +210,7 @@ function hoverKey(hit) {
 // The closing line of a tooltip for a node a click opens: the same wording as 'click for this segment', only for nodes whose tooltip
 // does not already say it.
 const CLICK_OPEN_HINT = 'click to open';
-function clickHint(hit) { return hit && ['host', 'hop', 'tracehop', 'switch'].includes(hit.type) ? `<br><span class="ip">${CLICK_OPEN_HINT}</span>` : ''; }
+function clickHint(hit) { return hit && ['host', 'hop', 'tracehop', 'switch', 'city'].includes(hit.type) ? `<br><span class="ip">${CLICK_OPEN_HINT}</span>` : ''; }
 // The tooltip of a traceroute hop dot in the Trace tool: where it is, the routers at it and the TTL (the hop pane's wording).
 function traceHopTipHtml(group, ll, esc) {
   const g = (group || []).filter((h) => h && h.ip), first = g[0] || {}, ttls = g.map((h) => +h.ttl).filter(Number.isFinite);

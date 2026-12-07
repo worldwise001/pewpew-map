@@ -229,7 +229,7 @@ function drawTraceView(now) {
 cv.addEventListener('click', (e) => {
   const rt = TR.on && traceRoute(); if (!rt) return;
   const x = e.clientX, y = e.clientY;
-  let best = null, bd = 11;
+  let best = null, bd = 14;
   for (const ll of rt.path) {
     const p = pt(ll); if (!p) continue;
     const d = Math.hypot(p[0] - x, p[1] - y);
@@ -247,7 +247,7 @@ function placeTraceBar() { document.getElementById('tracebar').style.setProperty
 // The hop dot under the pointer, the only thing of the Trace tool that answers hover: {type: 'tracehop', i, ll}.
 function traceHit(mx, my) {
   const rt = traceRoute(); if (!rt) return null;
-  let best = null, bd = 11;
+  let best = null, bd = 14;
   rt.path.forEach((ll, i) => { const p = pt(ll); if (!p) return; const d = Math.hypot(p[0] - mx, p[1] - my); if (d < bd) { bd = d; best = { type: 'tracehop', i, ll }; } });
   return best;
 }

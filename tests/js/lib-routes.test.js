@@ -319,3 +319,19 @@ test('segmentTraffic: the Traffic rows, with a rate only when there is one', () 
   assert.equal(segmentTraffic(2, '', 5, 5, '4m ago').destinations, '2 via this segment · last packet 4m ago');
   assert.equal(segmentTraffic(2, '1 pkt/s', 5, 5, 'just now').destinations, '2 via this segment · 1 pkt/s now');
 });
+
+test('a point under the pointer wins over a line: pickHit takes the finders in order', () => {
+  const { pickHit, pointPx, hitPx, labelAt, hoverKey } = require('../../pewpew/static/lib.js');
+  const point = { type: 'host' }, line = { type: 'route' };
+  let asked = false;
+  assert.equal(pickHit(() => point, () => { asked = true; return line; }), point);
+  assert.equal(asked, false);   // a line is not even searched
+  assert.equal(pickHit(() => null, () => line), line);
+  assert.equal(pickHit(() => null), null);
+  for (const k of [1, 4, 40]) assert.ok(pointPx(k) > Math.max(7, hitPx(k) * 0.6));   // dots reach further than route lines
+  const boxes = [{ x: 10, y: 50, w: 40, name: 'under' }, { x: 30, y: 52, w: 40, name: 'top' }];
+  assert.equal(labelAt(boxes, 40, 51).name, 'top');
+  assert.equal(labelAt(boxes, 12, 50).name, 'under');
+  assert.equal(labelAt(boxes, 40, 80), null);
+  assert.equal(hoverKey({ type: 'city', name: 'Chicago' }), 'city:Chicago');
+});

@@ -299,7 +299,7 @@ Right after you open the page, with many traces queued, a dismissible note at th
 
 Saved routes (the `r` key, on by default) can be hovered and clicked on the globe and the flat map. Dots, hop dots and infrastructure win over a line under the pointer.
 
-A node you can click (a host or cluster dot, a hop dot, home, a Trace hop, a Home-graph node) shows a white ring with a soft halo while the pointer is on it, the cursor becomes a pointer, and its tooltip ends with `click to open` (or its own `click to ...` line). Lines and cables get the pointer and a tooltip but no ring.
+A node you can click (a host or cluster dot, a hop dot, home, a Trace hop, a Home-graph node) shows a white ring with a soft halo while the pointer is on it, the cursor becomes a pointer, and its tooltip ends with `click to open` (or its own `click to ...` line). A city name on the map can be clicked too (it opens the city pane); under the pointer it is white and underlined instead of ringed. A point or city name under the pointer always wins over the lines there, for hover and click, and its hit area is a little larger than a line's. Lines and cables get the pointer and a tooltip but no ring.
 
 The **selected** node (host, hop, spot, home, Home-graph node or switch) has a turning dashed ring in the pink of the selected route, on the globe, the flat map and the Home graph. It stays still when the system asks for reduced motion.
 

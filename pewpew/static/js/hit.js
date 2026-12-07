@@ -7,7 +7,7 @@ function nodesAt(mx, my) {
   if (sceneKey() === 'home') return out;
   const z = sceneKey() === 'flat' ? S.zt.flat : null;
   const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
-  const tol = hitPx(z ? z.k : 1) / (z ? z.k : 1), cut = idleCut();
+  const tol = pointPx(z ? z.k : 1) / (z ? z.k : 1), cut = idleCut();
   for (const h of S.hosts.values()) {
     if (!visibleRemote(h, cut)) continue;
     const p = pt(h.ll);
@@ -77,13 +77,35 @@ function routeTip(ip, n, fog, seg) {
     `<span class="ip">${(v.hops || []).length} hops · ${routers.size} router${routers.size === 1 ? '' : 's'} · ${inward ? 'inbound' : 'outbound'}` +
     `${v.at ? ' · traced ' + esc(agoShort(Date.now() / 1000 - v.at)) : ''}</span>${seg ? '<br><span class="ip">click for this segment</span>' : n > 1 ? '<br><span class="ip">click to list them</span>' : ''}`;
 }
+// A city name on the map: the country code comes from the city list.
+function cityHit(mx, my) {
+  const b = labelAt(cityBoxes, mx, my);
+  if (!b) return null;
+  const row = S.cities.find((c) => c[0] === b.name && Math.abs(c[1] - b.ll[0]) < 0.7 && Math.abs(c[2] - b.ll[1]) < 0.7);
+  return { type: 'city', name: b.name, ll: b.ll, cc: row?.[5] };
+}
+// The live host-to-home arc under a world point.
+function flowHit(wx, wy, k) {
+  let bl = null, bd = 5 / k;
+  for (const l of S.links.values()) {
+    if (l.act < 0.05) continue;
+    const r = linkVisible(l); if (!r) continue;
+    let prev = null;
+    for (let i = 0; i <= 16; i++) {
+      const p = arcPoint(S.home, r.ll, i / 16);
+      if (prev && p[2] && prev[2]) { const d = segDist(wx, wy, prev[0], prev[1], p[0], p[1]); if (d < bd) { bd = d; bl = l; } }
+      prev = p;
+    }
+  }
+  return bl ? { type: 'flow', a: bl.a, b: bl.b } : null;
+}
 function hitTest(mx, my) {
   if (typeof TR !== 'undefined' && TR.on) return traceHit(mx, my);   // the live layers are not drawn in the Trace tool: nothing of theirs answers
   const scene = sceneKey();
   if (scene !== 'home') {
     const z = scene === 'flat' ? S.zt.flat : null;
     const [wx, wy] = z ? z.invert([mx, my]) : [mx, my];
-    const k = z ? z.k : 1, tol = hitPx(k) / k;
+    const k = z ? z.k : 1, tol = pointPx(k) / k;
     const hp = pt(S.home), homeD = hp ? Math.hypot(wx - hp[0], wy - hp[1]) : Infinity;
     let best = null, bd = tol;
     const cut = idleCut();
@@ -108,25 +130,12 @@ function hitTest(mx, my) {
       }
       if (bh) return { type: 'hop', key: bh.key };
     }
-    const ih = infraHit(wx, wy, tol * 0.8, z ? k : S.gz);
-    if (ih) return ih;
-    const rh = routeHit(wx, wy, Math.max(7, hitPx(k) * 0.6) / k);
-    if (rh) return rh;
-    let bl = null; bd = 5 / k;
-    for (const l of S.links.values()) {
-      if (l.act < 0.05) continue;
-      const r = linkVisible(l); if (!r) continue;
-      let prev = null;
-      for (let i = 0; i <= 16; i++) {
-        const p = arcPoint(S.home, r.ll, i / 16);
-        if (prev && p[2] && prev[2]) { const d = segDist(wx, wy, prev[0], prev[1], p[0], p[1]); if (d < bd) { bd = d; bl = l; } }
-        prev = p;
-      }
-    }
-    return bl ? { type: 'flow', a: bl.a, b: bl.b } : backboneHit(wx, wy, 5 / k);
+    // points (exchanges, facilities, landings, city names) before every line
+    return pickHit(() => infraHit(wx, wy, tol * 0.8, z ? k : S.gz), () => cityHit(mx, my),
+      () => routeHit(wx, wy, Math.max(7, hitPx(k) * 0.6) / k), () => flowHit(wx, wy, k), () => backboneHit(wx, wy, 5 / k));
   }
   const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
-  let best = null, bd = 20 / Math.max(1, z.k) + 6;
+  let best = null, bd = 20 / Math.max(1, z.k) + 9;
   for (const d of [...S.devices.values(), ...legacyNet(), ...S.ispNodes]) {
     const dd = Math.hypot(wx - d.x, wy - d.y);
     if (dd < bd) { bd = dd; best = d; }

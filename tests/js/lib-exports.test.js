@@ -17,12 +17,12 @@ fogSpan fogUsageWidth foldTail geoConfNote geoSourceHtml geoSourceInfo geoSpread
 geoVoteRows geoVotesNote greatCircleMid groupByAsn groupRouters handoffEvidence handoffKind healthChip healthHtml healthPps
 healthRows healthSpark healthTone hideHops hitPx homeQuery hopDotIsGuess hopDotNote hopIsGuess hopIxsOf hopMethodTag
 hopMethodTip hopProbable hopSourceBadge hopWhere hopWhereHtml hopsAbout hoverKey ipRank ipToBig isDrawable isPlaced ispEdgeTarget ispLayers
-ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath landingCables
+ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath labelAt landingCables
 landingNote landingRadius landingUrl landingVisible lastHopOf latencyText layerKey layersFromJson layersOpen
 layersToJson legendShown lerpRot linkPull liveHitAllowed loadingBanner locSource macChange makerHtml makerNote
 mergeSeries nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary orderBadges orgClusters orgOf packetPath
-paneHeaderHtml paneHeaderParts panelHtml parseAsnQuery parseIpQuery parseSearch pctText peerNetworks pingSummary
-pingText placeLinkHtml placeMembers placeOrder placeQuery placeRoutes placeTip portChips protoBadges protoBreakdown protoCategory protoColor protoName
+paneHeaderHtml paneHeaderParts panelHtml parseAsnQuery parseIpQuery parseSearch pctText peerNetworks pickHit pingSummary
+pingText placeLinkHtml placeMembers placeOrder placeQuery placeRoutes placeTip pointPx portChips protoBadges protoBreakdown protoCategory protoColor protoName
 protoNames protoSplit ratchetMax rateBetween rateOf rateText ringPush routeFog routeGroupAt routeGroups routeHops
 routeHostOk routeInk routeRows routeSegs routeTree routesNear runDiff runRtt runStats searchCities searchGroups sectionOpen
 seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes segmentTraffic setSectionOpen shareSplit shareText sharedStretch
