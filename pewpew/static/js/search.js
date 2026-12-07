@@ -107,15 +107,7 @@ const routesCrossing = (pred) => [...S.routes].filter(([, v]) => (v.hops || []).
 function pickSearch(e) {
   searchBox.list.hidden = true; searchBox.input.blur();
   if (e.kind === 'host') { selectIp(e.ip); showAt(e.ip); return; }
-  if (e.kind === 'asn') {
-    const ips = new Set([...e.dests, ...e.hosts]);
-    const hosts = [...e.hosts].map((ip) => S.hosts.get(ip)).filter(Boolean).sort((a, b) => (b.seen || 0) - (a.seen || 0));
-    const extra = () => hosts.length ? `<h3>Hosts in AS${esc(e.asn)} (${hosts.length})</h3><table class="hops">${hosts.slice(0, 50).map((h) =>
-      `<tr class="go" data-node="${esc(h.ip)}"><td>${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}</td></tr>`).join('')}</table>` : '';
-    openRoutes('asn:' + e.asn, [...ips], e.label, extra);
-    if (S.view === 'home') showAt(null, e.asn);
-    return;
-  }
+  if (e.kind === 'asn') { openAsn(e.asn); if (S.view === 'home') showAt(null, e.asn); return; }   // its own pane: hosts, routes, routers, cities
   if (e.via) { openRoutes('via:' + e.ip, [...e.dests], 'Routes through ' + e.ip + (e.names[0] ? ' (' + e.names[0] + ')' : '')); showAt(null, e.asn); return; }
   openNode(e.ip); showAt(e.ip);   // a destination's saved route: its page and trace, as a click in the route chooser does
 }

@@ -18,7 +18,7 @@ function showHop(key) {
         cls: 'go', attrs: ` data-node="${esc(r.ip)}" title="click for the traffic through this router"`,
         cells: [esc(r.ttl ?? ''),
           `${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}`,
-          `${r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}" style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : ''}${esc(r.as_name || '')}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
+          `${asnLinkHtml(r.asn, r.as_name, esc, hashHue)}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
           r.rtt != null ? esc(r.rtt.toFixed(2)) + ' ms' : ''] })) } },
       { note: 'Click a router for the traffic through it, or a network for its details.' },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },

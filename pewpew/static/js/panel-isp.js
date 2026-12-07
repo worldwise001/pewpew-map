@@ -93,4 +93,4 @@ function renderHandoffs() {
     '<div style="margin-top:14px"><button data-act2="globe" class="tog">🌐 Show on the globe</button></div>';
   $('#panel').scrollTop = scroll;
 }
-const rerenderPanel = () => (S.sel?.type === 'handoffs' ? renderHandoffs() : S.sel && refreshPanel());
+const rerenderPanel = () => (S.sel?.type === 'handoffs' ? renderHandoffs() : S.sel?.type === 'asn' ? renderAsn(S.sel) : S.sel && refreshPanel());
