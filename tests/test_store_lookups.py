@@ -207,6 +207,72 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(new["city"], "Montreal")                    # the shared answer is not written to
         self.assertEqual(self.store.last_trace("198.51.100.78")["hops"][0]["geo"]["lat"], 56.0)   # reading rewrites nothing
 
+    def bell_trace(self, dst, **hop):
+        ott = {"lat": 45.34, "lon": -75.58, "radius": 100, "cc": "CA", "city": "Ottawa"}
+        tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
+        hops = [{"ttl": 1, "ip": "198.51.100.1", "name": "", "rtt": 0.6, "private": False, "asn": 64500, "geo": dict(tor), "geo_src": "geoip"},
+                {"ttl": 4, "ip": "93.184.216.1", "name": "", "rtt": 2.0, "private": False, "asn": 577, "geo": dict(tor), "geo_src": "geoip"},
+                {"ttl": 5, "ip": "93.184.216.2", "name": "", "rtt": 4.6, "private": False, "asn": 577, "geo": dict(ott), "geo_src": "geoip", **hop}]
+        self.store.save_trace({"ip": dst, "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+
+    def test_the_chain_and_full_path_follow_the_placed_hop_not_its_geoip_record(self):
+        # pewpath put the third hop "at the best prior hop" (no listed site in ping range); its stored GeoIP record says Ottawa
+        self.bell_trace("198.51.100.90")
+        real = lookups.pewpath.place_path
+
+        def placed(hops, **kw):
+            out = real(hops, **kw)
+            for h in out["hops"]:
+                if h["ip"] == "93.184.216.2":
+                    h["place"] = {"value": {"via": "traceroute", "at": [-79.38, 43.65], "city": None, "cc": None},
+                                  "confidence": "low", "how": ["no known site within ping range", "placed at best prior hop"]}
+            return out
+        with mock.patch.object(lookups.pewpath, "place_path", side_effect=placed):
+            r = self.lk.routes(origin=(43.65, -79.38))["198.51.100.90"]
+        self.assertEqual([c.get("city") for c in r["chain"]], ["Toronto", "Toronto", "Toronto"])   # the previous hop's city, not Ottawa
+        self.assertNotIn([-75.58, 45.34], r["full"])
+        self.assertEqual({tuple(p) for p in r["full"]}, {(-79.38, 43.65)})
+
+    def test_a_geo_radius_that_is_not_a_number_does_not_stop_a_trace_being_placed(self):
+        # a fix from a source that gives no radius used to carry "" and pewpath compared it with a number
+        self.bell_trace("198.51.100.93")
+        hops = self.store.last_trace("198.51.100.93")["hops"]
+        for h in hops:
+            h["geo"]["radius"] = ""
+            h["geo"]["geo_votes"] = [{"lat": h["geo"]["lat"], "lon": h["geo"]["lon"], "radius": "", "weight": 2.0, "kind": "live", "chosen": True}]
+        out = self.lk._replace(hops)
+        self.assertEqual(len(out["hops"]), 3)
+        self.assertIsNotNone(out["path"])
+
+    def test_a_hop_pewpath_calls_unplaced_has_no_city_and_no_point(self):
+        self.bell_trace("198.51.100.91")
+        real = lookups.pewpath.place_path
+
+        def placed(hops, **kw):
+            out = real(hops, **kw)
+            for h in out["hops"]:
+                if h["ip"] == "93.184.216.2":
+                    h["place"] = {"value": {"via": "unplaced", "at": None, "city": None, "cc": "CA"}, "confidence": "low", "how": ["x"]}
+            return out
+        with mock.patch.object(lookups.pewpath, "place_path", side_effect=placed):
+            r = self.lk.routes()["198.51.100.91"]
+        self.assertNotIn("city", r["chain"][2])
+        self.assertEqual(r["chain"][2]["cc"], "CA")
+        self.assertNotIn([-75.58, 45.34], r["full"])
+
+    def test_a_saved_trace_through_bell_with_home_in_toronto_draws_no_ottawa_point(self):
+        """Needs a pewpath with the `sites` hint (Bell's interconnect cities)."""
+        hints = lookups.pewpath.load([])
+        if not getattr(hints, "sites", None):
+            self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
+        lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, hints=hints)
+        self.bell_trace("198.51.100.92")
+        r = lk.routes(origin=(43.65, -79.38))["198.51.100.92"]
+        self.assertNotIn([-75.58, 45.34], r["full"])                       # pewpew's own line follows the placement
+        self.assertEqual([c.get("city") for c in r["chain"]][-1], "Toronto")
+        self.assertNotIn([-75.58, 45.34], r["path"])                # nor does the path pewpath drew, re-drawn from the placement
+        self.assertEqual(len(self.lk.trace("198.51.100.92")["hops"]), 3)
+
     def test_one_trace_pewpath_cannot_place_does_not_stop_the_others(self):
         import io
         from contextlib import redirect_stderr

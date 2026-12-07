@@ -133,7 +133,7 @@ class MMDBTest(unittest.TestCase):
         compat = {"Lat": 1.5, "Lng": "2.5", "Country": "XL", "Country_name": "Exampleland", "City": "Town", "Geoname_id": "1"}
         g = Geo(MMDB(self.ipinfo("ipinfo_compat.mmdb", compat))).lookup("203.0.113.1")
         self.assertEqual((g["lat"], g["lon"], g["cc"], g["country"], g["city"]), (1.5, 2.5, "XL", "Exampleland", "Town"))
-        self.assertEqual(g["radius"], "")                                  # no radius field: nothing invented
+        self.assertIsNone(g["radius"])                                 # no radius field: nothing invented, and no string for pewpath to compare
         nested = {"geo": {"latitude": 3.0, "longitude": 4.0, "country_code": "XL", "radius": 7}}
         g = Geo(MMDB(self.ipinfo("ipinfo_nested.mmdb", nested))).lookup("203.0.113.1")
         self.assertEqual((g["lat"], g["radius"]), (3.0, 7))

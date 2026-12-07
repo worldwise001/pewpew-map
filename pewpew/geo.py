@@ -518,7 +518,7 @@ class Geo:
                               "name": "IPinfo database" if db.flavour == "ipinfo" else db.db_type or os.path.basename(db.path),
                               "label": source_label("mmdb", os.path.splitext(os.path.basename(db.path))[0], age), "age": age,
                               "weight": source_weight("mmdb", age), "lat": loc.get("latitude"), "lon": loc.get("longitude"),
-                              "radius": loc.get("accuracy_radius", ""), "c": c, "city": (r.get("city") or {}).get("names", {}).get("en")})
+                              "radius": loc.get("accuracy_radius"), "c": c, "city": (r.get("city") or {}).get("names", {}).get("en")})
             if self.api:
                 ans = self.api.answer(ip)   # a cached answer now; otherwise it is asked for, and the host placed again
                 loc = ((ans or {}).get("rec") or {}).get("location")
@@ -528,7 +528,7 @@ class Geo:
                     cands.append({"kind": "api", "i": len(self.cities), "src": "ipinfo api", "name": "IPinfo API",
                                   "label": source_label("api", "", age),
                                   "age": age, "weight": source_weight("api", age, self.api.ttl), "lat": loc["latitude"],
-                                  "lon": loc["longitude"], "radius": loc.get("accuracy_radius", ""), "c": rec.get("country") or {},
+                                  "lon": loc["longitude"], "radius": loc.get("accuracy_radius"), "c": rec.get("country") or {},
                                   "city": (rec.get("city") or {}).get("names", {}).get("en")})
             votes = []
             for c in rank_sources(cands, self.order):
@@ -609,6 +609,8 @@ class Geo:
                 g["lat"], g["lon"] = COUNTRY_CENTER[g["cc"]]
                 g["radius"] = 1000
                 g["loc_src"] = "country"
+        if "radius" in g and (isinstance(g["radius"], bool) or not isinstance(g["radius"], (int, float))):
+            g["radius"] = None   # a source that gives none ("" from a file with no accuracy): never a string where pewpath compares numbers
         rule_source(g)   # a rule, not a database, may have chosen the place
         with self.lock:
             if len(self.cache) > 20000:  # each entry is a dict: keep the cache to a few MB

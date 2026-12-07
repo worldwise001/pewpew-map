@@ -434,10 +434,43 @@ class Lookups:
         """pewpath.place_path for one trace, or None when it raises: a record the library cannot place must cost that one
         trace its re-placement (the stored placement is served), not the whole endpoint."""
         try:
-            return pewpath.place_path(hops, home=home, hints=self.hints)
+            return self._draw_placed(pewpath.place_path(hops, home=home, hints=self.hints), home)
         except Exception as e:
             self._warn("trace placement failed, serving the stored placement", e)
             return None
+
+    def _draw_placed(self, out, home):
+        """Make each hop's geo say where pewpath placed it, and draw the path from that. A hop pewpath put "at the best
+        prior hop" (a network's listed sites are all out of ping range) keeps its GeoIP record, and the path was drawn
+        from the record: the line then went to the registry address (Bell's hops to Ottawa) the placement had rejected.
+        Moving only the hops whose placement and record disagree leaves every other trace as pewpath returned it."""
+        last_city = {}
+        moved = False
+        for c in out["hops"]:
+            v = ((c.get("place") or {}).get("value")) or {}
+            at, g = v.get("at"), c.get("geo") or {}
+            if at and (g.get("lat") is None or abs(g["lat"] - at[1]) > 0.05 or abs(g["lon"] - at[0]) > 0.05):
+                city = v.get("city") or (last_city.get("city") if v.get("via") == "traceroute" else None) or ""
+                c["geo"] = {"lat": at[1], "lon": at[0], "radius": 100, "city": city, "cc": v.get("cc") or last_city.get("cc") or g.get("cc", ""),
+                            "loc_src": v.get("via") or "placed"}
+                c["geo_src"] = "geoip"
+                moved = True
+            elif v.get("via") == "unplaced" and not at and g.get("lat") is not None and (g.get("radius") or 0) < 500 \
+                    and not g.get("anycast"):
+                # judged not drawable (a listed site is out of ping range and there is no earlier hop): the record stays as
+                # geo_rejected, as pewpath does for a place the reply times rule out, and the path does not draw it
+                c["geo_rejected"], c["geo"] = g, None
+                moved = True
+            cg = c.get("geo") or {}
+            if cg.get("city"):
+                last_city = {"city": cg["city"], "cc": cg.get("cc")}
+        if not moved and out.get("path"):   # a point no hop stands at any more: the path was drawn before pewpath changed a hop
+            here = [(c["geo"]["lon"], c["geo"]["lat"]) for c in out["hops"]
+                    if (c.get("geo") or {}).get("lat") is not None and ((c["geo"].get("radius") or 0) < 500)]
+            moved = any(not any(abs(p[0] - x) < 0.3 and abs(p[1] - y) < 0.3 for x, y in here) for p in out["path"]["path"])
+        if moved:
+            out["path"] = pewpath.hops.placed_path(out["hops"], self.hints, origin=(home[1], home[0]) if home else None)
+        return out
 
     def _fresh_geo(self, hops):
         """Give every public hop the location the databases and IPinfo give it now, not the one saved with the trace: a hop
@@ -446,6 +479,11 @@ class Lookups:
         fix until the answer lands (the next read places it). A lookup that finds nothing keeps what was saved.
         Replaces each hop's geo with a copy, so the shared cache entry is never written to."""
         for h in hops:
+            g = h.get("geo")
+            if g and "radius" in g and (isinstance(g["radius"], bool) or not isinstance(g["radius"], (int, float))):
+                h["geo"] = g = dict(g, radius=None)   # saved with "" by a source that gave none; pewpath compares it with numbers
+            if g and any(isinstance(v.get("radius"), str) for v in g.get("geo_votes") or ()):
+                h["geo"] = g = dict(g, geo_votes=[dict(v, radius=None) if isinstance(v.get("radius"), str) else v for v in g["geo_votes"]])
             if h.get("ip") and not h.get("private"):
                 a = valid_ip(h["ip"])
                 if a is not None and a.is_global:
@@ -491,7 +529,7 @@ class Lookups:
         """Every router that answered, in TTL order, with what the Home graph needs to name it: [{ttl, ip, name, asn, as_name,
         owner, ix, city, cc, private}]. Unlike `hops` (only the hops that could be placed on the map) it keeps the ISP's
         unannounced and unplaced routers; empty fields are left out and hops that never replied are not listed."""
-        out = []
+        out, last = [], {}
         for h in hops:
             if not h.get("ip"):
                 continue
@@ -499,12 +537,34 @@ class Lookups:
             c = {k: h[k] for k in ("ttl", "ip", "name", "asn", "as_name", "owner", "ix") if h.get(k) not in (None, "")}
             if h.get("private"):
                 c["private"] = True
-            if g.get("city"):
-                c["city"] = g["city"]
-            if g.get("cc"):
-                c["cc"] = g["cc"]
+            v = ((h.get("place") or {}).get("value")) or {}
+            if v:   # the city is the placed one: a hop put "at the previous hop" says that hop's city, not its GeoIP record's
+                if v.get("city"):
+                    city, cc = v["city"], v.get("cc")
+                elif v.get("via") == "traceroute" and v.get("at"):
+                    city, cc = last.get("city"), last.get("cc")
+                else:
+                    city, cc = None, v.get("cc")
+            else:
+                city, cc = g.get("city"), g.get("cc")
+            if city:
+                c["city"] = city
+            if cc:
+                c["cc"] = cc
+            if city:
+                last = {"city": city, "cc": cc}
             out.append(c)
         return out
+
+    @staticmethod
+    def placed_at(hop):
+        """Where pewpath put this hop: its [lon, lat], False when it judged the hop unplaced, None when the hop carries no
+        verdict (a trace not run through place_path). The verdict outranks the geo record: a hop placed "at the best prior
+        hop" because no listed site is in ping range keeps its GeoIP record, which must not draw the line."""
+        v = ((hop.get("place") or {}).get("value")) or {}
+        if not v:
+            return None
+        return v["at"] if v.get("at") else False
 
     @staticmethod
     def full_path(hops):
@@ -515,7 +575,10 @@ class Lookups:
             g = h.get("geo") or {}
             if g.get("lat") is None or (g.get("radius") or 0) >= 500 or g.get("anycast"):
                 continue
-            p = [round(g["lon"], 3), round(g["lat"], 3)]
+            at = Lookups.placed_at(h)
+            if at is False:
+                continue
+            p = [round(at[0], 3), round(at[1], 3)] if at else [round(g["lon"], 3), round(g["lat"], 3)]
             if not pts or abs(pts[-1][0] - p[0]) >= 0.01 or abs(pts[-1][1] - p[1]) >= 0.01:
                 pts.append(p)
         return pts
