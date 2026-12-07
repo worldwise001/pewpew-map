@@ -15,19 +15,19 @@ function healthSection() {
   loadHealth();
   return healthHtml(healthData, esc, (ip) => label(S.hosts.get(ip) || { ip, names: [], hostname: '' }), sectionOpen(sectMemory, 'health', true));
 }
-// Draw the last hour: errors red, warnings amber, each as a share of that minute's packets, scaled to the worst minute (at least 5%).
+// Draw the last WINDOW_MS (lib.js) on the fixed time axis, one bar per minute: errors red, warnings amber, each as a share of that
+// minute's packets, scaled to the worst minute shown (at least 5%). The right edge is now, so the bars glide left as time passes.
 function drawHealthSpark() {
   const c = $('#health-spark');
   if (!c || !healthData) return;
-  const w = c.clientWidth, h = c.clientHeight;
+  const w = c.clientWidth, h = c.clientHeight, now = Date.now();
   c.width = w * DPR; c.height = h * DPR;
   const g = c.getContext('2d'); g.scale(DPR, DPR);
-  const pts = healthSpark(healthData.self.series), max = Math.max(5, ...pts.map((p) => p.e + p.w));
-  const bw = w / Math.max(1, pts.length);
-  pts.forEach((p, i) => {
-    const he = (p.e / max) * (h - 8), hw = (p.w / max) * (h - 8);
-    g.fillStyle = '#fbbf24'; g.fillRect(i * bw, h - 3 - he - hw, Math.max(1, bw - 0.5), hw);
-    g.fillStyle = '#f87171'; g.fillRect(i * bw, h - 3 - he, Math.max(1, bw - 0.5), he);
-  });
-  g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif'; g.fillText('errors + warnings, per minute, peak ' + pctText(max, 100), 6, 12);
+  const pts = healthSpark(healthData.self.series).filter((p) => (p.t + 60) * 1000 > now - WINDOW_MS), max = Math.max(5, ...pts.map((p) => p.e + p.w));
+  for (const p of pts) {
+    const { x, width } = barSpan(p.t * 1000, 60000, now, w), he = (p.e / max) * (h - 8), hw = (p.w / max) * (h - 8), bw = Math.max(1, width - 0.5);
+    g.fillStyle = '#fbbf24'; g.fillRect(x, h - 3 - he - hw, bw, hw);
+    g.fillStyle = '#f87171'; g.fillRect(x, h - 3 - he, bw, he);
+  }
+  g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif'; g.fillText('errors + warnings, per minute, last ' + WINDOW_MS / 60000 + ' min, peak ' + pctText(max, 100), 6, 12);
 }

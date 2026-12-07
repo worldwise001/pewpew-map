@@ -2,7 +2,7 @@
 // view-machine.js: the "This machine" view: numbers and charts for this computer, no map. Data we already have: this machine's host
 // detail (/api/host: bytes in and out, protocols, encryption, busiest peers, the last minute), the Health section (panel-health.js),
 // /api/through for the programs behind the busiest peers (only with --apps), and a small ring of throughput samples kept here
-// (one every 10 s for an hour: no per-packet storage). The pure sums and scalings are in lib.js. Nothing is rebuilt wholesale: each
+// (one per stats tick for the length of the chart window: no per-packet storage). The pure sums and scalings are in lib.js. Nothing is rebuilt wholesale: each
 // block updates its own numbers, and a list is rebuilt only when its content changed, so scroll position and focus stay.
 const MM_BLOCKS = [['numbers', 'Numbers'], ['charts', 'Charts'], ['health', 'Health'], ['talkers', 'Top talkers'], ['apps', 'Top applications'],
   ['protos', 'Protocol split'], ['enc', 'Encrypted vs plain'], ['capture', 'Capture source']];
@@ -10,7 +10,7 @@ const mm = { show: store('mm', {}), detail: null, prev: null, rates: null, ring:
 const mmOn = (id) => mm.show[id] !== false;
 const mmEl = (id) => document.getElementById('mm-' + id);
 const mmNode = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const MM_RING_CAP = 3600;   // an hour of one-second ticks
+const MM_RING_CAP = WINDOW_MS / 1000 + 60;   // the window in one-second ticks, and a minute over
 
 function setMmBlock(id, on) {
   mm.show[id] = on; save('mm', mm.show);
@@ -31,7 +31,7 @@ function buildMachine() {
   const list = (id) => { const d = mmNode('div', 'mmlist'); d.id = 'mm-' + id; return d; };
   root.replaceChildren(
     card('numbers', 'Now', nums),
-    card('charts', 'Last hour', chart('spark-bps', 'throughput, per minute (starts when this page opened)'), chart('spark-pps', 'packets per second, per minute')),
+    card('charts', 'Last 15 minutes', chart('spark-bps', 'throughput, 10 s buckets (starts when this page opened)'), chart('spark-pps', 'packets per second, 10 s buckets (before this page opened: per minute)')),
     card('health', 'Health', list('health')),
     card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts by bytes with this machine; click one for its panel'), list('talkers')),
     card('apps', 'Top applications', mmNode('div', 'mmcap', 'the programs on this machine behind the busiest peers (--apps)'), list('apps')),
@@ -66,18 +66,18 @@ function mmRows(el, rows) {   // rows: [{ip, name, sub, val}]; click opens the h
   }));
   if (!rows.length) el.append(mmNode('div', 'mmcap', 'nothing yet'));
 }
-// A last-hour chart on a fixed time axis (lib.js timeX): the right edge is now, the left edge an hour ago, a point sits at its timestamp.
+// A chart on a fixed time axis (lib.js timeX): the right edge is now, the left edge WINDOW_MS ago, a point sits at its timestamp.
 // samples: [t ms, value]. The y maximum is ratcheted (up at once, down slowly) so the line does not rescale on every tick.
 function mmDraw(canvas, key, samples, color, fmt, floorMax) {
   if (!canvas) return;
   const w = canvas.clientWidth, h = canvas.clientHeight;
   if (!w || !h) return;
-  const now = Date.now(), vis = samples.filter(([t]) => t >= now - CHART_SPAN), peak = Math.max(0, ...vis.map((x) => x[1]));
+  const now = Date.now(), vis = samples.filter(([t]) => t >= now - WINDOW_MS), peak = Math.max(0, ...vis.map((x) => x[1]));
   const max = mm.ymax[key] = ratchetMax(mm.ymax[key] || 0, Math.max(peak, floorMax || 0), floorMax || 0);
   canvas.width = w * DPR; canvas.height = h * DPR;
   const g = canvas.getContext('2d'); g.scale(DPR, DPR);
   g.strokeStyle = '#1b2a45'; g.lineWidth = 1;
-  for (const f of [0.25, 0.5, 0.75]) { g.beginPath(); g.moveTo(f * w, 0); g.lineTo(f * w, h); g.stroke(); }   // 45, 30 and 15 minutes ago
+  for (const f of [1 / 3, 2 / 3]) { g.beginPath(); g.moveTo(f * w, 0); g.lineTo(f * w, h); g.stroke(); }   // 10 and 5 minutes ago
   const pts = timePoints(vis, now, w, h, max);
   if (pts.length) {
     g.beginPath(); pts.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
@@ -87,7 +87,7 @@ function mmDraw(canvas, key, samples, color, fmt, floorMax) {
   if (pts.length === 1) { g.beginPath(); g.arc(pts[0][0], pts[0][1], 2.5, 0, 7); g.fillStyle = color; g.fill(); }   // one bucket so far: a dot
   g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif';
   g.fillText(pts.length ? 'peak ' + fmt(peak) : 'collecting…', 6, 12);
-  g.textAlign = 'right'; g.fillText('now', w - 4, h - 4); g.textAlign = 'left'; g.fillText('-60 min', 4, h - 4);
+  g.textAlign = 'right'; g.fillText('now', w - 4, h - 4); g.textAlign = 'left'; g.fillText('-' + WINDOW_MS / 60000 + ' min', 4, h - 4);
 }
 const mmSelf = () => (S.info && S.info.self && S.info.self[0]) || (S.devices.get('self') || {}).primary || null;
 
@@ -104,10 +104,11 @@ function renderMachine() {
   const cut = performance.now() - 60000;
   $('#mm-talking').textContent = [...S.hosts.values()].filter((h) => isRemote(h) && h.seen > cut).length.toLocaleString();
   if (mmOn('charts')) {
-    // both charts: one mean per minute, on the same fixed hour (the packet rate comes from the server's per-minute series, so it has
-    // history from before this page opened; the throughput starts when the page did)
-    mmDraw(mmEl('spark-bps'), 'bps', bucketMeans(mm.ring.map((x) => [x[0], x[2]]), 60000), '#38bdf8', fmtBits, 1000);
-    mmDraw(mmEl('spark-pps'), 'pps', healthData ? healthData.self.series.map(([m, total]) => [m * 1000 + 30000, total / 60]) : [], '#34d399', (v) => Math.round(v) + ' pkt/s', 5);
+    // both charts: the same fixed window, one mean per 10 s bucket. The packet rate also has the server's per-minute series, which
+    // fills the part from before this page opened; the throughput starts when the page did.
+    const live = bucketMeans(mm.ring.map((x) => [x[0], x[1]])), hist = healthData ? healthData.self.series.map(([m, total]) => [m * 1000 + 30000, total / 60]) : [];
+    mmDraw(mmEl('spark-bps'), 'bps', bucketMeans(mm.ring.map((x) => [x[0], x[2]])), '#38bdf8', fmtBits, 1000);
+    mmDraw(mmEl('spark-pps'), 'pps', mergeSeries(hist, live), '#34d399', (v) => Math.round(v) + ' pkt/s', 5);
   }
   if (mmOn('health')) {
     const html = healthSection();

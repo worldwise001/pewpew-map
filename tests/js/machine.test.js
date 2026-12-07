@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, CHART_SPAN, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -91,25 +91,25 @@ test('headline numbers: both pages build them with statText and nothing else', (
   assert.doesNotMatch(vm, /#mm-(pps|bps|hosts)'\)\.textContent = (?!txt)/);   // no second formatting path in the view
 });
 
-test('timeX: a fixed hour, now at the right edge, an hour ago at the left', () => {
+test('timeX: a fixed window, now at the right edge, WINDOW_MS ago at the left', () => {
   const now = 10_000_000, w = 600;
   assert.equal(timeX(now, now, w), 600);
-  assert.equal(timeX(now - CHART_SPAN, now, w), 0);
-  assert.equal(timeX(now - CHART_SPAN / 2, now, w), 300);
+  assert.equal(timeX(now - WINDOW_MS, now, w), 0);
+  assert.equal(timeX(now - WINDOW_MS / 2, now, w), 300);
   assert.equal(timeX(now + 5000, now, w), 600);           // never right of the edge
   // a pure function of (t, now): the same sample glides left as now grows
   assert.ok(timeX(now - 1000, now + 60000, w) < timeX(now - 1000, now, w));
 });
 
-test('timePoints: only the last hour, placed by timestamp (a young session fills the right only)', () => {
-  const now = 100 * 3600_000, w = 360, h = 50;
-  const pts = timePoints([[now - 2 * CHART_SPAN, 9], [now - CHART_SPAN - 1, 9], [now - 60000, 5], [now, 10]], now, w, h, 10);
-  assert.equal(pts.length, 2);                              // the two older than an hour are dropped
-  assert.equal(pts[1][0], 360);
-  assert.ok(Math.abs(pts[0][0] - 354) < 1e-9);              // one minute = 6 px at 360 px an hour
+test('timePoints: only the window, placed by timestamp (a young session fills the right only)', () => {
+  const now = 100 * 3600_000, w = 900, h = 50;
+  const pts = timePoints([[now - 2 * WINDOW_MS, 9], [now - WINDOW_MS - 1, 9], [now - 60000, 5], [now, 10]], now, w, h, 10);
+  assert.equal(pts.length, 2);                              // the two older than the window are dropped
+  assert.equal(pts[1][0], 900);
+  assert.ok(Math.abs(pts[0][0] - 840) < 1e-9);              // one minute = 60 px at 900 px for 15 minutes
   assert.equal(pts[1][1], 2);                               // the max fills the box down to the pad
   const young = timePoints([[now - 120000, 1], [now, 1]], now, w, h, 1);
-  assert.ok(young[0][0] > 340);                             // two minutes of data: nothing on the left
+  assert.ok(young[0][0] >= 780);                             // two minutes of data: nothing on the left
   assert.deepEqual(timePoints([], now, w, h, 1), []);
 });
 
@@ -125,4 +125,23 @@ test('ratchetMax: up at once, down slowly, never below the floor', () => {
   assert.ok(down < 50 && down > 40);
   assert.equal(ratchetMax(0, 0, 5), 5);
   assert.equal(ratchetMax(6, 0, 5, 1), 5);
+});
+
+test('the window is one constant: 15 minutes, in 10 s buckets', () => {
+  assert.equal(WINDOW_MS, 15 * 60000);
+  assert.equal(CHART_BUCKET_MS, 10000);
+});
+
+test('barSpan: a minute bar on the fixed axis, clipped to the box', () => {
+  const now = 50 * 60000, w = 900;
+  assert.deepEqual(barSpan(now - 60000, 60000, now, w), { x: 840, width: 60 });
+  assert.deepEqual(barSpan(now - WINDOW_MS, 60000, now, w), { x: 0, width: 60 });
+  assert.deepEqual(barSpan(now - WINDOW_MS - 30000, 60000, now, w), { x: 0, width: 30 });   // half off the left edge
+  assert.equal(barSpan(now - WINDOW_MS - 120000, 60000, now, w).width, 0);
+});
+
+test('mergeSeries: older per-minute points fill what the finer points do not cover', () => {
+  const older = [[0, 1], [60000, 2], [120000, 3]], newer = [[125000, 9], [135000, 8]];
+  assert.deepEqual(mergeSeries(older, newer), [[0, 1], [60000, 2], [125000, 9], [135000, 8]]);
+  assert.deepEqual(mergeSeries(older, []), older);
 });

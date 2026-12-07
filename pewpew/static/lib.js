@@ -1616,7 +1616,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
   return `<details class="health" data-sect="health"${open ? ' open' : ''}>${head(healthChip(w['1h']), tone)}${sub}
     <table class="hops hl-tbl"><tr><th></th>${head3}</tr>
     <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${flows}${rows}</table>
-    ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last hour"></canvas>${top}</details>`;
+    ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last ${WINDOW_MS / 60000} minutes"></canvas>${top}</details>`;
 }
 if (typeof module !== 'undefined') module.exports = { SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
@@ -1680,24 +1680,32 @@ function statSnapshot(prev, stats, dtSec) {
 }
 // The text of the three headline figures, built once for both the bar and the This machine view (so rounding, units and grouping match).
 const statText = (snap, fmtBits) => ({ pps: Math.round(snap.pps).toLocaleString(), bps: fmtBits(snap.bps), hosts: snap.hosts.toLocaleString() });
-// A fixed time axis for the last-hour charts: x is a pure function of (t, now): now is the right edge, now - span the left edge, so the
+// A fixed time axis for the time-series charts: x is a pure function of (t, now): now is the right edge, now - WINDOW_MS the left edge, so the
 // line glides left as time passes and a young session fills only the right. Samples are [t ms, value].
-const CHART_SPAN = 3600000;
-const timeX = (t, now, w, span = CHART_SPAN) => ((Math.min(t, now) - (now - span)) / span) * w;
+// The one place the length of the time-series charts is set (This machine view, and the Health sparkline), and their bucket width.
+const WINDOW_MS = 15 * 60000, CHART_BUCKET_MS = 10000;
+const timeX = (t, now, w, span = WINDOW_MS) => ((Math.min(t, now) - (now - span)) / span) * w;
 // The samples inside the window (older ones dropped; one stamped after now is drawn at now) as [x, y] points, y scaled to max.
-function timePoints(samples, now, w, h, max, span = CHART_SPAN, pad = 2) {
+function timePoints(samples, now, w, h, max, span = WINDOW_MS, pad = 2) {
   const m = max > 0 ? max : 1;
   return (samples || []).filter(([t]) => t >= now - span).map(([t, v]) => [timeX(t, now, w, span), h - pad - (Math.max(0, v) / m) * (h - 2 * pad)]);
 }
+// A bar for the bucket that starts at t0 (width bucketMs) on the same axis: left edge and width in pixels, clipped to the box.
+function barSpan(t0, bucketMs, now, w, span = WINDOW_MS) {
+  const x0 = ((t0 - (now - span)) / span) * w, x1 = Math.min(w, x0 + (bucketMs / span) * w);
+  return { x: Math.max(0, x0), width: Math.max(0, x1 - Math.max(0, x0)) };
+}
+// Older coarse samples followed by newer fine ones, both [t, v]: the older ones that end before the first newer one starts are kept.
+const mergeSeries = (older, newer, bucketMs = CHART_BUCKET_MS) => (newer.length ? older.filter(([t]) => t < newer[0][0] - bucketMs / 2).concat(newer) : older.slice());
 // Samples [t ms, value] -> one mean per fixed bucket, stamped at the middle of the bucket (oldest first).
-function bucketMeans(samples, bucketMs = 60000) {
+function bucketMeans(samples, bucketMs = CHART_BUCKET_MS) {
   const out = new Map();
   for (const [t, v] of samples || []) { const k = Math.floor(t / bucketMs), b = out.get(k) || [0, 0]; b[0] += v; b[1]++; out.set(k, b); }
   return [...out].sort((a, b) => a[0] - b[0]).map(([k, [sum, n]]) => [k * bucketMs + bucketMs / 2, sum / n]);
 }
 // The y maximum of a chart: jumps up at once to a new peak, comes down slowly (a fraction of the gap per call), never below floor.
 const ratchetMax = (prev, peak, floor = 0, ease = 0.02) => Math.max(floor, peak >= prev ? peak : prev + (peak - prev) * ease);
-if (typeof module !== 'undefined') Object.assign(module.exports, { CHART_SPAN, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+if (typeof module !== 'undefined') Object.assign(module.exports, { WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
