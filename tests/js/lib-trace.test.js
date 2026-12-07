@@ -182,14 +182,14 @@ test('hop method: only the TCP-found hops are marked; the trace says what the TC
   assert.equal(hopMethodTag({ method: 'udp' }), '');   // the default probe is not marked
   assert.equal(hopMethodTag({}), '');   // a trace saved before the method was kept
   assert.equal(hopMethodTag(null), '');
-  assert.match(hopMethodTip({ method: 'tcp' }), /TCP-SYN/);
+  assert.match(hopMethodTip({ method: 'tcp' }), /TCP SYN/);
   assert.equal(hopMethodTip({ method: 'udp' }), '');
   assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8', method: 'tcp' }, { ttl: 2, ip: '' }]).map((r) => r.method), ['tcp', '']);
   assert.equal(traceMethodNote(null), '');
   assert.equal(traceMethodNote({ hops: [] }), '');
-  assert.match(traceMethodNote({ method: 'tcp', tcp_port: 443 }), /port 443\) got further/);
+  assert.match(traceMethodNote({ method: 'tcp', tcp_port: 443 }), /port 443\) reached further/);
   assert.match(traceMethodNote({ method: 'tcp' }), /port 443/);   // the port missing: the first one tried
-  assert.match(traceMethodNote({ tried: [{ port: 443 }, { port: 80 }] }), /port 443, 80\) were tried and got no further/);
+  assert.match(traceMethodNote({ tried: [{ port: 443 }, { port: 80 }] }), /port 443, 80\) tried, no further/);
 });
 
 test('hop count words and the suspect note: about N hops; a note only when the trace is far from the estimate', () => {
