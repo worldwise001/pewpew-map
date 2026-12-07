@@ -6,7 +6,7 @@ A guide to installing pewpew, starting it, picking a traffic source and placing 
 
 - Python 3.10 or later.
 - [pewpath](https://github.com/worldwise001/pewpath), the only dependency.
-- `tshark` (part of Wireshark), for live capture and pcap replay. The `demo` source doesn't need it.
+- `tshark` (part of Wireshark), for live capture and pcap replay. The `demo` source doesn't need it. Install commands and the capture-without-root step for macOS and Linux are in the [README](../README.md#install-tshark).
 
 ## Install
 
@@ -22,7 +22,8 @@ From a checkout, with uv. It sets up the environment, pewpath included, on first
 
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
-uv run pewpew-map --demo     # runs the command without installing it
+uv run python scripts/fetch_vendor.py   # d3 and the maps are not in git
+uv run pewpew-map --demo                # runs the command without installing it
 ```
 
 Or with pip:
@@ -30,6 +31,7 @@ Or with pip:
 ```bash
 git clone https://github.com/worldwise001/pewpew-map && cd pewpew-map
 python3 -m venv .venv && . .venv/bin/activate
+python3 scripts/fetch_vendor.py   # before the install, so the package gets d3 and the maps
 pip install .
 ```
 
