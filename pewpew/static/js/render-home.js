@@ -37,7 +37,6 @@ function drawHome(now, k) {
   for (const n of S.ispNodes) {
     n.act = ispActOf(n.dests);
     ctx.fillStyle = '#0a1222'; ctx.strokeStyle = n.color; ctx.lineWidth = 2;
-    if (n.act > 0.5) { ctx.globalCompositeOperation = 'lighter'; ctx.fillStyle = alpha(n.color, Math.min(0.3, n.act * 0.03)); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3 + Math.min(10, n.act), 0, 7); ctx.fill(); ctx.globalCompositeOperation = 'source-over'; ctx.fillStyle = '#0a1222'; }
     ctx.beginPath();
     ctx.arc(n.x, n.y, n.r, 0, 7);
     ctx.fill(); ctx.stroke();
@@ -58,12 +57,6 @@ function drawHome(now, k) {
     const f = d.kind === 'switch' || d.kind === 'self' || d.kind === 'gateway' || d === internetNode || selDev === d.key
       ? 1 : Math.max(0.3, freshness(d.seen, now));
     ctx.globalAlpha = f;
-    if (d.act > 0.2) {
-      ctx.globalCompositeOperation = 'lighter';
-      ctx.fillStyle = alpha(col, Math.min(0.3, d.act * 0.06));
-      ctx.beginPath(); ctx.arc(d.x, d.y, base + 4 + Math.min(10, d.act), 0, 7); ctx.fill();
-      ctx.globalCompositeOperation = 'source-over';
-    }
     ctx.fillStyle = '#0a1222'; ctx.strokeStyle = col; ctx.lineWidth = 2;
     ctx.beginPath();
     if (d.kind === 'switch') ctx.rect(d.x - 10, d.y - 7, 20, 14); else ctx.arc(d.x, d.y, base, 0, 7);
@@ -123,6 +116,8 @@ function drawHomeLabels(z) {
   }
   ctx.textAlign = 'left';
 }
+const PACKET_W = 2.2;   // every packet is as wide: how much traffic there is shows in the dots and the links
+// Packets in flight. The only rings left are the ones that say something: an error arriving, and a multicast or broadcast leaving.
 function drawProjectiles(now, sk) {
   ctx.globalCompositeOperation = 'lighter';
   ctx.lineCap = 'round';
@@ -131,7 +126,7 @@ function drawProjectiles(now, sk) {
     const p = S.proj[i];
     const t = (now - p.t0) / p.dur, ink = routeInk(!!p.tip && selHas(p.tip), p.color);   // a packet on the route being examined is pink
     if (t >= 1) {
-      if (S.flashes.length < 400 && p.fade !== 'out') S.flashes.push({ p, t0: now, color: p.err === 2 ? '#ef4444' : ink, big: p.err === 2 });
+      if (S.flashes.length < 400 && p.fade !== 'out' && p.err === 2) S.flashes.push({ p, t0: now, color: '#ef4444', big: true });
       continue;
     }
     S.proj[w++] = p;
@@ -151,32 +146,27 @@ function drawProjectiles(now, sk) {
     for (let j = 1; j < ts.length; j++) {
       const cur = projPos(p, ts[j]), f = tail ? (ts[j] - t0) / tail : 1;
       if (prev[2] && cur[2]) {
-        ctx.strokeStyle = alpha(ink, (0.15 + 0.7 * f) * fa); ctx.lineWidth = (p.size * (0.3 + 0.7 * f)) / sk;
+        ctx.strokeStyle = alpha(ink, (0.15 + 0.7 * f) * fa); ctx.lineWidth = (PACKET_W * (0.3 + 0.7 * f)) / sk;
         ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(cur[0], cur[1]); ctx.stroke();
       }
       prev = cur;
     }
     ctx.setLineDash([]);
-    if (prev[3] !== undefined && prev[3] !== (p.seg || 0) && S.flashes.length < 400) {
-      p.seg = prev[3];
-      if (p.path) S.flashes.push({ at: p.path.pts[prev[3]], t0: now, color: ink, hop: true, p });
-      else if (p.nodes) S.flashes.push({ node: p.nodes[prev[3]], t0: now, color: p.color, hop: true, p });
-    }
     if (prev[2] && fa > 0.05) {
-      ctx.globalAlpha = fa; ctx.fillStyle = p.err === 2 ? '#fecaca' : '#ffffffdd';
-      ctx.beginPath(); ctx.arc(prev[0], prev[1], (p.size * 0.7) / sk, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+      ctx.globalAlpha = fa; ctx.fillStyle = '#ffffffdd';
+      ctx.beginPath(); ctx.arc(prev[0], prev[1], (PACKET_W * 0.7) / sk, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
     }
   }
   S.proj.length = w;
   let fw = 0;
   for (const f of S.flashes) {
-    const t = (now - f.t0) / (f.big ? 700 : f.hop ? 300 : 450);
+    const t = (now - f.t0) / (f.big ? 700 : 450);
     if (t >= 1 || (f.p.v === 'g') !== (S.view === 'global')) continue;
     S.flashes[fw++] = f;
-    const end = f.node ? [f.node.x, f.node.y, true] : f.at ? pt(f.at) : projPos(f.p, 1);
+    const end = f.node ? [f.node.x, f.node.y, true] : projPos(f.p, 1);
     if (!end || end[2] === false) continue;
-    ctx.strokeStyle = alpha(f.color, (f.hop ? 0.5 : 0.7) * (1 - t)); ctx.lineWidth = (f.big ? 2 : 1.2) / sk;
-    ctx.beginPath(); ctx.arc(end[0], end[1], (2 + t * (f.big ? 18 : f.ring ? 40 : f.hop ? 8 : 10)) / sk, 0, 7); ctx.stroke();
+    ctx.strokeStyle = alpha(f.color, 0.7 * (1 - t)); ctx.lineWidth = (f.big ? 2 : 1.2) / sk;
+    ctx.beginPath(); ctx.arc(end[0], end[1], (2 + t * (f.big ? 18 : 40)) / sk, 0, 7); ctx.stroke();
   }
   S.flashes.length = fw;
   ctx.globalCompositeOperation = 'source-over';

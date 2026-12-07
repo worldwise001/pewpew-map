@@ -56,7 +56,6 @@ function drawLinksAndDots(now, k) {
     ctx.fillStyle = alpha(col, (dim ? 0.25 : 0.9) * f);
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
     if (h.coarse) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1 / k; ctx.stroke(); } else ctx.fill();  // hollow = location is a guess
-    if (h.act > 0.3 && !dim) { ctx.fillStyle = alpha(col, Math.min(0.35, h.act * 0.1)); ctx.beginPath(); ctx.arc(p[0], p[1], r * 3, 0, 7); ctx.fill(); }
     if (c.some((x) => selNodeIp(x.ip))) ringAt(p[0], p[1], r, k);
     if (S.hoverKey && S.hoverKey === (c.length > 1 ? 'cluster:' + h.bkey : 'host:' + h.ip)) hoverRing(p[0], p[1], r, k);
   }
