@@ -10,22 +10,20 @@ function routePts(ip, v) {   // home, the saved path, then the host's own dot wh
 }
 // Fog stands in for the line where hops did not reply. Over the first `f.frac` of the segment the route line fades out into the fog,
 // is gone in the middle and fades back in (fogDensity: thickest in the centre, nothing at the ends), the fog being a soft grey band
-// with slow puffs drifting along it, as strong as `f.conf` says; what is left of the segment is a faint dashed bridge. Cheap: a few
-// short strokes per piece, the puffs a dashed stroke whose offset moves with time (nothing is allocated per frame).
+// as wide as the traffic over it; what is left of the segment is a faint dashed bridge. Cheap: a few short strokes per piece.
 const FOG_PIECES = 8;
-function drawFog(a, b, k, now, boost, f, wm = FOG_W_MIN) {
-  const fr = f.frac == null ? 1 : f.frac, s = boost * (f.conf == null ? 1 : f.conf);
+function drawFog(a, b, k, _now, boost, f, wm = FOG_W_MIN) {
+  const fr = f.frac == null ? 1 : f.frac;
   ctx.save(); ctx.lineCap = 'round';
   for (let i = 0; i < FOG_PIECES; i++) {
     const t0 = fr * i / FOG_PIECES, t1 = fr * (i + 1) / FOG_PIECES, d = fogDensity((i + 0.5) / FOG_PIECES);
     ctx.setLineDash([]); ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 0.8 * Math.max(1, wm) / k; ctx.globalAlpha = 0.17 * boost * (1 - d); if (ctx.globalAlpha > 0.01) strokeArcPart(a, b, t0, t1, 2);   // the line, fading out
     if (d < 0.02) continue;
     ctx.strokeStyle = '#cbd5e1';
-    ctx.lineWidth = 9 * wm / k; ctx.globalAlpha = 0.05 * s * d; strokeArcPart(a, b, t0, t1, 2);
-    ctx.lineWidth = 5 * wm / k; ctx.globalAlpha = 0.08 * s * d; strokeArcPart(a, b, t0, t1, 2);
-    ctx.setLineDash([1 / k, 12 / k]); ctx.lineDashOffset = -(now / 90) / k; ctx.lineWidth = 6 * wm / k; ctx.globalAlpha = 0.16 * s * d; strokeArcPart(a, b, t0, t1, 2);
+    ctx.lineWidth = 9 * wm / k; ctx.globalAlpha = 0.07 * boost * d; strokeArcPart(a, b, t0, t1, 2);
+    ctx.lineWidth = 5 * wm / k; ctx.globalAlpha = 0.13 * boost * d; strokeArcPart(a, b, t0, t1, 2);
   }
-  if (fr < 0.995) { ctx.strokeStyle = '#5eead4'; ctx.setLineDash([3 / k, 4 / k]); ctx.lineWidth = 0.8 * Math.max(1, wm) / k; ctx.globalAlpha = 0.17 * boost; strokeArcPart(a, b, fr, 1); }
+  if (fr < 0.995) { ctx.strokeStyle = '#5eead4'; ctx.setLineDash([4 / k, 3 / k]); ctx.lineWidth = 0.8 * Math.max(1, wm) / k; ctx.globalAlpha = 0.17 * boost; strokeArcPart(a, b, fr, 1); }
   ctx.restore();
 }
 const NO_FOG = new Map();
