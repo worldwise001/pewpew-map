@@ -396,10 +396,10 @@ function segmentListCut(total, all) {
   const toggle = total <= SEG_LIST_FIRST ? '' : all ? 'show fewer' : total > SEG_LIST_MOST ? `show the first ${SEG_LIST_MOST}` : `show all ${total}`;
   return { n, toggle, note: all && total > n ? `showing the first ${n} of ${total}` : '' };
 }
-// The two rows of the segment pane's Traffic section, from how many destinations go over it, their current rate ('' when idle) and
-// the packet totals of their hosts since the page loaded.
-function segmentTraffic(n, rate, sent, received) {
-  return { destinations: `${n} via this segment${rate ? ` · ${rate} now` : ''}`, packets: `↑ ${sent.toLocaleString('en-US')} · ↓ ${received.toLocaleString('en-US')} since page load` };
+// The two rows of the segment pane's Traffic section, from how many destinations go over it, their current rate ('' when idle),
+// the packet totals of their hosts since the page loaded, and how long ago the last packet was ('' when none), shown only when idle.
+function segmentTraffic(n, rate, sent, received, lastPacket = '') {
+  return { destinations: `${n} via this segment${rate ? ` · ${rate} now` : lastPacket ? ` · last packet ${lastPacket}` : ''}`, packets: `↑ ${sent.toLocaleString('en-US')} · ↓ ${received.toLocaleString('en-US')} since page load` };
 }
 function segmentFloor(km, deltaMs, slack = 1) {
   const floorMs = km > 0 ? km / FIBRE_KM_PER_RTT_MS : 0;

@@ -322,4 +322,6 @@ test('segmentTraffic: the Traffic rows, with a rate only when there is one', () 
   const { segmentTraffic } = require('../../pewpew/static/lib.js');
   assert.deepEqual(segmentTraffic(3, '2 pkt/s', 1200, 40), { destinations: '3 via this segment · 2 pkt/s now', packets: '↑ 1,200 · ↓ 40 since page load' });
   assert.equal(segmentTraffic(0, '', 0, 0).destinations, '0 via this segment');
+  assert.equal(segmentTraffic(2, '', 5, 5, '4m ago').destinations, '2 via this segment · last packet 4m ago');
+  assert.equal(segmentTraffic(2, '1 pkt/s', 5, 5, 'just now').destinations, '2 via this segment · 1 pkt/s now');
 });
