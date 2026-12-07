@@ -63,10 +63,11 @@ function renderHost(d, sel) {
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip) : ''}
     ${rt && !routeHops(rt).length ? '<div class="note">no traceroute answers yet</div>' : ''}
-    ${trafficHtml}` }, ...(sel.dev === 'self' ? [{ html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : []), { html: packetsHtml }] }, esc);
+    ${trafficHtml}` }, ...(sel.dev === 'self' ? [{ html: healthSection() }, { html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : []), { html: packetsHtml }] }, esc);
   $('#panel-body').classList.toggle('pinned', !d.node_only);
   if (sel.dev === 'self') loadIsp(d.wan_ip);
   if (!d.node_only) drawSpark($('#spark'), d.rate);
+  if (sel.dev === 'self') drawHealthSpark();
 }
 function renderFlow(d) {
   const la = label(d.a), lb = label(d.b);

@@ -25,6 +25,7 @@
 | `js/panel-hop.js` | hop / router panel |
 | `js/panel-chooser.js` | spot ports, route chooser |
 | `js/panel-isp.js` | Home / ISP panel, handoffs |
+| `js/panel-health.js` | packet Health section of this machine's panel (fetch, sparkline; markup is `healthHtml` in `lib.js`) |
 | `js/panel-spot.js` | routes-out, stretch, spot (stacked) panel |
 | `js/panel-queue.js` | trace queue, loading banner, switch, topology, `selectIp` |
 | `js/panel-suggest.js` | Suggestions pane |
