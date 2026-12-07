@@ -1927,6 +1927,8 @@ def main():
     else:
         self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, ROOT)
+    print(about_mod.traffic_source_line(source=args.source, iface=args.iface, pcap=args.pcap, speed=args.speed, custom_filter=args.filter,
+                                        exclude_udp=args.exclude_udp), flush=True)
     where = os.path.dirname(pewpath.__file__)
     print(f"pewpath: {getattr(pewpath, '__version__', '?')} ({where})")   # which copy is running
     sibling = os.path.join(os.path.dirname(ROOT), "pewpath")
@@ -1968,6 +1970,7 @@ def main():
             "retention": args.retention,
             "pewpath": pewpath_info(),
             "excluding": sorted(args.exclude_udp),
+            "pcap": os.path.basename(args.pcap) if args.pcap else None, "speed": args.speed, "filtered": bool(args.filter),
             "watch": [{"net": str(n), "label": lab} for n, lab in watch]}
     poller = mikrotik.from_env_and_args(args.mikrotik, args.mikrotik_insecure, args.mikrotik_every)
     if poller:

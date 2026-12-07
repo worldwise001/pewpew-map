@@ -52,7 +52,7 @@ function renderAbout() {
   $('#a-pewpath').textContent = pewpathLine(a);
   const cap = a.capture || {}, run = $('#a-run');
   run.querySelector('table')?.remove();
-  run.append(aRows([['capture', `${cap.source || '?'}${cap.iface ? ' on ' + cap.iface : ''}`], ['history', cap.retention ? `${Math.round(cap.retention / 3600)} h` : '?'],
+  run.append(aRows([['traffic source', (cap.line || '').replace(/^traffic source: /, '') || `${cap.source || '?'}${cap.iface ? ' on ' + cap.iface : ''}`], ['history', cap.retention ? `${Math.round(cap.retention / 3600)} h` : '?'],
     ['apps', cap.apps ? 'on' : 'off'], ['uptime', uptimeText(a.uptime)], ['hosts / saved routes', `${S.hosts.size} / ${S.routes.size}`]]));
   const data = $('#a-data');
   data.querySelectorAll('table, .asmall').forEach((n) => n.remove());

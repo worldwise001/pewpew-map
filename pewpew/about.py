@@ -1,5 +1,6 @@
 """What the About page shows: versions, data sources, flags. Nothing here is an address, a token, a path or a place: the page
 and its "copy diagnostics" button are for pasting into a bug report. Facts that never change are read once at start."""
+import os
 import subprocess
 import time
 
@@ -38,6 +39,26 @@ def geo_files(geo):
     return out
 
 
+def traffic_source_line(*, source, iface=None, pcap=None, speed=1.0, custom_filter="", exclude_udp=(), show_filter=True):
+    """One line saying where the traffic comes from: "traffic source: tshark on en0 (live capture)". Pure. A pcap shows its file name
+    only, never the path. custom_filter is the user's own BPF text (or just True); show_filter False says "custom capture filter" instead
+    of the text, which can name addresses (the About page and diagnostics never show this machine's addresses)."""
+    if source == "tshark":
+        what = f"tshark on {iface or 'the default interface'} (live capture)"
+    elif source == "pcap":
+        what = f"pcap file {os.path.basename(str(pcap)) if pcap else '?'} (replayed at {speed:g}x speed, looping)"
+    elif source == "demo":
+        what = "demo (synthetic traffic, not your network)"
+    else:
+        what = f"{source or 'unknown'} (unknown traffic source)"
+    extra = []
+    if source == "tshark" and custom_filter:
+        extra.append(f"filter: {custom_filter}" if show_filter and isinstance(custom_filter, str) else "custom capture filter")
+    if source in ("tshark", "pcap") and exclude_udp:
+        extra.append("excluding udp " + ", ".join(str(p) for p in sorted(exclude_udp)))
+    return "traffic source: " + what + "".join("; " + e for e in extra)
+
+
 class Facts:
     """The facts fixed at start: build this once in main(), then call payload() per request."""
 
@@ -59,6 +80,9 @@ class Facts:
             usage = {k: ipinfo_status.get(k) for k in ("month", "used", "limit")}
         return {"pewpew": {"version": __version__, "git": self.git},
                 "pewpath": {"version": self.pewpath_version, "kind": self.pewpath_kind},
-                "capture": {"source": i.get("source"), "iface": i.get("iface"), "apps": bool(i.get("apps")), "retention": self.retention},
+                "capture": {"source": i.get("source"), "iface": i.get("iface"), "apps": bool(i.get("apps")), "retention": self.retention,
+                            "line": traffic_source_line(source=i.get("source"), iface=i.get("iface"), pcap=i.get("pcap"), speed=i.get("speed") or 1.0,
+                                                        custom_filter=bool(i.get("filtered")), exclude_udp=i.get("excluding") or (),
+                                                        show_filter=False)},
                 "geo": geo_files(self.geo), "ipinfo": usage, "flags": self.flags,
                 "uptime": max(0, int(self.clock() - self.started))}
