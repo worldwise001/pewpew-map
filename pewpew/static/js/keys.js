@@ -28,7 +28,7 @@ document.addEventListener('keydown', (e) => {
   const sc = shortcutFor(e.key);
   if (!sc) return;
   if (sc.target === 'back' && $('#panel').hidden) return;   // Backspace outside the panel is the browser's
-  if (sc.target === 'back' || sc.target === 'paused' || sc.target === 'search') e.preventDefault();
+  if (sc.target === 'back' || sc.target === 'paused' || sc.target === 'search' || sc.target === 'trace') e.preventDefault();   // the key must not land in the box that takes focus
   runShortcut(sc);
 });
 // The settings page: buttons without an older handler, the tabs, and the reset. Every click may change a state: show it.
