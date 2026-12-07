@@ -179,8 +179,11 @@ def _ping_hop(lk, t, hop, version, sleep=time.sleep):
                 t["ping_n"] += 1
             started = time.time()
             with PING_SLOTS:
+                with lk.lock:
+                    lk.ended[hop["ip"]] = time.time()   # our echo and its reply stay out of the map (Lookups.tracing_targets)
                 rtt = lk._ping_once(hop["ip"], version, count=1, timeout=PING_TIMEOUT)
             with lk.lock:
+                lk.ended[hop["ip"]] = time.time()
                 hop["pings"].append(rtt)
             if k < PINGS - 1:
                 sleep(max(0.0, PING_SPACE - (time.time() - started)))
