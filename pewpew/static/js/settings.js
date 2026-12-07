@@ -46,7 +46,7 @@ function buildSettings() {
   const reset = document.createElement('button'); reset.id = 'settings-reset'; reset.textContent = 'Reset to defaults'; reset.title = 'Put every setting below back to its default';
   const tabs = document.createElement('div'); tabs.className = 'stabs'; tabs.setAttribute('role', 'tablist');
   const pages = new Map();
-  for (const [id, t] of [['settings', 'Settings'], ['keys', 'Shortcuts'], ['about', 'About']]) {
+  for (const [id, t] of [['settings', 'Settings'], ['keys', 'Shortcuts'], ['mapkey', 'Map key'], ['about', 'About']]) {
     const b = document.createElement('button'); b.dataset.tab = id; b.textContent = t; b.setAttribute('role', 'tab'); tabs.append(b);
     const pg = document.createElement('div'); pg.className = 'spage'; pg.id = 'spage-' + id; pg.hidden = true; pages.set(id, pg);
   }
@@ -75,6 +75,7 @@ function showSettingsTab(id) {
   document.querySelectorAll('#settings .spage').forEach((p) => { p.hidden = p.id !== 'spage-' + id; });
   save('settingsTab', id);
   if (typeof aboutShown === 'function') aboutShown(id === 'about' && !$('#settings').hidden);
+  if (typeof mapKeyShown === 'function') mapKeyShown();
 }
 // Update what the page shows without rebuilding it (a rebuild would drop focus and scroll position).
 function syncSettings() {
