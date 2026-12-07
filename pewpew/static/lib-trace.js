@@ -215,14 +215,41 @@ function shortNet(name) {
   return s.length > 22 ? s.slice(0, 21) + '\u2026' : s;
 }
 const asnShort = (asn, name) => (asn ? `AS${asn}${shortNet(name) ? ' ' + shortNet(name) : ''}` : '');
-// "\ud83d\udccd GeoIP \u2713": the source as one word, then how sure. \u2713 corroborated or direct evidence, "~guess" a GeoIP guess alone,
-// "~probable area" an unannounced address. No mark when nothing says.
-function placeMark(routers) {
+// ---- location marks: ONE small fixed set saying how a place was determined, for tooltips, panes and the Map key. A symbol, never a
+// colour, with a label and a one-line explanation. Best evidence first: a dot standing for several routers takes the best of them.
+const PLACE_MARK_LIST = [
+  { key: 'confirmed', symbol: '📍', label: 'confirmed', explanation: 'Placed by a hostname, exchange, cloud range or site rule.' },
+  { key: 'database', symbol: '🌐', label: 'database', explanation: 'GeoIP database only.' },
+  { key: 'probable', symbol: '≈', label: 'probable area', explanation: 'Unannounced address: a probable metro area.' },
+  { key: 'nofixed', symbol: '◎', label: 'anycast or edge', explanation: 'Anycast or CDN edge: no fixed place.' },
+  { key: 'doubtful', symbol: '⚠', label: 'doubtful', explanation: 'A guess: uncorroborated, country only or ruled out by ping.' },
+  { key: 'unplaced', symbol: '?', label: 'unplaced', explanation: 'No usable location.' },
+];
+const SITE_VIAS = ['name', 'hostname', 'ix', 'cloud', 'hint', 'asn'];
+const WEAK_VIAS = ['traceroute', 'registry', 'country'];
+// x: a plain fact {via, confidence, probable, pingBad, unplaced, anycast, edge}, a page host (locBy, pingBad, unknown...) or a
+// traceroute hop (place, geo_conf). Returns one of PLACE_MARK_LIST: {key, symbol, label, explanation}.
+function placeMark(x) {
+  const f = x || {}, v = (f.place && f.place.value) || f, g = f.geo || {};
+  const via = f.locBy || v.via || '', conf = f.geo_conf || f.confidence || (f.place && f.place.confidence) || '';
+  const pingBad = !!(f.pingBad || v.ping_bad), edge = !!(v.anycast || v.edge || f.anycast || f.edge || via === 'pop' || via === 'anycast' || via === 'edge');
+  const country = f.locBy === 'geoip' && (+g.radius >= 500 || g.lat == null);
+  const key = edge ? 'nofixed' : f.unplaced || v.unplaced || via === 'unplaced' ? 'unplaced' : f.probable || v.probable ? 'probable'
+    : pingBad || conf === 'low' || country || WEAK_VIAS.includes(via) ? 'doubtful' : conf === 'high' || SITE_VIAS.includes(via) ? 'confirmed' : 'database';
+  return PLACE_MARK_LIST.find((m) => m.key === key);
+}
+placeMark.all = PLACE_MARK_LIST;
+// The symbol as HTML: its meaning on hover and for a screen reader.
+placeMark.html = (m) => `<span role="img" title="${m.label}: ${m.explanation}" aria-label="${m.label}">${m.symbol}</span>`;
+// The mark of a dot: the best evidence among the routers it stands for.
+function dotMark(routers) { return PLACE_MARK_LIST[Math.min(...routers.filter(Boolean).map((r) => PLACE_MARK_LIST.indexOf(placeMark(r))))]; }
+// "mark source": the symbol and, as one word, what placed it; the doubtful and probable ones say so in words too.
+function markText(routers) {
   const rs = routers.filter(Boolean);
   if (!rs.length) return '';
-  const src = [...new Set(rs.map((r) => locSource((r.how || r.place?.how || [])[0] || 'GeoIP')))].slice(0, 2).join('/');
-  const mark = rs.every(hopProbable) ? '~probable area' : hopDotIsGuess(rs) ? '~guess' : rs.some((r) => r.geo_conf) ? '\u2713' : '';
-  return `\ud83d\udccd ${src}${mark ? ' ' + mark : ''}`;
+  const m = dotMark(rs), src = [...new Set(rs.map((r) => locSource((r.how || r.place?.how || [])[0] || 'GeoIP')))].slice(0, 2).join('/');
+  const word = m.key === 'probable' ? m.label : m.key === 'doubtful' ? src + ' guess' : src;
+  return `${placeMark.html(m)} ${word}`;
 }
 // The tooltip lines: the first bold-titled one as given, the others muted; empty ones left out.
 const tipHtml = (head, ...rest) => head + rest.filter(Boolean).map((r) => `<br><span class="ip">${r}</span>`).join('');
@@ -231,7 +258,7 @@ const tipHtml = (head, ...rest) => head + rest.filter(Boolean).map((r) => `<br><
 function hopTipHtml(routers, where, title, facts, esc) {
   const r = routers[0], more = routers.length > 1 ? ` +${routers.length - 1}` : '';
   const who = r ? [r.name || r.ip, asnShort(r.asn, r.as_name)].filter(Boolean).map(esc).join(' \u00b7 ') + more : '';
-  return tipHtml(`<b>${esc(where)}</b>${title ? ' \u00b7 ' + esc(title) : ''}`, who, [placeMark(routers), ...facts].filter(Boolean).map(esc).join(' \u00b7 '));
+  return tipHtml(`<b>${esc(where)}</b>${title ? ' \u00b7 ' + esc(title) : ''}`, who, [markText(routers), ...facts.filter(Boolean).map(esc)].filter(Boolean).join(' \u00b7 '));
 }
 // The tooltip of a traceroute hop dot in the Trace tool: where it is, the TTL, the routers at it.
 function traceHopTipHtml(group, ll, esc) {
