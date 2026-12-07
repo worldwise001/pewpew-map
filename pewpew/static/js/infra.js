@@ -224,7 +224,7 @@ function showInfraGroup(items) {
   $('#panel').hidden = false;
   const first = rows[0] && (rows[0].type === 'ix' ? I.ixps : rows[0].type === 'fac' ? I.facilities : I.landings)[rows[0].i];
   $('#panel-body').innerHTML = `<h2>${rows.length} place${rows.length === 1 ? "" : "s"} here</h2>
-    <div class="sub">exchanges, facilities and cable landing areas drawn at this spot</div>${first ? coordsHtml([first.lon, first.lat]) : ''}
+    <div class="note">Exchanges, facilities and cable landing areas drawn at this spot.</div>${first ? coordsHtml([first.lon, first.lat]) : ''}
     <table class="hops">${rows.map((r) => `<tr class="go" data-infra="${r.type}:${r.i}"><td><span class="lbl">${esc(r.name)}</span><br><span class="note">${esc(r.note)}</span></td></tr>`).join('')}</table>
     <div class="note">click one for its details</div>`;
 }
@@ -266,7 +266,7 @@ function showLanding(hit) {
   const facRows = facs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-fac="${i}"`,
     cells: [`${esc(S.infra.facilities[i].name)}<div class="note">${esc(S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div>`, `${Math.round(km)} km`] }));
   $('#panel-body').innerHTML = panelHtml({
-    title: l.name, tag: 'cable landing', sub: 'a town where undersea cables come ashore', at: [l.lon, l.lat],
+    title: l.name, tag: 'cable landing', at: [l.lon, l.lat],
     sections: [
       rows.length ? { h: `Submarine cables (${rows.length})`, table: { rows: cableRows } } : { note: 'No cable route ends within 5 km of this point in the data we have.' },
       rows.length ? { note: `${landingNote(rows)} Click a cable to highlight it.` } : null,

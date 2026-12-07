@@ -36,7 +36,7 @@ function renderSegment(sel) {
   if (S.sel !== sel) return;
   const lists = segmentLists(), mine = lists.find((r) => r.ip === sel.ip), seg = routeSegs(mine ? mine.pts : []).find((s) => s.key === sel.key)
     || (lists.flatMap((r) => routeSegs(r.pts)).find((s) => s.key === sel.key));
-  if (!seg) { $('#panel-body').innerHTML = '<h2>Segment<span class="tag">segment</span></h2><div class="empty">this stretch is not on any saved route any more</div>'; return; }
+  if (!seg) { $('#panel-body').innerHTML = '<h2>Segment</h2><div class="empty">this stretch is not on any saved route any more</div>'; return; }
   const scroll = $('#panel').scrollTop, now = Date.now() / 1000, routes = segmentRoutes(lists, sel.key);
   const dest = (mine && mine.pts[mine.pts.length - 1] && llKey(mine.pts[mine.pts.length - 1]) === llKey(seg.b) ? mine.ip : null) || (routes.find((r) => llKey(r.pts[r.pts.length - 1]) === llKey(seg.b)) || {}).ip;
   const A = segEnd(seg.a, null), B = segEnd(seg.b, dest);
@@ -68,7 +68,7 @@ function renderSegment(sel) {
   const sent = dests.reduce((a, ip) => a + (S.hosts.get(ip).outb || 0), 0), recv = dests.reduce((a, ip) => a + (S.hosts.get(ip).inb || 0), 0), seenAt = Math.max(0, ...dests.map((ip) => S.hosts.get(ip).seen || 0));
   const routeRowsHtml = routes.slice(0, 50).map((r) => { const h = S.hosts.get(r.ip);
     return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td>${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
-  $('#panel-body').innerHTML = `<h2>${esc(A.label)} → ${esc(B.label)}<span class="tag">segment</span></h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
+  $('#panel-body').innerHTML = `<h2>${esc(A.label)} → ${esc(B.label)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
     <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
     <h3>Ends</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>
     <h3>RTT & distance</h3><dl class="kv">

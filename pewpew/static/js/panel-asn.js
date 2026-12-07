@@ -18,7 +18,7 @@ function renderAsn(sel) {
   const rtt = (r) => (r ? (r.min === r.max ? `${r.min.toFixed(1)} ms` : `${r.min.toFixed(1)} to ${r.max.toFixed(1)} ms`) : '');
   const facts = [[`${g.hosts.length} host${g.hosts.length === 1 ? '' : 's'}`], [`${g.hops.length} router${g.hops.length === 1 ? '' : 's'} on paths`], [`${g.routes.length} route${g.routes.length === 1 ? '' : 's'} cross it`],
     g.countries.length ? [g.countries.join(', ')] : null].filter(Boolean).map((x) => `<span class="tag">${esc(x[0])}</span>`).join('');
-  const sub = t.kind === 'owner' ? 'unannounced address block: it has an owner name but no ASN, so the name is the only key' : (g.name.includes(' - ') ? g.name.split(' - ')[0] : 'autonomous system');
+  const sub = t.kind === 'owner' || !g.name.includes(' - ') ? '' : g.name.split(' - ')[0];
   const sum = sumRates(g.hosts.map((h) => h.ip), S.hosts), tr = g.hosts.length ? `${esc(rateText(sum.pps, sum.bps))} now · ↑ ${g.sent.toLocaleString()} sent, ↓ ${g.received.toLocaleString()} received packets of its hosts since this page opened` : '';
   const hostRows = g.hosts.slice(0, 50).map((h) => `<tr class="go" data-node="${esc(h.ip)}"><td>${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}</td><td class="num">↑ ${(h.outb || 0).toLocaleString()} ↓ ${(h.inb || 0).toLocaleString()} pkts</td></tr>`).join('');
   const routeRowsHtml = g.routes.slice(0, 50).map((r) => { const h = S.hosts.get(r.dest);
@@ -26,7 +26,7 @@ function renderAsn(sel) {
   const hopRows = g.hops.slice(0, 50).map((e) => `<tr class="go" data-node="${esc(e.ip)}" title="${esc(e.how)}"><td>${esc(e.name || e.ip)}${e.name ? `<div class="ip">${esc(e.ip)}</div>` : ''}</td>
     <td>${esc([e.city, e.cc].filter(Boolean).join(', ') || 'not placed')}${e.src ? `<div class="ip">${esc(e.src)}</div>` : ''}</td><td class="num">${esc(rtt(e.rtt))}</td><td class="num">${e.routes}</td></tr>`).join('');
   const more = (n, shown) => (n > shown ? `<div class="note">showing the first ${shown} of ${n}</div>` : '');
-  $('#panel-body').innerHTML = `<h2>${title}<span class="tag">${t.kind === 'owner' ? 'unannounced block' : 'network'}</span></h2><div class="sub">${esc(sub)}</div>
+  $('#panel-body').innerHTML = `<h2>${title}<span class="tag">${t.kind === 'owner' ? 'unannounced block' : 'network'}</span></h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${t.kind === 'owner' ? '<div class="note">Unannounced address block: it has an owner name but no ASN, so the name is the only key.</div>' : ''}
     <div class="chips">${facts}</div>${tr ? `<div class="note">${tr}</div>` : ''}
     ${g.hosts.length ? `<h3>Hosts (${g.hosts.length})</h3><table class="hops">${hostRows}</table>${more(g.hosts.length, 50)}` : ''}
     ${g.routes.length ? `<h3>Transit routes (${g.routes.length})</h3><div class="note">newest first; click one to open its destination and trace</div><table class="hops">${routeRowsHtml}</table>${more(g.routes.length, 50)}` : '<div class="note">no saved route crosses it yet</div>'}

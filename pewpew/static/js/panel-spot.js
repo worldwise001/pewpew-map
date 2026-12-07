@@ -68,7 +68,7 @@ function renderRoutes(sel) {
   S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   loadPorts({ ips: live }, () => renderRoutes(sel));   // the likely-app column, from /api/through
-  $('#panel-body').innerHTML = `<h2>${esc(sel.title)}<span class="tag">routes</span></h2><div class="sub">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
+  $('#panel-body').innerHTML = `<h2>${esc(sel.title)}</h2><div class="note">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
     stretchHtml(sel.stretch, live) + (sel.extra ? sel.extra() : '') + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls, sel.stretch && stretchEnds(sel.stretch, live, S.routes).after) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
 }
@@ -91,7 +91,7 @@ function renderPlace(sel) {
   loadPorts(sel);
   const scroll = $('#panel').scrollTop;
   $('#panel-body').innerHTML = `<h2>${esc(sel.title || place)}${sel.title ? '' : codes.map((c) => `<span class="tag" title="airport code">${esc(c)}</span>`).join('')}</h2>
-    <div class="sub">${sel.sub ? esc(sel.sub) : `${what} identified · located by ${esc(srcs)}`}</div>${sel.title ? '' : hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
+    <div class="${sel.sub ? 'sub' : 'note'}">${sel.sub ? esc(sel.sub) : `${what} identified · located by ${esc(srcs)}`}</div>${sel.title ? '' : hs[0] && isRemote(hs[0]) ? coordsHtml(hs[0].ll) : ''}
     ${hs.length ? `<h3>Hosts (${hs.length})</h3><table class="hops">${hs.map((h) => {
       const org = h.asn?.name, live = h.act > 0.05 ? '<span class="in">●</span> ' : '';
       return `<tr><td><span class="peer" data-node="${esc(h.ip)}">${live}<span class="lbl">${esc(label(h))}</span></span><br>` +

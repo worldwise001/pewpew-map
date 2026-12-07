@@ -84,7 +84,7 @@ function showBackbone(key) {
   const peers = [peerSection(`Beyond ${placeName(e.a)}`, e.sideA), peerSection(`Beyond ${placeName(e.b)}`, e.sideB)];
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${placeName(e.a)} ↔ ${placeName(e.b)} · ${Math.round(e.km).toLocaleString('en-US')} km apart`,
+    title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${placeName(e.a)} ↔ ${placeName(e.b)} · ${Math.round(e.km).toLocaleString('en-US')} km`,
     at: e.mid,
     sections: [
       { h: 'Ends', table: { rows: [e.a, e.b].map((ll, i) => ({
@@ -113,8 +113,9 @@ function showTrunks() {
   const hopRange = (t) => t.ttlMin == null ? '' : t.ttlMin === t.ttlMax ? `${t.ttlMed}` : `${t.ttlMed} (${t.ttlMin}–${t.ttlMax})`;
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: `${all.length} busy route${all.length === 1 ? '' : 's'}`, tag: 'busy routes', sub: `place pairs that routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ different networks share, away from both ends of the path`,
+    title: `${all.length} busy route${all.length === 1 ? '' : 's'}`, 
     sections: [
+      { note: `Place pairs that routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ different networks share, away from both ends of the path.` },
       { html: `<label class="note"><input type="checkbox" id="trunk-all"${S.trunkAll ? ' checked' : ''}> show all edges (2 networks instead of ${TRUNK_MIN})</label>` },
       all.length ? { table: { head: ['network', 'from → to', 'km', 'paths', 'hop'], rows: all.slice(0, 100).map((t) => ({
         cls: 'go', attrs: ` data-trunk="${esc(t.top)}" data-mid="${t.mid[0]},${t.mid[1]}" title="click to fly there and open this route"`,
@@ -136,9 +137,9 @@ function showBundles() {
   const rng = (lo, hi, f = (x) => x) => lo == null ? '' : lo === hi ? f(lo) : `${f(lo)}–${f(hi)}`;
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: `${bundles.length} route bundle${bundles.length === 1 ? '' : 's'}`, tag: 'route bundles',
-    sub: isp ? `your network looks like AS${isp}${ispName ? ' ' + ispName : ''}: its routers are the way out of the house` : 'routers of one network in one city',
+    title: `${bundles.length} route bundle${bundles.length === 1 ? '' : 's'}`, 
     sections: [
+      { note: isp ? `Your network looks like AS${isp}${ispName ? ' ' + ispName : ''}: its routers are the way out of the house.` : 'Routers of one network in one city.' },
       bundles.length ? { table: { head: ['network', 'city', 'routers', 'hop', 'rtt', 'paths'], rows: bundles.slice(0, 150).map((b) => {
         const d = dotFor(b);
         return { cls: 'go', attrs: d ? ` data-bundle="${esc(d.key)}" title="click to fly there and open the routers"` : '',

@@ -35,8 +35,9 @@ function showUnknown() {
   S.sel = { type: 'unknown' };
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: `${hs.length} unknown location${hs.length === 1 ? '' : 's'}`, tag: 'not drawn', sub: 'unplaced hosts, and edge or anycast boxes with no place of their own',
+    title: `${hs.length} unknown location${hs.length === 1 ? '' : 's'}`, tag: 'not drawn',
     sections: [
+      { note: 'Unplaced hosts, and edge or anycast boxes with no place of their own.' },
       { table: { head: ['host', 'network', 'why unknown'], rows: hs.slice(0, 300).map((h) => ({
         cls: 'go', attrs: ` data-node="${esc(h.ip)}"`,
         cells: [`${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}`,

@@ -42,7 +42,7 @@ function renderRoute(sel) {
   const sr = sumRates([ip], S.hosts), nowRate = rateText(sr.pps, sr.bps);
   const traffic = h ? `<dl class="kv"><dt>packets</dt><dd>↑ ${(h.outb || 0).toLocaleString()} sent, ↓ ${(h.inb || 0).toLocaleString()} received since this page opened${nowRate ? ` · ${esc(nowRate)} now` : ''}</dd>
       <dt>host</dt><dd><span class="chip" data-node="${esc(ip)}" title="open the host pane">${esc(name)}</span></dd></dl>` : '<div class="note">no traffic seen with this host since this page opened</div>';
-  $('#panel-body').innerHTML = `<h2>${esc(name)}<span class="tag">route</span></h2><div class="sub">${esc(sub)}${name !== ip ? ' · ' + esc(ip) : ''}</div>
+  $('#panel-body').innerHTML = `<h2>${esc(name)}<span class="tag">route</span></h2>${name !== ip ? `<div class="sub">${esc(ip)}</div>` : ''}<div class="note">${esc(sub)}</div>
     <div class="actions">${t && t.status === 'running' ? '<button disabled>tracing…</button>' : '<button data-rtrace="1">Re-trace</button>'}</div>
     <h3>Summary</h3>${summary}
     ${suspect ? `<div class="note guess">${esc(suspect)}; only a note: routers that never answer make a trace look shorter</div>` : ''}

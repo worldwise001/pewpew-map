@@ -11,7 +11,7 @@ function showHop(key) {
   const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
-    title: hopDotLabel(d), tag: 'hop', sub: 'traceroute location', at: d.ll,
+    title: hopDotLabel(d), tag: 'hop', at: d.ll,
     badges: badgesSection(rs.flatMap((r) => r.badges || []), 'hop:' + key),
     sections: [
       { h: 'Routers here', table: { head: ['ttl', 'router', 'network', 'rtt'], rows: rs.map((r) => ({
