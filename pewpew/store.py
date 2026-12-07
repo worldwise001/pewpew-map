@@ -158,6 +158,10 @@ class Store:
             v["_fetched"] = row[0]
         return v
 
+    def count(self, kind):
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM cache WHERE kind = ?", (kind,)).fetchone()[0]
+
     def put(self, kind, key, value):
         if isinstance(value, dict):
             value = {k: v for k, v in value.items() if k != "_fetched"}
