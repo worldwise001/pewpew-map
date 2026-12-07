@@ -4,12 +4,12 @@ import os
 import tempfile
 import unittest
 
-from pewpew.autotrace import BUSY_BYTES
 from pewpew.geoip import ipbackfill
 from pewpew.geoip.geo import Geo
 from pewpew.geoip.ipbackfill import Backfill, hop_gap
 from pewpew.geoip.ipinfo import IpinfoApi, IpinfoCache, RateLimited
 from pewpew.store import Store
+from pewpew.trace.autotrace import BUSY_BYTES
 
 SENTINEL = "SENTINEL-NOT-A-REAL-TOKEN"
 DEC1 = calendar.timegm((2026, 12, 1, 12, 0, 0))

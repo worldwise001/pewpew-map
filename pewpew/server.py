@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import autotrace, demo, infra, mikrotik, netaddr, ownlookups, pops, procs, providers, refresh, replace_saved, sanity
+from . import demo, infra, mikrotik, netaddr, ownlookups, pops, procs, providers, refresh
 from . import health as health_mod
 from .api import about as about_mod
 from .api import frontend
@@ -39,6 +39,7 @@ from .lookup import probable, shodan
 from .lookup.lookups import Lookups
 from .state import State, broadcaster
 from .store import Store
+from .trace import autotrace, replace_saved, sanity
 
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 

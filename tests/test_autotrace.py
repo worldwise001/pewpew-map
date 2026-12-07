@@ -3,8 +3,8 @@ import time
 import unittest
 from types import SimpleNamespace
 
-from pewpew import autotrace
 from pewpew.lookup import lookups
+from pewpew.trace import autotrace
 
 
 class FakeLookups:

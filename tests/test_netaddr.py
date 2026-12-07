@@ -1,7 +1,8 @@
 import ipaddress
 import unittest
 
-from pewpew import classify, customtrace, netaddr
+from pewpew import classify, netaddr
+from pewpew.trace import customtrace
 
 
 class PublicTest(unittest.TestCase):

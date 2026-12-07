@@ -19,7 +19,7 @@ import sys
 import threading
 import time
 
-from ..autotrace import BUSY_BYTES
+from ..trace.autotrace import BUSY_BYTES
 from . import ipinfo
 from .geo import AGREE_KM, vote_spread_km
 

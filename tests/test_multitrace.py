@@ -7,10 +7,10 @@ import threading
 import time
 import unittest
 
-from pewpew import multitrace
 from pewpew.geoip.geo import Geo
 from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
+from pewpew.trace import multitrace
 
 DST = "203.0.113.9"
 R1, R2, R3 = "192.0.2.1", "198.51.100.2", "198.51.100.3"

@@ -8,10 +8,10 @@ import urllib.error
 import urllib.request
 from unittest import mock
 
-from pewpew import customtrace
 from pewpew.geoip.geo import Geo
 from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
+from pewpew.trace import customtrace
 from tests.test_http import HTTPTest
 
 

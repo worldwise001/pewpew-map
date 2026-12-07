@@ -6,11 +6,11 @@ import tempfile
 import time
 import unittest
 
-from pewpew import replace_saved
 from pewpew.geoip.geo import Geo
 from pewpew.lookup import lookups
 from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
+from pewpew.trace import replace_saved
 
 
 class ReplaceSavedTest(unittest.TestCase):

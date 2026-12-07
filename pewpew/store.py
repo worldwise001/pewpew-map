@@ -15,7 +15,7 @@ import threading
 import time
 import unicodedata
 
-from . import tcptrace
+from .trace import tcptrace
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS traces (

@@ -17,7 +17,7 @@ import time
 
 from pewpath import geohint
 
-from . import netaddr
+from .. import netaddr
 
 DAY = 86400
 BUSY_BYTES = 1_000_000   # a host is busy when it moved this many bytes in the last `active_window` (10 min)

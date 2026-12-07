@@ -2,8 +2,9 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import customtrace, demo, demoworld, netaddr, tcptrace
+from pewpew import demo, demoworld, netaddr
 from pewpew.store import Store
+from pewpew.trace import customtrace, tcptrace
 
 HOME = (43.65, -79.38)
 

@@ -1,6 +1,6 @@
 import unittest
 
-from pewpew import tcptrace as tt
+from pewpew.trace import tcptrace as tt
 
 
 def hop(ttl, ip="", method="udp"):

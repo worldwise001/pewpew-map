@@ -10,7 +10,7 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from .. import customtrace
+from ..trace import customtrace
 from . import frontend
 
 # The pewpew package folder (one up from this subpackage): static/ lives there.

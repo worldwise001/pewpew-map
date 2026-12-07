@@ -3,10 +3,10 @@ import os
 import tempfile
 import unittest
 
-from pewpew import customtrace
 from pewpew.geoip.geo import Geo
 from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
+from pewpew.trace import customtrace
 
 R2 = "198.51.100.2"
 

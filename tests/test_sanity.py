@@ -5,9 +5,9 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import sanity
-from pewpew.sanity import Sanity, judge
 from pewpew.store import Store
+from pewpew.trace import sanity
+from pewpew.trace.sanity import Sanity, judge
 
 NOW = 1_800_000_000.0
 SILENT = [{"ttl": 1, "ip": ""}, {"ttl": 2, "ip": ""}]
@@ -23,7 +23,7 @@ def doc_global(ip):
 
 
 def placed(*pts):
-    return mock.patch("pewpew.sanity.pewpath.place_path", return_value={"hops": [], "path": {"path": [list(p) for p in pts]}})
+    return mock.patch("pewpew.trace.sanity.pewpath.place_path", return_value={"hops": [], "path": {"path": [list(p) for p in pts]}})
 
 
 class JudgeTest(unittest.TestCase):
@@ -32,7 +32,7 @@ class JudgeTest(unittest.TestCase):
             self.assertEqual(judge(ANSWERED), "")
         with placed():
             self.assertEqual(judge(ANSWERED), "unplaced")
-        with mock.patch("pewpew.sanity.pewpath.place_path", return_value={"hops": [], "path": None}):
+        with mock.patch("pewpew.trace.sanity.pewpath.place_path", return_value={"hops": [], "path": None}):
             self.assertEqual(judge(ANSWERED), "unplaced")
         with placed((-122.4, 37.8), (0, 0)):
             self.assertEqual(judge(ANSWERED), "at 0,0")
@@ -44,7 +44,7 @@ class JudgeTest(unittest.TestCase):
             self.assertEqual(judge(ANSWERED), "")
 
     def test_crash_is_unplaced(self):
-        with mock.patch("pewpew.sanity.pewpath.place_path", side_effect=KeyError("x")):
+        with mock.patch("pewpew.trace.sanity.pewpath.place_path", side_effect=KeyError("x")):
             self.assertEqual(judge(ANSWERED), "unplaced")
 
 
@@ -55,7 +55,7 @@ class PassTest(unittest.TestCase):
         self.path = os.path.join(self.tmp.name, "s.sqlite")
         self.store = Store(self.path)
         self.logs = []
-        p = mock.patch("pewpew.sanity.global_ip", doc_global)
+        p = mock.patch("pewpew.trace.sanity.global_ip", doc_global)
         p.start()
         self.addCleanup(p.stop)
         self.z = Sanity(self.store, keep=30 * 86400, log=self.logs.append, clock=lambda: NOW)
@@ -144,7 +144,7 @@ class PassTest(unittest.TestCase):
 
     def test_loop_survives_a_failing_pass(self):
         with mock.patch.object(self.z, "run_once", side_effect=RuntimeError("boom")), \
-                mock.patch("pewpew.sanity.time.sleep", side_effect=[None, StopIteration]):
+                mock.patch("pewpew.trace.sanity.time.sleep", side_effect=[None, StopIteration]):
             with self.assertRaises(StopIteration):
                 self.z.run(first=0, every=1)
         self.assertIn("pass failed", self.logs[-1])

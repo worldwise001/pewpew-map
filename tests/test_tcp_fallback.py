@@ -7,10 +7,10 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import customtrace, tcptrace
 from pewpew.geoip.geo import Geo
 from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
+from pewpew.trace import customtrace, tcptrace
 
 DST = "8.8.4.4"
 # A stand-in for the system traceroute: the UDP run stops at the third hop; a TCP run to port 443 (-T on this fake's "linux")
