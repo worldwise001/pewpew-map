@@ -32,7 +32,7 @@ function renderSuggestions() {
   const g = sg.items;
   const section = (kind, head) => { const rows = (g || []).map((x, i) => x.kind === kind ? sgRow(x, i) : '').join(''); return rows ? `<h3>${head}</h3>${rows}` : ''; };
   const rows = !g ? `<div class="empty">${esc(sg.err || 'loading…')}</div>` : !g.length ? '<div class="empty">Nothing stands out right now: no unplaced site-looking names, no large unknown networks.</div>'
-    : section('name', 'Hostnames pewpath does not place') + section('entity', 'Large networks pewpath has no facts for');
+    : section('name', 'Unplaced hostnames') + section('entity', 'Unknown ASNs');
   $('#panel-body').innerHTML = `<h2>Suggestions<span class="tag">optional</span></h2>
     <div class="sub">Only what stands out: site-looking reverse-DNS names no rule places, and networks with 2%+ of the traffic or 10+ hosts that pewpath has no facts for.</div>
     <div class="note"><b>Nothing is sent.</b> The text below is what would go in the issue; edit it freely. Only ticked items are included, and only public network and host names: no addresses, times, exact traffic or local names.</div>
