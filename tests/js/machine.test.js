@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, CHART_SPAN, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -89,4 +89,40 @@ test('headline numbers: both pages build them with statText and nothing else', (
   assert.match(ev, /statText\(snap, fmtBits\)/);
   assert.match(vm, /statText\(sn, fmtBits\)/);
   assert.doesNotMatch(vm, /#mm-(pps|bps|hosts)'\)\.textContent = (?!txt)/);   // no second formatting path in the view
+});
+
+test('timeX: a fixed hour, now at the right edge, an hour ago at the left', () => {
+  const now = 10_000_000, w = 600;
+  assert.equal(timeX(now, now, w), 600);
+  assert.equal(timeX(now - CHART_SPAN, now, w), 0);
+  assert.equal(timeX(now - CHART_SPAN / 2, now, w), 300);
+  assert.equal(timeX(now + 5000, now, w), 600);           // never right of the edge
+  // a pure function of (t, now): the same sample glides left as now grows
+  assert.ok(timeX(now - 1000, now + 60000, w) < timeX(now - 1000, now, w));
+});
+
+test('timePoints: only the last hour, placed by timestamp (a young session fills the right only)', () => {
+  const now = 100 * 3600_000, w = 360, h = 50;
+  const pts = timePoints([[now - 2 * CHART_SPAN, 9], [now - CHART_SPAN - 1, 9], [now - 60000, 5], [now, 10]], now, w, h, 10);
+  assert.equal(pts.length, 2);                              // the two older than an hour are dropped
+  assert.equal(pts[1][0], 360);
+  assert.ok(Math.abs(pts[0][0] - 354) < 1e-9);              // one minute = 6 px at 360 px an hour
+  assert.equal(pts[1][1], 2);                               // the max fills the box down to the pad
+  const young = timePoints([[now - 120000, 1], [now, 1]], now, w, h, 1);
+  assert.ok(young[0][0] > 340);                             // two minutes of data: nothing on the left
+  assert.deepEqual(timePoints([], now, w, h, 1), []);
+});
+
+test('bucketMeans: one mean per fixed minute, stamped mid-bucket', () => {
+  const m = 60000;
+  assert.deepEqual(bucketMeans([[5 * m + 1000, 10], [5 * m + 9000, 30], [6 * m, 4]], m), [[5 * m + 30000, 20], [6 * m + 30000, 4]]);
+  assert.deepEqual(bucketMeans([], m), []);
+});
+
+test('ratchetMax: up at once, down slowly, never below the floor', () => {
+  assert.equal(ratchetMax(10, 50, 5), 50);
+  const down = ratchetMax(50, 10, 5);
+  assert.ok(down < 50 && down > 40);
+  assert.equal(ratchetMax(0, 0, 5), 5);
+  assert.equal(ratchetMax(6, 0, 5, 1), 5);
 });

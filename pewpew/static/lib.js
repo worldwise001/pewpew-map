@@ -1680,7 +1680,24 @@ function statSnapshot(prev, stats, dtSec) {
 }
 // The text of the three headline figures, built once for both the bar and the This machine view (so rounding, units and grouping match).
 const statText = (snap, fmtBits) => ({ pps: Math.round(snap.pps).toLocaleString(), bps: fmtBits(snap.bps), hosts: snap.hosts.toLocaleString() });
-if (typeof module !== 'undefined') Object.assign(module.exports, { statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+// A fixed time axis for the last-hour charts: x is a pure function of (t, now): now is the right edge, now - span the left edge, so the
+// line glides left as time passes and a young session fills only the right. Samples are [t ms, value].
+const CHART_SPAN = 3600000;
+const timeX = (t, now, w, span = CHART_SPAN) => ((Math.min(t, now) - (now - span)) / span) * w;
+// The samples inside the window (older ones dropped; one stamped after now is drawn at now) as [x, y] points, y scaled to max.
+function timePoints(samples, now, w, h, max, span = CHART_SPAN, pad = 2) {
+  const m = max > 0 ? max : 1;
+  return (samples || []).filter(([t]) => t >= now - span).map(([t, v]) => [timeX(t, now, w, span), h - pad - (Math.max(0, v) / m) * (h - 2 * pad)]);
+}
+// Samples [t ms, value] -> one mean per fixed bucket, stamped at the middle of the bucket (oldest first).
+function bucketMeans(samples, bucketMs = 60000) {
+  const out = new Map();
+  for (const [t, v] of samples || []) { const k = Math.floor(t / bucketMs), b = out.get(k) || [0, 0]; b[0] += v; b[1]++; out.set(k, b); }
+  return [...out].sort((a, b) => a[0] - b[0]).map(([k, [sum, n]]) => [k * bucketMs + bucketMs / 2, sum / n]);
+}
+// The y maximum of a chart: jumps up at once to a new peak, comes down slowly (a fraction of the gap per call), never below floor.
+const ratchetMax = (prev, peak, floor = 0, ease = 0.02) => Math.max(floor, peak >= prev ? peak : prev + (peak - prev) * ease);
+if (typeof module !== 'undefined') Object.assign(module.exports, { CHART_SPAN, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
