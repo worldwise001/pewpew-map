@@ -400,6 +400,45 @@ def age_text(sec):
     return f"{int(d / 365.25)} years"
 
 
+LIVE_S = 3600   # an API answer fetched within the last hour is "live"; an older cached one is "cached-live"
+RULE_SRC = {"hint": "hints file", "cloud": "cloud provider range", "cdn": "CDN range", "anycast": "anycast range",
+            "country": "country centre", "hostname": "hostname rule", "asn": "network's one site", "registry": "registry address"}
+
+
+def rule_source(g):
+    """Say on `g` (changed in place, returned) that a rule, not a database, chose its place: the source is the rule named
+    by loc_src, nothing is the chosen vote any more. Does nothing for a placement no rule made."""
+    if g.get("loc_src") in RULE_SRC:
+        g.pop("geo_fix", None)
+        g.update(geo_src_name=RULE_SRC[g["loc_src"]], geo_src_kind="rule", geo_src_age=None)
+        if g.get("geo_votes"):
+            g["geo_votes"] = [{**v, "chosen": False} for v in g["geo_votes"]]
+    return g
+
+
+def source_kind(kind, age_s):
+    """What sort of source: "live" (an API answer just fetched), "cached-live" (an API answer from the cache) or "file"."""
+    if kind == "api":
+        return "live" if age_s is not None and age_s < LIVE_S else "cached-live"
+    return "file"
+
+
+def provenance_after_placing(g, how=None):
+    """`g` (a hop's geo dict) with its provenance made true after pewpath placed the hop again: when the hop now sits
+    more than a kilometre from the vote that was chosen (a hostname rule or an exchange moved it), the source is that
+    rule (`how`, pewpath's own words) and no vote is chosen. Returns g itself when nothing moved."""
+    if not g or g.get("lat") is None:
+        return g
+    pick = next((v for v in g.get("geo_votes") or [] if v.get("chosen")), None)
+    if not pick or distance_km(g["lat"], g["lon"], pick["lat"], pick["lon"]) <= 1:
+        return g
+    out = dict(g)
+    out["geo_votes"] = [{**v, "chosen": False} for v in g["geo_votes"]]
+    out.pop("geo_fix", None)
+    out.update(geo_src_name=how if how and how != "geoip" else "pewpath rule", geo_src_kind="rule", geo_src_age=None)
+    return out
+
+
 def source_label(kind, name, age_s):
     """"IPinfo (live, 2 days)" or "GeoLite2-City (built 14 months ago)": what the panel says about a vote."""
     if kind == "api":
@@ -475,6 +514,7 @@ class Geo:
                 c = r.get("country") or r.get("registered_country") or {}
                 age = now - db.built if db.built else None
                 cands.append({"kind": "mmdb", "i": i, "ipinfo": db.flavour == "ipinfo", "src": os.path.basename(db.path),
+                              "name": "IPinfo database" if db.flavour == "ipinfo" else db.db_type or os.path.basename(db.path),
                               "label": source_label("mmdb", os.path.splitext(os.path.basename(db.path))[0], age), "age": age,
                               "weight": source_weight("mmdb", age), "lat": loc.get("latitude"), "lon": loc.get("longitude"),
                               "radius": loc.get("accuracy_radius", ""), "c": c, "city": (r.get("city") or {}).get("names", {}).get("en")})
@@ -484,7 +524,8 @@ class Geo:
                 if loc:
                     rec = ans["rec"]
                     age = now - ans["fetched"]
-                    cands.append({"kind": "api", "i": len(self.cities), "src": "ipinfo api", "label": source_label("api", "", age),
+                    cands.append({"kind": "api", "i": len(self.cities), "src": "ipinfo api", "name": "IPinfo API",
+                                  "label": source_label("api", "", age),
                                   "age": age, "weight": source_weight("api", age, self.api.ttl), "lat": loc["latitude"],
                                   "lon": loc["longitude"], "radius": loc.get("accuracy_radius", ""), "c": rec.get("country") or {},
                                   "city": (rec.get("city") or {}).get("names", {}).get("en")})
@@ -492,11 +533,14 @@ class Geo:
             for c in rank_sources(cands, self.order):
                 cc = c["c"]
                 if c["lat"] is not None:
-                    votes.append({"db": c["src"], "lat": c["lat"], "lon": c["lon"], "radius": c["radius"], "cc": cc.get("iso_code", ""),
-                                  "city": c["city"] or "", "label": c["label"], "kind": c["kind"], "age_days": round(c["age"] / 86400, 1)
-                                  if c["age"] is not None else None, "weight": round(c["weight"], 3)})
-                    if "lat" not in g:
-                        g.update(lat=c["lat"], lon=c["lon"], radius=c["radius"], geo_fix=c["label"])
+                    skind = source_kind(c["kind"], c["age"])
+                    chosen = "lat" not in g
+                    votes.append({"source": c["name"], "kind": skind, "age": int(c["age"]) if c["age"] is not None else None,
+                                  "lat": c["lat"], "lon": c["lon"], "city": c["city"] or "", "radius": c["radius"], "chosen": chosen,
+                                  "db": c["src"], "cc": cc.get("iso_code", ""), "label": c["label"], "weight": round(c["weight"], 3)})
+                    if chosen:
+                        g.update(lat=c["lat"], lon=c["lon"], radius=c["radius"], geo_fix=c["label"], geo_src_name=c["name"],
+                                 geo_src_kind=skind, geo_src_age=votes[-1]["age"])
                         if c["kind"] == "api":
                             g["loc_src"] = "ipinfo"
                 if cc and "cc" not in g:
@@ -550,6 +594,7 @@ class Geo:
                 g["lat"], g["lon"] = COUNTRY_CENTER[g["cc"]]
                 g["radius"] = 1000
                 g["loc_src"] = "country"
+        rule_source(g)   # a rule, not a database, may have chosen the place
         with self.lock:
             if len(self.cache) > 20000:  # each entry is a dict: keep the cache to a few MB
                 self.cache.clear()

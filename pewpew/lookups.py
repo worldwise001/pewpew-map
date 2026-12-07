@@ -30,6 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
+from . import geo as geo_mod
 from . import shodan as shodan_mod
 
 UA = "pewpew-packet-map"
@@ -388,6 +389,8 @@ class Lookups:
         for h, c in zip(hops, out["hops"], strict=True):
             h.clear()
             h.update(c)
+            if h.get("geo"):
+                h["geo"] = geo_mod.provenance_after_placing(h["geo"], h.get("geo_src"))
         return out
 
     def routes(self, max_age=7 * DAY, origin=None):

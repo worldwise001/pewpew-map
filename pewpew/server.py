@@ -54,7 +54,7 @@ from . import (
     shodan,
     suggest,
 )
-from .geo import Geo, find_dbs
+from .geo import Geo, find_dbs, rule_source
 from .lookups import Lookups, valid_ip
 from .store import Store, default_path
 
@@ -477,8 +477,8 @@ class State:
             v = pewpath.place({"geo": g, "asn": asn, "name": name}, self.hints)["value"]
             if v["via"] == "name":
                 raw = {k: g[k] for k in ("lat", "lon", "radius", "city", "cc") if g.get(k) is not None}
-                h.geo = dict(g, lat=v["at"][1], lon=v["at"][0], radius=50, city=v["city"], cc=v["cc"],
-                             loc_src="hostname", loc_how=v["rule"], loc_name=name, loc_raw=raw)
+                h.geo = rule_source(dict(g, lat=v["at"][1], lon=v["at"][0], radius=50, city=v["city"], cc=v["cc"],
+                                         loc_src="hostname", loc_how=v["rule"], loc_name=name, loc_raw=raw))
                 h.geo.pop("edge", None)  # a named site beats "some PoP near you"
                 self.dirty_meta.add(h.ip)
                 return
@@ -541,8 +541,8 @@ class State:
                     g = h.geo or {}
                     v = pewpath.place({"geo": g, "asn": a["asn"]}, self.hints)["value"] if a else None
                     if v and v["via"] == "asn":   # pewpath placed it at its network's one site: record that on the host
-                        h.geo = dict(g, lat=v["at"][1], lon=v["at"][0], radius=100, city=v["city"], cc=v["cc"],
-                                     loc_src="asn")
+                        h.geo = rule_source(dict(g, lat=v["at"][1], lon=v["at"][0], radius=100, city=v["city"], cc=v["cc"],
+                                                 loc_src="asn"))
                         h.geo.pop("edge", None)
                         self.dirty_meta.add(ip)
                     elif a and (a["asn"] in pewpath.placement.EDGE_ASNS or a["asn"] in self.hints.edge_asns) \
@@ -562,8 +562,8 @@ class State:
                 with self.lock:
                     g = h.geo or {}
                     if geohint.is_coarse(g) and g.get("loc_src") not in ("hostname", "edge", "cloud"):
-                        h.geo = dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
-                                     cc=place["cc"], loc_src="registry")
+                        h.geo = rule_source(dict(g, lat=place["lat"], lon=place["lon"], radius=300, city=place["city"],
+                                                 cc=place["cc"], loc_src="registry"))
                         self.dirty_meta.add(ip)
 
     def regeo(self):

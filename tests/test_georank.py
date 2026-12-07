@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pewpew.geo import MMDB, Geo, age_text, rank_sources, source_label, source_weight
+from pewpew.geo import MMDB, Geo, age_text, provenance_after_placing, rank_sources, rule_source, source_kind, source_label, source_weight
 from tests.helpers import build_mmdb, city
 
 DAY = 86400
@@ -97,7 +97,7 @@ class FreshnessTest(unittest.TestCase):
         with mock.patch("os.path.getmtime", side_effect=OSError):
             old = self.db("old.mmdb", 50.0, 8.0, "Old", 500)
             r = Geo([old, undated], clock=lambda: NOW).lookup("203.0.113.5")
-        self.assertEqual((r["city"], r["geo_votes"][0]["weight"], r["geo_votes"][0]["age_days"]), ("Undated", 0.25, None))
+        self.assertEqual((r["city"], r["geo_votes"][0]["weight"], r["geo_votes"][0]["age"]), ("Undated", 0.25, None))
 
     def test_describe_lists_age_role_and_the_api(self):
         old = self.db("GeoLite2-City.mmdb", 40.7, -74.0, "Oldtown", 420)
@@ -109,6 +109,47 @@ class FreshnessTest(unittest.TestCase):
         by_file = Geo([old, new], order="file", clock=lambda: NOW).describe()
         self.assertIn("13 months ago; sets the place)", by_file)       # as given: the first file sets it
         self.assertIn("3 days ago; vote)", by_file)
+
+    def test_provenance_names_the_source_kind_age_and_the_chosen_vote(self):
+        fresh = self.db("fresh.mmdb", 50.0, 8.0, "Newtown", 10)
+        ipi = MMDB(build_mmdb(os.path.join(self.tmp.name, "ipinfo_location.mmdb"), [("203.0.113.0/24", {
+            "latitude": 51.0, "longitude": 9.0, "city": "Elsetown", "country_code": "XL"})], build_epoch=NOW - 400 * DAY,
+            db_type="ipinfo_location"))
+        r = Geo([ipi, fresh], clock=lambda: NOW).lookup("203.0.113.5")
+        self.assertEqual((r["geo_src_name"], r["geo_src_kind"], r["geo_src_age"]), ("GeoLite2-City", "file", 10 * DAY))
+        self.assertEqual([(v["source"], v["kind"], v["age"], v["chosen"]) for v in r["geo_votes"]],
+                         [("GeoLite2-City", "file", 10 * DAY, True), ("IPinfo database", "file", 400 * DAY, False)])
+        self.assertEqual({"lat", "lon", "city", "radius"} <= set(r["geo_votes"][0]), True)
+
+    def test_rule_placements_say_so(self):
+        hints = mock.Mock(prefixes=[])
+        g = Geo([self.db("a.mmdb", 1, 2, "A", 5)], hints=hints, clock=lambda: NOW)
+        r = g.lookup("1.1.1.1")      # an anycast range: no place from the file, the rule is the source
+        self.assertEqual((r["geo_src_name"], r["geo_src_kind"], r.get("geo_src_age")), ("anycast range", "rule", None))
+        self.assertNotIn("geo_votes", r)
+
+    def test_a_hop_pewpath_moved_no_longer_claims_the_database(self):
+        g = {"lat": 43.65, "lon": -79.38, "geo_src_name": "GeoLite2-City", "geo_src_kind": "file", "geo_src_age": 5, "geo_fix": "x",
+             "geo_votes": [{"source": "GeoLite2-City", "lat": 26.1, "lon": -80.1, "chosen": True}]}
+        out = provenance_after_placing(g, "hint: Hurricane Electric site code")
+        self.assertEqual((out["geo_src_name"], out["geo_src_kind"], out["geo_votes"][0]["chosen"]),
+                         ("hint: Hurricane Electric site code", "rule", False))
+        self.assertTrue(g["geo_votes"][0]["chosen"])                 # the original is untouched
+        self.assertIs(provenance_after_placing({**g, "lat": 26.1005, "lon": -80.1}, "geoip")["geo_votes"][0]["chosen"], True)
+        self.assertIsNone(provenance_after_placing(None))
+
+    def test_live_and_cached_live_kinds(self):
+        self.assertEqual((source_kind("api", 60), source_kind("api", 7200), source_kind("mmdb", 5)), ("live", "cached-live", "file"))
+
+    def test_rule_source_marks_a_moved_host(self):
+        g = {"lat": 1, "lon": 2, "loc_src": "hostname", "geo_src_name": "GeoLite2-City", "geo_src_kind": "file", "geo_src_age": 5,
+             "geo_fix": "x", "geo_votes": [{"source": "GeoLite2-City", "chosen": True}]}
+        out = rule_source(dict(g))
+        self.assertEqual((out["geo_src_name"], out["geo_src_kind"], out["geo_src_age"], out["geo_votes"][0]["chosen"]),
+                         ("hostname rule", "rule", None, False))
+        self.assertTrue(g["geo_votes"][0]["chosen"])
+        plain = {"lat": 1, "lon": 2, "geo_src_name": "GeoLite2-City"}
+        self.assertEqual(rule_source(dict(plain)), plain)               # no rule made it: unchanged
 
 
 if __name__ == "__main__":
