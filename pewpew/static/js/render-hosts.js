@@ -112,7 +112,7 @@ function drawHopDots(k) {
 }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
 const HUB_NAMES = new Set(HUBS.map((h) => h[0]));
-// An EC2 instance, by its default name (ec2-1-2-3-4.compute-1.amazonaws.com) or by the published AWS range it sits in.
+// An EC2 instance (long machine-made names: named only when selected), by its default name (ec2-1-2-3-4.compute-1.amazonaws.com) or by the published AWS range it sits in.
 const isEc2 = (h) => /^ec2-[\d-]+\.[\w.-]*amazonaws\.com$/i.test(h.hostname || (h.names || [])[0] || '') || h.geo?.cloud?.service === 'EC2';
 const nameTag = (h) => { const nm = label(h); return nm.length > 30 ? nm.slice(0, 29) + '…' : nm; };   // just the name: how it was placed is in the panel
 const LABEL_FADE_MS = 1500, LABEL_MAX = 24;
@@ -124,6 +124,8 @@ function labelSpot(ip, i) {
   const a = (((n >>> 0) % 360) + i * 137) * Math.PI / 180, r = 10 + ((n >>> 9) % 18) + i * 4;
   return [Math.cos(a) * r, Math.sin(a) * r];
 }
+// Two label styles: what is active now, and the map's own background names.
+const LABEL_ON = '#e2e8f0', LABEL_BG = '#64748b';
 function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
@@ -137,19 +139,15 @@ function drawGlobalLabels(z) {
   for (const [ip, t] of labelHot) if (nowMs - t > LABEL_FADE_MS) labelHot.delete(ip);
   const hot = hosts.filter((h) => labelHot.has(h.ip) || selHas(h.ip))
     .sort((a, b) => (selHas(b.ip) - selHas(a.ip)) || (labelHot.get(b.ip) || 0) - (labelHot.get(a.ip) || 0));
-  // EC2 instances get one "EC2 ×n" label per place instead of a long name each
-  const ec2 = new Map(), top = [];
-  for (const h of hot) {
-    if (!isEc2(h)) { top.push({ h, t: nameTag(h), hotAt: labelHot.get(h.ip), sel: selHas(h.ip) }); continue; }
-    const g = ec2.get(h.bkey);
-    if (g) { g.sel = g.sel || selHas(h.ip); continue; }   // hot is sorted: the first is the most recent
-    const e = { h, hotAt: labelHot.get(h.ip), sel: selHas(h.ip) };
-    ec2.set(h.bkey, e); top.push(e);
-  }
-  for (const e of ec2.values()) e.t = `EC2 ×${hosts.filter((x) => x.bkey === e.h.bkey && isEc2(x)).length}`;
-  top.splice(LABEL_MAX);
+  const top = hot.filter((h) => selHas(h.ip) || !isEc2(h)).slice(0, LABEL_MAX).map((h) => ({ h, t: nameTag(h), hotAt: labelHot.get(h.ip), sel: selHas(h.ip) }));
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];
+  for (const c of clusters.values()) {   // hosts sharing a dot: how many more than the one it stands for
+    const p = c.length > 1 ? pt(c[0].ll) : null; if (!p) continue;
+    const s = toScreen(p, z), t = '+' + (c.length - 1), x = s[0] + 5, y = s[1] - 8;
+    ctx.fillStyle = LABEL_ON; ctx.fillText(t, x, y);
+    placed.push([x, y, ctx.measureText(t).width]);
+  }
   for (const { h, t, hotAt, sel } of top) {
     const p = pt(h.ll); if (!p) continue;
     const s = toScreen(p, z), tw = ctx.measureText(t).width;
@@ -162,7 +160,7 @@ function drawGlobalLabels(z) {
     placed.push([spot[0], spot[1], tw]);
     ctx.globalAlpha = sel ? 1 : Math.max(0.1, 1 - (nowMs - (hotAt || nowMs)) / LABEL_FADE_MS);
     ctx.fillStyle = '#04060cbb'; ctx.fillRect(spot[0] - 2, spot[1] - 7, tw + 4, 14);
-    ctx.fillStyle = sel ? '#fff' : '#fda4af'; ctx.fillText(t, spot[0], spot[1]);
+    ctx.fillStyle = sel ? '#fff' : LABEL_ON; ctx.fillText(t, spot[0], spot[1]);
     ctx.globalAlpha = 1;
   }
   // A city that traffic is passing through right now lights up with its airport code: "KORD Chicago", ICAO where there is
@@ -170,16 +168,15 @@ function drawGlobalLabels(z) {
   const litSpots = hotSpots(), codes = new Map(S.cities.map((c) => [c[0], c[4] || c[3] || '']));
   const isHot = (lon, lat) => litSpots.some(([hx, hy]) => Math.abs(hx - lon) < 0.7 && Math.abs(hy - lat) < 0.7);
   const cityText = (name, lit) => (lit && codes.get(name) ? `${codes.get(name)} ${name}` : name);
-  ctx.font = '10px -apple-system, sans-serif'; ctx.fillStyle = '#64748b';   // hub names, wherever they fit
+  ctx.font = '10px -apple-system, sans-serif';   // hub names, wherever they fit
   for (const [name, lon, lat] of HUBS) {
     const p = pt([lon, lat]); if (!p) continue;
     const lit = isHot(lon, lat), s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
     if (x < 0 || y < 0 || x > W || y > H || (!lit && placed.some(([px, py]) => Math.abs(px - x) < 80 && Math.abs(py - y) < 12))) continue;
-    placed.push([x, y]); ctx.fillStyle = lit ? '#e2e8f0' : '#64748b'; ctx.fillText(cityText(name, lit), x, y);
+    placed.push([x, y]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(cityText(name, lit), x, y);
   }
   // more city names the closer you look: pewpath's gazetteer, most important first, wherever one fits
   const n = Math.min(S.cities.length, Math.round(40 + 70 * (k - 1)));
-  ctx.fillStyle = '#475569';
   for (let i = 0; i < S.cities.length; i++) {
     const [name, lon, lat] = S.cities[i];
     if (HUB_NAMES.has(name)) continue;
@@ -188,6 +185,6 @@ function drawGlobalLabels(z) {
     const p = pt([lon, lat]); if (!p) continue;
     const s = toScreen(p, z), x = s[0] + 5, y = s[1] + 7;
     if (x < 0 || y < 0 || x > W || y > H || (!lit && placed.some(([px, py]) => Math.abs(px - x) < 70 && Math.abs(py - y) < 11))) continue;
-    placed.push([x, y]); ctx.fillStyle = lit ? '#e2e8f0' : '#475569'; ctx.fillText(cityText(name, lit), x, y);
+    placed.push([x, y]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(cityText(name, lit), x, y);
   }
 }
