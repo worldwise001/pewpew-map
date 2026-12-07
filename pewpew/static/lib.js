@@ -859,6 +859,17 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     if (!net) { net = { id: kind + '#' + next.key, asn: next.h.asn, as_name: next.h.as_name || '', city: next.h.city || '', cc: next.h.cc || '', ix: next.h.ix ? (next.h.ix.name || String(next.h.ix)) : '', ev, dests: new Set(), pk: 0 }; k.nets.set(next.key, net); }
     net.dests.add(dest); net.pk += w;
   }
+  for (const k of handoffs.values()) {   // one entry per organisation, as the cloud nodes of the home graph (the ASNs listed in orgAsns)
+    const by = new Map();
+    for (const net of k.nets.values()) { const o = orgOf(net.asn, net.as_name); if (!by.has(o.key)) by.set(o.key, { o, ns: [] }); by.get(o.key).ns.push(net); }
+    const nets = new Map();
+    for (const [key, { o, ns }] of by) {
+      if (ns.length === 1 && !o.known) { ns[0].orgAsns = [ns[0].asn]; nets.set(ns[0].id, ns[0]); continue; }
+      const top = ns.slice().sort((x, y) => y.pk - x.pk || y.dests.size - x.dests.size)[0], id = k.kind + '#org:' + key;
+      nets.set(id, { ...top, id, as_name: o.label, orgAsns: ns.map((n) => n.asn), dests: new Set(ns.flatMap((n) => [...n.dests])), pk: ns.reduce((a, n) => a + n.pk, 0) });
+    }
+    k.nets = nets;
+  }
   for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
   return { trunk: sortTree(trunk), handoffs, outside, inside, direct, exits };
 }
@@ -982,7 +993,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     const dn = !next && destNetOf(hosts.get(dest), isp);
     if (dn) {   // no hop past the ISP answered, but the destination's own network is known: it left towards that, off the last ISP router
       const nm = dn.amz ? 'Amazon (AS16509)' : `${String(dn.name).split(' - ').pop().replace(/,.*$/, '').trim() || 'AS' + dn.asn} (AS${dn.asn})`.replace(/^(AS\d+) \(AS\d+\)$/, '$1');
-      const xa = node('x:AS' + dn.asn, { kind: 'exit', asn: dn.asn, net: nm, entries: new Map() });
+      const xa = node('x:AS' + dn.asn, { kind: 'exit', asn: dn.asn, as_name: dn.name || '', net: nm, entries: new Map() });
       touch(xa, dest, w, []);
       link(prev, xa.id, dest);
       continue;
@@ -995,7 +1006,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     }
     const nk = netOf(next);
     const name = next.amz ? 'Amazon (AS16509)' : (next.h.asn ? String(next.h.as_name || '').split(' - ').pop().replace(/,.*$/, '') + ` (AS${next.h.asn})` : hopNet(next.h) || 'unknown network').trim();
-    const xn = node('x:' + nk, { kind: 'exit', asn: next.amz ? 16509 : next.h.asn, net: name, entries: new Map() });
+    const xn = node('x:' + nk, { kind: 'exit', asn: next.amz ? 16509 : next.h.asn, as_name: next.amz ? 'AMAZON-02 - Amazon.com, Inc., US' : next.h.as_name || hopNet(next.h), net: name, entries: new Map() });
     const run = [];   // the hops of that network where the route enters it
     for (let j = i; j < hs.length && netOf(hs[j]) === nk; j++) run.push(hs[j]);
     touch(xn, dest, w, run.flatMap((r) => r.ttls));
@@ -1061,7 +1072,8 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     if (!o) { o = { a, b, dests: new Set() }; out.set(k, o); }
     l.dests.forEach((d) => o.dests.add(d));
   }
-  return { nodes: [...nodes.values()], links: [...out.values()], maxDepth };
+  const res = { nodes: [...nodes.values()], links: [...out.values()], maxDepth };
+  return group ? groupOrgs(res) : res;
 }
 // The routers behind a grouped step of the way out, for its panel: one row per address in ips, ordered by the TTL it first answered
 // at, then address: {ip, name, net, city, ttl, dests: [destination, ...]} (dests: the saved routes through that router, sorted).
@@ -1098,6 +1110,63 @@ function rateText(pps, bps) {
   const bits = (i ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) : String(Math.round(v))) + ' ' + u[i] + '/s';
   const pk = pps < 10 ? pps.toFixed(1) : Math.round(pps).toLocaleString('en-US');
   return `${bits} · ${pk} pkt/s`;
+}
+// The organisation behind a network, so one node can stand for all of its ASNs. provider: the provider fact for an address when
+// there is one ('Amazon Web Services', 'Lumen (Level 3)'); then Amazon's ASNs and registry names, a small table of well-known
+// ASNs, the first word of the network's name for the few big names below; else the name with legal suffixes, country code and
+// trailing numbers stripped, so 'Foo Networks, Inc.' and 'FOO-NET-2 - Foo Networks LLC' meet. Returns {key, label, known}:
+// known is true for the organisations named here (their node is titled for the organisation even with a single ASN).
+const ORG_LABEL = { akamai: 'Akamai', google: 'Google', amazon: 'Amazon', cloudflare: 'Cloudflare', microsoft: 'Microsoft', apple: 'Apple', meta: 'Meta', fastly: 'Fastly', lumen: 'Lumen (Level 3)' };
+const ORG_ASN = new Map(Object.entries({
+  akamai: [20940, 16625, 12222, 17204, 21342, 21357, 34164, 35994], google: [15169, 396982, 36040, 19527, 36492, 36384, 43515], lumen: [3356, 3549, 3561, 209, 4323],
+  cloudflare: [13335], microsoft: [8075, 8068, 8069, 8070, 8071], apple: [714, 6185], meta: [32934], fastly: [54113] }).flatMap(([k, v]) => v.map((a) => [a, k])));
+const ORG_WORD = { akamai: 'akamai', google: 'google', amazon: 'amazon', cloudflare: 'cloudflare', microsoft: 'microsoft', apple: 'apple', facebook: 'meta', meta: 'meta', fastly: 'fastly', lumen: 'lumen', centurylink: 'lumen' };
+const LEGAL = new Set(['inc', 'llc', 'ltd', 'limited', 'gmbh', 'bv', 'ab', 'as', 'sa', 'co', 'corp', 'corporation', 'company', 'plc', 'ag', 'srl', 'sas', 'pty']);
+function orgOf(asn, name = '', provider = '') {
+  const words = (t) => String(t || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim().split(' ').filter(Boolean);
+  const word = (t) => { const w = words(t); return w[0] === 'level' && /^3/.test(w[1] || '') ? 'lumen' : ORG_WORD[w[0]]; };
+  const known = (k) => ({ key: k, label: ORG_LABEL[k], known: true });
+  if (provider) { const k = word(provider); if (k) return known(k); const w = words(provider).filter((x) => !LEGAL.has(x)); if (w.length) return { key: w.join(' '), label: String(provider), known: true }; }
+  if (AMAZON_ASN.has(String(asn)) || AMAZON_NAME.test(name)) return known('amazon');
+  if (ORG_ASN.has(+asn)) return known(ORG_ASN.get(+asn));
+  const tail = String(name || '').split(' - ').pop().replace(/,\s*[A-Z]{2}\s*$/, '').trim();   // 'AKAMAI-ASN1 - Akamai International B.V., NL' -> the registered name
+  const k = word(tail) || word(name);
+  if (k) return known(k);
+  const w = words(tail).map((x) => x.replace(/\d+$/, '')).filter((x) => x && !LEGAL.has(x));
+  return { key: w.join(' ') || String(asn || tail).toLowerCase(), label: tail.replace(/,.*$/, '').trim() || 'AS' + asn, known: false };
+}
+// Fold the cloud (exit) nodes of an ispRouterGraph result into one per organisation: the destinations, routes entered and traffic
+// add up, the node is titled for the organisation and lists its ASNs (asns: [{asn, name, dests}]); a lone unknown network stays
+// as it was. Each merged node keeps only its busiest incoming link. Returns a new graph.
+function groupOrgs(g, providerOf = () => '') {
+  const buckets = new Map();
+  for (const n of g.nodes) {
+    if (n.kind !== 'exit' || n.other) continue;
+    const o = orgOf(n.asn, n.as_name || n.net, providerOf(n));
+    if (!buckets.has(o.key)) buckets.set(o.key, { o, ns: [] });
+    buckets.get(o.key).ns.push(n);
+  }
+  const remap = new Map(), merged = new Map();
+  for (const [key, { o, ns }] of buckets) {
+    const one = (n) => ({ asn: n.asn, name: String(n.as_name || n.net || '').split(' - ').pop().replace(/,.*$/, ''), dests: new Set(n.dests) });
+    if (ns.length === 1 && !o.known) { ns[0].asns = [one(ns[0])]; continue; }
+    const id = 'x:org:' + key, asns = ns.map(one).sort((a, b) => b.dests.size - a.dests.size || a.asn - b.asn), dests = new Set(ns.flatMap((n) => [...n.dests]));
+    const entries = [...new Map(ns.flatMap((n) => n.entries).map((e) => [e.ip || e.name + e.city, e])).values()].sort((x, y) => (x.ttls[0] ?? 99) - (y.ttls[0] ?? 99));
+    const m = { ...ns[0], id, label: o.label, net: o.label, asn: asns.length === 1 ? asns[0].asn : null, asns, dests, entries, pk: ns.reduce((a, n) => a + n.pk, 0), ttls: [...new Set(ns.flatMap((n) => n.ttls))].sort((x, y) => x - y),
+      sub: `${asns.length > 1 ? asns.length + ' ASNs' : 'AS' + asns[0].asn} · ${dests.size} destination${dests.size === 1 ? '' : 's'}` };
+    merged.set(id, m); ns.forEach((n) => remap.set(n.id, id));
+  }
+  if (!remap.size) return g;
+  const nodes = g.nodes.filter((n) => !remap.has(n.id)).concat([...merged.values()]);
+  const best = new Map();
+  for (const l of g.links) {
+    const b = remap.get(l.b) || l.b, k = l.a + '>' + b, c = best.get(k);
+    if (c) l.dests.forEach((d) => c.dests.add(d)); else best.set(k, { a: l.a, b, dests: new Set(l.dests) });
+  }
+  const pick = new Map();
+  for (const l of best.values()) if (merged.has(l.b)) { const c = pick.get(l.b); if (!c || l.dests.size > c.dests.size || (l.dests.size === c.dests.size && l.a < c.a)) pick.set(l.b, l); }
+  const links = [...best.values()].filter((l) => !merged.has(l.b) || pick.get(l.b) === l);
+  return { ...g, nodes, links };
 }
 // Put a synthetic WAN node between the gateway and everything beyond it (the first ISP hops, or an exit when no hop was
 // seen), so the router has one link out. g: an ispRouterGraph result; ip: the machine's public address ('' when unknown).
@@ -1475,5 +1544,5 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
 }
 if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, groupOrgs, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
