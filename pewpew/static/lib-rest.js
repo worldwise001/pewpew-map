@@ -1731,15 +1731,6 @@ function appTotals(through, ips, n = 6) {
   for (const ip of ips || []) for (const a of ((through || {})[ip] || {}).apps || []) by.set(a.name, (by.get(a.name) || 0) + a.count);
   return topN([...by], n);
 }
-// A counter's rate between two samples (never negative: a restart resets the counter).
-const rateBetween = (prev, cur, dtSec) => (dtSec > 0 ? Math.max(0, (cur - prev) / dtSec) : 0);
-// Keep the newest `cap` items of a ring buffer (an array), adding `item`.
-function ringPush(buf, item, cap) { buf.push(item); if (buf.length > cap) buf.splice(0, buf.length - cap); return buf; }
-// values -> [x, y] points in a w x h box (y down), scaled to the biggest value (at least floorMax, so a quiet line does not fill the box).
-function sparkPoints(values, w, h, floorMax = 0, pad = 2) {
-  const v = values || [], max = Math.max(floorMax, ...v, 0) || 1;
-  return v.map((x, i) => [v.length > 1 ? (i * w) / (v.length - 1) : w, h - pad - (Math.max(0, x) / max) * (h - 2 * pad)]);
-}
 // The last hour of this machine's packets per second, from /api/health `self.series` ([minute, total, errors, warnings]).
 const healthPps = (series) => (series || []).map(([, total]) => (total || 0) / 60);
 // One reading of the live totals (the SSE `stats`: cumulative pkts and bytes, host count) against the previous one, dtSec apart:
@@ -1749,31 +1740,6 @@ function statSnapshot(prev, stats, dtSec) {
 }
 // The text of the three headline figures, built once for both the bar and the This machine view (so rounding, units and grouping match).
 const statText = (snap, fmtBits) => ({ pps: Math.round(snap.pps).toLocaleString(), bps: fmtBits(snap.bps), hosts: snap.hosts.toLocaleString() });
-// A fixed time axis for the time-series charts: x is a pure function of (t, now): now is the right edge, now - WINDOW_MS the left edge, so the
-// line glides left as time passes and a young session fills only the right. Samples are [t ms, value].
-// The one place the length of the time-series charts is set (This machine view, and the Health sparkline), and their bucket width.
-const WINDOW_MS = 15 * 60000, CHART_BUCKET_MS = 10000;
-const timeX = (t, now, w, span = WINDOW_MS) => ((Math.min(t, now) - (now - span)) / span) * w;
-// The samples inside the window (older ones dropped; one stamped after now is drawn at now) as [x, y] points, y scaled to max.
-function timePoints(samples, now, w, h, max, span = WINDOW_MS, pad = 2) {
-  const m = max > 0 ? max : 1;
-  return (samples || []).filter(([t]) => t >= now - span).map(([t, v]) => [timeX(t, now, w, span), h - pad - (Math.max(0, v) / m) * (h - 2 * pad)]);
-}
-// A bar for the bucket that starts at t0 (width bucketMs) on the same axis: left edge and width in pixels, clipped to the box.
-function barSpan(t0, bucketMs, now, w, span = WINDOW_MS) {
-  const x0 = ((t0 - (now - span)) / span) * w, x1 = Math.min(w, x0 + (bucketMs / span) * w);
-  return { x: Math.max(0, x0), width: Math.max(0, x1 - Math.max(0, x0)) };
-}
-// Older coarse samples followed by newer fine ones, both [t, v]: the older ones that end before the first newer one starts are kept.
-const mergeSeries = (older, newer, bucketMs = CHART_BUCKET_MS) => (newer.length ? older.filter(([t]) => t < newer[0][0] - bucketMs / 2).concat(newer) : older.slice());
-// Samples [t ms, value] -> one mean per fixed bucket, stamped at the middle of the bucket (oldest first).
-function bucketMeans(samples, bucketMs = CHART_BUCKET_MS) {
-  const out = new Map();
-  for (const [t, v] of samples || []) { const k = Math.floor(t / bucketMs), b = out.get(k) || [0, 0]; b[0] += v; b[1]++; out.set(k, b); }
-  return [...out].sort((a, b) => a[0] - b[0]).map(([k, [sum, n]]) => [k * bucketMs + bucketMs / 2, sum / n]);
-}
-// The y maximum of a chart: jumps up at once to a new peak, comes down slowly (a fraction of the gap per call), never below floor.
-const ratchetMax = (prev, peak, floor = 0, ease = 0.02) => Math.max(floor, peak >= prev ? peak : prev + (peak - prev) * ease);
 // Top talkers with the direction split. peers: [[ip, total bytes both ways]], peersOut: {ip: bytes this machine sent to it}; received is
 // the rest. sort: 'total' (default), 'out' (sent) or 'in' (received); the biggest n. outPct is the sent share of the total, for the bar.
 function talkerRows(peers, peersOut, sort = 'total', n = 8) {
@@ -2218,4 +2184,4 @@ function traceHopTipHtml(group, ll, esc) {
     '<br><span class="ip">click for this hop</span>';
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { makerNote, makerHtml, macChange, deviceNaming, hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopSourceBadge, hopDotNote, homeQuery, placeOrder, createPanelNav, orderBadges, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, LOADING_MAX_S, loadingBanner, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, geoSourceHtml, locSource, airportCodes, protoBadges, nodeSummary, bundleRoutes, greatCircleMid, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, knownPath, packetPath, FIBRE_KM_PER_RTT_MS, kmLL, fogSpan, destRttOf, routeFog, fogDensity, fogAt, fogRanges, routeHostOk, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, HANDOFF_KINDS, handoffEvidence, handoffKind, networkKind, ispRoutes, ispRouterGraph, groupRouters, orgOf, tagOrgs, orgClusters, addWan, layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, linkPull, ispLinkAlpha, ispTree, LABEL_SLANT, slantGap, ispTreeSpots, ispLayers, fitScale, wanSpot, ispPaths, viaIsp, treeFind, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, SEARCH_CAP, entryRank, searchGroups, PLACE_VIAS, parseSearch, placeQuery, HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, healthTone, healthChip, healthRows, healthSpark, HEALTH_COLORS, sparkAt, sparkTip, healthHtml, protoCategory, shareSplit, protoSplit, protoName, protoNames, OTHER_FOLD_ABOVE, foldTail, protoColor, protoBreakdown, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, WINDOW_MS, CHART_BUCKET_MS, timeX, timePoints, barSpan, mergeSeries, bucketMeans, ratchetMax, talkerRows, talkerText, asnTarget, asnLinkHtml, asnGather, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, ispLinkKey, ispEdgeTarget, segmentRoutes, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells, FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth, TRACE_LAYERS, liveHitAllowed, LEGEND_VIEWS, legendShown, placeTip, traceHopTipHtml });
+if (typeof module !== 'undefined') Object.assign(module.exports, { makerNote, makerHtml, macChange, deviceNaming, hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopSourceBadge, hopDotNote, homeQuery, placeOrder, createPanelNav, orderBadges, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, LOADING_MAX_S, loadingBanner, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, geoSourceHtml, locSource, airportCodes, protoBadges, nodeSummary, bundleRoutes, greatCircleMid, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, knownPath, packetPath, FIBRE_KM_PER_RTT_MS, kmLL, fogSpan, destRttOf, routeFog, fogDensity, fogAt, fogRanges, routeHostOk, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, HANDOFF_KINDS, handoffEvidence, handoffKind, networkKind, ispRoutes, ispRouterGraph, groupRouters, orgOf, tagOrgs, orgClusters, addWan, layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, linkPull, ispLinkAlpha, ispTree, LABEL_SLANT, slantGap, ispTreeSpots, ispLayers, fitScale, wanSpot, ispPaths, viaIsp, treeFind, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, SEARCH_CAP, entryRank, searchGroups, PLACE_VIAS, parseSearch, placeQuery, HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, healthTone, healthChip, healthRows, healthSpark, HEALTH_COLORS, sparkAt, sparkTip, healthHtml, protoCategory, shareSplit, protoSplit, protoName, protoNames, OTHER_FOLD_ABOVE, foldTail, protoColor, protoBreakdown, encSplit, topN, appTotals, healthPps, statSnapshot, statText, talkerRows, talkerText, asnTarget, asnLinkHtml, asnGather, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, ispLinkKey, ispEdgeTarget, segmentRoutes, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells, FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth, TRACE_LAYERS, liveHitAllowed, LEGEND_VIEWS, legendShown, placeTip, traceHopTipHtml });
