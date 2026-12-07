@@ -1898,4 +1898,48 @@ function pingText(pings, total = 4) {
   const each = p.map((x) => (x == null ? '-' : f(x))).join(' \u00b7 ');
   return p.length >= total ? `${each} ms\nmin ${f(s.min)} \u00b7 avg ${f(s.avg)} \u00b7 loss ${s.loss}%` : each + ' ms';
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { SELECTED_ROUTE_COLOR, routeInk, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+// ---- the Trace tool's own globe: where to turn and zoom to see a path, where the globe sits beside the panel, and the view saved on entering
+// Turn and zoom that put every point of a path in view: rot is the d3 rotation for the middle of the points, gz the globe zoom (1 = the whole
+// globe fits the free area), spread the farthest point's distance from the middle in radians. One point (or none) gives no fit (null).
+function traceFit(pts, maxZoom = 3) {
+  const p = (pts || []).filter((q) => q && Number.isFinite(q[0]) && Number.isFinite(q[1]));
+  if (p.length < 2) return null;
+  const r = Math.PI / 180, vec = p.map(([lo, la]) => [Math.cos(la * r) * Math.cos(lo * r), Math.cos(la * r) * Math.sin(lo * r), Math.sin(la * r)]);
+  const m = [0, 1, 2].map((i) => vec.reduce((a, v) => a + v[i], 0) / vec.length), n = Math.hypot(...m);
+  const c = n < 1e-9 ? [p[0][0], 0] : [Math.atan2(m[1], m[0]) / r, Math.asin(Math.max(-1, Math.min(1, m[2] / n))) / r];
+  const cv = [Math.cos(c[1] * r) * Math.cos(c[0] * r), Math.cos(c[1] * r) * Math.sin(c[0] * r), Math.sin(c[1] * r)];
+  const spread = Math.max(...vec.map((v) => Math.acos(Math.max(-1, Math.min(1, v[0] * cv[0] + v[1] * cv[1] + v[2] * cv[2])))));
+  // the free area is 1.16 globe radii from its middle to its nearest edge: keep the farthest point inside 80% of that
+  const gz = spread < 1e-6 ? maxZoom : Math.max(1, Math.min(maxZoom, (0.8 * 1.16) / Math.sin(Math.min(spread, Math.PI / 2))));
+  return { rot: [-c[0], Math.max(-70, Math.min(70, -c[1]))], gz, spread, centre: c };
+}
+// Rotation part-way from one to another, turning the short way round (t from 0 to 1).
+function lerpRot(from, to, t) {
+  const dl = ((to[0] - from[0] + 540) % 360) - 180;
+  return [from[0] + dl * t, from[1] + (to[1] - from[1]) * t];
+}
+// Where the globe sits when a panel takes one side: the panel on the left (wide screen) leaves the area to its right, a panel across the top
+// (narrow screen) the area below it; rightX is the left edge of a panel on the right, if one is showing. Returns the globe's middle and the
+// radius at zoom 1, in the page's own formula (0.43 of the smaller side).
+function traceViewport(W, H, bar, rightX, narrow = 760) {
+  let x0 = 0, y0 = 60, x1 = rightX > 0 && rightX < W ? rightX : W, y1 = H;
+  if (bar) { if (W >= narrow) x0 = bar.right + 12; else y0 = bar.bottom + 8; }
+  const w = Math.max(80, x1 - x0), h = Math.max(80, y1 - y0);
+  return { cx: x0 + w / 2, cy: y0 + h / 2, r: Math.min(w, h) * 0.43, w, h };
+}
+// The view state the tool replaces, taken on opening and put back on closing; the tool's globe starts clean: the globe on, spinning, the
+// cable layer and any selection off, turned to home at zoom 1. (The view mode, the zoom transforms and the selection are the caller's.)
+const TRACE_KEYS = ['view', 'globe', 'gz', 'spin', 'showInfra', 'paused'];
+function traceSave(S) {
+  const snap = {}; for (const k of TRACE_KEYS) snap[k] = S[k];
+  return Object.assign(snap, { rot: S.rot.slice(), zt: Object.assign({}, S.zt), sel: S.sel });
+}
+function traceEnter(S, home) {
+  S.globe = true; S.spin = false; S.showInfra = false; S.gz = 1;
+  S.rot = home ? [-home[0], Math.max(-70, Math.min(70, -home[1]))] : [0, -20];
+}
+function traceRestore(S, snap) {
+  for (const k of ['globe', 'gz', 'spin', 'showInfra', 'paused']) S[k] = snap[k];
+  S.rot = snap.rot.slice(); Object.assign(S.zt, snap.zt);   // in place: other code holds S.zt
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
