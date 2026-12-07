@@ -135,3 +135,10 @@ test('city pane rows: a name that spells its address, a long one cut, and what a
   assert.deepEqual([g.where, g.apps, g.ports.length], [null, null, 1]);
   assert.deepEqual(sharedHostFacts([row('cloud', 2)]), { where: null, ports: null, apps: null });
 });
+
+test('typicalOf: the median of the hosts that have a value', () => {
+  const { typicalOf } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(typicalOf([12, undefined, 8, null, 30]), { median: 12, n: 3 });
+  assert.deepEqual(typicalOf([4, 10]), { median: 7, n: 2 });
+  assert.equal(typicalOf([null, undefined]), null);
+});

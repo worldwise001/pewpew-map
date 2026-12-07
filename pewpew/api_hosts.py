@@ -1,6 +1,7 @@
 """Routes about one host or flow: the host pane's record (also for an address seen only on a traceroute), a flow, the traffic of
 the hosts behind a router, and the LAN topology. A mixin of server.Handler."""
 from . import badges, netaddr, probable, shodan
+from .lookup_net import DAY
 from .lookups import valid_ip
 
 
@@ -23,7 +24,12 @@ class HostRoutes:
     def get_through(self, q):   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
         st = self.state
         ips = [x for x in q.get("ips", "").split(",") if x][:200]
-        return self._json(st.host_traffic(ips))
+        rows = st.host_traffic(ips)
+        for ip, row in rows.items():   # a ping already on file (--ping-hosts), never a new probe
+            hit = self.lookups.store.get("ping", ip, DAY) if self.lookups else None
+            if hit and hit.get("rtt") is not None:
+                row["ping"] = hit["rtt"]
+        return self._json(rows)
 
     def get_host(self, q):
         st, lk = self.state, self.lookups

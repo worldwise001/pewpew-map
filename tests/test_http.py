@@ -138,6 +138,12 @@ class OpenServerTest(HTTPTest):
                 self.assertEqual(code, 200)
                 json.loads(body)
 
+    def test_through_carries_a_ping_on_file_and_probes_nothing(self):
+        path = "/api/through?ips=93.184.216.34"
+        self.assertNotIn("ping", json.loads(self.get(path)[2])["93.184.216.34"])
+        self.state.store.put("ping", "93.184.216.34", {"rtt": 12.5})
+        self.assertEqual(json.loads(self.get(path)[2])["93.184.216.34"]["ping"], 12.5)
+
     def test_about_is_served_and_empty_when_not_set_up(self):
         code, _, body = self.get("/api/about")
         self.assertEqual(code, 200)

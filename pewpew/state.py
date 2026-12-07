@@ -803,13 +803,15 @@ class State:
 
     def host_traffic(self, ips, limit=200):
         """{ip: {in, out, pkts, last}} bytes received from / sent to each host (in = from it to us), for a panel that
-        lists the hosts whose paths cross one router."""
+        lists the hosts whose paths cross one router. hop_est (Host.hop_est) is there once it is known."""
         with self.lock:
             out = {ip: {"in": h.bytes_in, "out": h.bytes_out, "pkts": h.pkts, "last": h.last, "ports": h.port_states(4)}
                    for ip in list(ips)[:limit] if (h := self.hosts.get(ip))}
             for ip, row in out.items():
                 if self.hosts[ip].apps:
                     row["apps"] = procs.ranked(self.hosts[ip].apps, 3)
+                if (est := self.hosts[ip].hop_est()) is not None:
+                    row["hop_est"] = est
             return out
 
     def host_meta(self, ips):

@@ -84,12 +84,26 @@ $('#panel-body').addEventListener('mouseover', (e) => {
   if (ip ? !(S.hotRoutes.size === 1 && S.hotRoutes.has(ip)) : S.hotRoutes.size) S.hotRoutes = ip ? new Set([ip]) : new Set();
 });
 $('#panel-body').addEventListener('mouseleave', () => { S.hotRoutes = new Set(); });
-// Coordinates and the airport codes of the city (from pewpath's city list: one airport per city).
-function spotFactsHtml(want, at) {
+// How far the hosts there typically are: hops from the TTL their packets arrived with (hop_est), latency from pings already on file
+// (--ping-hosts). Never from traceroute reply times, and nothing is probed for this.
+function spotTypicalRows(hs) {
+  const hosts = (n) => `${n} host${n === 1 ? '' : 's'}`, none = (why) => `<span class="note" title="${esc(why)}">no measurement</span>`;
+  const hops = typicalOf(hs.map((h) => S.portsOf.get(h.ip)?.hop_est ?? h.hop_est)), ping = typicalOf(hs.map((h) => h.pingMs ?? S.portsOf.get(h.ip)?.ping));
+  const row = (text, n, from, tip) => `<span title="${esc(tip)}">about ${esc(text)} <span class="note">median of ${hosts(n)}, ${from}</span></span>`;
+  return [
+    ['hops', hops ? row(String(Math.round(hops.median)), hops.n, 'TTL', `an estimate from the TTL each host's packets arrived with; the way back can differ from the way out. ${hops.n} of ${hosts(hs.length)} have one.`)
+      : none('no host here has sent enough packets to estimate a hop count')],
+    ['latency', ping ? row(`${ping.median < 10 ? ping.median.toFixed(1) : Math.round(ping.median)} ms`, ping.n, 'ping', `round trip, the fastest of three echo requests to each host, at most a day old. ${ping.n} of ${hosts(hs.length)} have one.`)
+      : none(S.caps.ping ? 'no host here has been pinged (only busy hosts that plain GeoIP places are)' : 'active ping is off (--ping-hosts), and traceroute times are not used')],
+  ];
+}
+// Coordinates, the airport codes of the city (from pewpath's city list: one airport per city), and what is typical of its hosts.
+function spotFactsHtml(want, at, hs) {
   const air = want ? cityAirports(want, S.cities) : [];
   const rows = [];
   if (isDrawable(at)) rows.push(['lat, lon', `${(+at[1]).toFixed(2)}, ${(+at[0]).toFixed(2)}`]);
   if (want) rows.push(['airport', air.length ? air.map((a) => [a.iata && `IATA ${esc(a.iata)}`, a.icao && `ICAO ${esc(a.icao)}`].filter(Boolean).join(' · ')).join('<br>') : '<span class="note">none known</span>']);
+  if (hs.length) rows.push(...spotTypicalRows(hs));
   return rows.length ? panelHtml({ sections: [{ kv: rows }] }, esc) : '';
 }
 const SPOT_GROUP_ROWS = 4;   // rows of one network before "show all"
@@ -165,7 +179,7 @@ function renderPlace(sel) {
   const title = esc(sel.title || place);   // the pane's own place: not a link to itself
   $('#panel-body').innerHTML = `<h2>${title}</h2>
     <div class="${sel.sub ? 'sub' : 'note'}"${sel.sub || !n ? '' : ` title="how they were located: ${esc(srcAll.join(', '))}"`}>${sel.sub ? esc(sel.sub) : n ? `${what} · by ${esc(srcs)}` : 'no host or router seen here'}</div>
-    ${spotFactsHtml(want, at)}
+    ${spotFactsHtml(want, at, hs)}
     ${want ? cityRoutesHtml(sel, want, hs.map((h) => h.ip)) : ''}
     ${spotNetworksHtml(sel, hs, rts)}
     ${want ? spotExchangesHtml(want) : ''}`;

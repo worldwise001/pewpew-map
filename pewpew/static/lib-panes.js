@@ -285,6 +285,11 @@ function sharedHostFacts(rows) {
   if (same((r) => [...new Set((r.apps || []).map((a) => appName(a.name)).filter(Boolean))].sort().join())) out.apps = rows.flatMap((r) => r.apps);
   return out;
 }
+// The middle value of the ones there are, and how many there are: {median, n}, or null with none.
+function typicalOf(values) {
+  const v = values.filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b), n = v.length;
+  return n ? { median: n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2, n } : null;
+}
 const placeGuess = (r) => r.geo_conf === 'low' || hopProbable(r);
 // The airports of a city in the city list ([name, lon, lat, iata, icao, cc]), in list order, at most `max`: [{iata, icao}].
 function cityAirports(want, cities, max = 3) {
@@ -350,4 +355,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });

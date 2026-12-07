@@ -30,7 +30,7 @@ shortSource slantGap sortBySeen sparkAt sparkPoints sparkTip statSnapshot statTe
 suggestIssue suggestKey suggestUrl sumRates tagOrgs talkerRows talkerText textRank timePoints timeX toggleLayer topN topRoutes
 traceEnter traceFailure traceFit traceHistoryAdd traceHopTipHtml traceHost traceLastTtl traceMethodNote traceRestore
 traceRows traceSave traceSegStyle traceSummary traceSuspect traceTarget traceViewport treeFind trimToLand trunkEdges
-ttlText unflipFeature useLoaded viaIsp voteWhen wanSpot winSize zs
+ttlText typicalOf unflipFeature useLoaded viaIsp voteWhen wanSpot winSize zs
 `.trim().split(/\s+/);
 
 test('lib.js exports exactly the pinned names', () => {
