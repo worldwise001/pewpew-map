@@ -145,7 +145,7 @@ test('appChips: the tooltip gives packet counts and when each app was last seen'
 
 test('suggestIssue: only ticked items, two small tables, cells made safe, no times or addresses', () => {
   const { suggestKey, suggestIssue } = require('../../pewpew/static/lib.js');
-  const n1 = { kind: 'name', name: 'ashburnbk.example.net', tokens: ['ashburnbk'], asn: 64500, network: 'EXAMPLE-NET Example Networks', size: '1-2%', paths: 3 };
+  const n1 = { kind: 'name', name: 'ashburnxx.example.net', tokens: ['ashburnxx'], asn: 64500, network: 'EXAMPLE-NET Example Networks', size: '1-2%', paths: 3 };
   const n2 = { kind: 'name', name: 'gw.site-12.example.org', tokens: ['site-12'], asn: 0, network: '', size: '', paths: 1 };
   const e1 = { kind: 'entity', asn: 64501, network: 'OTHER-NET', hosts: 12, size: '5-10%', seen_days: 4 };
   const items = [n1, n2, e1], picks = new Map();
@@ -156,7 +156,7 @@ test('suggestIssue: only ticked items, two small tables, cells made safe, no tim
   const issue = suggestIssue(items, picks);
   assert.equal(issue.count, 2);
   assert.equal(issue.title, 'Identification suggestions (2)');
-  assert.match(issue.body, /\| ashburnbk\.example\.net \| ashburnbk \| AS64500 EXAMPLE-NET Example Networks \| Ashburn \\\| "dc" &lt;b&gt;x&lt;\/b&gt; \| 1-2% \|/);
+  assert.match(issue.body, /\| ashburnxx\.example\.net \| ashburnxx \| AS64500 EXAMPLE-NET Example Networks \| Ashburn \\\| "dc" &lt;b&gt;x&lt;\/b&gt; \| 1-2% \|/);
   assert.match(issue.body, /\| AS64501 OTHER-NET \| - \| 5-10% \| 12 \|/);
   assert.doesNotMatch(issue.body, /site-12|ignored|seen|days/);
   assert.equal(issue.body.split('\n').filter((l) => l.startsWith('|')).length, 6);   // two tables: header, rule, one row each
@@ -166,7 +166,7 @@ test('suggestIssue: only ticked items, two small tables, cells made safe, no tim
 
 test('suggestUrl: prefilled new-issue link, none when the text is too long', () => {
   const { suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY } = require('../../pewpew/static/lib.js');
-  const n = { kind: 'name', name: 'ashburnbk.example.net', tokens: ['ashburnbk'], asn: 64500, network: 'N', size: '' };
+  const n = { kind: 'name', name: 'ashburnxx.example.net', tokens: ['ashburnxx'], asn: 64500, network: 'N', size: '' };
   const picks = new Map([[suggestKey(n), { on: true, guess: 'Ashburn' }]]);
   const u = new URL(suggestUrl(suggestIssue([n], picks)));
   assert.equal(u.origin + u.pathname, 'https://github.com/worldwise001/pewpew-map/issues/new');

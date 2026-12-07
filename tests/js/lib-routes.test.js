@@ -125,24 +125,24 @@ test('trunkStyle: thicker and brighter than backbone edges, growing with route c
 });
 
 test('bundleRoutes: routers of one network in one city are one bundle, and the home ISP comes first', () => {
-  const bell = (ip, ttl, city) => ({ ip, ttl, asn: 577, as_name: 'Bell', city, cc: 'CA', rtt: ttl });
+  const acme = (ip, ttl, city) => ({ ip, ttl, asn: 64505, as_name: 'Acme', city, cc: 'CA', rtt: ttl });
   const routes = new Map([
-    ['1.1.1.1', { hops: [[{ ip: '192.168.1.1', private: true, ttl: 1 }], [bell('198.51.100.11', 2, 'Toronto')], [bell('198.51.100.12', 3, 'Toronto')],
+    ['1.1.1.1', { hops: [[{ ip: '192.168.1.1', private: true, ttl: 1 }], [acme('203.0.113.1', 2, 'Toronto')], [acme('203.0.113.2', 3, 'Toronto')],
       [{ ip: '9.9.9.9', ttl: 6, asn: 3356, as_name: 'Lumen', city: 'Chicago', cc: 'US', rtt: 20 }]] }],
-    ['2.2.2.2', { hops: [[bell('198.51.100.13', 2, 'Toronto')], [bell('198.51.100.21', 4, 'Montreal')]] }],
+    ['2.2.2.2', { hops: [[acme('203.0.113.3', 2, 'Toronto')], [acme('198.51.100.1', 4, 'Montreal')]] }],
   ]);
   const { isp, bundles } = bundleRoutes(routes);
-  assert.equal(isp, 577);
+  assert.equal(isp, 64505);
   assert.deepEqual(bundles.map((b) => [b.asn, b.city, b.routers.size, b.dests.size, b.isp]),
-    [[577, 'Toronto', 3, 2, true], [577, 'Montreal', 1, 1, true], [3356, 'Chicago', 1, 1, false]]);
+    [[64505, 'Toronto', 3, 2, true], [64505, 'Montreal', 1, 1, true], [3356, 'Chicago', 1, 1, false]]);
   assert.deepEqual([bundles[0].ttlMin, bundles[0].ttlMax], [2, 3]);   // the private hop never counts
   assert.deepEqual(bundleRoutes(new Map()), { isp: null, bundles: [] });
 });
 
 test('bundleRoutes: the destination answering as the last hop is not a router', () => {
-  const routes = new Map([['16.1.1.1', { hops: [[{ ip: '198.51.100.11', ttl: 2, asn: 577, city: 'Toronto', cc: 'CA' }], [{ ip: '16.1.1.1', ttl: 13, asn: 16509, city: 'Ashburn', cc: 'US' }]] }]]);
+  const routes = new Map([['16.1.1.1', { hops: [[{ ip: '203.0.113.1', ttl: 2, asn: 64505, city: 'Toronto', cc: 'CA' }], [{ ip: '16.1.1.1', ttl: 13, asn: 16509, city: 'Ashburn', cc: 'US' }]] }]]);
   const { bundles } = bundleRoutes(routes);
-  assert.deepEqual(bundles.map((b) => b.asn), [577]);
+  assert.deepEqual(bundles.map((b) => b.asn), [64505]);
 });
 
 test('routesNear: nearest route wins, a shared stretch is a bundle with the most recently heard host first', () => {

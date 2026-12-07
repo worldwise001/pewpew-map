@@ -161,32 +161,32 @@ test('ispRouterGraph: a long single-path run collapses until opened, but never a
   assert.ok(o.links.find((l) => l.a === 'r:192.0.2.3' && l.b === 'r:192.0.2.4'));
 });
 
-test('ispRouterGraph: the whole saved chain (unannounced ISP ranges, no-replies skipped) leads WAN -> Bell hops in order -> the first network beyond', () => {
+test('ispRouterGraph: the whole saved chain (unannounced ISP ranges, no-replies skipped) leads WAN -> Acme hops in order -> the first network beyond', () => {
   const chain = [
-    { ttl: 1, ip: '10.0.0.1', private: true },
-    { ttl: 2, ip: '192.0.2.37', owner: 'EXAMPLE-ICN21', city: 'Toronto' },   // unannounced: no ASN
-    { ttl: 5, ip: '192.0.2.59', owner: 'EXAMPLENET-5', city: 'Toronto' },   // 3-4 never replied
-    { ttl: 6, ip: '192.0.2.80', owner: 'EXAMPLE-ICN21', city: 'Toronto' },
-    { ttl: 7, ip: '192.0.2.97', owner: 'EXAMPLENET-5', city: 'Toronto' },
+    { ttl: 1, ip: '192.168.0.1', private: true },
+    { ttl: 2, ip: '192.0.2.37', owner: 'ACME-ICN21', city: 'Toronto' },   // unannounced: no ASN
+    { ttl: 5, ip: '192.0.2.59', owner: 'ACMENET-5', city: 'Toronto' },   // 3-4 never replied
+    { ttl: 6, ip: '192.0.2.80', owner: 'ACME-ICN21', city: 'Toronto' },
+    { ttl: 7, ip: '192.0.2.97', owner: 'ACMENET-5', city: 'Toronto' },
     { ttl: 8, ip: '198.51.100.130', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US', city: 'Toronto' },
     { ttl: 9, ip: '198.51.100.86', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US', city: 'Toronto' }];
   // `hops` holds only what the map could place (here just Hurricane Electric): the graph must use `chain`
   const route = { chain, hops: [[chain[5]], [chain[6]]] };
   const routes = new Map([['203.0.113.50', route], ['203.0.113.51', route]]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const g = addWan(ispRouterGraph(routes, hosts, 577, () => 0, new Set(['r:192.0.2.37']), 3, ['BACOM - Bell Canada, CA']), '203.0.113.7');
+  const g = addWan(ispRouterGraph(routes, hosts, 64505, () => 0, new Set(['r:192.0.2.37']), 3, ['ACME - Acme Canada, CA']), '203.0.113.7');
   const order = ['gw', 'wan', 'r:192.0.2.37', 'r:192.0.2.59', 'r:192.0.2.80', 'r:192.0.2.97', 'x:AS6939'];
   for (let i = 1; i < order.length; i++) assert.ok(g.links.find((l) => l.a === order[i - 1] && l.b === order[i]), order[i - 1] + ' -> ' + order[i]);
   const byId = new Map(g.nodes.map((n) => [n.id, n]));
-  assert.deepEqual(['r:192.0.2.37', 'r:192.0.2.59'].map((k) => [byId.get(k).label, byId.get(k).ip, byId.get(k).unannounced]), [['EXAMPLE-ICN21', '192.0.2.37', true], ['EXAMPLENET-5', '192.0.2.59', true]]);
+  assert.deepEqual(['r:192.0.2.37', 'r:192.0.2.59'].map((k) => [byId.get(k).label, byId.get(k).ip, byId.get(k).unannounced]), [['ACME-ICN21', '192.0.2.37', true], ['ACMENET-5', '192.0.2.59', true]]);
   assert.equal(byId.get('x:AS6939').label, 'Hurricane Electric LLC (AS6939)');   // its own routers are not drawn
   assert.ok(![...byId.keys()].some((k) => k.includes('198.51.100')));
   // a hop of the ISP's name family that is announced under another ASN still belongs to the chain
-  const other = { chain: [{ ttl: 2, ip: '192.0.2.200', asn: 64999, as_name: 'EXAMPLENET-X - Bell Canada, CA' }, chain[5]] };
-  const g2 = ispRouterGraph(new Map([['203.0.113.52', other]]), new Map([['203.0.113.52', { ll: [1, 1] }]]), 577, () => 0, new Set(), 3, ['BACOM - Bell Canada, CA']);
+  const other = { chain: [{ ttl: 2, ip: '192.0.2.200', asn: 64999, as_name: 'ACMENET-X - Acme Canada, CA' }, chain[5]] };
+  const g2 = ispRouterGraph(new Map([['203.0.113.52', other]]), new Map([['203.0.113.52', { ll: [1, 1] }]]), 64505, () => 0, new Set(), 3, ['ACME - Acme Canada, CA']);
   assert.ok(g2.nodes.some((n) => n.id === 'r:192.0.2.200'));
-  // collapsed (3+ same-network hops): the two alternating Bell names break the run, so all four stay
-  const g3 = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 3, ['BACOM - Bell Canada, CA']);
+  // collapsed (3+ same-network hops): the two alternating Acme names break the run, so all four stay
+  const g3 = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 3, ['ACME - Acme Canada, CA']);
   assert.equal(g3.nodes.filter((n) => n.kind === 'router').length, 4);
 });
 
@@ -282,47 +282,47 @@ test('wanSpot: a fixed distance from the gateway towards the anchor', () => {
 });
 
 test('ispRouterGraph: registry netnames of Amazon (AMAZO-4, AMAZON-02, AMAZO-ZIAD) all fold into the one Amazon cloud', () => {
-  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
-  const via = (name) => ({ chain: [bell(2, '192.0.2.1'), { ttl: 3, ip: '198.51.100.7', owner: name }] });
+  const acme = (ttl, ip) => ({ ttl, ip, owner: 'ACME-ICN21' });
+  const via = (name) => ({ chain: [acme(2, '192.0.2.1'), { ttl: 3, ip: '198.51.100.7', owner: name }] });
   const names = ['AMAZO-4', 'amazon-02', 'AMAZO-ZIAD', 'AMAZON-AES'];
   const routes = new Map(names.map((n, i) => ['203.0.113.' + (90 + i), via(n)]));
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
+  const g = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], true);
   const exits = g.nodes.filter((n) => n.kind === 'exit');
   assert.deepEqual(exits.map((n) => [n.id, n.label, n.dests.size]), [['x:AS16509', 'Amazon (AS16509)', 4]]);
   // a destination known by its network name alone is Amazon's too, and an unrelated network is its own cloud
-  const dead = { chain: [bell(2, '192.0.2.1')] };
-  const g2 = ispRouterGraph(new Map([['203.0.113.95', dead], ['203.0.113.96', dead]]), new Map([['203.0.113.95', { ll: [1, 1], asn: { asn: 1, name: 'AMAZO-4 - Example' } }], ['203.0.113.96', { ll: [1, 1], asn: { asn: 2, name: 'AMAZINGNET' } }]]), 577, () => 0, new Set(), 99, [], true);
+  const dead = { chain: [acme(2, '192.0.2.1')] };
+  const g2 = ispRouterGraph(new Map([['203.0.113.95', dead], ['203.0.113.96', dead]]), new Map([['203.0.113.95', { ll: [1, 1], asn: { asn: 1, name: 'AMAZO-4 - Example' } }], ['203.0.113.96', { ll: [1, 1], asn: { asn: 2, name: 'AMAZINGNET' } }]]), 64505, () => 0, new Set(), 99, [], true);
   assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS16509').dests], ['203.0.113.95']);
   assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS2').dests], ['203.0.113.96']);   // any known network names the leaf; only the unknown go to Other
   assert.ok(!g2.nodes.some((n) => n.id === 'x:other'));
 });
 
 test('ispRouterGraph: a tail of silent hops after the last ISP router makes no nodes and does not break the trunk or the leaf', () => {
-  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const acme = (ttl, ip) => ({ ttl, ip, owner: 'ACME-ICN21' });
   const stars = Array.from({ length: 8 }, (_, i) => ({ ttl: 4 + i }));   // no address: nothing answered
-  const a = { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2'), ...stars] };
-  const b = { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2'), ...stars, { ttl: 12, ip: '198.51.100.9', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }] };
+  const a = { chain: [acme(2, '192.0.2.1'), acme(3, '192.0.2.2'), ...stars] };
+  const b = { chain: [acme(2, '192.0.2.1'), acme(3, '192.0.2.2'), ...stars, { ttl: 12, ip: '198.51.100.9', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' }] };
   const routes = new Map([['203.0.113.1', a], ['203.0.113.2', b]]);
   const hosts = new Map([['203.0.113.1', { ll: [1, 1], hostname: 'ec2-203-0-113-1.compute-1.amazonaws.com' }], ['203.0.113.2', { ll: [1, 1] }]]);
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
+  const g = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], true);
   assert.deepEqual(g.nodes.filter((n) => n.kind === 'router').map((n) => n.id).sort(), ['r:L1', 'r:L2']);   // the silent hops are not nodes
   assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS6939'));   // the leaf still hangs off the last answering hop
   assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // as does the destination known only by its own network
 });
 
 test('ispRouterGraph (layers): steps of 2..cap routers expand into one node per router, every step is one node until the user expands it, with a "more" node past the cap', () => {
-  const b = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const b = (ttl, ip) => ({ ttl, ip, owner: 'ACME-ICN21' });
   const he = { ttl: 9, ip: '198.51.100.1', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' };
   const mk = (i, mid, last) => [`203.0.113.${i}`, { chain: [b(2, '192.0.2.1'), b(3, mid), b(4, last), he] }];
   const routes = new Map([mk(1, '192.0.2.10', '192.0.2.20'), mk(2, '192.0.2.11', '192.0.2.21'), mk(3, '192.0.2.10', '192.0.2.22'), mk(4, '192.0.2.10', '192.0.2.23'), mk(5, '192.0.2.11', '192.0.2.24')]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  let g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 3 });
+  let g = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], { layers: true, cap: 3 });
   const ids = g.nodes.filter((n) => n.kind !== 'exit').map((n) => n.id).sort();
   // nothing expands by itself: the single trunk, one node per step
   assert.deepEqual(ids, ['r:L1', 'r:L2', 'r:L3']);
   assert.deepEqual(g.nodes.filter((n) => n.layer === 2).map((n) => n.n), [2]);
-  const e2 = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 3, expand: new Set([2]) });
+  const e2 = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], { layers: true, cap: 3, expand: new Set([2]) });
   assert.deepEqual(e2.nodes.filter((n) => n.kind !== 'exit').map((n) => n.id).sort(), ['r:192.0.2.10', 'r:192.0.2.11', 'r:L1', 'r:L3']);
   g = e2;
   const has = (a, b) => g.links.some((l) => l.a === a && l.b === b);
@@ -332,7 +332,7 @@ test('ispRouterGraph (layers): steps of 2..cap routers expand into one node per 
   assert.equal(g.nodes.find((n) => n.id === 'r:L3').n, 5);
   assert.equal(g.links.filter((l) => l.b === 'x:AS6939').length, 1);
   // toggle step 3 open: the busiest 3 routers show, the other 2 are one "more" node that lists them
-  const t = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 3, expand: new Set([2, 3]) });
+  const t = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], { layers: true, cap: 3, expand: new Set([2, 3]) });
   const l3 = t.nodes.filter((n) => n.layer === 3);
   assert.equal(l3.filter((n) => n.kind === 'router').length, 3);
   const more = l3.find((n) => n.kind === 'more');
@@ -366,21 +366,21 @@ test('ispLayers: rows stacked upward by step on the trunk column, clouds on the 
 });
 
 test('ispRouterGraph / ispRoutes: a trace whose answering hops all end inside the ISP is routed through those hops and classed by the destination\'s own network', () => {
-  const bell = (ttl, ip, owner) => ({ ttl, ip, owner });
-  // the real shape: a private hop, Bell hops with silent gaps, then nothing answers for the rest of the route
-  const chain = [{ ttl: 1, ip: '10.0.0.1', private: true }, bell(2, '192.0.2.1', 'EXAMPLE-ICN21'), bell(5, '192.0.2.2', 'EXAMPLENET-5'), bell(6, '192.0.2.3', 'EXAMPLE-ICN21'), bell(7, '192.0.2.4', 'EXAMPLENET-5'), bell(8, '192.0.2.5', 'EXAMPLENET-5')];
+  const acme = (ttl, ip, owner) => ({ ttl, ip, owner });
+  // a private hop, Acme hops with silent gaps, then nothing answers for the rest of the route
+  const chain = [{ ttl: 1, ip: '10.0.0.1', private: true }, acme(2, '192.0.2.1', 'ACME-ICN21'), acme(5, '192.0.2.2', 'ACMENET-5'), acme(6, '192.0.2.3', 'ACME-ICN21'), acme(7, '192.0.2.4', 'ACMENET-5'), acme(8, '192.0.2.5', 'ACMENET-5')];
   const routes = new Map([['203.0.113.10', { chain }], ['203.0.113.11', { chain }]]);
   const hosts = new Map([['203.0.113.10', { ll: [1, 1], asn: { asn: 54113, name: 'FASTLY - Fastly, Inc., US' }, hostname: 'cdn.example.test' }], ['203.0.113.11', { ll: [1, 1] }]]);   // the second host's network is unknown
-  const g = addWan(ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true));
+  const g = addWan(ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], true));
   const fastly = g.nodes.find((n) => n.id === 'x:AS54113'), other = g.nodes.find((n) => n.id === 'x:other');
   assert.deepEqual([fastly.label, [...fastly.dests]], ['Fastly (AS54113)', ['203.0.113.10']]);   // a named cloud, not Other
   assert.deepEqual([...other.dests], ['203.0.113.11']);   // only the unknown stays in Other
-  assert.deepEqual(g.links.filter((l) => l.b === 'x:AS54113' || l.b === 'x:other').map((l) => l.a), ['r:L5', 'r:L5']);   // both leave from the last Bell router
+  assert.deepEqual(g.links.filter((l) => l.b === 'x:AS54113' || l.b === 'x:other').map((l) => l.a), ['r:L5', 'r:L5']);   // both leave from the last Acme router
   assert.deepEqual(ispPaths(g).get('203.0.113.10'), ['wan', 'r:L1', 'r:L2', 'r:L3', 'r:L4', 'r:L5', 'x:AS54113']);   // through the routers it traversed, in TTL order
   // the "where traffic leaves your ISP" classification agrees: the destination counts as handed off to its own network
   const hops = (ip, asn, as_name) => ({ ip, asn, as_name, city: 'Metro', cc: 'XX', ttl: 2, ll: [1, 1] });
-  const rr = new Map([['203.0.113.10', { hops: [[hops('192.0.2.1', 577, 'BACOM - Bell Canada, CA')]] }], ['203.0.113.11', { hops: [[hops('192.0.2.1', 577, 'BACOM - Bell Canada, CA')]] }]]);
-  const r = ispRoutes(rr, hosts, 577);
+  const rr = new Map([['203.0.113.10', { hops: [[hops('192.0.2.1', 64505, 'ACME - Acme Canada, CA')]] }], ['203.0.113.11', { hops: [[hops('192.0.2.1', 64505, 'ACME - Acme Canada, CA')]] }]]);
+  const r = ispRoutes(rr, hosts, 64505);
   assert.deepEqual([[...r.inside], r.handoffs.size], [['203.0.113.11'], 1]);   // only the unknown is "never leaves"
   assert.deepEqual([...r.handoffs.values()][0].nets.map((n) => [n.asn, [...n.dests]]), [[54113, ['203.0.113.10']]]);
 });
@@ -449,14 +449,14 @@ test('orgOf: provider fact first, then Amazon aliases, well-known ASNs and names
 });
 
 test('ispRouterGraph (group) + ispLayers: one cloud node per network, tagged with its organisation, and an organisation\'s networks sit side by side', () => {
-  const bell = (ttl, ip, o = 'EXAMPLE-ICN21') => ({ ttl, ip, owner: o });
-  const via = (asn, name, ip, mid) => ({ chain: [bell(2, '192.0.2.1'), bell(3, mid, 'EXAMPLENET-5'), { ttl: 4, ip, asn, as_name: name }] });
+  const acme = (ttl, ip, o = 'ACME-ICN21') => ({ ttl, ip, owner: o });
+  const via = (asn, name, ip, mid) => ({ chain: [acme(2, '192.0.2.1'), acme(3, mid, 'ACMENET-5'), { ttl: 4, ip, asn, as_name: name }] });
   const nets = [[20940, 'AKAMAI-ASN1 - Akamai International B.V., NL'], [15169, 'GOOGLE - Google LLC, US'], [16625, 'AKAMAI-AS - Akamai Technologies, Inc., US'], [396982, 'GOOGLE-CLOUD-PLATFORM - Google LLC, US'],
     [64501, 'FOO-NET - Foo Networks, Inc., US'], [64502, 'FOO-NET-2 - Foo Networks LLC, US'], [6939, 'HURRICANE - Hurricane Electric LLC, US'], [8075, 'MICROSOFT-CORP - Microsoft Corporation, US']];
   const routes = new Map(), hosts = new Map();
   nets.forEach(([asn, name], i) => { const ip = '203.0.113.' + (10 + i); routes.set(ip, via(asn, name, '198.51.100.' + (10 + i), '192.0.2.' + (20 + (i % 3)))); hosts.set(ip, { ll: [1, 1] }); });
   routes.set('203.0.113.30', via(20940, nets[0][1], '198.51.100.40', '192.0.2.20')); hosts.set('203.0.113.30', { ll: [1, 1] });
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 8 });
+  const g = ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], { layers: true, cap: 8 });
   const ex = g.nodes.filter((n) => n.kind === 'exit');
   assert.equal(ex.length, nets.length);   // still one node per network, each with its own edge
   for (const n of ex) assert.equal(g.links.filter((l) => l.b === n.id).length, 1, n.id);
@@ -484,22 +484,22 @@ test('ispRouterGraph (group) + ispLayers: one cloud node per network, tagged wit
 
 test('ispRoutes: each network handed off to carries its organisation, so the panel can list networks of one organisation together', () => {
   const h = (ip, asn, as_name) => ({ ip, asn, as_name, city: 'Metro', cc: 'XX', ttl: 3, ll: [1, 1] });
-  const bell = (ip) => [h(ip, 577, 'BACOM - Bell Canada, CA')];
-  const rt = (d, hop) => [d, { hops: [bell('192.0.2.1'), [hop]] }];
+  const acme = (ip) => [h(ip, 64505, 'ACME - Acme Canada, CA')];
+  const rt = (d, hop) => [d, { hops: [acme('192.0.2.1'), [hop]] }];
   const routes = new Map([rt('203.0.113.1', h('198.51.100.1', 20940, 'AKAMAI-ASN1 - Akamai International B.V., NL')), rt('203.0.113.2', h('198.51.100.2', 16625, 'AKAMAI-AS - Akamai Technologies, Inc., US')), rt('203.0.113.4', h('198.51.100.4', 6939, 'HURRICANE - Hurricane Electric LLC, US'))]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const nets = [...ispRoutes(routes, hosts, 577, () => 1).handoffs.values()].flatMap((k) => k.nets);
+  const nets = [...ispRoutes(routes, hosts, 64505, () => 1).handoffs.values()].flatMap((k) => k.nets);
   assert.deepEqual(nets.map((n) => [n.asn, n.org.key]).sort((a, b) => a[0] - b[0]), [[6939, 'hurricane electric'], [16625, 'akamai'], [20940, 'akamai']]);
   assert.deepEqual(nets.map((n) => n.dests.size), [1, 1, 1]);   // separate entries; the panel adds the organisation header
 });
 
 test('hideHops (the switch is on by default): clouds hang straight from the WAN, the hops are gone, the layout stays one tidy row', () => {
   assert.equal(SHOW_ISP_HOPS, true);
-  const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
+  const acme = (ttl, ip) => ({ ttl, ip, owner: 'ACME-ICN21' });
   const nets = [[20940, 'AKAMAI-ASN1 - Akamai International B.V., NL'], [16625, 'AKAMAI-AS - Akamai Technologies, Inc., US'], [15169, 'GOOGLE - Google LLC, US']];
   const routes = new Map(), hosts = new Map();
-  nets.forEach(([asn, name], i) => { const ip = '203.0.113.' + (10 + i); routes.set(ip, { chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.' + (2 + i)), { ttl: 4, ip: '198.51.100.' + (10 + i), asn, as_name: name }] }); hosts.set(ip, { ll: [1, 1] }); });
-  const full = addWan(tagOrgs(ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 8 })));
+  nets.forEach(([asn, name], i) => { const ip = '203.0.113.' + (10 + i); routes.set(ip, { chain: [acme(2, '192.0.2.1'), acme(3, '192.0.2.' + (2 + i)), { ttl: 4, ip: '198.51.100.' + (10 + i), asn, as_name: name }] }); hosts.set(ip, { ll: [1, 1] }); });
+  const full = addWan(tagOrgs(ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], { layers: true, cap: 8 })));
   assert.ok(full.nodes.some((n) => n.kind === 'router'));
   const g = hideHops(full);
   assert.deepEqual(g.nodes.map((n) => n.kind).sort(), ['exit', 'exit', 'exit', 'wan']);
@@ -537,24 +537,24 @@ test('ispLayers: many clouds wrap onto a few rows instead of fanning out sideway
 
 test('layer state: collapsed by default, stable keys, toggle both ways, survives a save and load', () => {
   let st = new Set();
-  assert.deepEqual([...layersOpen(st, 577)], []);   // default: every layer collapsed
-  st = toggleLayer(st, 577, 3);
-  assert.deepEqual([...layersOpen(st, 577)], [3]);
+  assert.deepEqual([...layersOpen(st, 64505)], []);   // default: every layer collapsed
+  st = toggleLayer(st, 64505, 3);
+  assert.deepEqual([...layersOpen(st, 64505)], [3]);
   assert.deepEqual([...layersOpen(st, 6939)], []);   // keyed by network too
-  assert.equal(layerKey(577, 3), '577:3');   // not a position in a list, not the routers inside: more or fewer routers change nothing
-  const st2 = toggleLayer(st, 577, 5);
-  assert.deepEqual([...layersOpen(st2, 577)].sort(), [3, 5]);
-  assert.deepEqual([...layersOpen(toggleLayer(st2, 577, 3), 577)], [5]);   // a second click collapses it again
-  assert.deepEqual([...st], ['577:3']);   // toggling does not mutate the old state
+  assert.equal(layerKey(64505, 3), '64505:3');   // not a position in a list, not the routers inside: more or fewer routers change nothing
+  const st2 = toggleLayer(st, 64505, 5);
+  assert.deepEqual([...layersOpen(st2, 64505)].sort(), [3, 5]);
+  assert.deepEqual([...layersOpen(toggleLayer(st2, 64505, 3), 64505)], [5]);   // a second click collapses it again
+  assert.deepEqual([...st], ['64505:3']);   // toggling does not mutate the old state
   const back = layersFromJson(layersToJson(st2));
-  assert.deepEqual([...layersOpen(back, 577)].sort(), [3, 5]);
-  for (const bad of ['', 'nope', '{}', '[1,"x","a:b","577:x","577:1000"]', null]) assert.equal(layersFromJson(bad).size, 0);
+  assert.deepEqual([...layersOpen(back, 64505)].sort(), [3, 5]);
+  for (const bad of ['', 'nope', '{}', '[1,"x","a:b","64505:x","64505:1000"]', null]) assert.equal(layersFromJson(bad).size, 0);
   assert.equal(layersFromJson(layersToJson(new Set(Array.from({ length: 500 }, (_, i) => `1:${i % 999}`)))).size <= 200, true);   // bounded
   // new traceroute data (another router in step 2) does not change what is expanded
-  const b = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' }), he = { ttl: 9, ip: '198.51.100.1', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' };
+  const b = (ttl, ip) => ({ ttl, ip, owner: 'ACME-ICN21' }), he = { ttl: 9, ip: '198.51.100.1', asn: 6939, as_name: 'HURRICANE - Hurricane Electric LLC, US' };
   const routes = new Map([['203.0.113.1', { chain: [b(2, '192.0.2.1'), b(3, '192.0.2.10'), he] }], ['203.0.113.2', { chain: [b(2, '192.0.2.1'), b(3, '192.0.2.11'), he] }]]);
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const build = () => ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 2, expand: layersOpen(new Set(['577:2']), 577) });
+  const build = () => ispRouterGraph(routes, hosts, 64505, () => 0, new Set(), 99, ['ACME - Acme Canada, CA'], { layers: true, cap: 2, expand: layersOpen(new Set(['64505:2']), 64505) });
   assert.equal(build().nodes.filter((n) => n.layer === 2 && n.layered).length, 2);
   for (const i of [3, 4, 5]) { routes.set('203.0.113.' + i, { chain: [b(2, '192.0.2.1'), b(3, '192.0.2.1' + i), he] }); hosts.set('203.0.113.' + i, { ll: [1, 1] }); }
   const g = build();
