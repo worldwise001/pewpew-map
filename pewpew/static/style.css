@@ -135,7 +135,9 @@ tr.e2 td { color: #fca5a5 !important; } tr.e1 td { color: #fde68a !important; }
 .tag.geo-guess { border-style: dashed; color: #94a3b8; }
 .geo-sect { margin: 8px 0; }
 .geo-sect summary { cursor: pointer; }
-.geo-tbl td, .geo-tbl th { font-size: 11px; }
+.geo-tbl td, .geo-tbl th { font-size: 11px; vertical-align: top; }
+.geo-tbl td.num { white-space: nowrap; text-align: right; }
+.geo-tbl th:nth-child(n+3) { text-align: right; white-space: nowrap; }
 .geo-tbl tr.geo-used td { color: #e2e8f0; font-weight: 600; }
 .geo-tbl tr.geo-far td { color: #fbbf24; }
 .guess { color: #94a3b8; font-style: italic; }

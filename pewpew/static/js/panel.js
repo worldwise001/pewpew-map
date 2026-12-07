@@ -2,6 +2,13 @@
 // panel.js: detail panel core, helpers and shared sections
 // ------------------------------------------------------------------ detail panel
 let panelTimer = null, panelReq = 0;
+// Which collapsible sections the user has opened or closed: remembered across the panel's live re-renders, across panels and reloads.
+const sectMemory = store('sections', {});
+$('#panel-body').addEventListener('toggle', (e) => {
+  const d = e.target, name = d.dataset && d.dataset.sect;
+  if (!name || sectionOpen(sectMemory, name, !d.open) === d.open) return;   // a re-render setting its remembered state is not a choice
+  setSectionOpen(sectMemory, name, d.open); save('sections', sectMemory);
+}, true);
 const panelNav = createPanelNav();
 function panelView(reopen) {
   panelNav.view(reopen, !$('#panel').hidden);

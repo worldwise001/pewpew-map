@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1140,16 +1140,32 @@ test('GeoIP section: one row per source, the used one marked, disagreement said,
   assert.equal(geoSpread(votes, km), 4000); assert.equal(geoSpread([votes[0]], km), 0); assert.equal(geoSpread(null, km), 0); assert.equal(GEO_AGREE_KM, 300);
   assert.equal(geoSourceHtml({}, km, esc), '');   // nothing from the server: no section
   const html = geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_src_age: 2 * D, geo_votes: votes }, km, esc);
-  assert.match(html, /^<details class="geo-sect" open><summary><b>GeoIP<\/b>/); assert.match(html, /location source: IPinfo API \u00b7 live \u00b7 2d ago/);
-  assert.match(html, /<tr class="geo-used"><td>IPinfo API<\/td><td>live, 2d<\/td><td>Home, YY<\/td><td>0\.00, 0\.00<\/td><td><\/td><td>used<\/td>/);   // the used row, no radius given
-  assert.match(html, /<tr class="geo-far"><td>Other&lt;b&gt;/); assert.match(html, /1,000 km/); assert.match(html, /50 km/);
+  assert.match(html, /^<details class="geo-sect" data-sect="geoip"><summary><b>GeoIP<\/b> <span class="note guess">3 sources \u00b7 disagree by 4,000 km<\/span><\/summary>/);   // closed unless asked, the summary says it all
+  assert.ok(/^<details class="geo-sect" data-sect="geoip" open>/.test(geoSourceHtml({ geo_src_name: 'X', geo_src_kind: 'live' }, km, esc, true)));
+  assert.match(html, /location source: IPinfo API \u00b7 live \u00b7 2d ago/);
+  assert.match(html, /<th>Source<\/th><th>Place<\/th><th>Fix<\/th><th>Radius<\/th><th title="distance from the fix that was used, in km">\u0394 used<\/th>/);
+  assert.ok(!/<th>answer<\/th>/.test(html));
+  assert.match(html, /<tr class="geo-used"><td title="live, 2d">IPinfo API \u00b7 live<div class="note">live, 2d<\/div><\/td><td>Home, YY<\/td><td class="num">0\.00, 0\.00<\/td><td class="num"><\/td><td class="num">used<\/td>/);   // no radius given
+  assert.match(html, /<tr class="geo-far"><td title="[^"]*">Other&lt;b&gt;/); assert.match(html, /<td class="num">1,000 km<\/td>/); assert.match(html, /<td class="num">50 km<\/td>/);
   assert.match(html, /databases disagree by 4,000 km/); assert.match(html, /placed by IPinfo API/); assert.ok(!html.includes('<b>Other'));
+  assert.match(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_votes: [{ source: 'Dead.mmdb', kind: 'file' }, votes[1]] }, km, esc), /<td><span class="note">no answer<\/span><\/td>/);   // a source with nothing to say
   const stale = geoSourceHtml({ geo_src_name: 'GeoLite2-City', geo_src_kind: 'file', geo_src_age: 427 * D, geo_votes: [votes[0]] }, km, esc);
-  assert.match(stale, /old database/); assert.ok(!/disagree|sources agree/.test(stale));
+  assert.match(stale, /old database/); assert.match(stale, /<span class="note guess">GeoLite2 City<\/span>/); assert.ok(!/disagree/.test(stale));
   const rule = geoSourceHtml({ geo: { geo_src_name: 'hostname rule', geo_src_kind: 'rule', geo_votes: [{ ...votes[0], chosen: false }, { ...votes[1], chosen: false }] } }, km, esc);
   assert.match(rule, /placed by hostname rule: the databases above were ignored/); assert.ok(!/class="geo-used"/.test(rule));
-  assert.match(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_votes: [votes[1], { ...votes[0], lon: 1 }] }, km, esc), /the sources agree/);
+  assert.match(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_votes: [votes[1], { ...votes[0], lon: 1 }] }, km, esc), /2 sources \u00b7 agree/);
   assert.ok(!/old database/.test(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_src_age: 5 }, km, esc)));
+  // shortened names, the summary, and the open-state memory that survives re-renders
+  assert.equal(shortSource({ source: 'GeoLite2-City.mmdb', kind: 'file' }), 'GeoLite2 City'); assert.equal(shortSource({ source: 'IPinfo API', kind: 'cached-live' }), 'IPinfo API \u00b7 cached');
+  assert.equal(shortSource({ db: 'ipinfo_lite.mmdb' }), 'ipinfo lite'); assert.equal(shortSource({}), '?');
+  assert.deepEqual(geoSummary(null, [votes[1], { ...votes[0], lon: 1 }], km), { text: '2 sources \u00b7 agree', caution: false });
+  assert.equal(geoSummary({ name: 'IPinfo API', kind: 'live' }, [], km).text, 'IPinfo API \u00b7 live');
+  const mem = {};
+  assert.equal(sectionOpen(mem, 'geoip'), false); assert.equal(sectionOpen(mem, 'geoip', true), true);   // never touched: the default
+  setSectionOpen(mem, 'geoip', true); assert.equal(sectionOpen(mem, 'geoip'), true);
+  assert.equal(sectionOpen(mem, 'geoip', false), true);   // a re-render with another default does not undo the user's choice
+  setSectionOpen(mem, 'geoip', false); assert.equal(sectionOpen(mem, 'geoip', true), false);   // closed by the user stays closed
+  assert.equal(sectionOpen(null, 'x', true), true); assert.equal(sectionOpen(mem, 'other'), false);
 });
 
 test('guard: no packet path ends at UNLOCATED, at 0,0, or fades over open water', () => {

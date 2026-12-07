@@ -92,7 +92,7 @@ function showBackbone(key) {
         cells: [`<b>${esc(placeName(ll))}</b><div class="ip">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</div>`,
           [...(i ? e.hb : e.ha).values()].slice(0, 3).map((x) => esc(x.hop.name || x.hop.ip)).join('<br>')] })) } },
       { h: `Routes using it (${e.n})`, chips: dests.slice(0, 40).map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-node="${esc(ip)}"` })) },
-      { html: `<details class="more"><summary>More detail: observed routers and routing peers</summary>
+      { html: `<details class="more" data-sect="route-more"${sectionOpen(sectMemory, 'route-more') ? ' open' : ''}><summary>More detail: observed routers and routing peers</summary>
         <h3>Routers at the ends</h3>
         <table class="hops"><tr><th>router</th><th>network</th><th>routes</th></tr>${[...routerRows(e.ha), ...routerRows(e.hb)].map((r) => `<tr class="${r.cls}"${r.attrs}>${r.cells.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
         ${peers.map((p) => panelHtml({ title: '', sections: [p] }, esc).replace('<h2></h2>', '')).join('')}
