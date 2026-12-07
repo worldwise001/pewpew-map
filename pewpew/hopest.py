@@ -36,7 +36,7 @@ def trace_suspect(last_ttl, est, gap=SUSPECT_GAP):
     estimate is for the return path, and routers that never answer make a trace look shorter."""
     if est is None or last_ttl is None or abs(last_ttl - est) <= gap:
         return None
-    return f"the trace reached hop {last_ttl}, but the packets from this host suggest about {est} hops away"
+    return f"the trace reached hop {last_ttl}; received TTL suggests about {est} hops"
 
 
 def missing_hops(est, last_answered):

@@ -22,13 +22,13 @@ function renderRoute(sel) {
   const name = h ? label(h) : ip, answered = hops.filter((x) => x.ip), methods = new Map();
   for (const x of answered) methods.set(x.method || 'unrecorded', (methods.get(x.method || 'unrecorded') || 0) + 1);
   const suspect = traceSuspect(traceLastTtl(hops), est);
-  const sub = [v && v.at ? `traced ${agoShort(now - v.at)}` : t && t.started ? `traced ${agoShort(now - t.started)}` : 'not traced', `${s.hops} of ${s.total} hops answered`].join(' · ');
-  const summary = hops.length ? `<dl class="kv"><dt>hops</dt><dd>${s.hops} answered of ${s.total}${s.rtt != null ? `, last reply ${esc(s.rtt.toFixed(1))} ms` : ''}${s.reached ? ', the destination replied' : ', the destination did not reply'}</dd>
-      ${est != null ? `<dt>distance</dt><dd>${esc(hopsAbout(est))} away <span class="note">(an estimate from the TTL of its packets)</span></dd>` : ''}
+  const sub = [v && v.at ? `traced ${agoShort(now - v.at)}` : t && t.started ? `traced ${agoShort(now - t.started)}` : 'not traced', `${s.hops} of ${s.total} hops replied`].join(' · ');
+  const summary = hops.length ? `<dl class="kv"><dt>hops</dt><dd>${s.hops} replied of ${s.total}${s.rtt != null ? `, last reply ${esc(s.rtt.toFixed(1))} ms` : ''}${s.reached ? ', the destination replied' : ', the destination did not reply'}</dd>
+      ${est != null ? `<dt>distance</dt><dd>${esc(hopsAbout(est))} <span class="note">(estimated from received TTL)</span></dd>` : ''}
       ${s.nets.length ? `<dt>networks</dt><dd>${s.nets.map((n) => asnLinkHtml(n.asn, (n.name || '').split(' - ').pop(), esc, hashHue)).join(' → ')}</dd>` : ''}
       ${s.countries.length ? `<dt>countries</dt><dd>${s.countries.map(esc).join(' → ')}</dd>` : ''}
       <dt>probes</dt><dd>${[...methods].map(([m, n]) => `${n} by ${esc(m === 'unrecorded' ? 'an older trace (method not kept)' : m)}`).join(', ')}${traceMethodNote(t) ? `<div class="note">${esc(traceMethodNote(t))}</div>` : ''}</dd>
-      ${s.blind ? `<dt>goes blind</dt><dd>${s.blind.n === 1 ? `at hop ${s.blind.from}` : `at hops ${s.blind.from}-${s.blind.to}`}${s.blind.end ? ': nothing answered to the end' : ' (later hops answered)'}</dd>` : ''}</dl>` : '<div class="note">no hop answered, or the route has not been traced yet</div>';
+      ${s.blind ? `<dt>no replies</dt><dd>${s.blind.n === 1 ? `hop ${s.blind.from}` : `hops ${s.blind.from}-${s.blind.to}`}${s.blind.end ? ' to the end' : ' (later hops replied)'}</dd>` : ''}</dl>` : '<div class="note">no hop replied, or not traced yet</div>';
   // the segments, each opening its own pane
   const pts = v ? routePts(ip, v) : [], segs = routeSegs(pts), fog = v ? fogOf(ip, v, pts) : new Map();
   const segRows = segs.map((x) => `<tr class="go" data-seg="${esc(x.key)}" data-route="${esc(ip)}" title="open this segment"><td class="num">${x.i}</td><td>${esc(segEnd(x.a, null).label)} → ${esc(segEnd(x.b, x.i === pts.length - 1 ? ip : null).label)}</td>` +
@@ -41,13 +41,13 @@ function renderRoute(sel) {
   }).join('');
   const sr = sumRates([ip], S.hosts), nowRate = rateText(sr.pps, sr.bps);
   const traffic = h ? `<dl class="kv"><dt>packets</dt><dd>↑ ${(h.outb || 0).toLocaleString()} sent, ↓ ${(h.inb || 0).toLocaleString()} received since this page opened${nowRate ? ` · ${esc(nowRate)} now` : ''}</dd>
-      <dt>host</dt><dd><span class="chip" data-node="${esc(ip)}" title="open the host pane">${esc(name)}</span></dd></dl>` : '<div class="note">no traffic seen with this host since this page opened</div>';
+      <dt>host</dt><dd><span class="chip" data-node="${esc(ip)}" title="open the host pane">${esc(name)}</span></dd></dl>` : '<div class="note">no traffic with this host since page load</div>';
   $('#panel-body').innerHTML = `<h2>${esc(name)}<span class="tag">route</span></h2>${name !== ip ? `<div class="sub">${esc(ip)}</div>` : ''}<div class="note">${esc(sub)}</div>
     <div class="actions">${t && t.status === 'running' ? '<button disabled>tracing…</button>' : '<button data-rtrace="1">Re-trace</button>'}</div>
     <h3>Summary</h3>${summary}
-    ${suspect ? `<div class="note guess">${esc(suspect)}; only a note: routers that never answer make a trace look shorter</div>` : ''}
+    ${suspect ? `<div class="note guess">${esc(suspect)}; silent routers can make a trace look shorter</div>` : ''}
     <h3>Hops</h3>${hops.length ? hopTableHtml(t) : '<div class="note">no trace yet</div>'}
-    ${segRows ? `<h3>Segments (${segs.length})</h3><div class="note">click one for its own pane</div><table class="hops">${segRows}</table>` : ''}
+    ${segRows ? `<h3>Segments (${segs.length})</h3><div class="note">click for its pane</div><table class="hops">${segRows}</table>` : ''}
     <h3>Trace history${runs ? ` (${runs.length})` : ''}</h3>${runs ? (runs.length ? `<table class="hops"><tr><th>when</th><th>hops</th><th>changes</th></tr>${runRows}</table>` : '<div class="note">no stored run</div>') : '<div class="note">loading…</div>'}
     <h3>Destination traffic</h3>${traffic}`;
   $('#panel').scrollTop = scroll;

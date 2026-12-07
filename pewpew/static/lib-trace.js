@@ -103,19 +103,19 @@ const traceLastTtl = (hops) => Math.max(0, ...(hops || []).filter((h) => h && h.
 // routers that stay silent make a trace look shorter. (The same rule as hopest.trace_suspect.)
 function traceSuspect(lastTtl, est, gap = 4) {
   if (est == null || !lastTtl || Math.abs(lastTtl - est) <= gap) return '';
-  return `the trace reached hop ${lastTtl}, but the packets from this host suggest ${hopsAbout(est)} away`;
+  return `the trace reached hop ${lastTtl}; received TTL suggests ${hopsAbout(est)}`;
 }
 // How a hop was found: 'tcp' when the TCP-SYN retry answered it (the usual UDP probes are the default, so they get no mark), as a short tag and
 // a sentence for its tooltip; '' for UDP or an older trace that did not record it.
 const hopMethodTag = (h) => (h && h.method === 'tcp' ? 'tcp' : '');
-const hopMethodTip = (h) => (h && h.method === 'tcp' ? 'found with TCP-SYN probes: the usual UDP probes did not get this far' : '');
+const hopMethodTip = (h) => (h && h.method === 'tcp' ? 'answered a TCP SYN probe; UDP probes stopped earlier' : '');
 // What the TCP retry of a trace came to, from the trace the server serves ({method, tcp_port, tried: [{port, reached, last_ttl}], hops}): '' when
 // no retry was made, else one sentence.
 function traceMethodNote(t) {
   if (!t) return '';
-  if (t.method === 'tcp') return `TCP-SYN probes (port ${t.tcp_port || 443}) got further than the usual UDP ones, so they supply the later hops`;
+  if (t.method === 'tcp') return `TCP SYN probes (port ${t.tcp_port || 443}) reached further than UDP and supply the later hops`;
   const tried = t.tried || [];
-  return tried.length ? `TCP-SYN probes (port ${tried.map((x) => x.port).join(', ')}) were tried and got no further than UDP` : '';
+  return tried.length ? `TCP SYN probes (port ${tried.map((x) => x.port).join(', ')}) tried, no further than UDP` : '';
 }
 // Pings to one hop, as the server collects them ([ms or null per echo request, in order]): how many were sent and answered, the fastest, the
 // average and the share lost.

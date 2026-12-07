@@ -204,7 +204,7 @@ test('hop count words and the suspect note: about N hops; a note only when the t
   assert.equal(traceLastTtl(null), 0);
   assert.equal(traceSuspect(10, 12), '');
   assert.equal(traceSuspect(10, 14), '');   // four apart is still fine
-  assert.match(traceSuspect(10, 15), /reached hop 10, but the packets from this host suggest about 15 hops away/);
+  assert.match(traceSuspect(10, 15), /reached hop 10; received TTL suggests about 15 hops/);
   assert.match(traceSuspect(30, 8), /hop 30/);
   assert.equal(traceSuspect(0, 8), '');   // nothing answered: no comparison
   assert.equal(traceSuspect(10, null), '');

@@ -150,8 +150,8 @@ function traceSection(ip, est = null) {   // est: the hop count estimated from t
   if (t && t.started) html += `<span class="note">${t.cached ? 'saved' : 'ran'} ${ago(t.started)}${t.history && t.history.length > 1 ? ` · ${t.history.length} runs stored` : ''}</span>`;
   html += '</div>';
   const suspect = t && t.hops ? traceSuspect(traceLastTtl(t.hops), est) : '';
-  if (est != null) html += `<div class="note" title="from the TTL of the packets it sent us, assuming it started at 64, 128 or 255; the way back can differ from the way out">${esc(hopsAbout(est))} away (an estimate from the TTL of its packets)</div>`;
-  if (suspect) html += `<div class="note guess">${esc(suspect)}; only a note: routers that never answer make a trace look shorter</div>`;
+  if (est != null) html += `<div class="note" title="from the TTL of its packets, assuming an initial TTL of 64, 128 or 255; the return path may differ">${esc(hopsAbout(est))} (estimated from received TTL)</div>`;
+  if (suspect) html += `<div class="note guess">${esc(suspect)}; silent routers can make a trace look shorter</div>`;
   if (t && t.hops && t.hops.length) html += hopTableHtml(t);
   else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
   return html + '</div>';
