@@ -1,5 +1,5 @@
 /* The Trace tool (js/view-trace.js): a panel on the left, over the globe. The hop panel opens on the right as usual. */
-#trace.on { background: #12305a; color: #fff; }
+#trace[aria-pressed="true"] { background: #12305a; color: #fff; }
 #tracebar { position: fixed; top: 52px; left: 12px; bottom: 44px; width: 440px; max-width: calc(100vw - 24px); z-index: 4;
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-y: auto; backdrop-filter: blur(6px); padding: 14px 16px; }
 #tracebar[hidden] { display: none; }

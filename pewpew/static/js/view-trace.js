@@ -21,7 +21,7 @@ function buildTraceBar() {
   input.addEventListener('input', () => { TR.text = input.value; showTraceMsg(); });
   trEl('tr-form').addEventListener('submit', (e) => { e.preventDefault(); runTrace(input.value); });
   trEl('tr-cancel').addEventListener('click', cancelTrace);
-  trEl('tr-close').addEventListener('click', closeTrace);
+  trEl('tr-close').addEventListener('click', () => closeTrace());
   bar.addEventListener('click', (e) => {
     const h = e.target.closest('[data-trhist]'), r = e.target.closest('tr[data-trip]');
     if (h) { input.value = h.dataset.trhist; runTrace(h.dataset.trhist); } else if (r) openTraceHop(r.dataset.trip);
@@ -210,25 +210,28 @@ function openTrace() {
     TR.prev = S.view;
     if (!$('#settings').hidden) setSettings(false);
     select(null);
-    if (S.view !== 'global') switchView('global');
+    TR.internal = true; if (S.view !== 'global') switchView('global'); TR.internal = false;
     TR.on = true;
-    trEl('tracebar').hidden = false; $('#trace').classList.add('on'); $('#trace').setAttribute('aria-pressed', 'true');
+    trEl('tracebar').hidden = false; $('#trace').setAttribute('aria-pressed', 'true');
     renderTraceBody(); renderTraceHist(); showTraceMsg();
     if (TR.busy && TR.meta) pollTrace(TR.run);
   }
   trEl('tr-q').focus(); trEl('tr-q').select();
 }
-function closeTrace() {
+function closeTrace(keepView) {
   if (!TR.on) return;
   TR.on = false; cancelTrace(); TR.run++; clearTimeout(TR.timer); setBusy(false);   // a run left behind would hold one of the two slots
   clearTraceDots();
   select(null);
-  trEl('tracebar').hidden = true; $('#trace').classList.remove('on'); $('#trace').setAttribute('aria-pressed', 'false');
-  if (TR.prev && TR.prev !== S.view) switchView(TR.prev);
+  trEl('tracebar').hidden = true; $('#trace').setAttribute('aria-pressed', 'false');
+  if (!keepView && TR.prev && TR.prev !== S.view) { TR.internal = true; switchView(TR.prev); TR.internal = false; }
   syncSettings();
 }
 SET_RUN.trace = () => (TR.on ? closeTrace() : openTrace());
 $('#trace').addEventListener('click', () => (TR.on ? closeTrace() : openTrace()));
+// Choosing a view (its icon or key) while the tool is open leaves the tool and goes there.
+const switchViewBase = switchView;
+switchView = function (v) { if (TR.on && !TR.internal) closeTrace(true); return switchViewBase(v); };   // eslint-disable-line no-func-assign
 // Esc closes the hop panel first (keys.js), and the tool when no panel is open.
 document.addEventListener('keydown', (e) => {
   if (e.key !== 'Escape' || !TR.on || !$('#settings').hidden || !$('#panel').hidden) return;
