@@ -85,6 +85,7 @@ FIELDS = [
     "_ws.col.protocol", "_ws.col.info",
     "dns.flags.response", "dns.flags.rcode", "dns.qry.name", "dns.a", "dns.aaaa",
     "tls.handshake.extensions_server_name", "http.host", "dhcp.option.hostname",
+    "tcp.flags.fin", "tcp.len",
 ]
 F = {name: i for i, name in enumerate(FIELDS)}
 
@@ -98,9 +99,11 @@ PLAIN_PROTOS = ("HTTP", "DNS", "MDNS", "LLMNR", "NBNS", "SSDP", "DHCP", "NTP", "
 PLAIN_PORTS = {20, 21, 23, 25, 53, 67, 68, 69, 80, 110, 119, 123, 137, 138, 139, 143, 161, 162, 389, 445,
                514, 554, 1883, 1900, 5060, 5353, 5355, 8000, 8008, 8080}
 CTL_PROTOS = ("ARP", "ICMP", "ICMPV6", "IGMP", "IGMPV2", "IGMPV3", "STP", "LLDP", "CDP", "VRRP", "OSPF")
-WARN_INFO = ("[TCP Retransmission]", "[TCP Fast Retransmission]", "[TCP Spurious Retransmission]",
-             "[TCP Dup ACK", "[TCP Previous segment not captured]", "[TCP Out-Of-Order]", "[TCP ZeroWindow",
-             "[TCP Window Full]")
+WARN_INFO = ("[TCP Retransmission]", "[TCP Fast Retransmission]", "[TCP Spurious Retransmission]", "[TCP ZeroWindow")
+# Marks that say more about the capture or about normal flow control than about the network: a mirror port or tap drops
+# and reorders packets, so a "previous segment not captured" is as likely ours as the network's. Kept as notes (r["note"]),
+# not counted as warnings or errors (see health.py).
+NOTE_INFO = ("[TCP Dup ACK", "[TCP Previous segment not captured]", "[TCP Out-Of-Order]", "[TCP Window Full]")
 IP_PROTO = {1: "icmp", 2: "igmp", 6: "tcp", 17: "udp", 47: "gre", 50: "esp", 51: "ah", 58: "icmp", 132: "sctp"}
 
 
@@ -159,7 +162,8 @@ def classify(r):
             elif (not v6 and t == 12) or (v6 and t == 4):
                 err, errk = 2, "ICMP parameter problem"
         if not err and r.get("rcode"):
-            err, errk = 2, {2: "DNS SERVFAIL", 3: "DNS NXDOMAIN", 5: "DNS REFUSED"}.get(r["rcode"], f"DNS rcode {r['rcode']}")
+            err, errk = (1, "DNS NXDOMAIN") if r["rcode"] == 3 else (  # normal: search domains, speculative lookups
+                2, {2: "DNS SERVFAIL", 5: "DNS REFUSED"}.get(r["rcode"], f"DNS rcode {r['rcode']}"))
         if not err and "[Malformed Packet" in info:
             err, errk = 2, "malformed"
         if not err and "Alert (Level: " in info and p.startswith(("TLS", "SSL")):
@@ -172,7 +176,12 @@ def classify(r):
         if not err:
             for w in WARN_INFO:
                 if w in info:
-                    err, errk = 1, w.strip("[]").replace("TCP ", "TCP ")
+                    err, errk = 1, w.strip("[]")
+                    break
+        if not err:
+            for w in NOTE_INFO:
+                if w in info:
+                    r["note"] = w.strip("[]")
                     break
     r["err"], r["errk"] = err, errk
     return r
@@ -389,6 +398,7 @@ class State:
         self.m_bytes = collections.Counter()
         self.m_errs = collections.Counter()
         self.health = health_mod.Health()   # this machine's packet health; main() sets the feed
+        self.conns = health_mod.Conns()     # what each TCP connection has done, to tell a reset that kills one from a routine one
         self.m_inbound = collections.Counter()   # (cc, port label, dir) -> pkts
         self.hosts, self.flows = {}, {}
         self.geo, self.store = geo, store
@@ -709,6 +719,18 @@ class State:
             return True
         return False
 
+    def _refine_tcp(self, r):
+        """classify() sees one packet; whether an RST is an error depends on its connection. Caller holds the lock."""
+        if r.get("tr") != "tcp" or not r.get("sport"):
+            return
+        v = self.conns.see(r)
+        if v is None or r.get("errk") != "TCP reset":
+            return
+        if v == "refused":
+            r["errk"] = "TCP refused"
+        elif v == "benign":
+            r["err"], r["errk"], r["note"] = 0, "", "TCP reset (benign)"
+
     def ingest(self, r):
         if "enc" not in r:
             classify(r)
@@ -718,6 +740,7 @@ class State:
         ts, ln, src, dst, n = r["ts"], r["len"], r["src"], r["dst"], r.get("n", 1)
         sp, dp = r["sport"], r["dport"]
         with self.lock:
+            self._refine_tcp(r)
             if src in UNSPECIFIED:
                 # A device without an address yet (DHCP request, IPv6 duplicate-address check). Credit the
                 # device that owns the MAC rather than inventing a "0.0.0.0" device; if none is known yet,
@@ -865,7 +888,7 @@ class State:
             if r["err"]:
                 self.m_errs[r["errk"]] += n
             if hs.kind == "self" or hd.kind == "self":   # this machine's packets, once each (counts only: nothing is stored)
-                self.health.note(n, r["err"], r["errk"])
+                self.health.note(n, r["err"], r["errk"], r.get("note", ""), health_mod.flow_id(r))
             if d in ("in", "scan"):
                 rem = hs if not ls else hd
                 self.m_inbound[((rem.geo or {}).get("cc") or "??", port_label(port), d)] += n
@@ -1159,6 +1182,7 @@ def parse_line(line):
          "rst": c[F["tcp.flags.reset"]].split(",")[0] in ("1", "True"),
          "syn": c[F["tcp.flags.syn"]].split(",")[0] in ("1", "True"),
          "ack": c[F["tcp.flags.ack"]].split(",")[0] in ("1", "True"),
+         "fin": c[F["tcp.flags.fin"]].split(",")[0] in ("1", "True"), "tlen": _int(c[F["tcp.len"]]),
          "rcode": _int(c[F["dns.flags.rcode"]]) if c[F["dns.flags.response"]].startswith(("1", "True")) else 0,
          "sni": first("tls.handshake.extensions_server_name") or first("http.host"),
          "dhcp_name": first("dhcp.option.hostname"), "answers": (), "qname": ""}
