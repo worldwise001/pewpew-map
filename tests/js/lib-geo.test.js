@@ -159,6 +159,8 @@ test('locSource: a placement sentence boiled down to its source', () => {
   assert.equal(locSource('name: New York (IATA code)'), 'IATA code');
   assert.equal(locSource('GeoIP: Toronto ±20 km, matches name'), 'GeoIP');
   assert.equal(locSource('IX: DE-CIX Frankfurt'), 'exchange');
+  assert.equal(locSource('record placed by ipinfo'), 'ipinfo');
+  assert.equal(locSource('record placed by geoip'), 'GeoIP');
   assert.equal(locSource(''), 'unplaced');
   assert.deepEqual(airportCodes(['Chicago', -87.6, 41.9, 'ORD', 'KORD']), ['ORD', 'KORD']);
   assert.deepEqual(airportCodes(['London', 0, 51, 'LHR', '']), ['LHR']);
@@ -315,4 +317,11 @@ test('probable places: an unannounced address shows "probably <city> area", neve
   assert.equal(hopSourceBadge(ann).text, 'guess');
   assert.equal(hopWhere({ geo: { city: 'Paris', cc: 'FR' } }), 'Paris, FR');
   assert.notEqual(hopDotNote([h, ann]), PROBABLE_NOTE);
+});
+
+test('dotNoteTag: a short tag with the sentence as its title', () => {
+  const { dotNoteTag, geoConfNote, PROBABLE_NOTE } = require('../../pewpew/static/lib.js');
+  assert.equal(dotNoteTag(''), null);
+  assert.deepEqual(dotNoteTag(PROBABLE_NOTE), { text: 'probable area', title: PROBABLE_NOTE });
+  assert.deepEqual(dotNoteTag(geoConfNote('medium')), { text: 'guess', title: geoConfNote('medium') });
 });

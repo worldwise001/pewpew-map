@@ -59,14 +59,14 @@ function showBackbone(key) {
   const placeName = (ll) => { const d = spot(ll); return d ? hopDotLabel(d) : `${ll[1].toFixed(1)}, ${ll[0].toFixed(1)}`; };
   const routerRows = (m) => [...m.values()].sort((a, b) => b.n - a.n).map(({ hop, n }) => ({
     cls: 'go', attrs: ` data-node="${esc(hop.ip)}" title="click for the traffic through this router"`,
-    cells: [`${esc(hop.name || hop.ip)}${hop.name ? `<div class="ip">${esc(hop.ip)}</div>` : ''}`, netLink(hop.asn, hop.as_name), String(n)] }));
+    cells: [`<div class="host">${esc(hop.name || hop.ip)}${hop.name ? `<div class="ip">${esc(hop.ip)}</div>` : ''}</div>`, netLink(hop.asn, hop.as_name), String(n)] }));
   const placeHtml = (ll) => { const d = spot(ll); return d ? hopDotLink(d) : esc(placeName(ll)); };
   const peerSection = (title, side, end) => {
     const hHtml = `Beyond ${placeHtml(end)}`;
     const nets = peerNetworks(side);
     return nets.length ? { h: title, hHtml, table: { head: ['network', 'router', 'routes'], rows: nets.flatMap((p) => p.routers.slice(0, 4).map((r, i) => ({
       cls: 'go', attrs: ` data-node="${esc(r.hop.ip)}"`,
-      cells: [i ? '' : netLink(p.asn, p.as_name) + (p.asn === e.asn ? ' <span class="note">same network</span>' : ''), `${esc(r.hop.name || r.hop.ip)}${r.hop.name ? `<div class="ip">${esc(r.hop.ip)}</div>` : ''}`, String(r.n)] }))).slice(0, 24) } }
+      cells: [i ? '' : netLink(p.asn, p.as_name) + (p.asn === e.asn ? ' <span class="note">same network</span>' : ''), `<div class="host">${esc(r.hop.name || r.hop.ip)}${r.hop.name ? `<div class="ip">${esc(r.hop.ip)}</div>` : ''}</div>`, String(r.n)] }))).slice(0, 24) } }
       : { h: title, hHtml, note: 'none seen: the edge is at the start or end of every route that uses it' };
   };
   const dests = [...e.dests];
@@ -78,8 +78,8 @@ function showBackbone(key) {
     sections: [
       { h: 'Endpoints', table: { rows: [e.a, e.b].map((ll, i) => ({
         cls: 'go', attrs: ` data-ll="${ll[0]},${ll[1]}" title="click to fly there and open this location"`,
-        cells: [`<b>${placeHtml(ll)}</b><div class="ip">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</div>`,
-          [...(i ? e.hb : e.ha).values()].slice(0, 3).map((x) => esc(x.hop.name || x.hop.ip)).join('<br>')] })) } },
+        cells: [`<b>${placeHtml(ll)}</b> <span class="note">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</span>` +
+          [...(i ? e.hb : e.ha).values()].slice(0, 3).map((x) => `<div class="ip host">${esc(x.hop.name || x.hop.ip)}</div>`).join('')] })) } },
       { h: `Routes (${e.n})`, chips: dests.slice(0, 40).map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-node="${esc(ip)}"` })) },
       { html: `<details class="more" data-sect="route-more"${sectionOpen(sectMemory, 'route-more') ? ' open' : ''}><summary>Routers & peers</summary>
         <h3>Edge routers</h3>

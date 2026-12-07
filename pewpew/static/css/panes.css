@@ -55,6 +55,9 @@ table.hops tr.sel td { background: #12304a; }
 table.hops tr.asb td { border-top: 1px solid #3b5998; }
 table.hops .ttl { color: var(--dim); text-align: right; width: 22px; font-family: var(--mono); }
 table.hops .ip { font-family: var(--mono); }
+/* a long hostname wraps anywhere, so no column is pushed off the pane */
+table.hops .lbl, table.hops .host { overflow-wrap: anywhere; }
+table.hops td.num, table.hops .nw { white-space: nowrap; }
 table.hops .rtt { text-align: right; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .asn-link, .place-link { color: #93c5fd; cursor: pointer; text-decoration: underline dotted; }
 .netgroup { margin: 8px 0 2px; }

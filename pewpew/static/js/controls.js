@@ -40,7 +40,7 @@ function showUnknown() {
       { note: 'Unplaced hosts, plus edge/anycast hosts with no location of their own.' },
       { table: { head: ['host', 'network', 'why unknown'], rows: hs.slice(0, 300).map((h) => ({
         cls: 'go', attrs: ` data-node="${esc(h.ip)}"`,
-        cells: [`${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}`,
+        cells: [`<div class="host">${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}</div>`,
           `${h.asn?.asn ? 'AS' + esc(h.asn.asn) + ' ' : ''}${esc(h.asn?.name || '')}`,
           esc((h.plHow || [])[0] || (h.geo?.country || h.geo?.cc ? 'country only (' + (h.geo.country || h.geo.cc) + ')' : 'no GeoIP answer'))] })) } },
       hs.length > 300 ? { note: `Showing the busiest 300 of ${hs.length}.` } : null,

@@ -17,9 +17,9 @@ function showHop(key) {
       { h: 'Routers here', table: { head: ['ttl', 'router', 'network', 'rtt'], rows: rs.map((r) => ({
         cls: 'go', attrs: ` data-node="${esc(r.ip)}" title="click for the traffic through this router"`,
         cells: [esc(r.ttl ?? ''),
-          `${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}`,
+          `<div class="host">${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}</div>${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}`,
           `${asnLinkHtml(r.asn, r.as_name, esc, hashHue)}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
-          r.rtt != null ? esc(r.rtt.toFixed(2)) + ' ms' : ''] })) } },
+          r.rtt != null ? `<span class="nw">${esc(r.rtt.toFixed(2))} ms</span>` : ''] })) } },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) })),   // one line per source the routers here were placed by
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
@@ -69,11 +69,11 @@ function routerSections(ip, dests) {
   return [
     { h: `Traffic (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it', 'ports'], rows: rows.map((x) => ({
       cls: 'go', attrs: ` data-node="${esc(x.ip)}"`,
-      cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…',
+      cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}<span class="host">${esc(x.h ? label(x.h) : x.ip)}</span>`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…',
         portChips(x.t?.ports, esc, (p) => PORTS[p] || '', 3) + (x.t?.apps?.length ? ` ${appChips(x.t.apps, esc, 2)}` : '')] })) } },
     peers.length ? { h: `Adjacent routers (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
       cls: 'go', attrs: ` data-node="${esc(e.hop.ip)}"`,
-      cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
+      cells: [e.dir === 'before' ? 'from' : 'to', `<div class="host">${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}</div>`,
         `${e.hop.asn ? `AS${esc(e.hop.asn)} ` : ''}${esc(e.hop.as_name || '')}`, String(e.n)] })) } } : null,
     peers.length ? { note: '"from": the preceding hop, "to": the following hop, on paths to the hosts above.' } : null,
     { note: `Totals since start: ${fmtB(tot[0])} from, ${fmtB(tot[1])} to these hosts (those with a saved traceroute through this router; highlighted on the map).` }];

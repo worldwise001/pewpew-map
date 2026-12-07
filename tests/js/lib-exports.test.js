@@ -11,7 +11,7 @@ LANDING_MIN_K LEGEND_VIEWS LOADING_MAX_S OTHER_FOLD_ABOVE PLACE_VIAS PROBABLE_NO
 SELECTED_ROUTE_COLOR SHOW_ISP_HOPS SUGGEST_MAX_BODY TRACE_LAYERS TRUNK_MIN UNLOCATED WINDOW_MS addWan agoShort
 airportCodes appChips appName appTotals asnGather asnLinkHtml asnTarget atPlace backboneEdges backboneStyle barSpan
 bucketMeans builtAgo bundleRoutes cableFacts cableUrl cablesNearOf citiesFirst cityAirports cityExchanges cityQuery clickHint commonEnd coordsHtml createPanelNav dataAge
-destPkts destRttOf deviceNaming dotPx easeWidth encSplit endKey endText entryRank fitScale focusDests fogAt
+destPkts destRttOf deviceNaming dotNoteTag dotPx easeWidth encSplit endKey endText entryRank fitScale focusDests fogAt
 fogDensity fogRanges
 fogSpan fogUsageWidth foldTail geoConfNote geoSourceHtml geoSourceInfo geoSpread geoSrcOf geoSummary
 geoVoteRows geoVotesNote greatCircleMid groupByAsn groupRouters handoffEvidence handoffKind healthChip healthHtml healthPps

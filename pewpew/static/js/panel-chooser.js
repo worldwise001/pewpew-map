@@ -22,7 +22,7 @@ function routeChooserHtml(ips, ttls, after) {   // ttls: per-route [lo, hi] hop 
   return panelHtml({ sections: [{ table: { head: ['destination', ...withApps ? ['likely app'] : [], 'network', 'hops', ...ttls ? ['in stretch'] : [], ...differs ? ['after the stretch'] : [], 'dir', 'now', 'traced', 'seen'], rows: rows.map((r) => {
     const h = S.hosts.get(r.ip);
     return { cls: 'go', attrs: ` data-openroute="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open the route to ${esc(r.ip)}"`, cells: [
-      `${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}`, ...withApps ? [appChips(appOf(r.ip), esc, 1)] : [],
+      `<div class="host">${esc(label(h))}${label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</div>`, ...withApps ? [appChips(appOf(r.ip), esc, 1)] : [],
       r.asn ? `<span style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ${esc(r.asName)}` : '',
       r.hops ? `${r.hops}<div class="ip">${r.routers} router${r.routers === 1 ? '' : 's'}</div>` : '<span class="note">no replies</span>', ...ttls ? [ttls.has(r.ip) ? 'hop ' + ttlText(ttls.get(r.ip)) : ''] : [], ...differs ? [after.has(r.ip) ? `<span class="note">${endText(after.get(r.ip), esc, (x) => placeLink(x.city, x.cc, null, x.city))}</span>` : ''] : [], r.inward ? '↙ in' : '↗ out',
       ((rr) => esc(rateText(rr.pps, rr.bps)))(rateOf(h)), r.tracedAt ? esc(agoShort(now - r.tracedAt)) : '', r.seen ? esc(agoShort((performance.now() - r.seen) / 1000)) : ''] };

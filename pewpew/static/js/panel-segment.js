@@ -63,16 +63,18 @@ function renderSegment(sel) {
     const r0 = (e.rs || [])[0] || {}, g = (e.kind === 'dest' && S.hosts.get(e.ip)?.geo) || {};
     const where = e.kind === 'hop' ? hopDotLink(e.d) : e.kind === 'home' ? 'this machine' : S.hosts.get(e.ip)?.unplaced ? esc(g.city || '') : placeLink(g.city, g.cc, [g.lon, g.lat], g.city || '');
     const attrs = e.kind === 'hop' ? ` class="go" data-hopkey="${esc(e.key)}" title="open this hop"` : e.kind === 'dest' ? ` class="go" data-node="${esc(e.ip)}" title="open this host"` : '';
-    const src = e.kind === 'hop' ? esc(locSource((r0.how || [])[0] || 'GeoIP')) : '';
-    return `<tr${attrs}><td class="num">${which}</td><td>${esc(e.label)}${e.kind === 'hop' && e.rs.length ? `<div class="ip">${esc(e.rs.slice(0, 2).map((r) => r.name || r.ip).join(', '))}${e.rs.length > 2 ? ` +${e.rs.length - 2}` : ''}</div>` : ''}</td>` +
-      `<td>${where}${src ? `<div class="ip">${src}</div>` : ''}${e.note ? `<div class="ip guess">${esc(e.note)}</div>` : ''}</td></tr>`;
+    const src = e.kind === 'hop' ? locSource((r0.how || [])[0] || 'GeoIP') : '', tag = dotNoteTag(e.note);
+    const names = e.kind === 'hop' && e.rs.length ? `<div class="ip">${esc(e.rs.slice(0, 2).map((r) => r.name || r.ip).join(', '))}${e.rs.length > 2 ? ` +${e.rs.length - 2}` : ''}</div>` : '';
+    const under = [src ? esc(src) : '', tag ? `<span class="tag geo-guess" title="${esc(tag.title)}">${tag.text}</span>` : ''].filter(Boolean).join(' ');
+    return `<tr${attrs}><td class="num">${which}</td><td class="host">${e.kind === 'dest' ? `${esc(e.label)}<div>${where}</div>` : where}${names}${under ? `<div class="note">${under}</div>` : ''}</td></tr>`;
   };
   const traceAt = Math.max(0, ...routes.map((r) => r.at)), dests = routes.map((r) => r.ip).filter((ip) => S.hosts.has(ip)), sum = sumRates(dests, S.hosts);
   const sent = dests.reduce((a, ip) => a + (S.hosts.get(ip).outb || 0), 0), recv = dests.reduce((a, ip) => a + (S.hosts.get(ip).inb || 0), 0), seenAt = Math.max(0, ...dests.map((ip) => S.hosts.get(ip).seen || 0));
   const cut = segmentListCut(routes.length, sel.all), routeRowsHtml = routes.slice(0, cut.n).map((r) => { const h = S.hosts.get(r.ip);
-    return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td>${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
+    return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td class="host">${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
   const traffic = segmentTraffic(dests.length, rateText(sum.pps, sum.bps), sent, recv, seenAt ? agoShort((performance.now() - seenAt) / 1000) : '');
-  $('#panel-body').innerHTML = `<h2>${segEndHtml(A)} → ${segEndHtml(B)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
+  const tag = dotNoteTag(A.note || B.note);
+  $('#panel-body').innerHTML = `<h2>${segEndHtml(A)} → ${segEndHtml(B)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${tag ? ` · <span title="${esc(tag.title)}">${tag.text}</span>` : ''}</div>
     <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span><span class="tag">${traceAt ? `traced ${esc(agoShort(now - traceAt))}` : 'never traced'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
     <h3>Destination routes (${routes.length})</h3><div class="note">newest first; click for the route</div><table class="hops">${routeRowsHtml}</table>${cut.note ? `<div class="note">${cut.note}</div>` : ''}${cut.toggle ? `<div class="chips"><span class="chip" data-segall="1">${cut.toggle}</span></div>` : ''}
     <h3>Endpoints</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>

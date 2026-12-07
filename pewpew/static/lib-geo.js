@@ -79,6 +79,8 @@ function hopDotNote(routers) {
   if (hopDotIsGuess(routers)) return geoConfNote('low');
   return routers.length && routers.every((r) => r.geo_conf === 'low' || r.geo_conf === 'medium') ? geoConfNote('medium') : '';
 }
+// A dot's note as the short tag a pane shows, the whole sentence in its title; null when there is no note.
+const dotNoteTag = (note) => (note ? { text: note === PROBABLE_NOTE ? 'probable area' : 'guess', title: note } : null);
 // Query suffix with the user's own home, for the server's round-trip-time bound on each hop. A guessed home
 // (timezone, server's guess) is never sent: it would wrongly reject good hops.
 const homeQuery = (homeSet, home) => homeSet && home ? `&lat=${home[1]}&lon=${home[0]}` : '';
@@ -213,6 +215,8 @@ function locSource(how) {
   const m = /^name: .*\((.*)\)$/.exec(s);
   if (m) return m[1].startsWith('hint') ? 'hint' : m[1];
   if (/^GeoIP/.test(s)) return 'GeoIP';
+  const by = /^record placed by (.+)$/.exec(s);
+  if (by) return by[1] === 'geoip' ? 'GeoIP' : by[1];
   if (/^IX/.test(s)) return 'exchange';
   if (/^registry/i.test(s)) return 'registry';
   return s.split(/[:(]/)[0].trim() || 'unplaced';
@@ -254,4 +258,4 @@ const isPlaced = (h) => !!h && !h.unknown && isDrawable(h.ll);
 const FIBRE_KM_PER_RTT_MS = 100;
 const kmLL = (a, b) => { const r = Math.PI / 180, dl = (b[0] - a[0]) * r, dp = (b[1] - a[1]) * r, x = Math.sin(dp / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dl / 2) ** 2; return 12742 * Math.asin(Math.min(1, Math.sqrt(x))); };
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopWhereHtml, hopSourceBadge, hopDotNote, homeQuery, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, geoSummary, geoSourceHtml, locSource, airportCodes, greatCircleMid, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, FIBRE_KM_PER_RTT_MS, kmLL });
+if (typeof module !== 'undefined') Object.assign(module.exports, { hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopWhereHtml, hopSourceBadge, hopDotNote, dotNoteTag, homeQuery, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, geoSummary, geoSourceHtml, locSource, airportCodes, greatCircleMid, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, FIBRE_KM_PER_RTT_MS, kmLL });
