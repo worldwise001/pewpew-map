@@ -53,7 +53,6 @@ table.hops tr.sel td { background: #12304a; }
 .kv dd.warn { color: var(--c-yellow); }
 .tag.ix.guess { border-style: dashed; color: #d6c27a; }
 .tag[data-ix] { cursor: pointer; }
-table.hops tr.asb td { border-top: 1px solid #3b5998; }
 table.hops .ttl { color: var(--dim); text-align: right; width: 22px; font-family: var(--mono); }
 table.hops .ip { font-family: var(--mono); }
 /* a long hostname wraps anywhere, so no column is pushed off the pane */
@@ -61,6 +60,15 @@ table.hops .lbl, table.hops .host { overflow-wrap: anywhere; }
 table.hops td.num, table.hops .nw { white-space: nowrap; }
 table.hops .rtt { text-align: right; color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
 .asn-link, .place-link { color: #93c5fd; cursor: pointer; text-decoration: underline dotted; }
+/* the hop list (hopListHtml): a network once per run, then router on the left, place and reply time on the right */
+.hoplist { width: 100%; }
+.hoplist tr.netrow td { border-top: 1px solid #3b5998; padding-top: 5px; overflow-wrap: break-word; }
+.hoplist .ttl { vertical-align: top; white-space: nowrap; }
+.hoplist td.host { vertical-align: top; }
+.hoplist td.where { vertical-align: top; text-align: right; max-width: 150px; width: 36%; overflow-wrap: break-word; }
+.hoplist .where .rtt { text-align: right; }
+.hoplist .rel { color: var(--dim); font-size: 11px; white-space: nowrap; margin-left: 4px; }
+.hoplist .tag { white-space: nowrap; max-width: 220px; overflow: hidden; text-overflow: ellipsis; vertical-align: top; }
 .netgroup { margin: 8px 0 2px; }
 .bdgs { display: flex; flex-wrap: wrap; gap: 4px; margin: 6px 0 2px; }
 .bdg { font: inherit; font-size: 11px; line-height: 1.5; padding: 0 8px; border-radius: 99px; border: 1px solid var(--line); background: transparent; color: #cbd5e1; cursor: pointer; }

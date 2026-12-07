@@ -97,7 +97,7 @@ Each block can be hidden under Settings, in the This machine section, and the ch
 The magnifying-glass button in the top bar, the `e` key, or the Trace a host or IP action in the settings page (View) opens a view of its own on a fresh globe (it never uses the flat map). The globe shows land, the home marker and the custom trace only: no hosts, links, packets, selected route or cable layer. The panel sits to the left of the globe, above it under 760 px, and the globe is centred in the free area. The magnifier shows its own pressed state while the tool is open, and the globe button is not lit.
 
 - **Run one.** Type a host name or an IP address and press Run. A pasted URL or `host:port` is cut down to its host. A name is resolved on the server, and the first address is used and shown.
-- **What you see.** The traceroute is drawn hop by hop in the style of saved routes: a node per hop with its TTL, fog where hops did not answer, hollow dots for GeoIP guesses. A left panel holds the live hop table (TTL, router, network, place with its source, round-trip time, `no reply` rows) and a summary: hops answered of the total, the last reply's round trip, whether the target replied, the countries and networks crossed in order, and where the trace went blind. A trace ends at the destination: if the TCP retry finds it at an earlier hop than the silent rows already listed, those rows go.
+- **What you see.** The traceroute is drawn hop by hop in the style of saved routes: a node per hop with its TTL, fog where hops did not answer, hollow dots for GeoIP guesses. A left panel holds the live hop list (as in the [hop list](#the-hop-list), with pings) and a summary: hops answered of the total, the last reply's round trip, whether the target replied, the countries and networks crossed in order, and where the trace went blind. A trace ends at the destination: if the TCP retry finds it at an earlier hop than the silent rows already listed, those rows go.
 - **Camera and path.** Each Run starts clean. The camera eases (about 0.8 seconds, the shortest way round) to keep home through the last hop in view as hops arrive, at zoom 1 to 3, and your own drag or zoom simply continues from where the globe is. The path is drawn in light green.
 - **Your live view.** Opening the tool saves the live view (view mode, rotation, zoom, layers, spin, pause and selection), and closing restores it exactly. Live data keeps arriving while the tool is open but is not drawn, and packets queued meanwhile are dropped on exit.
 - **Pacing.** The server looks each hop up (name, network, owner, a fresh GeoIP fix) as it answers, and the page reveals it only after that: one hop every 0.7 seconds, and never more than 4 seconds after it was found. A hop therefore never appears unplaced and then moves. The run reads as running until every hop is shown and pinged.
@@ -350,6 +350,10 @@ Limits:
 - Saved routes often hold none of your ISP's routers, because those hops weren't saved. Such a route counts as leaving at the first network seen.
 - A route with no usable hop is not listed.
 - A destination with a known network counts as handed off to it, even when its saved trace ends inside your ISP. "Never leaves it" holds only for destinations whose network is unknown.
+
+## The hop list
+
+The Path of a host, the route pane, a hop's `Routers here` and the Trace panel list hops the same way. A network is named once, above its run of hops (full name in the tooltip), with `unannounced` for an address block no network announces, and `⇄` with how BGP links it to the network before (`upstream`, `customer`, `linked`, `no direct link`). Each hop has its TTL, name and address on the left, its place and reply time on the right. The mark before a place says how it was determined (see the location marks), with the reasoning in the tooltip; `≈ Toronto area` is a probable area only. A run of silent hops is one row, such as `3–4 * no reply`.
 
 ## Segment and route panes
 

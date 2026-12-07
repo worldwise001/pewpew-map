@@ -156,26 +156,14 @@ function traceSection(ip, est = null) {   // est: the hop count estimated from t
   else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
   return html + '</div>';
 }
-// The hop-by-hop table of a trace {hops}: every hop in ttl order with its network, place, source and reply time (also the route pane's).
+// The hop-by-hop list of a trace {hops} (hopListHtml), with its exchanges (also the route pane's).
 function hopTableHtml(t) {
-  let html = '';
-  {
-    html += '<table class="hops">' + t.hops.map((h) => {
-      const g = h.geo || {};
-      const where = hopWhereHtml(h, esc);
-      const as = h.asn ? `<span class="asn-link" data-asn="${h.asn}">AS${h.asn}</span> ${esc((h.as_name || '').slice(0, 28))}` : h.private ? '<span class="note">private</span>' : h.owner ? `<span class="note">${esc(h.owner)} (unannounced)</span>` : '';
-      const rel = h.rel ? `<br><span class="tag rel-${esc(h.rel.replace(' ', '-'))}" title="BGP relationship from the previous network (RIPEstat)">→ ${esc(h.rel)}</span>` : '';
-      const ix = hopIxs(h).map((x) => {
-        const at = x.i !== undefined ? ` data-ix="${x.i}"` : '';
-        return x.via === 'lan'
-          ? `<br><span class="tag ix"${at} title="hop is on an IXP peering LAN (PeeringDB)">IX: ${esc(x.name)}${h.ix.city ? ' · ' + placeLink(h.ix.city, h.ix.cc, x.i !== undefined && S.infra?.ixps[x.i] ? [S.infra.ixps[x.i].lon, S.infra.ixps[x.i].lat] : null, h.ix.city) : ''}</span>`
-          : `<br><span class="tag ix guess"${at} title="both networks are members of this exchange, ${x.km} km from this hop; the path may not use it">likely via ${esc(x.name)}</span>`;
-      }).join('');
-      const goAttrs = h.ip ? ` data-node="${esc(h.ip)}"${g.lat != null ? ` data-ll="${g.lon},${g.lat}"` : ''} title="open this address as a node, and centre the map on it"` : '';
-      return `<tr class="${h.as_change ? 'asb' : ''}${h.ip ? ' go' : ''}"${goAttrs}><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${hopMethodTag(h) ? ` <span class="tag" title="${esc(hopMethodTip(h))}">${esc(hopMethodTag(h))}</span>` : ''}${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
-        `<td>${as}${where ? `<br><span class="note" title="${esc((h.place?.how || []).join('; '))}">${where}</span>${hopSourceBadge(h) ? ` <span class="tag ${hopSourceBadge(h).cls}" title="${esc(hopSourceBadge(h).title)}">${hopSourceBadge(h).text}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
-    }).join('') + '</table>' + exchangesOnPath(t) +
-      '<div class="note">Click a hop to centre the map on it. Hollow dim dots are <i>GeoIP guess</i> locations: often the owner’s registered address, or stale.</div>';
-  }
-  return html;
+  const ix = (h) => hopIxs(h).map((x) => {
+    const at = x.i !== undefined ? ` data-ix="${x.i}"` : '';
+    return x.via === 'lan'
+      ? `<div><span class="tag ix"${at} title="${esc(x.name)}: the hop address is on its peering LAN (PeeringDB)">IX ${esc(x.name)}</span></div>`
+      : `<div><span class="tag ix guess"${at} title="both networks are members of ${esc(x.name)}, ${x.km} km from this hop; the path may not use it">likely ${esc(x.name)}</span></div>`;
+  }).join('');
+  const attrs = (h) => { const g = h.geo || {}; return ` class="go" data-node="${esc(h.ip)}"${g.lat != null ? ` data-ll="${g.lon},${g.lat}"` : ''} title="open this address as a node, and centre the map on it"`; };
+  return hopListHtml(t.hops, { place: 'full', attrs, extra: ix }, esc) + exchangesOnPath(t);
 }

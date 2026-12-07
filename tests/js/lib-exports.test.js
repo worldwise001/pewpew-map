@@ -15,8 +15,8 @@ destPkts destRttOf deviceNaming dotNoteTag dotPx easeWidth encSplit endKey endTe
 fogDensity fogRanges
 fogSpan fogUsageWidth foldTail geoConfNote geoSourceHtml geoSourceInfo geoSpread geoSrcOf geoSummary
 geoVoteRows geoVotesNote greatCircleMid groupByAsn groupRouters handoffEvidence handoffKind healthChip healthHtml healthPps
-healthRows healthSpark healthTone hideHops hitPx homeQuery hopDotIsGuess hopDotNote hopIsGuess hopIxsOf hopMethodTag
-hopMethodTip hopProbable hopSourceBadge hopTipHtml hopWhere hopWhereHtml hopsAbout hoverKey ipRank ipToBig isDrawable isPlaced ispEdgeTarget ispLayers
+healthRows healthSpark healthTone hideHops hitPx homeQuery hopDotIsGuess hopDotNote hopIsGuess hopIxsOf hopListHtml hopMethodTag
+hopMethodTip hopProbable hopRuns hopSourceBadge hopTipHtml hopWhere hopWhereHtml hopsAbout hoverKey ipRank ipToBig isDrawable isPlaced ispEdgeTarget ispLayers
 ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath labelAt landingCables
 landingNote landingRadius landingUrl landingVisible lastHopOf latencyText layerKey layersFromJson layersOpen
 layersToJson legendShown lerpRot linkPull liveHitAllowed loadingBanner locSource macChange makerHtml makerNote

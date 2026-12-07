@@ -128,17 +128,16 @@ function openTraceHop(ip) {
 
 function renderTraceBody() {
   const rows = traceRows(TR.trace ? TR.trace.hops : []), s = traceSummary(TR.trace ? TR.trace.hops : [], TR.meta && TR.meta.ip);
-  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings, r.method]), traceMethodNote(TR.trace), TR.busy, TR.trace && TR.trace.status, TR.err]);
+  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings, r.method, r.hop.rel, r.hop.owner, r.ix]), traceMethodNote(TR.trace), TR.busy, TR.trace && TR.trace.status, TR.err]);
   if (sig === TR.sig) return;
   TR.sig = sig;
   const dotIps = new Set([...TR.added.keys()].flatMap((k) => [...S.hopDots.get(k).routers.keys()]));
-  const net = (r) => (r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}">AS${esc(r.asn)}</span> ` : '') + esc(r.net.split(' - ').pop());
-  const body = rows.length ? `<table class="hops trhops"><tr><th>ttl</th><th>router</th><th>network</th><th>place</th><th>rtt</th></tr>${rows.map((r) => r.silent
-    ? `<tr class="silent"><td>${esc(r.ttl)}</td><td colspan="4" class="note">no reply</td></tr>`
-    : `<tr${dotIps.has(r.ip) ? ` class="go" data-trip="${esc(r.ip)}" title="click for this hop's panel"` : ' title="not placed on the map"'}><td>${esc(r.ttl)}</td>` +
-      `<td><div class="host">${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}</div>${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${r.private ? '<span class="tag">private</span>' : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}</td>` +
-      `<td>${net(r)}</td><td>${placeLink(r.hop.geo?.city, r.hop.geo?.cc, [r.hop.geo?.lon, r.hop.geo?.lat], r.place)}${r.src ? `<div class="ip">${esc(r.src)}</div>` : ''}</td><td class="rtt">${r.rtt == null ? '' : esc(r.rtt.toFixed(1)) + ' ms'}</td></tr>` +
-      (r.pings.length ? `<tr class="pingrow"><td></td><td colspan="4" class="ip ping">ping ${esc(pingText(r.pings)).replace('\n', ' &nbsp; ')}</td></tr>` : '')).join('')}</table>`
+  const hops = (TR.trace ? TR.trace.hops : []).slice().sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
+  const list = hopListHtml(hops, { place: 'full',
+    attrs: (h) => (dotIps.has(h.ip) ? ` class="go" data-trip="${esc(h.ip)}" title="click for this hop's panel"` : ' title="not placed on the map"'),
+    extra: (h) => { const name = h.ix && (h.ix.name || h.ix); return typeof name === 'string' ? `<div><span class="tag ix" title="${esc(name)}">IX ${esc(name)}</span></div>` : ''; },
+    after: (h) => (h.pings && h.pings.length ? `<tr class="pingrow"><td></td><td colspan="2" class="ip ping">ping ${esc(pingText(h.pings)).replace('\n', ' &nbsp; ')}</td></tr>` : '') }, esc);
+  const body = rows.length ? list
     : (TR.busy ? '<div class="note">waiting for the first hop…</div>' : '<div class="note">Host name or public IP, then Run. The server resolves names and uses the first address.</div>');
   const done = TR.trace && TR.trace.status && TR.trace.status !== 'running';
   const sum = rows.length ? `<div class="trsum"><h3>${done ? 'Summary' : 'So far'}</h3>` +

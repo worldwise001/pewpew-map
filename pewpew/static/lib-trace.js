@@ -268,4 +268,62 @@ function traceHopTipHtml(group, ll, esc) {
   return hopTipHtml(g, where, ttl, [], esc);
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml, hoverKey, shortNet, asnShort, placeMark, tipHtml, hopTipHtml });
+// ---- the one hop list: the host and route panes' Path, a hop pane's routers and the Trace table.
+// Hops in order -> [{type: 'net', asn, name, kind: 'asn' | 'unannounced' | 'private' | 'unknown', rel} | {type: 'silent', from, to}
+// | {type: 'hop', hop}]. A network is named once per run of hops in it (a silent hop does not break a run), silent hops are one row
+// per run of them.
+function hopRuns(hops) {
+  const out = [];
+  let id = null, net = null;
+  for (const h of hops || []) {
+    if (!h) continue;
+    if (!h.ip) {
+      const last = out[out.length - 1];
+      if (last && last.type === 'silent') last.to = h.ttl; else out.push({ type: 'silent', from: h.ttl, to: h.ttl });
+      continue;
+    }
+    const kind = h.asn ? 'asn' : h.owner ? 'unannounced' : h.private ? 'private' : 'unknown', k = `${kind} ${h.asn || h.owner || ''}`;
+    if (k !== id) { id = k; out.push(net = { type: 'net', kind, asn: h.asn || '', name: (h.asn ? h.as_name : h.owner) || '', rel: '' }); }
+    if (h.rel && !net.rel) net.rel = h.rel;
+    out.push({ type: 'hop', hop: h });
+  }
+  return out;
+}
+// What BGP says a network is to the one before it (RIPEstat), as the mark beside its name.
+const HOP_RELS = {
+  upstream: ['upstream', 'sells transit to the network before it'],
+  downstream: ['customer', 'buys transit from the network before it'],
+  neighbour: ['linked', 'connects to the network before it; which one buys from the other is not clear'],
+  'not adjacent': ['no direct link', 'has no known link to the network before it: another may sit between'],
+};
+function hopNetHtml(n, esc) {
+  const rel = HOP_RELS[n.rel], why = rel ? `the network ${rel[1]} (BGP data from RIPEstat)` : '';
+  const name = n.kind === 'asn' ? `<span title="AS${esc(n.asn)} ${esc(n.name)}">${asnLinkHtml(n.asn, shortNet(n.name), esc)}</span>`
+    : n.kind === 'unannounced' ? `${asnLinkHtml(null, n.name, esc)} <span class="tag" title="an address block no network announces in BGP: the name is its registered owner">unannounced</span>`
+    : n.kind === 'private' ? 'private network' : 'no ASN';
+  return name + (rel ? ` <span class="rel" title="${esc(why)}" aria-label="${esc(why)}">⇄ ${rel[0]}</span>` : '');
+}
+// One hop's place: the location mark, then the city (a link). A probable one is "<city> area": the mark says probable.
+function hopPlaceHtml(h, esc) {
+  const g = h.geo || {};
+  if (!g.city && !g.cc) return '';
+  const where = hopProbable(h) && g.city ? `${placeLinkHtml(g.city, g.cc, [g.lon, g.lat], esc, g.city)} area` : placeLinkHtml(g.city, g.cc, [g.lon, g.lat], esc);
+  return `${placeMark.html(placeMark(h))} ${where}`;
+}
+// o: {place: 'full' | 'mark' (all at one place: only how it was placed), attrs(h) -> the hop row's attributes, extra(h) -> html under
+// the router, after(h) -> rows to follow it}.
+function hopListHtml(hops, o, esc) {
+  const row = (x) => {
+    if (x.type === 'net') return `<tr class="netrow"><td></td><td colspan="2">${hopNetHtml(x, esc)}</td></tr>`;
+    if (x.type === 'silent') return `<tr class="silent"><td class="ttl">${esc(x.from === x.to ? x.from : `${x.from}–${x.to}`)}</td><td colspan="2" class="note" title="nothing answered here">* no reply</td></tr>`;
+    const h = x.hop, method = hopMethodTag(h);
+    const tags = `${h.private && h.asn ? ' <span class="tag">private</span>' : ''}${method ? ` <span class="tag" title="${esc(hopMethodTip(h))}">${esc(method)}</span>` : ''}`;
+    const who = h.name ? `<div>${esc(h.name)}</div><div class="ip">${esc(h.ip)}${tags}</div>` : `<div><span class="ip">${esc(h.ip)}</span>${tags}</div>`;
+    const place = o.place === 'mark' ? (h.private ? '' : placeMark.html(placeMark(h))) : hopPlaceHtml(h, esc);
+    const how = ((h.place && h.place.how) || h.how || []).join('; ');
+    return `<tr${o.attrs ? o.attrs(h) : ''}><td class="ttl">${esc(h.ttl ?? '')}</td><td class="host">${who}${o.extra ? o.extra(h) : ''}</td>` +
+      `<td class="where">${place ? `<div title="${esc(how)}">${place}</div>` : ''}${h.rtt != null ? `<div class="rtt">${esc(h.rtt.toFixed(1))} ms</div>` : ''}</td></tr>${o.after ? o.after(h) : ''}`;
+  };
+  return `<table class="hops hoplist">${hopRuns(hops).map(row).join('')}</table>`;
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { hopRuns, hopListHtml, traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml, hoverKey, shortNet, asnShort, placeMark, tipHtml, hopTipHtml });

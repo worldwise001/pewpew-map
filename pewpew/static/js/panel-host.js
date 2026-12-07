@@ -52,9 +52,13 @@ function renderHost(d, sel) {
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
 `;
   const packetsHtml = d.node_only ? '' : `<div class="pk-last"><h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}</div>`;   // always the last thing in the panel
+  // under the name: the place; bare coordinates only when there is no city to name
+  const spot = d.node_only ? rtr?.ll || null : isRemote(d) && isPlaced(hl) && !hl.unplaced ? hl.ll : null;
+  const town = spot && (d.node_only ? rtr : hl.geo)?.city ? (d.node_only ? rtr : hl.geo) : null;
   $('#panel-body').innerHTML = panelHtml({
     title, tag: roles,   // destination, hop, anycast...: badges by the name
-    at: d.node_only ? rtr?.ll || null : isRemote(d) && isPlaced(hl) && !hl.unplaced ? hl.ll : null,
+    sub: town ? placeText(town.city, town.cc, regionOf(town.city, town.cc, spot)) : '', subHtml: town ? placeLink(town.city, town.cc, spot) : '',
+    at: town ? null : spot,
     badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges((d.protos || []).slice(0, 10), esc) + (d.apps?.length ? `<div class="bdgs">${appChips(d.apps, esc)}</div>` : '')),
     sections: [{ kv: summary }, ...(isRemote(d) ? [{ html: geoSourceHtml(d, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) }] : []), { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}

@@ -10,20 +10,19 @@ function showHop(key) {
   loadPorts({ ips: [...d.dests] }, () => { if (S.sel === hopSel) showHop(key); });   // the likely-app column of the routes below
   const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
   $('#panel').hidden = false;
+  const at = rs.find((r) => r.city), routes = routeRows([...d.dests], S.routes, S.hosts).length;
   $('#panel-body').innerHTML = panelHtml({
-    title: hopDotLabel(d), titleHtml: hopDotLink(d), tag: 'hop', at: d.ll,
+    title: hopDotLabel(d), titleHtml: at ? placeLink(at.city, at.cc, d.ll) : hopDotLink(d), tag: 'hop', at: at ? null : d.ll,
+    sub: `${rs.length} router${rs.length === 1 ? '' : 's'} \u00b7 ${routes} route${routes === 1 ? '' : 's'}`,
     badges: badgesSection(rs.flatMap((r) => r.badges || []), 'hop:' + key),
     sections: [
-      { h: 'Routers here', table: { head: ['ttl', 'router', 'network', 'rtt'], rows: rs.map((r) => ({
-        cls: 'go', attrs: ` data-node="${esc(r.ip)}" title="click for the traffic through this router"`,
-        cells: [esc(r.ttl ?? ''),
-          `<div class="host">${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}</div>${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}`,
-          `${asnLinkHtml(r.asn, r.as_name, esc)}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
-          r.rtt != null ? `<span class="nw">${esc(r.rtt.toFixed(2))} ms</span>` : ''] })) } },
+      { h: 'Routers here', html: hopListHtml(rs.slice().sort((a, b) => String(a.asn || a.owner || '').localeCompare(String(b.asn || b.owner || '')) || (a.ttl || 0) - (b.ttl || 0)), { place: 'mark',
+        attrs: (r) => ` class="go" data-node="${esc(r.ip)}" title="click for the traffic through this router"`,
+        extra: (r) => `${r.ix ? `<div><span class="tag ix" title="${esc(r.ix)}">IX ${esc(r.ix)}</span></div>` : ''}${r.provider ? `<div class="note" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}` }, esc) },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) })),   // one line per source the routers here were placed by
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
-      { h: `Routes (${routeRows([...d.dests], S.routes, S.hosts).length})`, html: routeChooserHtml([...d.dests]) }] }, esc);
+      { h: `Routes (${routes})`, html: routeChooserHtml([...d.dests]) }] }, esc);
 }
 // The hosts whose saved traceroutes pass through one router.
 function destsThrough(ip) {
