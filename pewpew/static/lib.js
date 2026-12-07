@@ -1597,3 +1597,54 @@ if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fog
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
 if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, pctText, healthTone, healthChip, healthRows, healthSpark, healthHtml });
+
+// ---- "This machine" view: the small computations behind its numbers and charts (js/view-machine.js draws them)
+// A protocol name (as Wireshark names it) in one of the view's categories.
+function protoCategory(name) {
+  const n = String(name || '').toLowerCase();
+  if (/^(tls|ssl|dtls)/.test(n)) return 'tls';
+  if (n.startsWith('quic')) return 'quic';
+  if (n.startsWith('http')) return 'http';
+  if (/^(dns|mdns|llmnr)/.test(n)) return 'dns';
+  if (n.startsWith('ssh')) return 'ssh';
+  return 'other';
+}
+const PROTO_LABELS = { tls: 'TLS', quic: 'QUIC', http: 'HTTP', dns: 'DNS', ssh: 'SSH', other: 'other' };
+// parts: [[id, label, n]] -> [{id, label, n, pct}], biggest first, empty parts dropped; pct is a share of the sum (0 when the sum is 0).
+function shareSplit(parts) {
+  const rows = (parts || []).filter(([, , n]) => n > 0), total = rows.reduce((a, [, , n]) => a + n, 0);
+  return rows.map(([id, label, n]) => ({ id, label, n, pct: total ? (n * 100) / total : 0 })).sort((a, b) => b.n - a.n);
+}
+// protos: [[name, packets]] (a host's /api/host `protos`) in the dns / quic / tls / http / ssh / other split.
+function protoSplit(protos) {
+  const by = new Map();
+  for (const [name, n] of protos || []) { const k = protoCategory(name); by.set(k, (by.get(k) || 0) + n); }
+  return shareSplit([...by].map(([k, n]) => [k, PROTO_LABELS[k], n]));
+}
+// enc: {enc, plain, ctl, unk} bytes -> encrypted vs plain vs control vs unknown, with shares.
+function encSplit(enc) {
+  const e = enc || {};
+  return shareSplit([['enc', 'encrypted', e.enc || 0], ['plain', 'plaintext', e.plain || 0], ['ctl', 'control', e.ctl || 0], ['unk', 'unknown', e.unk || 0]]);
+}
+// The n biggest rows by valueOf(row), biggest first; ties keep their order.
+function topN(rows, n, valueOf = (r) => r[1]) {
+  return (rows || []).map((r, i) => [r, i]).sort((a, b) => valueOf(b[0]) - valueOf(a[0]) || a[1] - b[1]).slice(0, n).map((x) => x[0]);
+}
+// Applications from /api/through ({ip: {apps: [{name, count}]}}): packets per program over the listed hosts, busiest first.
+function appTotals(through, ips, n = 6) {
+  const by = new Map();
+  for (const ip of ips || []) for (const a of ((through || {})[ip] || {}).apps || []) by.set(a.name, (by.get(a.name) || 0) + a.count);
+  return topN([...by], n);
+}
+// A counter's rate between two samples (never negative: a restart resets the counter).
+const rateBetween = (prev, cur, dtSec) => (dtSec > 0 ? Math.max(0, (cur - prev) / dtSec) : 0);
+// Keep the newest `cap` items of a ring buffer (an array), adding `item`.
+function ringPush(buf, item, cap) { buf.push(item); if (buf.length > cap) buf.splice(0, buf.length - cap); return buf; }
+// values -> [x, y] points in a w x h box (y down), scaled to the biggest value (at least floorMax, so a quiet line does not fill the box).
+function sparkPoints(values, w, h, floorMax = 0, pad = 2) {
+  const v = values || [], max = Math.max(floorMax, ...v, 0) || 1;
+  return v.map((x, i) => [v.length > 1 ? (i * w) / (v.length - 1) : w, h - pad - (Math.max(0, x) / max) * (h - 2 * pad)]);
+}
+// The last hour of this machine's packets per second, from /api/health `self.series` ([minute, total, errors, warnings]).
+const healthPps = (series) => (series || []).map(([, total]) => (total || 0) / 60);
+if (typeof module !== 'undefined') Object.assign(module.exports, { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
