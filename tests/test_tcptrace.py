@@ -81,7 +81,7 @@ class CombineTest(unittest.TestCase):
 
 class ArgsTest(unittest.TestCase):
     def test_arguments_by_system(self):
-        self.assertEqual(tt.args(4, 443, "darwin"), ["-P", "tcp", "-p", "443"])
+        self.assertEqual(tt.args(4, 443, "darwin"), ["-P", "tcp", "-p", "443", "-e"])
         self.assertIsNone(tt.args(6, 443, "darwin"))
         self.assertEqual(tt.args(4, 80, "linux"), ["-T", "-p", "80"])
         self.assertEqual(tt.args(6, 80, "linux"), ["-T", "-p", "80"])

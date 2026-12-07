@@ -79,10 +79,10 @@ def combine(new, old, ip):
 
 def args(version, port, platform=None):
     """Extra traceroute arguments for TCP probes at `port`, or None when this system's traceroute has no way to send them (the IPv6
-    tracer on macOS)."""
+    tracer on macOS). macOS adds the probe's number to the port unless -e holds it, so without it a "443" run probes 444, 445, ..."""
     plat = platform or sys.platform
     if plat == "darwin":
-        return None if version == 6 else ["-P", "tcp", "-p", str(port)]
+        return None if version == 6 else ["-P", "tcp", "-p", str(port), "-e"]
     return ["-T", "-p", str(port)]
 
 
