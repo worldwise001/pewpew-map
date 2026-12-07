@@ -5,6 +5,7 @@
 | File | Owns |
 |---|---|
 | `lib.js` | pure helpers, tested by `tests/js` |
+| `shortcuts.js` | the one table of settings and keyboard shortcuts (pure; read by `js/keys.js`, `js/settings.js` and the help line) |
 | `js/modes.js` | colour modes, palettes, `KIND_COLOR`, constants |
 | `js/state.js` | shared state `S` |
 | `js/canvas.js` | canvas, resize, projections |
