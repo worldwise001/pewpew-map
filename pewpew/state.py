@@ -13,7 +13,7 @@ import pewpath
 from pewpath import geohint
 
 from . import health as health_mod
-from . import hopest, macs, procs, shodan
+from . import hopest, macs, ownlookups, procs, shodan
 from .classify import cast_of, classify, ip_kind, port_label, server_is_dst
 from .geo import rule_source
 
@@ -146,6 +146,7 @@ class State:
         self.own_hits = collections.defaultdict(lambda: [0, 0])
         self.own_only, self.own_flows = set(), set()   # hosts and flows that exist only because of that traffic
         self.own_pkts = 0
+        self.probes = ownlookups.Registry(ttl=30)      # TCP traceroute probes seen, so their answers are dropped too
         self.pending = collections.defaultdict(lambda: [0, 0])
         self.hits = collections.defaultdict(lambda: [0, 0])
         self.dirty_meta, self.persist_meta = set(), set()
@@ -426,11 +427,13 @@ class State:
         self.evicted += len(gone)
 
     def is_own_trace(self, r):
-        """Packets of pewpew's own traceroutes: the probes (UDP to the 33434+ range, or echo requests) and
-        what comes back (time-exceeded from each hop router, unreachable from the target)."""
+        """Packets of pewpew's own traceroutes: the probes (UDP to the 33434+ range, echo requests, or the TCP
+        fallback's SYNs) and what comes back (time-exceeded from each hop router, unreachable or a TCP answer from the target)."""
         if self.lookups is None:
             return False
         t = r.get("icmp_type")
+        if t is None and r.get("tr") == "tcp":
+            return self._is_tcp_probe(r)
         if t is None and r.get("tr") != "udp":
             return False
         targets = self.lookups.tracing_targets()
@@ -445,6 +448,16 @@ class State:
             return t == (1 if v6 else 3) and r["src"] in targets   # unreachable, from the target
         return r["src"] in self.self_ips and r["dst"] in targets and (
             t == (128 if v6 else 8) or (r.get("tr") == "udp" and 33434 <= r["dport"] <= 33700))
+
+    def _is_tcp_probe(self, r):
+        """A SYN to a trace target with a hop-count TTL (an ordinary connection starts at 64 or more), or an answer to one."""
+        if self.probes.matches(r, self.self_ips):
+            return True
+        if not (r.get("syn") and not r.get("ack") and 0 < (r.get("ttl") or 0) <= PROBE_TTL_MAX) or r["src"] not in self.self_ips \
+                or r["dst"] not in self.lookups.tracing_targets():
+            return False
+        self.probes.add("tcp", r["src"], r["sport"], r["dst"], r["dport"])
+        return True
 
     def _note_own(self, r, way):
         """Hidden own traffic: nothing but its minute bucket, for when the history is asked to include it."""
@@ -952,6 +965,9 @@ class State:
             lines += ["# HELP pewpew_own_packets_total Packets of pewpew's own lookups and downloads (elsewhere only when included).",
                       "# TYPE pewpew_own_packets_total counter", f"pewpew_own_packets_total {self.own_pkts}"]
         return "\n".join(lines) + "\n"
+
+
+PROBE_TTL_MAX = 32              # traceroute probes start with a TTL up to the tracer's hop limit
 
 
 UNSPECIFIED = {"0.0.0.0", "::"}

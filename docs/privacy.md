@@ -168,7 +168,7 @@ The Trace tool ([features](features.md#trace-tool)) runs a traceroute to an addr
 
 `--auto-trace 0` turns the background part off. The Traceroute queue action in the settings page (Data) shows the queue.
 
-pewpew leaves its own probes, and the replies from hop routers, out of the map and totals.
+pewpew leaves its own probes (UDP, ICMP and the TCP fallback's SYNs), and the replies to them, out of the map and totals.
 
 #### Saved-trace check
 

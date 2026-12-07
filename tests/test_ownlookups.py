@@ -176,6 +176,16 @@ class StateTests(unittest.TestCase):
         self.st.set_include_own(False)
         self.assertIn(PEER, self.st.hosts)
 
+    def test_tcp_traceroute_probes_and_their_answers_are_dropped(self):
+        class Tracing:
+            def tracing_targets(self):
+                return {PEER}
+        self.st.lookups = Tracing()
+        self.assertFalse(self.st.is_excluded(pkt(ME, PEER, 51000, 443, syn=True, ack=False, ttl=64)))   # an ordinary SYN
+        self.assertFalse(self.st.is_excluded(pkt(PEER, ME, 443, 51001, syn=True, ack=True, ttl=50)))
+        self.assertTrue(self.st.is_excluded(pkt(ME, PEER, 51001, 443, syn=True, ack=False, ttl=7)))
+        self.assertTrue(self.st.is_excluded(pkt(PEER, ME, 443, 51001, syn=True, ack=True, ttl=50)))
+
 
 class StoreTests(unittest.TestCase):
     def test_an_older_database_gains_the_tables_and_keeps_its_rows(self):
