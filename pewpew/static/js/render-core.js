@@ -139,9 +139,9 @@ function drawFlat(now, k) {
     if (flatPaths.lakes) { ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.lakes); }   // water over the land
     ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(fine ? flatPaths.borders10 : flatPaths.borders);
   }
+  if (S.fogStyle === 'war') fowFlat(now);   // the fog is only the surface: cables, hubs, routes and packets are all drawn after it
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
-  if (S.fogStyle === 'war') fowFlat(now);
   drawHubs(k);
   drawInfraHighlight(k, null);
   drawBackbone(k);

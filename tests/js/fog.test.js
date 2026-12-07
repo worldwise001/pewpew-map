@@ -74,3 +74,14 @@ test('fogVisibleCells: only the hemisphere in view (plus a margin)', () => {
   assert.strictEqual(L.fogVisibleCells(0, 0, Math.PI).length, L.FOG_N);
   const buf = []; assert.strictEqual(L.fogVisibleCells(0, 0, 0.5, buf), buf);
 });
+
+test('layer order: the fog is the surface, drawn after the base map and before everything that is data', () => {
+  const src = require('node:fs').readFileSync(require('node:path').join(__dirname, '..', '..', 'pewpew', 'static', 'js', 'render-core.js'), 'utf8');
+  const body = (name) => { const i = src.indexOf('function ' + name + '('); return src.slice(i, src.indexOf('\n}\n', i)); };
+  const order = (code, list) => { const at = list.map((s) => code.indexOf(s)); assert.ok(at.every((x) => x >= 0), String(list)); assert.deepStrictEqual([...at].sort((a, b) => a - b), at, 'order: ' + list); };
+  order(body('drawGlobe'), ['globeBaseLayer()', 'fowGlobe(', 'drawHubs(', 'drawBackbone(', 'drawTrunks(', 'drawLinksAndDots(', 'drawPing(']);
+  order(body('drawFlat'), ['ctx.fill(flatPaths.sphere)', 'fowFlat(', 'drawInfra(', 'drawHubs(', 'drawBackbone(', 'drawLinksAndDots(']);
+  const frame = src.slice(src.indexOf('function frame('), src.indexOf('function clampNodes'));   // saved routes, traces, packets and labels come after drawGlobe/drawFlat
+  order(frame, ['drawGlobe(now)', 'drawTrace(now, 1)', 'drawProjectiles(now, 1)', 'drawGlobalLabels(null)']);
+  assert.ok(frame.indexOf('drawTraceView') < frame.indexOf('drawGlobe(now)') && /drawTraceView\(now\); requestAnimationFrame\(frame\); return;/.test(frame), 'the Trace tool has its own view, with no fog');
+});
