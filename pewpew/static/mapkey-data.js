@@ -37,6 +37,7 @@ const MK_SHAPES = {
   fog: ({ c, line }, id) => mkSvg(`<defs><linearGradient id="${id}" gradientUnits="userSpaceOnUse" x1="3" y1="0" x2="45" y2="0"><stop offset="0" stop-color="${c}" stop-opacity="0"/>` +
     `<stop offset=".3" stop-color="${c}" stop-opacity=".55"/><stop offset=".7" stop-color="${c}" stop-opacity=".55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
     `<rect x="3" y="5" width="42" height="8" rx="4" fill="url(#${id})"/>` + mkLine(1, 8, line, 1.2) + mkLine(40, 47, line, 1.2)),
+  text: ({ c, s }) => mkSvg(mkText(24, 13, s, c, 11)),
   square: ({ c, w = 8, h = 8 }) => mkSvg(`<rect x="${24 - w / 2}" y="${9 - h / 2}" width="${w}" height="${h}" fill="${c}"/>`),
   split: ({ a, b, share = 0.65 }) => mkSvg(`<rect x="4" y="5" width="40" height="8" rx="4" fill="${b}"/><rect x="4" y="5" width="${40 * share}" height="8" rx="4" fill="${a}"/>`),
 };
@@ -49,6 +50,7 @@ function mapKeySections(c) {
   const ink = Object.fromEntries(Object.entries(MK_INK).map(([k, v]) => [k, MK_PAL[v[0]]]));
   const dot = (col, o) => ({ t: 'dot', c: col, ...o }), line = (col, o) => ({ t: 'line', c: col, ...o });
   const packet = { t: 'packet', c: c.modes.app.classes.tls[0] };
+  const mark = (s) => ({ t: 'text', c: ink.hop, s });
   const selected = (col) => [dot(col, { ring: 'sel', selColor: c.selected }), 'Rotating ring', 'Selected.'];
   return [
     { id: 'map', title: 'Globe and flat map', groups: [
@@ -110,6 +112,29 @@ function mapKeySections(c) {
         [dot(ink.ix, { r: 5 }), 'IXP (n)', 'Internet exchange.'],
         [{ t: 'square', c: ink.facility, w: 7, h: 7 }, 'Facility (n)', 'Interconnection datacenter.'],
         [line(ink.hop, { w: 2.5, dash: '5 4', op: 0.7 }), 'Seen link (b)', 'Between hops on traced routes. Inferred, not fibre.'],
+      ] },
+    ] },
+    // What the map concludes from reply times (lib-geo.js FIBRE_KM_PER_RTT_MS, lib-routes.js segmentFloor, lib-fog.js fogSpan,
+    // pewpath's ping_rules_out, drop_impossible_geo, drop_backtracking_geo and, from 0.5.0, its site rules).
+    { id: 'timing', title: 'Timing (reply times and distance)', groups: [
+      { title: 'Assumed', items: [
+        [mark('200'), 'Light in fibre only', '200 km per ms one way, 100 per ms of round trip, over the straight great-circle line.'],
+        [mark('max'), 'A bound, not a measure', 'A reply time caps how far something can be. It does not say how far it is.'],
+      ] },
+      { title: 'Used for', items: [
+        [mark('Δ'), 'Segment warning', 'A reply-time step over 1 ms under the fibre minimum is flagged in the segment pane.'],
+        [mark('✕'), 'Ruling out a place', 'Too far for its reply time (past 100 km slack and its error radius): not drawn there.'],
+        [mark('0.6×'), 'GeoIP backtrack', 'A GeoIP hop 1,000+ km on that replies too soon (0.6× fibre, 25 ms jitter) is unplaced.'],
+        [{ t: 'fog', c: ink.fog, line: ink.route }, 'Foggy tail', 'With no hop-count estimate, the extra reply time sets how much of the end is fog.'],
+        [mark('1.5×'), 'Farther site', 'pewpath 0.5.0+ only: needs a reply time of 1.5× the straight-line fibre minimum.'],
+      ] },
+      { title: 'Ignored', items: [
+        [mark('–'), 'Longer real paths', 'Fibre does not run straight, on land or under the sea.'],
+        [mark('–'), 'Router and queue delay', 'Adds time. Some routers also answer late.'],
+        [mark('–'), 'Return path', 'The reply may come back another way.'],
+        [mark('–'), 'Cable types, copper', 'Not modelled: no separate speed for submarine, land fibre or copper.'],
+        [mark('–'), 'Microwave, air', 'Not modelled: about 300 km per ms, so it can beat the fibre bound.'],
+        [mark('–'), 'Satellite', 'Not modelled: adds a large delay.'],
       ] },
     ] },
   ];

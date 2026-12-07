@@ -39,3 +39,10 @@ test('gradient ids come from the caller, and the layers have their own section',
   assert.match(mkSwatch({ t: 'fog', c: '#fff', line: '#000' }, 'mk7'), /id="mk7".*url\(#mk7\)/);
   assert.ok(sections.some((s) => s.id === 'layers'));
 });
+
+test('the timing lines quote the speed the code uses, and say what is not modelled', () => {
+  const { FIBRE_KM_PER_RTT_MS } = require('../../pewpew/static/lib.js');
+  const timing = sections.find((s) => s.id === 'timing'), text = timing.groups.flatMap((g) => g.items.map(([, term, line]) => `${term}: ${line}`)).join('\n');
+  assert.match(text, new RegExp(`${2 * FIBRE_KM_PER_RTT_MS} km per ms one way, ${FIBRE_KM_PER_RTT_MS} per ms of round trip`));
+  for (const medium of ['Cable types, copper', 'Microwave, air', 'Satellite']) assert.match(text, new RegExp(`${medium}: Not modelled`));
+});

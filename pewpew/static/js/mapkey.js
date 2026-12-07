@@ -1,5 +1,5 @@
 'use strict';
-// mapkey.js: the Map key tab of the settings page: the lines for the view on screen, then the other views and the layers folded away.
+// mapkey.js: the Map key tab of the settings page: the lines for the view on screen, then the other views, the layers and the timing assumptions folded away.
 // The content and the swatches are in mapkey-data.js; the colours come from the constants the renderer draws with.
 const mapKey = { section: '' };
 const mkEl = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -21,10 +21,10 @@ function buildMapKey(current) {
   };
   const here = mkEl('div'), others = mkDetails('Other views');
   fill(here, sections.find((s) => s.id === current));
-  for (const s of sections) if (s.id !== current && s.id !== 'layers') { others.append(mkEl('h3', null, s.title)); fill(others, s); }
-  const layers = sections.find((s) => s.id === 'layers'), fold = mkDetails(layers.title);
-  fill(fold, layers);
-  pg.replaceChildren(here, mkEl('p', 'mktext', 'Hover anything for details. Click to open it.'), others, fold);
+  const own = ['layers', 'timing'];   // folds of their own, whatever the view
+  for (const s of sections) if (s.id !== current && !own.includes(s.id)) { others.append(mkEl('h3', null, s.title)); fill(others, s); }
+  const folds = own.map((id) => { const sec = sections.find((s) => s.id === id), fold = mkDetails(sec.title); fill(fold, sec); return fold; });
+  pg.replaceChildren(here, mkEl('p', 'mktext', 'Hover anything for details. Click to open it.'), others, ...folds);
 }
 // Called when the settings page opens, its tab changes or the view does: rebuilt only when the view is another, so a fold the reader
 // opened stays open.
