@@ -1373,8 +1373,8 @@ test('healthRows / healthHtml: notes follow the real classes, and connections af
   assert.doesNotMatch(none, /connections affected/);                  // a server without flow counts shows no such row
 });
 
-test('hideHops: clouds hang straight from the WAN, the hops are gone, the layout stays one tidy row; the switch is off by default', () => {
-  assert.equal(SHOW_ISP_HOPS, false);
+test('hideHops (the switch is on by default): clouds hang straight from the WAN, the hops are gone, the layout stays one tidy row', () => {
+  assert.equal(SHOW_ISP_HOPS, true);
   const bell = (ttl, ip) => ({ ttl, ip, owner: 'EXAMPLE-ICN21' });
   const nets = [[20940, 'AKAMAI-ASN1 - Akamai International B.V., NL'], [16625, 'AKAMAI-AS - Akamai Technologies, Inc., US'], [15169, 'GOOGLE - Google LLC, US']];
   const routes = new Map(), hosts = new Map();

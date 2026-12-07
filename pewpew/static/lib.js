@@ -1153,9 +1153,9 @@ function addWan(g, ip = '') {
   const wan = { id: 'wan', kind: 'wan', depth: 0, ip, dests, pk: 0, ttls: [], label: ip ? `WAN · ${ip}` : 'WAN', sub: '' };
   return { nodes: [wan, ...g.nodes], links: [{ a: 'gw', b: 'wan', dests }, ...links], maxDepth: g.maxDepth };
 }
-// Whether the Home graph draws the ISP's router hops (and their layers) between the WAN and the clouds. Off for now: clouds hang
-// straight from the WAN (hideHops). The hop layout and panels stay, so flipping this to true brings them back.
-const SHOW_ISP_HOPS = false;
+// Whether the Home graph draws the ISP's router hops (and their layers) between the WAN and the clouds. On; when false the clouds
+// hang straight from the WAN (hideHops) and the hop panels and tooltip lines go quiet.
+const SHOW_ISP_HOPS = true;
 // The way-out graph without its hops: every router, run and "more" node goes, and each cloud (exit) hangs from the WAN by one link
 // carrying all its destinations. Returns a new graph; g unchanged without a WAN node.
 function hideHops(g) {
