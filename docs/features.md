@@ -98,7 +98,7 @@ The magnifying-glass button in the top bar, the `e` key, or the Trace a host or 
 
 - **Run one.** Type a host name or an IP address and press Run. A pasted URL or `host:port` is cut down to its host. A name is resolved on the server, and the first address is used and shown.
 - **What you see.** The traceroute is drawn hop by hop in the style of saved routes: a node per hop with its TTL, fog where hops did not answer, hollow dots for GeoIP guesses. A left panel holds the live hop table (TTL, router, network, place with its source, round-trip time, `no reply` rows) and a summary: hops answered of the total, the last reply's round trip, whether the target replied, the countries and networks crossed in order, and where the trace went blind. A trace ends at the destination: if the TCP retry finds it at an earlier hop than the silent rows already listed, those rows go.
-- **Camera and path.** Each Run starts clean. The camera eases (about 0.8 seconds, the shortest way round) to keep home through the last hop in view as hops arrive, at zoom 1 to 3, and your own drag or zoom simply continues from where the globe is. The finished path is drawn pink.
+- **Camera and path.** Each Run starts clean. The camera eases (about 0.8 seconds, the shortest way round) to keep home through the last hop in view as hops arrive, at zoom 1 to 3, and your own drag or zoom simply continues from where the globe is. The path is drawn pink.
 - **Your live view.** Opening the tool saves the live view (view mode, rotation, zoom, layers, spin, pause and selection), and closing restores it exactly. Live data keeps arriving while the tool is open but is not drawn, and packets queued meanwhile are dropped on exit.
 - **Pacing.** The server looks each hop up (name, network, owner, a fresh GeoIP fix) as it answers, and the page reveals it only after that: one hop every 0.7 seconds, and never more than 4 seconds after it was found. A hop therefore never appears unplaced and then moves. The run reads as running until every hop is shown and pinged.
 - **Pings.** After a hop is revealed, its address is pinged 4 times, 1 second apart. Each reply is listed under the hop, then the minimum, average and loss, or `no reply`, and the hop pulses on the globe on each reply. Hops with a private or non-global address, and silent hops, are never pinged. Hops with no place are listed but not drawn or pulsed.
@@ -229,7 +229,7 @@ Off by default. Turn it on with `≋ Cables & IXPs` or `n`.
 It draws four things:
 
 - **Submarine cables.** Drawn as dashed lines, because the routes are a best guess: the public cable data is approximate, and a path that bounces along a cable is only the closest plausible one. A cable lights up while it carries your traffic.
-- **Cable landings.** Small cyan dots, shown once you zoom in.
+- **Cable landings.** Small dots, shown once you zoom in. Landings, exchanges and facilities share one sand colour.
 - **Internet exchanges.** Amber dots, sized by member count.
 - **Facilities.** Purple squares for the 2000 busiest interconnection datacenters.
 

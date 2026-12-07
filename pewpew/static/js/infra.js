@@ -72,6 +72,8 @@ function ixIdx(name) {   // exchange name -> index into S.infra.ixps
 const kmBetween = (a, b) => d3.geoDistance(a, b) * 6371;
 const hopIxs = (h) => hopIxsOf(h, S.infra, ixIdx, kmBetween);
 const cablesNear = (lon, lat, maxKm, n) => cablesNearOf(cableSegs, lon, lat, kmBetween, maxKm, n);
+// Exchanges, facilities and cable landings: one colour of their own, not one of the traffic's.
+const INFRA_COLOR = '#c8b88a';
 // Highlights: the exchanges a selected host's path crosses, and an opened exchange's nearby cables.
 function drawInfraHighlight(k, gp) {
   if (!S.infra) return;
@@ -89,12 +91,14 @@ function drawInfraHighlight(k, gp) {
   }
   if (S.hi && S.hi.landing !== undefined) {
     const l = S.infra.landings[S.hi.landing], p = l && pt([l.lon, l.lat]);
-    if (p) { ctx.strokeStyle = '#22d3ee'; ctx.lineWidth = 1.6 / k; ctx.beginPath(); ctx.arc(p[0], p[1], 9 / zs(k), 0, 7); ctx.stroke(); }
+    if (p) selRing(p[0], p[1], 4 / zs(k), k);
   }
-  ctx.strokeStyle = '#fbbf24'; ctx.lineWidth = 1.6 / k;
+  ctx.strokeStyle = INFRA_COLOR; ctx.lineWidth = 1.6 / k;
   for (const i of ixs) {
     const x = S.infra.ixps[i], p = x && pt([x.lon, x.lat]); if (!p) continue;
-    ctx.beginPath(); ctx.arc(p[0], p[1], (8 + Math.sqrt(x.nets) * 0.25) / zs(k), 0, 7); ctx.stroke();
+    const r = (3 + Math.sqrt(x.nets) * 0.25) / zs(k);
+    if (S.hi?.ix === i) selRing(p[0], p[1], r, k);   // the opened one; the others are on the selected host's path
+    else { ctx.beginPath(); ctx.arc(p[0], p[1], r + 5 / k, 0, 7); ctx.stroke(); }
   }
 }
 // Spin or pan the map to a place and pulse a ring there (clicking a traceroute hop in the panel).
@@ -141,15 +145,6 @@ const HUBS = [
   ['Hong Kong', 114.17, 22.32], ['Tokyo', 139.69, 35.69], ['Osaka', 135.5, 34.69], ['Seoul', 126.98, 37.57],
   ['Sydney', 151.21, -33.87],
 ];
-function drawHubs(k) {
-  const r = dotPx(k, 3) / k;
-  ctx.strokeStyle = '#94a3b866'; ctx.lineWidth = 0.9 / k; ctx.beginPath();
-  for (const [, lon, lat] of HUBS) {
-    const p = pt([lon, lat]); if (!p) continue;
-    ctx.moveTo(p[0] + r, p[1]); ctx.arc(p[0], p[1], r, 0, 7);
-  }
-  ctx.stroke();
-}
 // parts: 'base' = faint cables, IXPs, facilities (static for a given view); 'hot' = cables carrying traffic now
 function drawInfra(k, gp, c = ctx, parts = 'base hot') {
   if (!S.showInfra || !S.infra) return;
@@ -159,21 +154,21 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
     if (gp) { c.beginPath(); gp(cablesGeo); c.stroke(); } else if (flatPaths.cables) c.stroke(flatPaths.cables);
     c.setLineDash([]);
     const sk = zs(k);
-    c.fillStyle = '#a78bfa66';
+    c.fillStyle = INFRA_COLOR + '66';
     for (const f of S.infra.facilities) {
       const p = pt([f.lon, f.lat]); if (!p) continue;
       const r = (1.2 + Math.sqrt(f.nets) * 0.06) / sk;
       c.fillRect(p[0] - r, p[1] - r, 2 * r, 2 * r);
     }
-    c.strokeStyle = '#fbbf24cc'; c.fillStyle = '#fbbf2433'; c.lineWidth = 1.2 / k;
+    c.strokeStyle = INFRA_COLOR + 'cc'; c.fillStyle = INFRA_COLOR + '33'; c.lineWidth = 1.2 / k;
     for (const x of S.infra.ixps) {
       const p = pt([x.lon, x.lat]); if (!p) continue;
       c.beginPath(); c.arc(p[0], p[1], (3 + Math.sqrt(x.nets) * 0.25) / sk, 0, 7); c.fill(); c.stroke();
     }
     const zk = gp ? S.gz : k;                                     // the globe draws at k = 1; its zoom is S.gz
-    if (landingVisible(zk) && S.infra.landings) {   // cable landing areas: small cyan dots
+    if (landingVisible(zk) && S.infra.landings) {   // cable landing areas: small dots
       const r = dotPx(zk, landingRadius(zk)) / k;
-      c.strokeStyle = '#22d3eee6'; c.fillStyle = '#22d3ee40'; c.lineWidth = 1 / k; c.beginPath();
+      c.strokeStyle = INFRA_COLOR + 'e6'; c.fillStyle = INFRA_COLOR + '40'; c.lineWidth = 1 / k; c.beginPath();
       for (const l of S.infra.landings) {
         const p = pt([l.lon, l.lat]); if (!p) continue;
         c.moveTo(p[0] + r, p[1]); c.arc(p[0], p[1], r, 0, 7);
@@ -185,7 +180,7 @@ function drawInfra(k, gp, c = ctx, parts = 'base hot') {
     const now = performance.now();
     for (const [seg, t] of cableHot) {                            // cables carrying traffic right now
       if (now - t > 3000) { cableHot.delete(seg); continue; }
-      c.lineWidth = 1.6 / k; c.strokeStyle = alpha(seg.color || '#38bdf8', 0.75);
+      c.lineWidth = 1.6 / k; c.strokeStyle = alpha('#38bdf8', 0.75);   // lit: the cables' own colour, brighter
       if (gp) { c.beginPath(); gp({ type: 'LineString', coordinates: seg.coords }); c.stroke(); }
       else { c.beginPath(); seg.coords.forEach((x, i) => { const p = flat(x); i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]); }); c.stroke(); }
     }

@@ -7,7 +7,7 @@
 const MK_INK = {
   host: ['#f43f5e', 'js/render-core.js'], home: ['#38bdf8', 'js/render-hosts.js'], hop: ['#cbd5e1', 'js/render-hosts.js'],
   route: ['#5eead4', 'js/render-routes.js'], fog: ['#cbd5e1', 'js/render-routes.js'], error: ['#ef4444', 'js/render-home.js'],
-  cable: ['#38bdf8', 'js/infra.js'], landing: ['#22d3ee', 'js/infra.js'], ix: ['#fbbf24', 'js/infra.js'], facility: ['#a78bfa', 'js/infra.js'],
+  cable: ['#38bdf8', 'js/infra.js'], landing: ['#c8b88a', 'js/infra.js'], ix: ['#c8b88a', 'js/infra.js'], facility: ['#c8b88a', 'js/infra.js'],
   pulse: ['#5eead4', 'js/view-trace.js'], bps: ['#38bdf8', 'js/view-machine.js'], pps: ['#34d399', 'js/view-machine.js'],
   sent: ['#38bdf8', 'css/machine.css'], recv: ['#34d399', 'css/machine.css'], enc: ['#34d399', 'css/machine.css'], plain: ['#f97316', 'css/machine.css'],
 };
