@@ -126,7 +126,7 @@ When the window narrows, the search box shrinks first. The hosts stat, then the 
 - **Settings.** Sections View, Layers, Motion, Filters, This machine and Data. Each setting shows its description and its key. A key press updates the open page in place. `Reset to defaults` puts every setting back. The browser remembers the settings, including spin and route lines. Data also holds the re-trace and refresh intervals, the Hits page link, the traceroute queue and `pewpew's own traffic`: off by default, it adds the lookups and downloads pewpew makes itself to the map and statistics. Unlike the other settings the server keeps this one, so it applies to every open page ([what counts](privacy.md#pewpews-own-traffic)). The unplaced-hosts list and the other panels that used to have their own header buttons are actions here too. View also holds `Centre on home`, which flies to home on the map and opens this computer's panel (it was the laptop button; it has no key).
 - **Shortcuts.** Every key, from the same table ([Keyboard shortcuts](keyboard-shortcuts.md)).
 - **Map key.** What the marks on screen mean, one short line each, for the view you are in; the other views, the optional layers and `Timing` (what is assumed about speed, where it is used and what is ignored: one medium, light in fibre) are folded below. Rules of the picture: light green is selected (a rotating ring around a node), hollow is a guessed place, dashed is a guessed path, fog is a stretch with no replies, red is an error. Everything else is in the hover text and the panes. The content is in `pewpew/static/mapkey-data.js`.
-- **Colour blindness.** The colours that carry meaning are in `pewpew/static/lib-colors.js` and are measured by `tests/js/colors.test.js`: colours drawn together stay apart under protanopia, deuteranopia and tritanopia. Where colour is not enough there is a second cue: a selected line is wider and solid and a selected node has the rotating ring, an error bursts as a ring, saved routes, seen links and fog differ in weight and dash, and a switch is square. Networks have no colour of their own: an AS number that opens something is in the link colour.
+  - **Colour blindness.** The colours that carry meaning are in `pewpew/static/lib-colors.js` and are measured by `tests/js/colors.test.js`: colours drawn together stay apart under protanopia, deuteranopia and tritanopia. Where colour is not enough there is a second cue: a selected line is wider and solid and a selected node has the rotating ring, an error bursts as a ring, saved routes, seen links and fog differ in weight and dash, and a switch is square. Networks have no colour of their own: an AS number that opens something is in the link colour.
 - **About.** The pewpew-map version, with the git commit and a "modified" flag for a source checkout; the pewpath version and whether it is the published package or a local checkout; the capture source and interface; the history window; whether `--apps` is on; uptime; the GeoIP files by build date; whether the IPinfo API is on, with its monthly usage counts; the reference data and when it was refreshed; licences and notices; links to both GitHub repositories, the docs and a "Have a suggestion or idea?" link that opens a new GitHub issue; a Support on Ko-fi link; and the line that pewpew is experimental and written almost entirely by an AI (Claude) under human direction. A `Copy diagnostics` button puts a block of text on the clipboard for a bug report. It holds no address, token, path or home place.
 
 The About tab reads `GET /api/about` (`pewpew/about.py`): the versions, git state, capture source, GeoIP files, IPinfo usage counts, flags and uptime. Facts that never change are read once at start. A server that is older than the page still shows the tab, without the version, source and uptime parts.
@@ -240,14 +240,16 @@ Hosts and routers belong to a city by its name (and country, when both give one)
 
 ## Cables and exchanges overlay
 
-Off by default. Turn it on with `≋ Cables & IXPs` or `n`.
+Off by default. Turn it on with the Cables & IXPs setting (Layers) or `n`.
 
 It draws four things:
 
 - **Submarine cables.** Drawn as dashed lines, because the routes are a best guess: the public cable data is approximate, and a path that bounces along a cable is only the closest plausible one. A cable lights up while it carries your traffic.
-- **Cable landings.** Small dots, shown once you zoom in. Landings, exchanges and facilities share one sand colour.
-- **Internet exchanges.** Amber dots, sized by member count.
-- **Facilities.** Purple squares for the 2000 busiest interconnection datacenters.
+- **Cable landings.** Small dots, shown once you zoom in.
+- **Internet exchanges.** Dots, sized by member count.
+- **Facilities.** Squares for the 2000 busiest interconnection datacenters.
+
+Landings, exchanges and facilities share one sand colour, so shape and size tell them apart.
 
 Click a facility for its details and its PeeringDB page. Click an exchange to open its city, which lists the exchanges there with links to PeeringDB.
 
@@ -437,12 +439,13 @@ Everything in this table is optional. `--offline` turns off everything that goes
 
 | What | From |
 |---|---|
-| city, country, ASN | MaxMind GeoLite2 `.mmdb` files, read locally |
+| city, country, ASN | `.mmdb` files read locally (MaxMind GeoLite2, DB-IP City Lite, IPinfo Lite), and the IPinfo API when a token is set ([GeoIP databases](geoip.md)) |
 | names | reverse DNS, DHCP leases, mDNS, MikroTik neighbours |
 | network owner, peering | Team Cymru, RDAP, PeeringDB, RIPEstat |
 | cloud regions | AWS, Google Cloud, Oracle, DigitalOcean and Linode published IP ranges |
 | your CDN PoP | Cloudflare, Fastly and CloudFront response headers |
 | cables, IXPs, facilities | TeleGeography Submarine Cable Map, PeeringDB |
+| Tor, VPN and blocklist badges | the Tor exit list, Mullvad and VPN address lists and FireHOL blocklists, downloaded whole and matched locally ([privacy](privacy.md)) |
 | open ports, names, what a host looks like (opt-in) | Shodan InternetDB or API, on click or with `--shodan-auto` |
 
 What each lookup sends, and how often: [Privacy and security](privacy.md).
