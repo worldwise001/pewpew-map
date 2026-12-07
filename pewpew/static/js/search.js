@@ -45,7 +45,8 @@ function renderCityRows(list, cities) {
   if (!cities.length) return;
   list.append(el('h4', null, `Cities (${cities.length})`));
   for (const c of cities) {
-    const row = el('div', 'row'), main = el('div', 'main', c.city + (c.cc ? ', ' + c.cc : ''));
+    const region = regionOf(c.city, c.cc, c.ll), row = el('div', 'row'), main = el('div', 'main', placeText(c.city, c.cc, region));
+    row.title = placeFull(c.city, c.cc, region);
     main.append(el('div', 'sub', c.n ? `${c.n} host${c.n === 1 ? '' : 's'} and routers here` : 'nothing seen here'));
     row.append(main);
     row.setAttribute('role', 'option');

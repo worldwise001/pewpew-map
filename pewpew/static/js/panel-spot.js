@@ -186,7 +186,7 @@ function renderPlace(sel) {
   const hs = sel.ips.map((ip) => S.hosts.get(ip)).filter(Boolean), rts = sel.routers || [];
   if (!city && !hs.length && !rts.length) { $('#panel-body').innerHTML = '<div class="empty">nothing here any more (it may have aged out)</div>'; return; }
   const g = (hs[0] || {}).geo || {}, r0 = rts[0] || {};
-  const place = [g.city, g.region, g.country || g.cc].filter(Boolean).join(', ') || [r0.city, r0.cc].filter(Boolean).join(', ') || 'this spot';
+  const place = (g.city ? placeText(g.city, g.cc, regionOf(g.city, g.cc, [g.lon, g.lat])) : placeText(r0.city, r0.cc)) || g.country || 'this spot';
   const n = hs.length + rts.length, what = hs.length === n ? `${n} destination${n === 1 ? '' : 's'}` : `${n} node${n === 1 ? '' : 's'}`;
   const srcAll = [...new Set(hs.map((h) => locTag(h)[0]).concat(rts.map((r) => locSource((r.how || [])[0] || 'GeoIP'))))], srcs = srcAll.slice(0, 2).join(', ') + (srcAll.length > 2 ? ` +${srcAll.length - 2}` : '');
   loadPorts(sel);
@@ -195,7 +195,9 @@ function renderPlace(sel) {
   const named = g.city ? { city: g.city, cc: g.cc, ll: [g.lon, g.lat] } : r0.city ? { city: r0.city, cc: r0.cc, ll: placeLL(r0.city, r0.cc) } : null;
   const want = sel.city ? { city: sel.city, cc: sel.cc, ll: sel.at } : sel.title ? null : named;
   const at = sel.city ? sel.at : !sel.title && hs[0] && isRemote(hs[0]) ? hs[0].ll : want && want.ll;
-  const title = esc(sel.title || place);   // the pane's own place: not a link to itself
+  // the pane's own place: not a link to itself; its full names in the tooltip
+  const full = want ? placeFull(want.city, want.cc, regionOf(want.city, want.cc, want.ll)) : '';
+  const title = `<span${full ? ` title="${esc(full)}"` : ''}>${esc(sel.title || place)}</span>`;
   $('#panel-body').innerHTML = `<h2>${title}</h2>
     <div class="${sel.sub ? 'sub' : 'note'}"${sel.sub || !n ? '' : ` title="how they were located: ${esc(srcAll.join(', '))}"`}>${sel.sub ? esc(sel.sub) : n ? `${what} · by ${esc(srcs)}` : 'no host or router seen here'}</div>
     ${spotFactsHtml(want, at, hs)}

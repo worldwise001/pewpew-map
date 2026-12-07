@@ -164,6 +164,9 @@ def rule_source(g):
     by loc_src, nothing is the chosen vote any more. Does nothing for a placement no rule made."""
     if g.get("loc_src") in RULE_SRC:
         g.pop("geo_fix", None)
+        if g["loc_src"] != "country":   # a database's state or province belongs to the place the rule replaced
+            g.pop("region", None)
+            g.pop("region_code", None)
         g.update(geo_src_name=RULE_SRC[g["loc_src"]], geo_src_kind="rule", geo_src_age=None)
         if g.get("geo_votes"):
             g["geo_votes"] = [{**v, "chosen": False} for v in g["geo_votes"]]
@@ -271,7 +274,8 @@ class Geo:
                               "name": "IPinfo database" if db.flavour == "ipinfo" else db.db_type or os.path.basename(db.path),
                               "label": source_label("mmdb", os.path.splitext(os.path.basename(db.path))[0], age), "age": age,
                               "weight": source_weight("mmdb", age), "lat": loc.get("latitude"), "lon": loc.get("longitude"),
-                              "radius": loc.get("accuracy_radius"), "c": c, "city": (r.get("city") or {}).get("names", {}).get("en")})
+                              "radius": loc.get("accuracy_radius"), "c": c, "city": (r.get("city") or {}).get("names", {}).get("en"),
+                              "sub": (r.get("subdivisions") or [{}])[0]})
             if self.api:
                 ans = self.api.answer(ip)   # a cached answer now; otherwise it is asked for, and the host placed again
                 loc = ((ans or {}).get("rec") or {}).get("location")
@@ -282,7 +286,8 @@ class Geo:
                                   "label": source_label("api", "", age),
                                   "age": age, "weight": source_weight("api", age, self.api.ttl), "lat": loc["latitude"],
                                   "lon": loc["longitude"], "radius": loc.get("accuracy_radius"), "c": rec.get("country") or {},
-                                  "city": (rec.get("city") or {}).get("names", {}).get("en")})
+                                  "city": (rec.get("city") or {}).get("names", {}).get("en"),
+                                  "sub": (rec.get("subdivisions") or [{}])[0]})
             votes = []
             for c in rank_sources(cands, self.order):
                 cc = c["c"]
@@ -298,6 +303,10 @@ class Geo:
                                  geo_src_kind=skind, geo_src_age=votes[-1]["age"])
                         if c["city"]:
                             g["city"] = c["city"]
+                            # the state or province of that city, from the same source
+                            for key, value in (("region", (c["sub"].get("names") or {}).get("en")), ("region_code", c["sub"].get("iso_code"))):
+                                if value:
+                                    g[key] = value
                         if c["kind"] == "api":
                             g["loc_src"] = "ipinfo"
                 if cc and "cc" not in g:

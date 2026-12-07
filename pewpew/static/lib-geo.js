@@ -57,7 +57,7 @@ const hopProbable = (h) => !!(h && h.place && h.place.value && h.place.value.pro
 function hopWhere(h) {
   const g = (h && h.geo) || {};
   if (hopProbable(h) && g.city) return `probably ${g.city} area`;
-  return [g.city, g.cc].filter(Boolean).join(', ');
+  return placeText(g.city, g.cc, regionOf(g.city, g.cc, [g.lon, g.lat]));
 }
 // The same with the city as a place link; "probably ... area" stays outside the link.
 function hopWhereHtml(h, esc) {

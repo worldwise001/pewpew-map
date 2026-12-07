@@ -98,6 +98,13 @@ def km_between(a, b):
     return 12742 * math.asin(min(1, math.sqrt(d)))
 
 
+# the state or province a GeoIP database would give with the city
+REGIONS = {"Toronto": ("Ontario", "ON"), "Ottawa": ("Ontario", "ON"), "Montreal": ("Quebec", "QC"), "Halifax": ("Nova Scotia", "NS"),
+           "New York": ("New York", "NY"), "Ashburn": ("Virginia", "VA"), "Chicago": ("Illinois", "IL"), "Dallas": ("Texas", "TX"),
+           "Seattle": ("Washington", "WA"), "San Jose": ("California", "CA"), "Miami": ("Florida", "FL"),
+           "Sydney": ("New South Wales", "NSW"), "Sao Paulo": ("Sao Paulo", "SP")}
+
+
 def city_xy(city):
     c = CITIES[city]
     return c[0], c[1]
@@ -107,6 +114,7 @@ def geo_record(city, radius, asn=None, as_name=""):
     """What a GeoIP database says about an address, the way Geo.lookup shapes it."""
     lat, lon, cc, country, _ = CITIES[city]
     g = {"lat": lat, "lon": lon, "city": city, "cc": cc, "country": country, "radius": radius, "geo_fix": "Demo geography",
+         **(dict(zip(("region", "region_code"), REGIONS[city], strict=True)) if city in REGIONS else {}),
          "geo_src_name": "Demo geography", "geo_src_kind": "file", "geo_src_age": 0,
          "geo_votes": [{"source": "Demo geography", "kind": "file", "age": 0, "lat": lat, "lon": lon, "city": city, "radius": radius,
                         "chosen": True, "db": "demo", "cc": cc, "label": "Demo geography", "weight": 1.0}]}

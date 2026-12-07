@@ -42,6 +42,7 @@ class Fetch:
 class ParseTest(unittest.TestCase):
     def test_flat_and_nested_answers(self):
         r = parse(FLAT)
+        self.assertEqual(r["subdivisions"], [{"iso_code": "", "names": {"en": "Exampleshire"}}])
         self.assertEqual((r["location"], r["city"]["names"]["en"], r["country"]["iso_code"]),
                          ({"latitude": 50.25, "longitude": 8.5}, "Springfield", "XL"))
         r = parse({"city": "Town", "geo": {"latitude": 1.0, "longitude": 2.0, "country_code": "XL", "radius": 12}})

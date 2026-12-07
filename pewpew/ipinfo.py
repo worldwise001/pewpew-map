@@ -78,7 +78,7 @@ def parse(js):
     country_code, radius). Bogon answers have no location."""
     if not isinstance(js, dict) or js.get("bogon"):
         return {}
-    flat = {"city": js.get("city"), "country": js.get("country")}
+    flat = {"city": js.get("city"), "country": js.get("country"), "region": js.get("region"), "region_code": js.get("region_code")}
     if isinstance(js.get("geo"), dict):
         flat.update(js["geo"])
     if "latitude" not in flat and "lat" not in flat:

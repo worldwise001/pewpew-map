@@ -32,7 +32,7 @@ function openCity(city, cc, ll) {
   flyTo(ll);
   const key = `city:${city}|${cc || ''}`;
   if (S.sel && S.sel.type === 'place' && S.sel.key === key && !$('#panel').hidden) return;   // already open: only centre it again
-  select({ type: 'place', key, city, cc, at: ll, ips: [], title: [city, cc].filter(Boolean).join(', ') });
+  select({ type: 'place', key, city, cc, at: ll, ips: [], title: placeText(city, cc, regionOf(city, cc, ll)) });
 }
 // The routes that end in the city or have a hop there, from the saved routes the page holds (the search's own index only has traces
 // older than the server's last start), ranked by use (topRoutes) and lit on the map. ending: the ips of the hosts there.

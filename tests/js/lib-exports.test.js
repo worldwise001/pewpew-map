@@ -20,10 +20,10 @@ hopMethodTip hopProbable hopSourceBadge hopTipHtml hopWhere hopWhereHtml hopsAbo
 ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath labelAt landingCables
 landingNote landingRadius landingUrl landingVisible lastHopOf latencyText layerKey layersFromJson layersOpen
 layersToJson legendShown lerpRot linkPull liveHitAllowed loadingBanner locSource macChange makerHtml makerNote
-mergeSeries nameHasIp nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary orderBadges orgClusters orgOf packetPath
+mergeSeries nameHasIp nearLL nearbyOf networkKind nodeAt nodeRoles nodeSummary noteRegion orderBadges orgClusters orgOf packetPath
 paneHeaderHtml paneHeaderParts panelHtml parseAsnQuery parseIpQuery parseSearch pctText peerNetworks pickHit pingSummary
-pingText placeLinkHtml placeMark placeMembers placeOrder placeQuery placeRoutes placeTip pointPx portChips protoBadges protoBreakdown protoCategory protoColor protoName
-protoNames protoSplit ratchetMax rateBetween rateOf rateText ringPush routeFog routeGroupAt routeGroups routeHops
+pingText placeFull placeLinkHtml placeMark placeMembers placeOrder placeQuery placeRoutes placeText placeTip pointPx portChips protoBadges protoBreakdown protoCategory protoColor protoName
+protoNames protoSplit ratchetMax rateBetween rateOf rateText regionAbbr regionOf ringPush routeFog routeGroupAt routeGroups routeHops
 routeHostOk routeInk routeRows routeSegs routeTree routesNear runDiff runRtt runStats searchCities searchGroups sectionOpen
 seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes segmentTraffic setSectionOpen shareSplit shareText sharedHostFacts sharedStretch shortHost
 shortNet shortSource slantGap sortBySeen sparkAt sparkPoints sparkTip statSnapshot statText stretchEnds stretchFacts

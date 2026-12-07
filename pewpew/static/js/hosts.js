@@ -68,6 +68,7 @@ function upsertHost(m) {
   if (!h) { h = { act: 0, seen: 0, inb: 0 }; S.hosts.set(m.ip, h); }
   const changed = h.kind !== m.kind || h.mac !== m.mac || h.names?.length !== m.names?.length || h.label !== m.label || h.hostname !== m.hostname;
   Object.assign(h, m);
+  noteRegion(m.geo);   // for "City, ON, CA"
   placeGlobal(h);
   if (!isRemote(h) && changed) S.devDirty = true;
   return h;

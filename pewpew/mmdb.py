@@ -43,6 +43,8 @@ def ipinfo_city(rec):
         out["country"] = {"iso_code": str(cc).upper(), "names": {"en": str(name)}}
     if r.get("city"):
         out["city"] = {"names": {"en": str(r["city"])}}
+    if r.get("region") or r.get("region_code"):
+        out["subdivisions"] = [{"iso_code": str(r.get("region_code") or "").upper(), "names": {"en": str(r.get("region") or "")}}]
     return out
 
 

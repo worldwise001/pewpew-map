@@ -8,7 +8,7 @@ const TORONTO = [-79.38, 43.65], OTTAWA = [-75.7, 45.42], LONDON = [-0.13, 51.51
 
 test('placeLinkHtml: a city with a position is a link; its text can differ', () => {
   const h = placeLinkHtml('Toronto', 'CA', TORONTO, esc);
-  assert.match(h, /^<span class="place-link" data-place="Toronto" data-cc="CA" data-at="-79\.38,43\.65" title="show Toronto, CA on the map">Toronto, CA<\/span>$/);
+  assert.match(h, /^<span class="place-link" data-place="Toronto" data-cc="CA" data-at="-79\.38,43\.65" title="show Toronto, Canada on the map">Toronto, CA<\/span>$/);
   assert.match(placeLinkHtml('Toronto', 'CA', TORONTO, esc, 'Toronto'), />Toronto<\/span>$/);
 });
 
@@ -158,4 +158,22 @@ test('cityNeighbours: the cities one step away, with the network on each side an
   assert.deepEqual(got[1].links.map((l) => [l.near.asn, l.far.asn, l.n, l.missing, l.guess]), [[64501, 64500, 2, false, false]]);
   assert.deepEqual(got[0].links.map((l) => [l.near.asn, l.far.asn, l.missing, l.guess]), [[64501, 64501, false, false], [64501, 64502, true, true]]);
   assert.deepEqual(cityNeighbours({ city: 'Halifax', ll: [-63.57, 44.65] }, routes), []);
+});
+
+test('places as "City, ON, CA": codes where people write them, the names in full for the tooltip', () => {
+  const { noteRegion, regionOf, regionAbbr, placeText, placeFull, placeLinkHtml } = require('../../pewpew/static/lib.js');
+  noteRegion({ city: 'Kingston', cc: 'CA', region: 'Ontario', lat: 44.23, lon: -76.48 });   // a name without a code
+  assert.equal(placeText('Kingston', 'CA'), 'Kingston, ON, CA');
+  assert.equal(placeFull('Kingston', 'CA'), 'Kingston, Ontario, Canada');
+  assert.match(placeLinkHtml('Kingston', 'CA', [-76.48, 44.23], esc), /title="show Kingston, Ontario, Canada on the map">Kingston, ON, CA</);
+  assert.match(placeLinkHtml('Kingston', 'CA', [-76.48, 44.23], esc, 'Kingston'), />Kingston</);
+  noteRegion({ city: 'Portland', cc: 'US', region_code: 'OR', region: 'Oregon', lat: 45.52, lon: -122.68 });
+  noteRegion({ city: 'Portland', cc: 'US', region_code: 'ME', region: 'Maine', lat: 43.66, lon: -70.26 });
+  assert.equal(placeText('Portland', 'US'), 'Portland, US');                                // two of them: neither is guessed
+  assert.equal(placeText('Portland', 'US', regionOf('Portland', 'US', [-70.3, 43.7])), 'Portland, ME, US');
+  assert.equal(regionAbbr('FR', { code: '75', name: 'Paris' }), '');
+  assert.equal(regionAbbr('GB', { code: 'ENG', name: 'England' }), '');
+  assert.equal(placeFull('Singapore', 'SG', null), 'Singapore');
+  assert.equal(placeText('London', 'GB'), 'London, GB');
+  assert.equal(placeText('', 'CA'), 'CA');
 });

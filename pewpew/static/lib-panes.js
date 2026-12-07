@@ -191,10 +191,47 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
 // The link for a place wherever one is named, the same look as an ASN link. `ll` is [lon, lat] of the named city. With no city or no
 // position (country only, anycast, unplaced) it is just the text. `text` is what to show when it is not "City, CC".
 function placeLinkHtml(city, cc, ll, esc, text) {
-  const shown = text != null ? text : [city, cc].filter(Boolean).join(', ');
+  const region = regionOf(city, cc, ll), shown = text != null ? text : placeText(city, cc, region);
   if (!city || !isDrawable(ll)) return esc(shown);
-  const where = [city, cc].filter(Boolean).join(', ');
+  const where = placeFull(city, cc, region);
   return `<span class="place-link" data-place="${esc(city)}" data-cc="${esc(cc || '')}" data-at="${+ll[0]},${+ll[1]}" title="${esc('show ' + where + ' on the map')}">${esc(shown)}</span>`;
+}
+// ---- "City, ON, CA": the state or province is whatever a GeoIP answer for that city said, never guessed. It is abbreviated only where
+// the letters are what people write (US, CA, AU, BR) and left out elsewhere; the full names go in the tooltip.
+const REGION_ABBR_CC = new Set(['US', 'CA', 'AU', 'BR']);
+// for an answer that names the state but gives no code
+const REGION_CODES = {
+  US: 'AL Alabama,AK Alaska,AZ Arizona,AR Arkansas,CA California,CO Colorado,CT Connecticut,DE Delaware,DC District of Columbia,FL Florida,GA Georgia,HI Hawaii,ID Idaho,IL Illinois,IN Indiana,IA Iowa,KS Kansas,KY Kentucky,LA Louisiana,ME Maine,MD Maryland,MA Massachusetts,MI Michigan,MN Minnesota,MS Mississippi,MO Missouri,MT Montana,NE Nebraska,NV Nevada,NH New Hampshire,NJ New Jersey,NM New Mexico,NY New York,NC North Carolina,ND North Dakota,OH Ohio,OK Oklahoma,OR Oregon,PA Pennsylvania,RI Rhode Island,SC South Carolina,SD South Dakota,TN Tennessee,TX Texas,UT Utah,VT Vermont,VA Virginia,WA Washington,WV West Virginia,WI Wisconsin,WY Wyoming',
+  CA: 'AB Alberta,BC British Columbia,MB Manitoba,NB New Brunswick,NL Newfoundland and Labrador,NS Nova Scotia,NT Northwest Territories,NU Nunavut,ON Ontario,PE Prince Edward Island,QC Quebec,SK Saskatchewan,YT Yukon',
+  AU: 'ACT Australian Capital Territory,NSW New South Wales,NT Northern Territory,QLD Queensland,SA South Australia,TAS Tasmania,VIC Victoria,WA Western Australia',
+};
+const placeRegions = new Map();   // "city|cc" -> [{name, code, ll}], from the GeoIP records the page has seen
+const regionKey = (city, cc) => `${placeFold(city)}|${cc}`;
+function noteRegion(g) {
+  if (!g || !g.city || !g.cc || !(g.region || g.region_code)) return;
+  if (placeRegions.size > 5000) placeRegions.clear();
+  const key = regionKey(g.city, g.cc), list = placeRegions.get(key) || [], ll = [g.lon, g.lat];
+  if (!list.some((r) => r.name === (g.region || '') && r.code === (g.region_code || ''))) list.push({ name: g.region || '', code: g.region_code || '', ll });
+  placeRegions.set(key, list.slice(-8));
+}
+// The region of a city: the one noted near `ll`; without a position, only when the name has a single one.
+function regionOf(city, cc, ll) {
+  const list = city && cc ? placeRegions.get(regionKey(city, cc)) || [] : [];
+  const near = isDrawable(ll) ? list.filter((r) => isDrawable(r.ll) && kmLL(r.ll, ll) < 200) : list;
+  return near.length === 1 ? near[0] : null;
+}
+function regionAbbr(cc, region) {
+  if (!region || !REGION_ABBR_CC.has(cc)) return '';
+  if (/^[A-Z]{2,3}$/.test(region.code)) return region.code;
+  const hit = (REGION_CODES[cc] || '').split(',').find((x) => placeFold(x.slice(x.indexOf(' ') + 1)) === placeFold(region.name));
+  return hit ? hit.slice(0, hit.indexOf(' ')) : '';
+}
+const joinPlace = (parts) => parts.filter((p, i) => p && !(i && placeFold(p) === placeFold(parts[i - 1]))).join(', ');
+const placeText = (city, cc, region = regionOf(city, cc)) => joinPlace([city, city ? regionAbbr(cc, region) : '', cc]);
+function placeFull(city, cc, region = regionOf(city, cc)) {
+  let country = cc;
+  try { country = (cc && new Intl.DisplayNames(['en'], { type: 'region' }).of(cc)) || cc; } catch { /* not a country code */ }
+  return joinPlace([city, region ? region.name : '', country].filter(Boolean));
 }
 // A city name for comparing: accents and case aside, and without the state PeeringDB appends ("São Paulo/SP", "Newark, NJ").
 const placeFold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*[\/,(].*$/, '').trim().toLowerCase();
@@ -390,4 +427,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, cityNeighbours, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, noteRegion, regionOf, regionAbbr, placeText, placeFull, cityNeighbours, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
