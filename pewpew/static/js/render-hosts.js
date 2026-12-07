@@ -140,6 +140,7 @@ function drawGlobalLabels(z) {
   const hp = pt(S.home);
   if (hp) { const s = toScreen(hp, z); ctx.fillStyle = '#7dd3fc'; ctx.fillText(S.homeSet ? "HOME" : `HOME (≈ ${S.homeSrc})`, s[0] + 12, s[1]); }
   const k = z ? z.k : 1;
+  const city = selCity();
   // Names stay where they appeared and fade out: a host is named while it is busy and for 1.5 seconds after, its label
   // scattered a little (the same way every frame) around its dot, so a busy place keeps its recent names, not only the latest.
   const nowMs = Date.now();
@@ -148,14 +149,15 @@ function drawGlobalLabels(z) {
   for (const [ip, t] of labelHot) if (nowMs - t > LABEL_FADE_MS) labelHot.delete(ip);
   const hot = hosts.filter((h) => labelHot.has(h.ip) || selHas(h.ip))
     .sort((a, b) => (selHas(b.ip) - selHas(a.ip)) || (labelHot.get(b.ip) || 0) - (labelHot.get(a.ip) || 0));
-  const top = hot.filter((h) => selHas(h.ip) || !isEc2(h)).slice(0, LABEL_MAX).map((h) => ({ h, t: nameTag(h), hotAt: labelHot.get(h.ip), sel: selHas(h.ip) }));
+  // With a city open, its boxed name is enough: no host names or counts anywhere (hover and the pane have them).
+  const top = (city ? [] : hot.filter((h) => selHas(h.ip) || !isEc2(h))).slice(0, LABEL_MAX).map((h) => ({ h, t: nameTag(h), hotAt: labelHot.get(h.ip), sel: selHas(h.ip) }));
   ctx.font = '11px -apple-system, sans-serif';
   const placed = [];   // [x, y, width] of every label so far
   const clash = (x, y, w) => placed.some(([px, py, pw]) => x < px + pw + 10 && px < x + w + 10 && Math.abs(py - y) < 14);
   const codes = new Map(S.cities.map((c) => [c[0], c[4] || c[3] || '']));
   const cityText = (name, lit) => (lit && codes.get(name) ? `${codes.get(name)} ${name}` : name);
   // The selected city's name: its room is taken first, and it is drawn last, over everything.
-  const city = selCity(), cityAt = city?.name ? pt(city.ll) : null;
+  const cityAt = city?.name ? pt(city.ll) : null;
   let box = null;
   if (cityAt) {
     const s = toScreen(cityAt, z), t = cityText(city.name, true);
@@ -166,7 +168,7 @@ function drawGlobalLabels(z) {
   }
   const boxed = (name, ll) => !!box && name === city.name && d3.geoDistance(ll, city.ll) < 0.02;
   for (const c of clusters.values()) {   // hosts sharing a dot: how many more than the one it stands for
-    const p = c.length > 1 ? pt(c[0].ll) : null; if (!p) continue;
+    const p = c.length > 1 && !city ? pt(c[0].ll) : null; if (!p) continue;
     const s = toScreen(p, z), t = '+' + (c.length - 1), x = s[0] + 5, y = s[1] - 8;
     ctx.fillStyle = LABEL_ON; ctx.fillText(t, x, y);
     placed.push([x, y, ctx.measureText(t).width]);
