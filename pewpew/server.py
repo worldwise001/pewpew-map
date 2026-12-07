@@ -54,6 +54,7 @@ from . import (
     procs,
     providers,
     refresh,
+    replace_saved,
     sanity,
     shodan,
     suggest,
@@ -1422,7 +1423,7 @@ def place_evidence(geo, asn):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = ipinfo = about = None
+    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = ipinfo = about = replacer = None
     info = {}
     auth = None
     frontend = "vendor"   # "cdn" (--cdn): index.html names jsdelivr, not /vendor (see frontend.py)
@@ -1577,6 +1578,7 @@ class Handler(BaseHTTPRequestHandler):
                                "autotrace": self.tracer.status() if self.tracer else None,
                                "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
                                "sanity": self.sanity.status() if self.sanity else None,
+                               "placement": self.replacer.status() if self.replacer else None,
                                "ipinfo": self.ipinfo.status() if self.ipinfo else None,
                                "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/through":   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
@@ -1894,6 +1896,10 @@ def main():
     data.add_argument("--no-sanity", action="store_true",
                       help="don't check the saved traceroutes at start and then daily (prune hosts that never answer, mark "
                            "paths that place nothing or look impossible, drop non-global and old rows)")
+    data.add_argument("--replace-saved", action="store_true",
+                      help="place every saved traceroute again with the current rules now (otherwise this runs once, in the "
+                           "background, whenever the rules change: a new pewpath, hints file or placement logic), writing the "
+                           "result to the hop_places table after a dated copy of the database; /api/info shows the progress")
     data.add_argument("--sanity-dry-run", action="store_true", help="run that check but only count and log, change nothing")
     data.add_argument("--sanity-keep", type=parse_duration, default=parse_duration("30d"), metavar="DUR",
                       help="the sanity check deletes traceroutes older than this (default 30d)")
@@ -2069,6 +2075,12 @@ def main():
     if not args.no_sanity and args.source != "demo":   # a demo's database is throwaway
         Handler.sanity = sanity.Sanity(store, hints=HINTS, keep=args.sanity_keep, dry_run=args.sanity_dry_run)
         Handler.sanity.start()
+
+    if args.source != "demo" or args.replace_saved:   # a demo's database is throwaway
+        Handler.replacer = replace_saved.Replacer(store, lookups, hints_files=HINTS.files, force=args.replace_saved)
+        Handler.replacer.start()
+        print(f"placement: saved traces follow rules {Handler.replacer.stamp}"
+              + (" (placing them again now)" if args.replace_saved else ""))
 
     srv = QuietServer((args.bind, args.port), Handler)
     srv.daemon_threads = True
