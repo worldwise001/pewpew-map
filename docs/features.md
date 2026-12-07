@@ -218,16 +218,17 @@ pewpew hides hosts it can place only by country. A host with no known place at a
 The panel for a spot with several nodes, or for a city, is titled with the city. Under the title it says how many nodes are there and how they were placed. Then:
 
 - **lat, lon** of the spot, to two decimals, and the city's **airport** codes (IATA and ICAO), or "none known". One airport per city.
+- **Top routes** (a city only): the saved routes that end in the city or have a hop there, each marked `ends here` or `through`, with its bit rate now or its packet count, and when it was last heard from. Routes with traffic now come first (fastest first), then those heard from in the last 5 minutes, then the rest (both by packets), so a route used lately outranks a big stale one. 8 show until you press "show all" (50 at most). They are lit on the map; a click opens the route and draws it pink. The order holds while the pointer is on a row.
 - **Networks observed here.** One group per ASN, the one with the most nodes first: the ASN link, its name, how many hosts and routers it has here, and how many of those were placed by guess. A node with no known ASN is in a last "No ASN" group, a router there with its address block's name where known. A group shows 4 rows until you press "show all".
   - A host row has its name, address, owner, how it was placed, when it was last seen, and its ports with the 🔒 / ❗ / ❓ marks. A ● marks a host with traffic now.
   - A router row is tagged `router` and has its name, address, hop number and when it was last traced, and `guess` when its place is one.
 - **Internet exchanges** in the city, from PeeringDB, most member networks first. A row opens the exchange. None of this looks anything up when you click.
 
-Click a row to open that node. Within a group rows keep their order while the panel is open, and newcomers go last; a group moves only when it outgrows another. A spot that is not a city has no airport or exchanges.
+Click a row to open that node. Within a group rows keep their order while the panel is open, and newcomers go last; a group moves only when it outgrows another. A spot that is not a city has no airport, routes or exchanges.
 
 ### Place names
 
-A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment, spot and exchange headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its airport, networks and exchanges, and under "Routes through" the saved routes with a hop there, which are also lit on the map. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
+A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment, spot and exchange headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its airport, top routes, networks and exchanges. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
 
 Hosts and routers belong to a city by its name (and country, when both give one), within 200 km of the place clicked. Words that qualify a guess, such as `probably ... area` or a `guess` tag, stay beside the link. A country alone, an anycast or edge host, an unplaced host and bare coordinates are plain text. So are tooltips, the chips that open a segment, and the Hits page.
 

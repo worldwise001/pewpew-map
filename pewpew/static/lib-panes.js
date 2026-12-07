@@ -234,6 +234,20 @@ function placeRoutes(want, routes) {
   return { dests: dests.sort((a, b) => b.at - a.at || (a.dest < b.dest ? -1 : 1)).map((x) => x.dest), hops: hops.size, guesses: [...hops.values()].filter(Boolean).length };
 }
 // ---- the city / spot pane (js/panel-spot.js)
+const TOP_RECENT_S = 300;
+// A city's routes, most used first, as one list of the ones ending there and the ones with a hop there. Three tiers, so a route used
+// lately always beats a big stale one: traffic now (by bit rate), then heard from in the last 5 minutes, then the rest (both by
+// packets). Ties go to the one heard from last. through, ending: destination ips; hosts: ip -> host; now: performance.now().
+function topRoutes(through, ending, hosts, now, ok = () => true) {
+  const ends = new Set(ending), out = [];
+  for (const ip of new Set([...ending, ...through])) {
+    const h = hosts.get(ip);
+    if (!h || !ok(h)) continue;
+    const r = rateOf(h), live = !!rateText(r.pps, r.bps), age = h.seen ? Math.max(0, (now - h.seen) / 1000) : Infinity;
+    out.push({ ip, ends: ends.has(ip), live, pps: r.pps, bps: r.bps, packets: (h.outb || 0) + (h.inb || 0), age, tier: live ? 0 : age <= TOP_RECENT_S ? 1 : 2 });
+  }
+  return out.sort((a, b) => a.tier - b.tier || (a.tier ? 0 : b.bps - a.bps) || b.packets - a.packets || (a.age === b.age ? 0 : a.age - b.age) || (a.ip < b.ip ? -1 : 1));
+}
 // The hosts and routers of a spot grouped by network, the largest group first and those with no ASN last. A host or router keeps the
 // order it was given in. guesses counts the ones whose place is a guess (a hollow dot, or a hop placed by GeoIP alone or as an area).
 function groupByAsn(hosts, routers) {
@@ -315,4 +329,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });

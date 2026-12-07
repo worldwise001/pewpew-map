@@ -27,7 +27,7 @@ protoNames protoSplit ratchetMax rateBetween rateOf rateText ringPush routeFog r
 routeHostOk routeInk routeRows routeSegs routeTree routesNear runDiff runRtt runStats searchCities searchGroups sectionOpen
 seenOrder segDist segKey segmentDeltas segmentFloor segmentListCut segmentRoutes segmentTraffic setSectionOpen shareSplit shareText sharedStretch
 shortSource slantGap sortBySeen sparkAt sparkPoints sparkTip statSnapshot statText stretchEnds stretchFacts
-suggestIssue suggestKey suggestUrl sumRates tagOrgs talkerRows talkerText textRank timePoints timeX toggleLayer topN
+suggestIssue suggestKey suggestUrl sumRates tagOrgs talkerRows talkerText textRank timePoints timeX toggleLayer topN topRoutes
 traceEnter traceFailure traceFit traceHistoryAdd traceHopTipHtml traceHost traceLastTtl traceMethodNote traceRestore
 traceRows traceSave traceSegStyle traceSummary traceSuspect traceTarget traceViewport treeFind trimToLand trunkEdges
 ttlText unflipFeature useLoaded viaIsp voteWhen wanSpot winSize zs

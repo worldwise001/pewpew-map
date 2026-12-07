@@ -107,3 +107,13 @@ test('cityAirports and cityExchanges: only the city asked for, exchanges busiest
   assert.deepEqual(cityExchanges({ city: 'Toronto', cc: 'CA', ll: TORONTO }, ixps).map(({ x, i }) => [x.name, i]), [['C-IX', 2], ['A-IX', 0]]);
   assert.deepEqual(cityExchanges({ city: 'Toronto' }, null), []);
 });
+
+test('topRoutes: traffic now first, then recent, then stale, however many packets the stale one has', () => {
+  const { topRoutes } = require('../../pewpew/static/lib.js');
+  const now = 1e7, h = (ago, packets, rwP = 0) => ({ seen: now - ago * 1000, inb: packets, outb: 0, rwP, rwB: rwP * 100 });
+  const hosts = new Map([['stale', h(1800, 99999)], ['recent', h(60, 5)], ['busier', h(200, 50)], ['live', h(1, 3, 10)], ['faster', h(2, 1, 20)], ['tie', h(30, 5)]]);
+  const rows = topRoutes(['stale', 'recent', 'busier', 'live', 'tie', 'gone'], ['faster', 'live'], hosts, now);
+  assert.deepEqual(rows.map((r) => r.ip), ['faster', 'live', 'busier', 'tie', 'recent', 'stale']);
+  assert.deepEqual(rows.map((r) => r.ends), [true, true, false, false, false, false]);
+  assert.deepEqual(topRoutes(['live'], [], hosts, now, () => false), []);
+});

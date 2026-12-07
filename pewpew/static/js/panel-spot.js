@@ -153,8 +153,8 @@ function renderPlace(sel) {
   $('#panel-body').innerHTML = `<h2>${title}</h2>
     <div class="${sel.sub ? 'sub' : 'note'}">${sel.sub ? esc(sel.sub) : n ? `${what} identified · located by ${esc(srcs)}` : 'no host or router seen here'}</div>
     ${spotFactsHtml(want, at)}
+    ${want ? cityRoutesHtml(sel, want, hs.map((h) => h.ip)) : ''}
     ${spotNetworksHtml(sel, hs, rts)}
-    ${want ? spotExchangesHtml(want) : ''}
-    ${city ? cityRoutesHtml(sel) : ''}`;
+    ${want ? spotExchangesHtml(want) : ''}`;
   $('#panel').scrollTop = scroll;
 }
