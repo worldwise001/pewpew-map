@@ -4,7 +4,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from pewpew import infra, lookups, refresh
+from pewpew import infra, lookup_net, lookups, refresh
 
 RAW = {
     "cables": {"features": [
@@ -215,7 +215,7 @@ class PeeringDBGateTest(unittest.TestCase):
             err = mock.Mock(code=429, headers={"Retry-After": "120"})
             on_http_error(err)
             raise lookups.LookupError_("HTTP 429")
-        with mock.patch.object(lookups, "_http_json", fake), mock.patch.dict("os.environ", {"PEERINGDB_API_KEY": "k"}), \
+        with mock.patch.object(lookup_net, "_http_json", fake), mock.patch.dict("os.environ", {"PEERINGDB_API_KEY": "k"}), \
                 mock.patch.object(lookups.PeeringDB, "SPACING", 0):
             with self.assertRaises(lookups.LookupError_):
                 lookups.PeeringDB.get("ix")
