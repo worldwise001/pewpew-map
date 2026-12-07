@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 
-from pewpew import capture, server
+from pewpew import capture, server, state
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -114,7 +114,7 @@ class StateTest(unittest.TestCase):
 
     def test_host_table_is_bounded_and_keeps_the_important_hosts(self):
         from unittest import mock
-        with mock.patch.object(server, "HOSTS_MAX", 50):
+        with mock.patch.object(state, "HOSTS_MAX", 50):
             self.ingest(rec("192.168.1.10", "192.168.1.1", 50000, 443))   # this machine and the gateway
             for i in range(200):   # a scan from many addresses
                 self.ingest(rec(f"198.51.100.{i}", "203.0.113.10", 40000, 22, ts=1000.0 + i))
@@ -164,7 +164,7 @@ class StateTest(unittest.TestCase):
             def submit(self, fn, ip):
                 submitted.append((fn, ip))
         self.st.rdns = Pool()
-        with mock.patch.object(server, "PTR_BACKLOG_MAX", 5):
+        with mock.patch.object(state, "PTR_BACKLOG_MAX", 5):
             for i in range(20):
                 self.ingest(rec("192.168.1.10", f"198.51.100.{i}", 50000, 443))
         self.assertEqual(len(submitted), 5)
