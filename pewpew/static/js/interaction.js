@@ -327,7 +327,7 @@ function switchView(v) {
   $('#globe').closest('.srow').style.display = v === 'global' ? '' : 'none';
   if (v === 'machine' && typeof refreshMachine === 'function') setTimeout(refreshMachine, 0);   // draw at once; later draws follow the stats tick
   $('#machine').hidden = v !== 'machine'; document.body.classList.toggle('vmachine', v === 'machine');
-  applyZoom(); updateHint();
+  applyZoom(); updateHint(); syncLegend();
 }
 function toggleGlobe() {
   S.globe = !S.globe; save('globe', S.globe);
@@ -371,7 +371,7 @@ function setFade(v) {
   $('#fade').textContent = v ? '◐ Fade idle' : '● Keep bright';
 }
 function togglePause() { S.paused = !S.paused; $('#pause').classList.toggle('on', S.paused); $('#pause').textContent = S.paused ? '▶' : '❚❚'; }
-document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
+document.querySelectorAll('.seg button[data-view]').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 // Display settings live in a popover behind the gear; every control keeps its id and handler.
 function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); if (open) { syncSettings(); aboutShown(store('settingsTab', 'settings') === 'about'); } }
 // The home button: fly to where home is on the map and open home's own panel.
@@ -408,6 +408,8 @@ $('#pause').addEventListener('click', togglePause);
 $('#close').addEventListener('click', () => select(null));
 $('#back').addEventListener('click', () => panelBack());
 $('#traceq').addEventListener('click', () => showTraceQueue());
+// The legend shows only where the colour coding is drawn (legendShown); the Trace tool calls this on entering and leaving.
+function syncLegend() { $('#legend').hidden = !legendShown(S.view, typeof TR !== 'undefined' && TR.on); }
 function buildLegend() {
   const el = $('#legend'); el.innerHTML = '';
   const hidden = new Set(S.hidden[S.mode] || []);

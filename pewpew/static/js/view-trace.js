@@ -253,6 +253,7 @@ function traceHopTip(hit) { const rt = traceRoute(); return traceHopTipHtml((rt.
 function syncTraceBar() {
   $('#trace').setAttribute('aria-pressed', String(TR.on));
   if (TR.on) { $('#tip').style.display = 'none'; cv.classList.remove('hot'); S.hotRoutes = new Set(); S.ispHot = ''; }   // a live tooltip left from before is gone
+  syncLegend();
   const g = document.querySelector('.seg [data-view="global"]'); if (g) g.classList.toggle('on', S.view === 'global' && !TR.on);
 }
 addEventListener('resize', () => { if (TR.on) placeTraceBar(); });

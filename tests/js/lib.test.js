@@ -1828,3 +1828,13 @@ test('Trace tool: only its own hop dots answer the pointer, tooltips stay in the
   assert.match(traceHopTipHtml([], [1, 2], esc), /traceroute hop/);
   assert.match(traceHopTipHtml(null, [1, 2], esc), /<b>2\.0, 1\.0<\/b>/);
 });
+
+test('legend: shown in the Internet and Home views, hidden in This machine and while the Trace tool is open', () => {
+  const { legendShown, LEGEND_VIEWS } = require('../../pewpew/static/lib.js');
+  assert.equal(legendShown('global', false), true);
+  assert.equal(legendShown('home', false), true);
+  assert.equal(legendShown('machine', false), false);
+  assert.equal(legendShown('global', true), false);   // the Trace tool, which sits on the Internet view
+  assert.equal(legendShown('nonsense', false), false);
+  assert.deepEqual(Object.keys(LEGEND_VIEWS).sort(), ['global', 'home', 'machine']);
+});

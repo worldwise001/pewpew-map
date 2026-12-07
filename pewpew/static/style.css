@@ -30,6 +30,7 @@ button:hover { border-color: #2e4670; }
 #pause.on { background: #5a1d2a; border-color: #8a2c40; }
 
 #legend { position: fixed; left: 12px; bottom: 12px; display: flex; flex-wrap: wrap; gap: 6px; max-width: 60vw; }
+#legend[hidden] { display: none; }
 #legend span { display: inline-flex; align-items: center; gap: 6px; padding: 3px 9px; border-radius: 99px;
   background: var(--panel); border: 1px solid var(--line); cursor: pointer; user-select: none; font-size: 12px; }
 #legend span i { width: 9px; height: 9px; border-radius: 50%; }

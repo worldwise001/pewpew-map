@@ -2275,6 +2275,10 @@ if (typeof module !== 'undefined') Object.assign(module.exports, { ispEdgeTarget
 // one rule hitTest follows, so a layer that is not drawn cannot show a tooltip or take a click.
 const TRACE_LAYERS = ['tracehop'];
 const liveHitAllowed = (type, traceOn) => !traceOn || TRACE_LAYERS.includes(type);
+// The colour legend (encrypted / plaintext / ...) names the colour coding of hosts and links: shown in the Internet and Home views, not
+// in This machine (it has its own charts) nor in the Trace tool (its path is not coloured by class).
+const LEGEND_VIEWS = { global: true, home: true, machine: false };
+const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 // A tooltip beside the pointer (x, y), w x h big, inside the vw x vh window: below and right of the pointer, flipped to the other
 // side when it would run off an edge, and pushed back in (by `pad`) when it does not fit either way.
 function placeTip(x, y, w, h, vw, vh, gap = 14, pad = 8) {
@@ -2291,4 +2295,4 @@ function traceHopTipHtml(group, ll, esc) {
   return `<b>${esc(where)}</b> · traceroute hop${esc(ttl)}` + g.slice(0, 3).map((h) => `<br><span class="ip">${esc(h.name || h.ip)}${h.asn ? ' · AS' + esc(h.asn) : ''}</span>`).join('') +
     '<br><span class="ip">click for this hop</span>';
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml });
+if (typeof module !== 'undefined') Object.assign(module.exports, { TRACE_LAYERS, liveHitAllowed, LEGEND_VIEWS, legendShown, placeTip, traceHopTipHtml });
