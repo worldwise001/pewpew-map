@@ -24,6 +24,7 @@ class Host:
     __slots__ = (
         "apps",
         "asn",
+        "asn_asked",
         "bytes_in",
         "bytes_out",
         "dirs",
@@ -61,6 +62,7 @@ class Host:
         self.mac_hist, self.mac_pend = [], None   # recent MACs (memory only) and a different one awaiting confirmation: see macs.py
         self.names = collections.OrderedDict()
         self.geo, self.asn = None, None
+        self.asn_asked = False   # the geo worker has asked for this host's network
         self.apps = {}   # program name -> [packets, last]: memory only, never persisted (see procs.py)
         self.bytes_in = self.bytes_out = self.pkts = 0
         self.protos, self.ports, self.peers = collections.Counter(), collections.Counter(), collections.Counter()
@@ -282,7 +284,9 @@ class State:
                 break
         if len(seen) > GEO_BACKLOG_MAX * 20:   # every address ever looked at: keep it bounded
             seen.clear()
-        batch = [ip for ip in dict.fromkeys(batch) if ip not in seen]
+        # once per address, except a host made again after it was dropped: it has no network yet
+        batch = [ip for ip in dict.fromkeys(batch)
+                 if ip not in seen or ((h := self.hosts.get(ip)) is not None and not h.asn and not h.asn_asked)]
         seen.update(batch)
         if batch:
             # 1) big CDN / edge networks: the box you hit is a PoP near you, not the registry country
@@ -295,6 +299,7 @@ class State:
                     h, a = self.hosts.get(ip), asns.get(ip)
                     if h is None:
                         continue
+                    h.asn_asked = True
                     if a and not h.asn:
                         h.asn = {"asn": a["asn"], "name": a.get("name", "")}
                         self.dirty_meta.add(ip)
@@ -410,6 +415,7 @@ class State:
                 elif coarse:
                     self._refine_geo(h)
             self.hosts[ip] = h
+            self._want_asn(h)   # also one that came named and precisely placed, which nothing else would queue
             self.dirty_meta.add(ip)
             self.persist_meta.add(ip)
         return h

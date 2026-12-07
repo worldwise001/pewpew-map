@@ -98,12 +98,29 @@ class StateTest(unittest.TestCase):
         self.st.lookups = mock.Mock(offline=False)
         self.ingest(rec("192.168.1.10", "8.8.4.4", 50000, 443))
         h = self.st.hosts["8.8.4.4"]
+        while not self.st.geo_queue.empty():
+            self.st.geo_queue.get_nowait()
         h.geo = {"anycast": True}          # anycast and CDN hosts used to be skipped
         self.st._refine_geo(h)
         self.assertEqual(self.st.geo_queue.get_nowait(), "8.8.4.4")
         h.asn = {"asn": 15169, "name": "Google"}
         self.st._refine_geo(h)
         self.assertTrue(self.st.geo_queue.empty())
+
+    def test_a_named_precisely_placed_host_is_queued_and_asked_again_when_made_again(self):
+        from unittest import mock
+        self.st.geo = mock.Mock()
+        self.st.geo.lookup.return_value = {"lat": 40.0, "lon": -83.0, "radius": 50, "city": "Columbus", "cc": "US", "loc_src": "cloud"}
+        self.st.lookups = mock.Mock(offline=False)
+        self.st.lookups.asn_for.return_value = {"8.8.4.4": {"asn": 64500, "name": "EXAMPLE"}}
+        self.st.dns_map["8.8.4.4"] = "app.example.com"
+        seen = set()   # 8.8.4.4: a documentation address counts as local, and only remote hosts are looked up
+        for _ in range(2):
+            self.ingest(rec("192.168.1.10", "8.8.4.4", 50000, 443))
+            self.assertFalse(self.st.geo_queue.empty())
+            self.st._geo_round(seen, collections.deque())
+            self.assertEqual(self.st.hosts["8.8.4.4"].asn, {"asn": 64500, "name": "EXAMPLE"})
+            del self.st.hosts["8.8.4.4"]   # dropped for being idle
 
     def test_ports_say_whether_they_were_encrypted(self):
         self.ingest(rec("192.168.1.10", "198.51.100.5", 50000, 443, proto="TLS"),
