@@ -288,6 +288,22 @@ A busy route (a trunk, in networking terms) is the shared middle of many paths: 
 
 What the list can hold, and what it never does: [Privacy and security](privacy.md#suggestions).
 
+## Packet health
+
+This machine's panel has a Health section: what share of the packets this machine sent and received are errors or warnings. Its header chip reads like `0.8% errors · 2.1% warnings`, or `no packets yet`. Only this machine's packets count, once each, and every share is of those packets.
+
+- **Windows.** A table gives the share for the last 5 minutes, the last hour and since start. Hover a cell for the packet counts. A share under 0.1% reads `<0.1%`, and `–` means no packets yet. The tone is red when errors are above 1% of the hour's packets, amber when warnings are above 5%, strictly above in both cases. A sparkline shows each minute of the last hour (errors red, warnings amber).
+- **Errors.** TCP reset, ICMP unreachable or parameter problem, DNS failure (SERVFAIL, NXDOMAIN, REFUSED or another error code), malformed packet, TLS fatal alert.
+- **Warnings.** TCP retransmission, duplicate ACK, out-of-order or lost segment, zero or full window, TTL exceeded, IP fragment, TLS warning alert. The routine TLS `close_notify` is not counted. TTL exceeded includes the replies to pewpew's own traceroutes.
+- **The table of classes.** It lists the classes seen, most in the last hour first. Classes never seen are named on one line (`none seen: ...`), not shown as 0%.
+- **Not measurable.** A class the current feed cannot see is named under `not measurable from this feed` and never shown as 0%. Today that is a bad checksum (tshark's checksum check is off, and network-card offloading makes local packets look wrong) and a slow TCP handshake (the capture fields carry no timing). A flow feed (NetFlow, IPFIX or sFlow) could count TCP resets only; this repository has no such collector yet.
+- **Worst hosts.** The five remote hosts with the most error packets since they were first seen, as chips: click one to jump to it. A host with no errors is not listed.
+- **Demo.** In `--demo` the section says the packets are made up.
+
+Counting keeps one small counter per minute for the last hour, plus totals since start. No packet, payload or address is stored for it. The classes, the feeds that can see them and the counters are in `pewpew/health.py`.
+
+`GET /api/health` returns `feed`, `synthetic`, `feed_note`, `classes` (every class with `id`, `label`, `level`, `note` and whether it is `measurable`), `self` (`started`, `windows` for `5m`, `1h` and `all` with `total`, `errors`, `warnings` and per-class counts, and a 60-minute `series` of `[minute, packets, errors, warnings]`) and `top`. The page computes the percentages and tones.
+
 ## Where the context comes from
 
 Everything in this table is optional. `--offline` turns off everything that goes out to the network.

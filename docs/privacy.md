@@ -19,6 +19,10 @@ This is off by default. With `--apps`, pewpew reads this machine's own socket ta
 
 Process names are kept in memory and lost on restart. They are never written to the SQLite file, and they are not in `/api/snapshot`, the hits page or any export. A page sees them only when it asks `/api/host` or `/api/through` for a host (the `apps` field).
 
+## Packet health
+
+The Health section of this machine's panel ([features](features.md#packet-health)) keeps one small counter per minute for the last hour, plus totals since start, in memory. It stores no packet, payload or address, and nothing is written to disk. `GET /api/health` returns those counts and the five remote hosts with the most error packets, whose addresses the page already holds.
+
 ## MAC history
 
 pewpew follows a local device's MAC address from the source MAC of packets it already sees. It sends no probes. Each host keeps its last 4 MACs (address, vendor, first and last seen) in memory only. They are lost on restart, never written to the SQLite file, and shown only in the device panel, through `/api/host` (the `macs` field).
