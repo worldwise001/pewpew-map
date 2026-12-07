@@ -2,7 +2,7 @@
 // settings.js: the settings page (behind the gear), built from the table in shortcuts.js. It only builds the page and keeps its
 // state in step (syncSettings): what a setting does lives where it always did (interaction.js, infra.js, routes.js ...), and
 // every control keeps the id those files look for. Loaded before interaction.js so the ids exist when it wires them.
-const SET_ELID = { mode: 'color', trunkList: 'trunk-list' };   // the ids the older code uses
+const SET_ELID = { mode: 'color', trunkList: 'trunk-list', unknown: 'approx' };   // the ids the older code uses
 const setEl = (id) => document.getElementById(SET_ELID[id] || id);
 // What each toggle or select currently is (read from the page's state, so a key press and a click both show up).
 const SET_STATE = {
@@ -10,7 +10,7 @@ const SET_STATE = {
   spin: () => S.spin, fade: () => S.fade, inbound: () => S.inboundOnly, paused: () => S.paused, mode: () => S.mode,
 };
 // Which controls do their own click (the older handlers); the rest are wired by js/keys.js through data-run.
-const SET_LEGACY = new Set(['globe', 'mode', 'inbound', 'infra', 'backbone', 'trunks', 'trunkList', 'bundles', 'fade', 'retrace', 'refreshall', 'view']);
+const SET_LEGACY = new Set(['globe', 'mode', 'inbound', 'infra', 'backbone', 'trunks', 'trunkList', 'bundles', 'fade', 'retrace', 'refreshall', 'view', 'unknown', 'traceq']);
 function settingRow(s) {
   const row = document.createElement('div');
   row.className = 'srow'; row.dataset.setting = s.id;
@@ -24,6 +24,8 @@ function settingRow(s) {
     const opts = s.id === 'mode' ? Object.keys(MODES).map((k) => [k, MODES[k].label]) : s.options;
     for (const [v, t] of opts) { const o = document.createElement('option'); o.value = v; o.textContent = t; sel.append(o); }
     ctl.append(sel);
+  } else if (s.kind === 'link') {
+    ctl = document.createElement('a'); ctl.className = 'btn'; ctl.href = s.href; ctl.textContent = s.label + ' \u2197';
   } else {
     ctl = document.createElement('button'); ctl.className = s.kind === 'toggle' ? 'tog' : ''; ctl.textContent = s.label;
     if (SET_LEGACY.has(s.id)) ctl.id = SET_ELID[s.id] || s.id; else ctl.dataset.run = s.id;

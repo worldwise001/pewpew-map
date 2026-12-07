@@ -35,8 +35,8 @@ document.addEventListener('keydown', (e) => {
 $('#settings').addEventListener('click', (e) => {
   const run = e.target.closest('[data-run]'), tab = e.target.closest('[data-tab]');
   if (tab) { showSettingsTab(tab.dataset.tab); return; }
-  if (run) { SET_RUN[run.dataset.run](); if (['unknown', 'traceq'].includes(run.dataset.run)) setSettings(false); }
-  if (e.target.closest('#trunk-list, #bundles')) setSettings(false);
+  if (run) SET_RUN[run.dataset.run]();
+  if (e.target.closest('#trunk-list, #bundles, #approx, #traceq')) setSettings(false);   // these open a panel: the page gets out of its way
   if (e.target.closest('#settings-reset')) resetSettings();
   syncSettings();
 });

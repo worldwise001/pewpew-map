@@ -28,6 +28,7 @@ const SETTINGS = [
     options: [['0', 'refresh only'], ['10', 'every 10 min'], ['15', 'every 15 min'], ['30', 'every 30 min'], ['60', 'every hour'], ['120', 'every 2 hours']] },
   { id: 'refreshall', sec: 'Data', kind: 'select', label: 'Refresh every route', desc: 'Trace any other host again once its saved route is this old and it shows traffic again.', store: 'refreshall', noKey: true,
     options: [['60', 'after 1 hour'], ['360', 'after 6 hours'], ['1440', 'after a day']] },
+  { id: 'hits', sec: 'Data', kind: 'link', label: 'Hits page', desc: "What's been hit, over a time window.", href: '/hits', noKey: true },
   { id: 'traceq', sec: 'Data', kind: 'action', label: 'Traceroute queue', desc: 'What the background tracer is running, and what is next.', noKey: true },
   { id: 'settings', sec: 'Panels', kind: 'action', label: 'Settings', desc: 'Open or close this page.' },
   { id: 'close', sec: 'Panels', kind: 'action', label: 'Close', desc: 'Close the settings page, else the detail panel.' },

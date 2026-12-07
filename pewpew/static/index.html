@@ -33,18 +33,15 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
   </div>
   <div id="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search DNS name, IP, route, ASN   /" aria-label="Search hosts, networks and routes" aria-controls="q-results"><div id="q-results" role="listbox" hidden></div></div>
   <button id="gohome" class="tog" title="Centre the map on home and show its panel">🏠</button>
-  <button id="traceq" class="tog" hidden title="Background traceroutes: running now · queued. Click for the queue."></button>
-  <button id="approx" class="tog" hidden>◌ 0 unplaced</button>
   <div class="stats">
     <span><b id="st-pps">0</b> pkt/s</span>
     <span><b id="st-bps">0 b</b>/s</span>
     <span><b id="st-hosts">0</b> hosts</span>
   </div>
   <div class="right">
-    <button id="gear" class="tog" title="Display settings (,)" aria-expanded="false">⚙</button>
-    <a href="/hits" class="btn" title="What's been hit, over a time window">☰<span class="lbl"> Hits</span></a>
     <span id="mode" class="pill">connecting…</span>
     <button id="pause" title="Pause (space)">❚❚</button>
+    <button id="gear" class="tog" title="Settings (,)" aria-expanded="false">⚙</button>
   </div>
 </header>
 

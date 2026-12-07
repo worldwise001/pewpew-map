@@ -177,6 +177,7 @@ details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color
 #settings .sstate:empty { display: none; }
 #settings .sstate { color: var(--dim); font-size: 11px; }
 #settings kbd, .skeys kbd { font: 11px var(--mono); color: var(--fg); background: #101a2e; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+#settings .srow:has(.shead > [hidden]) { display: none; }   /* a count button with nothing to count (queue idle, no unplaced hosts) */
 .skeys { width: 100%; border-collapse: collapse; } .skeys td { padding: 4px 6px 4px 0; border-bottom: 1px solid #14213a; vertical-align: top; } .skeys td:first-child { white-space: nowrap; }
 #reload { position: fixed; top: 52px; left: 50%; transform: translateX(-50%); z-index: 40; padding: 6px 14px; border-radius: 16px;
   background: #12305a; border: 1px solid #2e5a9a; color: #fff; cursor: pointer; box-shadow: 0 4px 16px rgba(0,0,0,.5); }
