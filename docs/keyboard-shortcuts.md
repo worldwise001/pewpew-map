@@ -1,6 +1,6 @@
 # Keyboard shortcuts
 
-Every key works on the map page when no text box has focus. The same list is under the **Shortcuts** tab of the settings page (the gear, or the `,` key), The bottom of the page no longer carries a key line; the Shortcuts tab has every key.
+Every key works on the map page when no text box has focus. The same list is under the **Shortcuts** tab of the settings page (the gear, or the `,` key).
 
 | Key | What it does |
 |---|---|
