@@ -16,6 +16,11 @@ for (const k of ['window', 'group', 'dir']) if (qs.get(k)) $('#' + k).value = qs
 if (qs.get('q')) $('#q').value = qs.get('q');
 let data = null, sortKey = 'bytes', sortDir = -1, timer = null;
 
+// The location column may come from DB-IP, whose licence wants a link back on the page.
+fetch('/api/info').then((r) => r.json()).then((i) => {
+  if (i.dbip) $('#credit').innerHTML = '<a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>';
+}).catch(() => {});
+
 function mini(obj, keys) {
   const total = Object.values(obj || {}).reduce((a, b) => a + b, 0);
   if (!total) return '';

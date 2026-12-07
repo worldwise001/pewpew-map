@@ -107,8 +107,11 @@ function buildLegend() {
   }
 }
 function updateHint() {
-  // The key help is gone (Settings > Shortcuts lists every key); only the data credit the cable layer owes stays.
-  $('#hint').textContent = '';
-  if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML = `<span class="credit">${esc(S.infra.attribution)}</span>`;
+  // The key help is gone (Settings > Shortcuts lists every key); only the data credits owed stay: DB-IP's link while its
+  // database is in use, and the cable layer's.
+  const credits = [];
+  if (S.info?.dbip) credits.push('<a href="https://db-ip.com" target="_blank" rel="noopener noreferrer">IP Geolocation by DB-IP</a>');
+  if (S.view === 'global' && S.showInfra && S.infra?.cables.length) credits.push(esc(S.infra.attribution));
+  $('#hint').innerHTML = credits.length ? `<span class="credit">${credits.join(' · ')}</span>` : '';
 }
 

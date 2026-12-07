@@ -39,6 +39,12 @@ def geo_files(geo):
     return out
 
 
+def uses_dbip(geo):
+    """True when a loaded database is DB-IP's: its CC BY 4.0 licence wants a link to DB-IP on pages that use it."""
+    dbs = list(getattr(geo, "cities", None) or []) + [getattr(geo, "asn", None)]
+    return any(db and db.db_type.lower().startswith("dbip") for db in dbs)
+
+
 def traffic_source_line(*, source, iface=None, pcap=None, speed=1.0, custom_filter="", exclude_udp=(), show_filter=True):
     """One line saying where the traffic comes from: "traffic source: tshark on en0 (live capture)". Pure. A pcap shows its file name
     only, never the path. custom_filter is the user's own BPF text (or just True); show_filter False says "custom capture filter" instead

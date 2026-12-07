@@ -13,7 +13,7 @@ const ABOUT_NOTICES = [
   ['world-atlas (map shapes)', 'packaging ISC; data public domain', '/vendor/LICENSES/world-atlas.txt'],
   ['Natural Earth (lakes, countries)', 'public domain. Made with Natural Earth.', '/vendor/LICENSES/natural-earth.md'],
   ['MaxMind GeoLite2', 'credit MaxMind if you publish a screenshot or page that uses the data', ABOUT_REPO + '/blob/main/docs/geoip.md#licences-and-the-repository'],
-  ['DB-IP City Lite', 'CC BY 4.0: credit DB-IP', 'https://creativecommons.org/licenses/by/4.0/'],
+  ['DB-IP City Lite', 'IP Geolocation by DB-IP, CC BY 4.0', 'https://db-ip.com'],
   ['IPinfo Lite', 'CC BY-SA 4.0', 'https://creativecommons.org/licenses/by-sa/4.0/'],
 ];
 const aEl = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };

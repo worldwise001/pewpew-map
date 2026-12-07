@@ -168,6 +168,7 @@ def main():
         threading.Thread(target=geo.cloud.run, kwargs={"on_change": state.regeo}, daemon=True, name="cloud").start()
 
     info = {"source": args.source, "mode": args.source, "iface": args.iface, "geo": bool(city), "asn_db": bool(asn),
+            "dbip": about_mod.uses_dbip(geo),
             "retention": args.retention,
             "pewpath": pewpath_info(),
             "excluding": sorted(args.exclude_udp),

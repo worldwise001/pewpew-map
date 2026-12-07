@@ -38,7 +38,8 @@ class LiveRoutes:
                            "sanity": self.sanity.status() if self.sanity else None,
                            "placement": self.replacer.status() if self.replacer else None,
                            "ipinfo": self.ipinfo.status() if self.ipinfo else None,
-                           "sources": self.refresher.status() if self.refresher else []})
+                           "sources": self.refresher.status() if self.refresher else [],
+                           **({"dbip": True} if self.info.get("dbip") else {})})   # the hits page owes DB-IP a credit
 
     def get_metrics(self, q):
         st = self.state
