@@ -20,7 +20,6 @@ function showHop(key) {
           `${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}`,
           `${asnLinkHtml(r.asn, r.as_name, esc, hashHue)}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
           r.rtt != null ? esc(r.rtt.toFixed(2)) + ' ms' : ''] })) } },
-      { note: 'Click a router for the traffic through it, or a network for its details.' },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) })),   // one line per source the routers here were placed by
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
@@ -76,8 +75,8 @@ function routerSections(ip, dests) {
       cls: 'go', attrs: ` data-node="${esc(e.hop.ip)}"`,
       cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
         `${e.hop.asn ? `AS${esc(e.hop.asn)} ` : ''}${esc(e.hop.as_name || '')}`, String(e.n)] })) } } : null,
-    peers.length ? { note: '"from" routers appear just before this one on a path to the hosts above, "to" routers just after. Click one to open it.' } : null,
-    { note: `Totals since start: ${fmtB(tot[0])} from these hosts, ${fmtB(tot[1])} to them. Hosts are those with a saved traceroute through this router; the map highlights them.` }];
+    peers.length ? { note: '"from": the preceding hop, "to": the following hop, on paths to the hosts above.' } : null,
+    { note: `Totals since start: ${fmtB(tot[0])} from, ${fmtB(tot[1])} to these hosts (those with a saved traceroute through this router; highlighted on the map).` }];
 }
 // Any router is a node like any host: the same panel, with zero traffic of its own.
 function openNode(ip) { selectIp(ip); }

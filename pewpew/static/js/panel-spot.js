@@ -2,16 +2,16 @@
 // panel-spot.js: routes-out, stretch, spot (stacked) panel
 function routesOutHtml() {
   const isp = ispChoice();
-  if (!isp) return '<h3>Routes</h3><div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  if (!isp) return '<h3>Routes</h3><div class="note">none yet: needs saved traceroutes</div>';
   const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
   lastTree = r.trunk;
   const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k)), handoff = handoffTreeHtml(r, kinds);
   return `<h3>Your ISP</h3><div><span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} <span class="chip" data-act2="isp" style="cursor:pointer" title="the wrong network? set the ASN yourself">correct…</span></div>
     <div class="note">${esc(isp.how)}${isp.how === 'set by you' ? '' : '; a guess, wrong behind a VPN, CGNAT or hidden hops'}</div>
     <h3>Inside ISP <span class="empty">(${r.trunk.dests.size} routes)</span></h3>
-    ${r.trunk.children.length ? `<div class="tree">${treeRowsHtml(r.trunk)}</div>` : '<div class="note">none of the saved routes show a router of this network first</div>'}
+    ${r.trunk.children.length ? `<div class="tree">${treeRowsHtml(r.trunk)}</div>` : '<div class="note">no saved route starts in this network</div>'}
     <h3>Egress</h3>${kinds.length ? `<div class="tree">${handoff}</div>` : '<div class="note">no routes leave it yet</div>'}
-    <div class="note">${r.inside.size ? `${r.inside.size} route${r.inside.size === 1 ? '' : 's'} never leave it. ` : ''}${r.direct.size ? `${r.direct.size} route${r.direct.size === 1 ? '' : 's'} saved none of your ISP's routers, so the first network seen counts as where they left. ` : ''}${r.outside.size} route${r.outside.size === 1 ? '' : 's'} have no usable hop and are not listed.
+    <div class="note">${r.inside.size ? `${r.inside.size} route${r.inside.size === 1 ? '' : 's'} stay inside it. ` : ''}${r.direct.size ? `${r.direct.size} route${r.direct.size === 1 ? '' : 's'} have none of your ISP's routers; the first network seen counts as egress. ` : ''}${r.outside.size} route${r.outside.size === 1 ? '' : 's'} have no usable hop (not listed).
       Handoff kinds are guesses from evidence: an exchange address, a BGP relationship if one was saved, or the network's type; transit and peer are not read from any contract or full BGP data. Open a network's arrow for why.</div>`;
 }
 $('#panel-body').addEventListener('click', (e) => {
@@ -68,8 +68,8 @@ function renderRoutes(sel) {
   S.stretch = sel.stretch || null; if (sel.lit) S.litRoutes = new Set(sel.ips);
   const live = sel.ips.filter((ip) => S.routes.has(ip) && routeHostOk(S.hosts.get(ip))), scroll = $('#panel').scrollTop;
   loadPorts({ ips: live }, () => renderRoutes(sel));   // the likely-app column, from /api/through
-  $('#panel-body').innerHTML = `<h2>${esc(sel.title)}</h2><div class="note">choose a destination: its page and trace open · hover a row to see its whole route</div>` +
-    stretchHtml(sel.stretch, live) + (sel.extra ? sel.extra() : '') + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls, sel.stretch && stretchEnds(sel.stretch, live, S.routes).after) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} · the bright stretch on the map is common to all of them</div>`;
+  $('#panel-body').innerHTML = `<h2>${esc(sel.title)}</h2><div class="note">click a destination for its pane and trace; hover to preview the route</div>` +
+    stretchHtml(sel.stretch, live) + (sel.extra ? sel.extra() : '') + routeChooserHtml(live, sel.stretch && stretchFacts(sel.stretch, live, S.routes, kmBetween)?.ttls, sel.stretch && stretchEnds(sel.stretch, live, S.routes).after) + `<div class="note">${live.length} route${live.length === 1 ? '' : 's'} ; the bright stretch on the map is common to all of them</div>`;
   $('#panel').scrollTop = scroll;
 }
 $('#panel-body').addEventListener('mouseover', (e) => {
@@ -101,6 +101,6 @@ function renderPlace(sel) {
     }).join('')}</table>` : ''}
     ${rts.length ? `<h3>Routers (${rts.length})</h3><table class="hops">${rts.map((r) => `<tr><td><span class="peer" data-node="${esc(r.ip)}"><span class="lbl">${esc(r.name || r.ip)}</span></span><br>` +
       `<span class="note">${esc(r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}${r.as_name ? ' ' + esc(r.as_name) : ''}${r.ttl != null ? ' · ttl ' + esc(r.ttl) : ''}${r.tracedAt ? ' · traced ' + esc(agoShort(Date.now() / 1000 - r.tracedAt)) : ''}</span></td></tr>`).join('')}</table>` : ''}
-    <div class="note">click one for its details</div>`;
+    `;
   $('#panel').scrollTop = scroll;
 }

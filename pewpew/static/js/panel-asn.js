@@ -29,11 +29,11 @@ function renderAsn(sel) {
   $('#panel-body').innerHTML = `<h2>${title}<span class="tag">${t.kind === 'owner' ? 'unannounced block' : 'network'}</span></h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${t.kind === 'owner' ? '<div class="note">Unannounced address block: it has an owner name but no ASN, so the name is the only key.</div>' : ''}
     <div class="chips">${facts}</div>${tr ? `<div class="note">${tr}</div>` : ''}
     ${g.hosts.length ? `<h3>Hosts (${g.hosts.length})</h3><table class="hops">${hostRows}</table>${more(g.hosts.length, 50)}` : ''}
-    ${g.routes.length ? `<h3>Transit routes (${g.routes.length})</h3><div class="note">newest first; click one to open its destination and trace</div><table class="hops">${routeRowsHtml}</table>${more(g.routes.length, 50)}` : '<div class="note">no saved route crosses it yet</div>'}
+    ${g.routes.length ? `<h3>Transit routes (${g.routes.length})</h3><div class="note">newest first; click for destination and trace</div><table class="hops">${routeRowsHtml}</table>${more(g.routes.length, 50)}` : '<div class="note">no saved route crosses it yet</div>'}
     ${g.hops.length ? `<h3>Routers (${g.hops.length})</h3><table class="hops"><tr><th>router</th><th>location</th><th>RTT</th><th>routes</th></tr>${hopRows}</table>${more(g.hops.length, 50)}
-      <div class="note">places come from each router's own evidence (name, exchange or GeoIP); hover a row for how</div>` : ''}
+      <div class="note">location per router: hostname, IXP or GeoIP; hover a row for the method</div>` : ''}
     ${g.cities.length ? `<h3>Cities (${g.cities.length})</h3><div class="chips">${g.cities.slice(0, 30).map((c) => `<span class="chip" title="${c.n} router${c.n === 1 ? '' : 's'}">${esc(c.city)}${c.cc ? ', ' + esc(c.cc) : ''} · ${c.n}</span>`).join('')}</div>` : ''}
-    ${t.kind === 'asn' ? asnSection(t.asn) : '<div class="note">There is no ASN to look up for this block.</div>'}`;
+    ${t.kind === 'asn' ? asnSection(t.asn) : '<div class="note">No ASN for this block.</div>'}`;
   $('#panel').scrollTop = scroll;
 }
 // A link outside the panel (the route and trunk lists in the settings page) opens the pane too, and gets the settings page out of the way.

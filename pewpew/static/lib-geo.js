@@ -28,7 +28,7 @@ function cablesNearOf(segs, lon, lat, km, maxKm = 400, n = 12) {
 
 // Router locations from plain GeoIP are a weak hint (often the owner's registered address, or stale): pewpath
 // marks every placed hop `geo_conf` "high" (a name, exchange, cloud range or hint chose it) or "low".
-const GEO_GUESS_NOTE = 'GeoIP guess: router locations from GeoIP are often the owner\u2019s registered address or out of date';
+const GEO_GUESS_NOTE = 'GeoIP guess: often the owner\u2019s registered address, or stale';
 const hopIsGuess = (h) => !!h && h.geo_conf === 'low';
 // One dot stands for every router at that spot: it is a guess only when nothing there is confirmed.
 const hopDotIsGuess = (routers) => routers.length > 0 && routers.every(hopIsGuess);
@@ -46,7 +46,7 @@ function geoVotesNote(votes, km) {
 // Note for a hop panel/tooltip by confidence; '' when it needs none (high, or unknown).
 function geoConfNote(conf) {
   return conf === 'low' ? GEO_GUESS_NOTE
-    : conf === 'medium' ? 'GeoIP, corroborated by other GeoIP databases or hops of the same network, but not by a router name' : '';
+    : conf === 'medium' ? 'GeoIP, corroborated by other databases or same-network hops; no hostname evidence' : '';
 }
 // The badge under a hop's place, saying what decided it: {text, title, cls} or null when it needs none. A place a site rule
 // chose (Bell's interconnect metros: the path and the ping, not a lookup) is labelled as that, not as GeoIP, although its

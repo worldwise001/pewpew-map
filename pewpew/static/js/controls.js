@@ -24,7 +24,7 @@ function updateUnplaced() {
   for (const h of S.hosts.values()) if (isRemote(h) && h.unknown) n++;
   const b = $('#approx');
   b.textContent = `◌ ${n} unknown`;
-  b.title = `${n} host(s) with no known place (unplaced, edge or anycast): not drawn on the map, and never pinged. Click to list them (u).`;
+  b.title = `${n} host(s) with no known location (unplaced, edge or anycast); not drawn, never pinged. Click to list (u).`;
   b.hidden = !n;
 }
 // Hosts whose place is unknown. They are not drawn and nothing probes them: this only lists what pewpew has seen.
@@ -37,14 +37,14 @@ function showUnknown() {
   $('#panel-body').innerHTML = panelHtml({
     title: `${hs.length} unknown location${hs.length === 1 ? '' : 's'}`, tag: 'not drawn',
     sections: [
-      { note: 'Unplaced hosts, and edge or anycast boxes with no place of their own.' },
+      { note: 'Unplaced hosts, plus edge/anycast hosts with no location of their own.' },
       { table: { head: ['host', 'network', 'why unknown'], rows: hs.slice(0, 300).map((h) => ({
         cls: 'go', attrs: ` data-node="${esc(h.ip)}"`,
         cells: [`${esc(label(h))}${label(h) !== h.ip ? `<div class="ip">${esc(h.ip)}</div>` : ''}`,
           `${h.asn?.asn ? 'AS' + esc(h.asn.asn) + ' ' : ''}${esc(h.asn?.name || '')}`,
           esc((h.plHow || [])[0] || (h.geo?.country || h.geo?.cc ? 'country only (' + (h.geo.country || h.geo.cc) + ')' : 'no GeoIP answer'))] })) } },
       hs.length > 300 ? { note: `Showing the busiest 300 of ${hs.length}.` } : null,
-      { note: 'Click a host for its details. Nothing here is pinged or traced for the sake of this list.' }] }, esc);
+      { note: 'Opening this list triggers no pings or traces.' }] }, esc);
 }
 setInterval(updateUnplaced, 2000);
 function setFade(v) {

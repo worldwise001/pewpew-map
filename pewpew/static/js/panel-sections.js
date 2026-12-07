@@ -119,7 +119,7 @@ function shodanSection(ip, cached) {
   if (!s) return `<div class="actions"><button data-act="shodan">Shodan ${S.caps.shodan_mode === 'api' ? '' : '(InternetDB)'}</button></div>`;
   if (s.loading) return '<div class="note">asking Shodan…</div>';
   if (s.error) return `<div class="note">${esc(s.error)}</div>`;
-  if (!s.found) return '<div class="note">Shodan: nothing known about this IP</div>';
+  if (!s.found) return '<div class="note">Shodan: no data for this IP</div>';
   const ago = s._fetched ? Math.max(0, Math.round((Date.now() / 1000 - s._fetched) / 3600)) : null;
   return `<h3>Shodan</h3><dl class="kv">
     ${s.summary ? `<dt>looks like</dt><dd>${esc(s.summary)}${s.service ? ' · ' + esc(s.service) : ''}</dd>` : ''}
@@ -140,7 +140,7 @@ function exchangesOnPath(t) {
   if (!seen.size) return '';
   const chip = (x) => `<span class="tag ix${x.via === 'lan' ? '' : ' guess'}"${x.i !== undefined ? ` data-ix="${x.i}"` : ''}>${esc(x.name)}${x.via === 'lan' ? '' : ' (likely)'}</span>`;
   return `<h3>IXPs on path</h3><div>${[...seen.values()].sort((a, b) => (a.via === 'lan' ? 0 : 1) - (b.via === 'lan' ? 0 : 1)).map(chip).join(' ')}</div>
-    <div class="note">Crossed = a hop's address is on the exchange's peering network. Likely = the two networks meeting there are both members; they may peer elsewhere.</div>`;
+    <div class="note">Crossed: a hop address is in the IXP peering LAN. Likely: both networks are members; they may peer elsewhere.</div>`;
 }
 function traceSection(ip, est = null) {   // est: the hop count estimated from the TTL of the host's packets (hop_est), if any
   if (!S.caps.trace) return '';
@@ -175,7 +175,7 @@ function hopTableHtml(t) {
       return `<tr class="${h.as_change ? 'asb' : ''}${h.ip ? ' go' : ''}"${goAttrs}><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${hopMethodTag(h) ? ` <span class="tag" title="${esc(hopMethodTip(h))}">${esc(hopMethodTag(h))}</span>` : ''}${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
         `<td>${as}${where ? `<br><span class="note" title="${esc((h.place?.how || []).join('; '))}">${esc(where)}</span>${hopSourceBadge(h) ? ` <span class="tag ${hopSourceBadge(h).cls}" title="${esc(hopSourceBadge(h).title)}">${hopSourceBadge(h).text}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
-      '<div class="note">Click a hop to open it as a node and centre the map on it. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
+      '<div class="note">Click a hop to centre the map on it. Hollow dim dots are <i>GeoIP guess</i> locations: often the owner’s registered address, or stale.</div>';
   }
   return html;
 }

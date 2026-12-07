@@ -57,13 +57,13 @@ function renderHost(d, sel) {
     ${d.label || d.names.length || d.mac || !d.node_only ? '<h3>Identity</h3>' : ''}<dl class="kv">
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
       ${d.names.length ? `<dt>names</dt><dd>${d.names.map(esc).join('<br>')}</dd>` : ''}
-      ${d.wan_ip ? `<dt>internet IP</dt><dd><span class="ip">${esc(d.wan_ip)}</span><div class="note">what the internet sees for this network; shared by everything behind your router</div></dd>` : ''}
+      ${d.wan_ip ? `<dt>internet IP</dt><dd><span class="ip">${esc(d.wan_ip)}</span><div class="note">public address; shared by everything behind your NAT</div></dd>` : ''}
       ${d.mac ? `<dt>MAC</dt><dd>${esc(d.mac)}${d.vendor ? ' · ' + esc(d.vendor) : makerNote(d.mac, '') ? ' · ' + makerHtml(d.mac, '', esc) : ''}</dd>` : ''}
       ${macChange(d.macs) ? `<dt>MAC changed</dt><dd>${esc(macChange(d.macs))}</dd>` : ''}
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
     ${isRemote(d) ? traceSection(d.ip, d.hop_est ?? null) : ''}
-    ${rt && !routeHops(rt).length ? '<div class="note">no traceroute answers yet</div>' : ''}
+    ${rt && !routeHops(rt).length ? '<div class="note">no traceroute replies yet</div>' : ''}
     ${trafficHtml}` }, ...(sel.dev === 'self' ? [{ html: healthSection() }, { html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : []), { html: packetsHtml }] }, esc);
   $('#panel-body').classList.toggle('pinned', !d.node_only);
   if (sel.dev === 'self') loadIsp(d.wan_ip);

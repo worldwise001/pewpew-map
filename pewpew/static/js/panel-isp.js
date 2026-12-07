@@ -80,14 +80,14 @@ function renderHandoffs() {
   if (S.sel?.type !== 'handoffs') return;
   const isp = ispChoice(), scroll = $('#panel').scrollTop;
   let body;
-  if (!isp) body = '<div class="note">none yet: it needs saved traceroutes (background traces)</div>';
+  if (!isp) body = '<div class="note">none yet: needs saved traceroutes</div>';
   else {
     const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
     lastTree = r.trunk;
     const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k));
     body = `<div class="sub">AS${esc(isp.asn)} ${esc(isp.name)}</div><div class="note">Your ISP, found from: ${esc(isp.how)}.</div>` +
       (kinds.length ? `<div class="tree">${handoffTreeHtml(r, kinds)}</div>` : '<div class="note">no routes leave it yet</div>') +
-      '<div class="note">Click a group or a network for its destinations. Handoff kinds are guesses from evidence: an exchange address, a BGP relationship if one was saved, or the network\'s type; transit and peer are not read from any contract or full BGP data. Open a network\'s arrow for why.</div>';
+      '<div class="note">Click a group or network for its destinations. Handoff kinds are inferred from an IXP address, a saved BGP relationship or the network type, not from contracts or full BGP data. ▸ shows the evidence.</div>';
   }
   $('#panel-body').innerHTML = `<h2>ISP egress</h2>${body}` +
     '<div style="margin-top:14px"><button data-act2="globe" class="tog">🌐 Show on the globe</button></div>';
