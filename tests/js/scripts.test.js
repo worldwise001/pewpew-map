@@ -9,11 +9,15 @@ const path = require('node:path');
 const STATIC = path.join(__dirname, '..', '..', 'pewpew', 'static');
 const html = fs.readFileSync(path.join(STATIC, 'index.html'), 'utf8');
 const scripts = [...html.matchAll(/<script[^>]*\ssrc="([^"]+)"/g)].map((m) => m[1]).filter((s) => !/^(https?:)?\/\//.test(s));
+// /vendor/ files are third-party and not in git (CI and a fresh clone have none): for those, check the fetch script provides them.
+const own = scripts.filter((s) => !s.startsWith('/vendor/'));
+const fetcher = fs.readFileSync(path.join(STATIC, '..', '..', 'scripts', 'fetch_vendor.py'), 'utf8');
 
 test('index.html lists at least the page scripts, each once, each present', () => {
   assert.ok(scripts.length > 10);
   assert.equal(new Set(scripts).size, scripts.length, 'a script is listed twice');
-  for (const s of scripts) assert.ok(fs.existsSync(path.join(STATIC, s)), `${s} is listed in index.html but missing`);
+  for (const s of own) assert.ok(fs.existsSync(path.join(STATIC, s)), `${s} is listed in index.html but missing`);
+  for (const s of scripts.filter((x) => !own.includes(x))) assert.ok(fetcher.includes(`("${s.slice('/vendor/'.length)}",`), `${s} is listed in index.html but scripts/fetch_vendor.py does not fetch it`);
 });
 
 test('every .js file under js/ is loaded by index.html (no orphan files)', () => {
@@ -62,7 +66,7 @@ function topLevelNames(src) {
 
 test('no top-level name is defined in two script files', () => {
   const seen = new Map(), dup = [];
-  for (const s of scripts.map((x) => x.split('?')[0])) {
+  for (const s of own.map((x) => x.split('?')[0])) {
     if (!s.endsWith('.js')) continue;
     for (const n of new Set(topLevelNames(fs.readFileSync(path.join(STATIC, s), 'utf8')))) {
       if (seen.has(n)) dup.push(`${n}: ${seen.get(n)} and ${s}`); else seen.set(n, s);
