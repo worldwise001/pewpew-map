@@ -24,6 +24,8 @@ function segEnd(ll, dest) {
   const h = S.hosts.get(dest);
   return { kind: 'dest', label: h ? label(h) : dest, ip: dest, ll };
 }
+// An end's short name; a hop's is its city, so that is a place link. Home and a destination's own name are not places.
+const segEndHtml = (e) => (e.kind === 'hop' ? placeLink((e.rs[0] || {}).city, (e.rs[0] || {}).cc, e.d.ll, e.label) : esc(e.label));
 function segFetchRuns(ips, again) {
   for (const ip of ips) {
     const have = segRuns.get(ip);
@@ -58,17 +60,18 @@ function renderSegment(sel) {
   for (const e of [A, B]) for (const h of (e.rs || [])) if (h.asn && !nets.has(String(h.asn))) nets.set(String(h.asn), h.as_name || '');
   if (B.kind === 'dest') { const h = S.hosts.get(B.ip); if (h && h.asn && h.asn.asn && !nets.has(String(h.asn.asn))) nets.set(String(h.asn.asn), h.asn.name || ''); }
   const endRow = (e, which) => {
-    const r0 = (e.rs || [])[0] || {}, where = e.kind === 'hop' ? hopDotLabel(e.d) : e.kind === 'home' ? 'this machine' : (S.hosts.get(e.ip)?.geo?.city || '');
+    const r0 = (e.rs || [])[0] || {}, g = (e.kind === 'dest' && S.hosts.get(e.ip)?.geo) || {};
+    const where = e.kind === 'hop' ? hopDotLink(e.d) : e.kind === 'home' ? 'this machine' : S.hosts.get(e.ip)?.unplaced ? esc(g.city || '') : placeLink(g.city, g.cc, [g.lon, g.lat], g.city || '');
     const attrs = e.kind === 'hop' ? ` class="go" data-hopkey="${esc(e.key)}" title="open this hop"` : e.kind === 'dest' ? ` class="go" data-node="${esc(e.ip)}" title="open this host"` : '';
     const src = e.kind === 'hop' ? esc(locSource((r0.how || [])[0] || 'GeoIP')) : '';
     return `<tr${attrs}><td class="num">${which}</td><td>${esc(e.label)}${e.kind === 'hop' && e.rs.length ? `<div class="ip">${esc(e.rs.slice(0, 2).map((r) => r.name || r.ip).join(', '))}${e.rs.length > 2 ? ` +${e.rs.length - 2}` : ''}</div>` : ''}</td>` +
-      `<td>${esc(where)}${src ? `<div class="ip">${src}</div>` : ''}${e.note ? `<div class="ip guess">${esc(e.note)}</div>` : ''}</td></tr>`;
+      `<td>${where}${src ? `<div class="ip">${src}</div>` : ''}${e.note ? `<div class="ip guess">${esc(e.note)}</div>` : ''}</td></tr>`;
   };
   const traceAt = Math.max(0, ...routes.map((r) => r.at)), dests = routes.map((r) => r.ip).filter((ip) => S.hosts.has(ip)), sum = sumRates(dests, S.hosts);
   const sent = dests.reduce((a, ip) => a + (S.hosts.get(ip).outb || 0), 0), recv = dests.reduce((a, ip) => a + (S.hosts.get(ip).inb || 0), 0), seenAt = Math.max(0, ...dests.map((ip) => S.hosts.get(ip).seen || 0));
   const routeRowsHtml = routes.slice(0, 50).map((r) => { const h = S.hosts.get(r.ip);
     return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td>${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
-  $('#panel-body').innerHTML = `<h2>${esc(A.label)} → ${esc(B.label)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
+  $('#panel-body').innerHTML = `<h2>${segEndHtml(A)} → ${segEndHtml(B)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
     <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
     <h3>Endpoints</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>
     <h3>RTT & distance</h3><dl class="kv">

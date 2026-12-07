@@ -59,6 +59,12 @@ function hopWhere(h) {
   if (hopProbable(h) && g.city) return `probably ${g.city} area`;
   return [g.city, g.cc].filter(Boolean).join(', ');
 }
+// The same with the city as a place link; "probably ... area" stays outside the link.
+function hopWhereHtml(h, esc) {
+  const g = (h && h.geo) || {}, ll = [g.lon, g.lat];
+  if (hopProbable(h) && g.city) return `probably ${placeLinkHtml(g.city, g.cc, ll, esc, g.city)} area`;
+  return placeLinkHtml(g.city, g.cc, ll, esc);
+}
 function hopSourceBadge(h) {
   const note = geoConfNote(h && h.geo_conf);
   if (!note) return null;
@@ -194,7 +200,7 @@ function geoSourceHtml(x, km, esc, open = false) {
   const num = (c) => `<td class="num">${c}</td>`;
   const body = rows.length ? '<table class="hops geo-tbl"><tr><th>Source</th><th>Place</th><th>Fix</th><th>Radius</th><th title="distance from the fix that was used, in km">\u0394 used</th></tr>' +
     rows.map((r) => `<tr class="${r.chosen ? 'geo-used' : r.km > GEO_AGREE_KM ? 'geo-far' : ''}"><td title="${esc(r.when)}">${esc(r.shortName)}${r.when ? `<div class="note">${esc(r.when)}</div>` : ''}</td>` +
-      `<td>${r.lat == null ? '<span class="note">no answer</span>' : esc([r.city, r.cc].filter(Boolean).join(', '))}</td>` +
+      `<td>${r.lat == null ? '<span class="note">no answer</span>' : placeLinkHtml(r.city, r.cc, [r.lon, r.lat], esc)}</td>` +
       num(r.lat != null ? esc(r.lat.toFixed(2) + ', ' + r.lon.toFixed(2)) : '') + num(r.radius != null ? esc(r.radius + ' km') + (r.assumed ? ' <span class="note" title="IPinfo gives no radius; this is our default for a city-level fix">assumed</span>' : '') : '') +
       num(r.chosen ? 'used' : r.lat != null ? esc(r.km.toLocaleString('en-US') + ' km') : '') + '</tr>').join('') + '</table>' : '';
   const src = s ? `<div class="note">location source: ${esc(info.text)}${stale}</div>` : '';
@@ -250,4 +256,4 @@ const isPlaced = (h) => !!h && !h.unknown && isDrawable(h.ll);
 const FIBRE_KM_PER_RTT_MS = 100;
 const kmLL = (a, b) => { const r = Math.PI / 180, dl = (b[0] - a[0]) * r, dp = (b[1] - a[1]) * r, x = Math.sin(dp / 2) ** 2 + Math.cos(a[1] * r) * Math.cos(b[1] * r) * Math.sin(dl / 2) ** 2; return 12742 * Math.asin(Math.min(1, Math.sqrt(x))); };
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopSourceBadge, hopDotNote, homeQuery, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, geoSummary, geoSourceHtml, locSource, airportCodes, greatCircleMid, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, FIBRE_KM_PER_RTT_MS, kmLL });
+if (typeof module !== 'undefined') Object.assign(module.exports, { hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopWhereHtml, hopSourceBadge, hopDotNote, homeQuery, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, geoSummary, geoSourceHtml, locSource, airportCodes, greatCircleMid, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, FIBRE_KM_PER_RTT_MS, kmLL });

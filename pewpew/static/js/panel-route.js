@@ -31,7 +31,7 @@ function renderRoute(sel) {
       ${s.blind ? `<dt>no replies</dt><dd>${s.blind.n === 1 ? `hop ${s.blind.from}` : `hops ${s.blind.from}-${s.blind.to}`}${s.blind.end ? ' to the end' : ' (later hops replied)'}</dd>` : ''}</dl>` : '<div class="note">no hop replied, or not traced yet</div>';
   // the segments, each opening its own pane
   const pts = v ? routePts(ip, v) : [], segs = routeSegs(pts), fog = v ? fogOf(ip, v, pts) : new Map();
-  const segRows = segs.map((x) => `<tr class="go" data-seg="${esc(x.key)}" data-route="${esc(ip)}" title="open this segment"><td class="num">${x.i}</td><td>${esc(segEnd(x.a, null).label)} → ${esc(segEnd(x.b, x.i === pts.length - 1 ? ip : null).label)}</td>` +
+  const segRows = segs.map((x) => `<tr class="go" data-seg="${esc(x.key)}" data-route="${esc(ip)}" title="open this segment"><td class="num">${x.i}</td><td>${segEndHtml(segEnd(x.a, null))} → ${segEndHtml(segEnd(x.b, x.i === pts.length - 1 ? ip : null))}</td>` +
     `<td class="num">${Math.round(kmBetween(x.a, x.b)).toLocaleString()} km</td><td>${fog.has(x.i) ? '<span class="tag guess">hops missing</span>' : ''}</td></tr>`).join('');
   // the stored runs, newest first, with what changed from the run before
   const runRows = (runs || []).map((r, i) => {

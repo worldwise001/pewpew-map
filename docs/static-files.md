@@ -28,6 +28,7 @@
 | `js/panel-host.js` | host panel |
 | `js/panel-hop.js` | hop / router panel |
 | `js/panel-chooser.js` | spot ports, route chooser |
+| `js/place.js` | place names as links, and the city view they open |
 | `js/panel-isp.js` | Home / ISP panel, handoffs |
 | `js/panel-health.js` | packet Health section of this machine's panel (fetch, sparkline; markup is `healthHtml` in `lib.js`) |
 | `js/panel-spot.js` | routes-out, stretch, spot (stacked) panel |

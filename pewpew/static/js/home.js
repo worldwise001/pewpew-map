@@ -233,7 +233,7 @@ function clickIspNode(id) {
   const routers = n.ips && n.ips.length > 1 ? () => {   // a grouped step: every router in it, in TTL order, with what passes through it
     const rows = groupRouters(n.ips, S.routes);
     return rateNote() + toggle() + `<h3>Routers at this hop (${rows.length})</h3>` + rows.map((r) => `<div class="note"><b>${esc(r.name || r.ip)}</b>${r.name ? ` · ${esc(r.ip)}` : ''} <span class="tag">TTL ${r.ttl ?? '?'}</span> `
-      + `${r.city ? esc(r.city) + ' · ' : ''}${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
+      + `${r.city ? placeLink(r.city, '', null, r.city) + ' · ' : ''}${r.dests.length} destination${r.dests.length === 1 ? '' : 's'}</div>`).join('');
   } : null;
   openRoutes('home:' + id, [...n.dests], n.kind === 'exit' ? `${n.label}${n.ttls.length ? ' · TTL ' + n.ttls[0] + (n.ttls.length > 1 ? '–' + n.ttls[n.ttls.length - 1] : '') : ''}` : `through ${n.label}${n.ip ? ' · ' + n.ip : ''}${n.sub ? ' · ' + n.sub : ''}`, routers || (n.layered ? () => rateNote() + toggle() : via));
 }

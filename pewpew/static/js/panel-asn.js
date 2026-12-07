@@ -24,7 +24,7 @@ function renderAsn(sel) {
   const routeRowsHtml = g.routes.slice(0, 50).map((r) => { const h = S.hosts.get(r.dest);
     return `<tr class="go" data-node="${esc(r.dest)}" title="open ${esc(r.dest)} and its trace"><td>${esc(h ? label(h) : r.dest)}${h && label(h) !== r.dest ? `<div class="ip">${esc(r.dest)}</div>` : ''}</td><td class="num">${r.n} hop${r.n === 1 ? '' : 's'}</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
   const hopRows = g.hops.slice(0, 50).map((e) => `<tr class="go" data-node="${esc(e.ip)}" title="${esc(e.how)}"><td>${esc(e.name || e.ip)}${e.name ? `<div class="ip">${esc(e.ip)}</div>` : ''}</td>
-    <td>${esc([e.city, e.cc].filter(Boolean).join(', ') || 'not placed')}${e.src ? `<div class="ip">${esc(e.src)}</div>` : ''}</td><td class="num">${esc(rtt(e.rtt))}</td><td class="num">${e.routes}</td></tr>`).join('');
+    <td>${e.city ? placeLink(e.city, e.cc) : esc(e.cc || 'not placed')}${e.src ? `<div class="ip">${esc(e.src)}</div>` : ''}</td><td class="num">${esc(rtt(e.rtt))}</td><td class="num">${e.routes}</td></tr>`).join('');
   const more = (n, shown) => (n > shown ? `<div class="note">showing the first ${shown} of ${n}</div>` : '');
   $('#panel-body').innerHTML = `<h2>${title}<span class="tag">${t.kind === 'owner' ? 'unannounced block' : 'network'}</span></h2>${sub ? `<div class="sub">${esc(sub)}</div>` : ''}${t.kind === 'owner' ? '<div class="note">Unannounced address block: it has an owner name but no ASN, so the name is the only key.</div>' : ''}
     <div class="chips">${facts}</div>${tr ? `<div class="note">${tr}</div>` : ''}
@@ -32,7 +32,7 @@ function renderAsn(sel) {
     ${g.routes.length ? `<h3>Transit routes (${g.routes.length})</h3><div class="note">newest first; click for destination and trace</div><table class="hops">${routeRowsHtml}</table>${more(g.routes.length, 50)}` : '<div class="note">no saved route crosses it yet</div>'}
     ${g.hops.length ? `<h3>Routers (${g.hops.length})</h3><table class="hops"><tr><th>router</th><th>location</th><th>RTT</th><th>routes</th></tr>${hopRows}</table>${more(g.hops.length, 50)}
       <div class="note">location per router: hostname, IXP or GeoIP; hover a row for the method</div>` : ''}
-    ${g.cities.length ? `<h3>Cities (${g.cities.length})</h3><div class="chips">${g.cities.slice(0, 30).map((c) => `<span class="chip" title="${c.n} router${c.n === 1 ? '' : 's'}">${esc(c.city)}${c.cc ? ', ' + esc(c.cc) : ''} · ${c.n}</span>`).join('')}</div>` : ''}
+    ${g.cities.length ? `<h3>Cities (${g.cities.length})</h3><div class="chips">${g.cities.slice(0, 30).map((c) => `<span class="chip" title="${c.n} router${c.n === 1 ? '' : 's'}">${placeLink(c.city, c.cc)} · ${c.n}</span>`).join('')}</div>` : ''}
     ${t.kind === 'asn' ? asnSection(t.asn) : '<div class="note">No ASN for this block.</div>'}`;
   $('#panel').scrollTop = scroll;
 }

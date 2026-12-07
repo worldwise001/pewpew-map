@@ -40,16 +40,17 @@ function orderBadges(badges, cap = 8) {
 }
 // One layout for every panel, so the panels look and behave alike. `m`: {title, tag, sub, badges, sections, foot}.
 // sections: {h, kv: [[key, valueHtml]]} | {h, table: {head: [text], rows: [{cls, attrs, cells: [html]}]}} | {h, chips: [{text, attrs}]}
-// | {note, cls} | {html}. Text goes through `esc`; `badges`, kv values, table cells and `html` are HTML the caller escaped.
+// | {note, cls} | {html}. Text goes through `esc`; `badges`, kv values, table cells and `html` are HTML the caller escaped, as are
+// the optional `titleHtml`, `subHtml` and a section's `hHtml` (they replace title, sub and h where a place name in them is a link).
 function panelHtml(m, esc) {
   const tags = [].concat(m.tag || []).filter(Boolean);   // one tag, or several (what a node is)
-  const out = m.title === undefined && !tags.length ? [] : [`<h2>${esc(m.title || '')}${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</h2>`];   // a section list with no title (an embedded block) has no heading
-  if (m.sub) out.push(`<div class="sub">${esc(m.sub)}</div>`);
+  const out = m.title === undefined && !tags.length ? [] : [`<h2>${m.titleHtml || esc(m.title || '')}${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</h2>`];   // a section list with no title (an embedded block) has no heading
+  if (m.sub) out.push(`<div class="sub">${m.subHtml || esc(m.sub)}</div>`);
   if (m.at) out.push(coordsHtml(m.at));   // [lon, lat] of the thing
   if (m.badges) out.push(m.badges);
   for (const s of m.sections || []) {
     if (!s) continue;
-    if (s.h) out.push(`<h3>${esc(s.h)}</h3>`);
+    if (s.h) out.push(`<h3>${s.hHtml || esc(s.h)}</h3>`);
     if (s.kv) out.push(`<dl class="kv">${s.kv.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${v}</dd>`).join('')}</dl>`);
     if (s.table) {
       const head = s.table.head ? `<tr>${s.table.head.map((t) => `<th>${esc(t)}</th>`).join('')}</tr>` : '';
@@ -71,8 +72,8 @@ function paneHeaderParts(p) {
   return { title, tags, sub, tip: [title, ...tags, sub].filter(Boolean).join(' · ') };
 }
 function paneHeaderHtml(p, esc) {
-  const h = paneHeaderParts(p);
-  return `<h2 class="pt" title="${esc(h.tip)}">${esc(h.title)}</h2>` + (h.tags.length || h.sub ? `<div class="pm">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${h.sub ? `<span class="sub" title="${esc(h.sub)}">${esc(h.sub)}</span>` : ''}</div>` : '');
+  const h = paneHeaderParts(p);   // p.titleHtml / p.subHtml: the same text with its links, already escaped
+  return `<h2 class="pt" title="${esc(h.tip)}">${p.titleHtml || esc(h.title)}</h2>` + (h.tags.length || h.sub ? `<div class="pm">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${h.sub ? `<span class="sub" title="${esc(h.sub)}">${p.subHtml || esc(h.sub)}</span>` : ''}</div>` : '');
 }
 // ---- node panel summary: the same few rows for every address, whatever it is (destination, router, exchange port)
 // What a node is. f: {local: kind of a LAN device, traffic: it exchanged packets with us, router: seen on a traceroute,
@@ -144,7 +145,7 @@ function nodeSummary(n, esc) {
   const rows = [['IP', `<span class="ip">${esc(n.ip)}</span>`]];
   if (n.remote) {
     const how = (n.how || []).join(' · ');   // what it is (destination, hop...) is a badge by the name, not a row
-    rows.push(['location', `${esc(n.where || 'unknown')} <span class="note">(${esc(how || 'not placed yet')})</span>`]);
+    rows.push(['location', `${n.whereHtml || esc(n.where || 'unknown')} <span class="note">(${esc(how || 'not placed yet')})</span>`]);
   }
   if (n.remote) {
     rows.push(['through it', esc(n.paths ? `${n.paths} other path${n.paths === 1 ? '' : 's'}${n.bytes ? ' · ' + n.bytes : ''}` : 'no other traffic seen')]);
@@ -185,6 +186,52 @@ ${ents.map((it) => `| ${suggestNet(it)} | ${guess(it)} | ${mdCell(it.size) || '-
 function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
   if (!issue || !issue.count || issue.body.length > SUGGEST_MAX_BODY) return null;
   return `${base}?title=${encodeURIComponent(issue.title)}&body=${encodeURIComponent(issue.body)}`;
+}
+// ---- place links (js/place.js)
+// The link for a place wherever one is named, the same look as an ASN link. `ll` is [lon, lat] of the named city. With no city or no
+// position (country only, anycast, unplaced) it is just the text. `text` is what to show when it is not "City, CC".
+function placeLinkHtml(city, cc, ll, esc, text) {
+  const shown = text != null ? text : [city, cc].filter(Boolean).join(', ');
+  if (!city || !isDrawable(ll)) return esc(shown);
+  const where = [city, cc].filter(Boolean).join(', ');
+  return `<span class="place-link" data-place="${esc(city)}" data-cc="${esc(cc || '')}" data-at="${+ll[0]},${+ll[1]}" title="${esc('show ' + where + ' on the map')}">${esc(shown)}</span>`;
+}
+// A city name for comparing: accents and case aside, and without the state PeeringDB appends ("São Paulo/SP", "Newark, NJ").
+const placeFold = (x) => String(x || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s*[\/,(].*$/, '').trim().toLowerCase();
+// Whether something recorded as {city, cc, ll} belongs to the place `want`: the same city (and country, when both say) within 200 km,
+// so two cities of one name stay apart; something with no city name counts when it is drawn within 25 km.
+function atPlace(want, got) {
+  const km = isDrawable(want.ll) && isDrawable(got.ll) ? kmLL(want.ll, got.ll) : null;
+  if (!got.city) return km != null && km < 25;
+  if (placeFold(got.city) !== placeFold(want.city) || (want.cc && got.cc && placeFold(want.cc) !== placeFold(got.cc))) return false;
+  return km == null || km < 200;
+}
+// What the page holds at one place: the placed remote hosts (busiest first) and the routers on saved paths. remote(h) says which
+// hosts are not on the LAN; hopDots: key -> {ll, routers: Map ip -> hop}.
+function placeMembers(want, hosts, hopDots, remote) {
+  const hs = [];
+  for (const h of hosts.values()) {
+    if (!remote(h) || h.unknown || !isDrawable(h.ll)) continue;
+    const g = h.geo || {};
+    if (atPlace(want, h.pop ? { city: h.pop.city, ll: h.ll } : { city: g.city, cc: g.cc, ll: h.ll })) hs.push(h);
+  }
+  hs.sort((a, b) => (b.act || 0) - (a.act || 0) || (a.ip < b.ip ? -1 : 1));
+  const routers = new Map();
+  for (const d of hopDots.values()) for (const r of d.routers.values()) if (!r.dest && atPlace(want, { city: r.city, cc: r.cc, ll: d.ll })) routers.set(r.ip, r);
+  return { hosts: hs, routers: [...routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0)) };
+}
+// The saved routes with a hop at one place: the destinations, newest trace first, how many hop addresses are there, and how many of
+// those were placed by GeoIP alone. routes: dest -> {path: [ll], hops: [[hop]], at}, path[i] being where hops[i] are drawn.
+function placeRoutes(want, routes) {
+  const dests = [], hops = new Map();
+  for (const [dest, v] of routes) {
+    let here = false;
+    (v.hops || []).forEach((group, i) => {
+      for (const h of group || []) if (h && h.ip && h.city && atPlace(want, { city: h.city, cc: h.cc, ll: (v.path || [])[i] })) { here = true; hops.set(h.ip, h.geo_conf === 'low'); }
+    });
+    if (here) dests.push({ dest, at: v.at || 0 });
+  }
+  return { dests: dests.sort((a, b) => b.at - a.at || (a.dest < b.dest ? -1 : 1)).map((x) => x.dest), hops: hops.size, guesses: [...hops.values()].filter(Boolean).length };
 }
 // ---- the ASN pane (js/panel-asn.js)
 // What an ASN link or search result points at: a number ("8075", "AS8075") or, for an unannounced address block, its owner name
@@ -242,4 +289,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, LEGEND_VIEWS, legendShown });

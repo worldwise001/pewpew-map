@@ -15,7 +15,8 @@ function hoistPaneHead() {
   const sub = first.nextElementSibling && first.nextElementSibling.classList.contains('sub') ? first.nextElementSibling : null;
   const tags = [...first.querySelectorAll('.tag')], copy = first.cloneNode(true);
   copy.querySelectorAll('.tag').forEach((t) => t.remove());
-  setPaneHead({ title: copy.textContent, tags: tags.map((t) => t.textContent), sub: sub ? sub.textContent : '' });
+  const linked = (el) => (el && el.querySelector('.place-link') ? el.innerHTML.trim() : '');   // a place named in the heading stays a link
+  setPaneHead({ title: copy.textContent, titleHtml: linked(copy), tags: tags.map((t) => t.textContent), sub: sub ? sub.textContent : '', subHtml: linked(sub) });
   first.remove(); if (sub) sub.remove();
   paneHeadWatch.takeRecords();   // the removals above are not a new pane: do not look at them
 }

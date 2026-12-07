@@ -1,0 +1,88 @@
+'use strict';
+// Place links and what belongs to a place (run with: node --test tests/js). Fixtures use documentation IP ranges only.
+const test = require('node:test');
+const assert = require('node:assert/strict');
+const { placeLinkHtml, atPlace, placeMembers, placeRoutes, hopWhereHtml, endText, panelHtml, paneHeaderHtml, nodeSummary } = require('../../pewpew/static/lib.js');
+const esc = (x) => String(x == null ? '' : x).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/"/g, '&quot;');
+const TORONTO = [-79.38, 43.65], OTTAWA = [-75.7, 45.42], LONDON = [-0.13, 51.51], LONDON_ON = [-81.25, 42.98];
+
+test('placeLinkHtml: a city with a position is a link; its text can differ', () => {
+  const h = placeLinkHtml('Toronto', 'CA', TORONTO, esc);
+  assert.match(h, /^<span class="place-link" data-place="Toronto" data-cc="CA" data-at="-79\.38,43\.65" title="show Toronto, CA on the map">Toronto, CA<\/span>$/);
+  assert.match(placeLinkHtml('Toronto', 'CA', TORONTO, esc, 'Toronto'), />Toronto<\/span>$/);
+});
+
+test('placeLinkHtml: no city or no position stays plain text', () => {
+  assert.equal(placeLinkHtml('', 'CA', TORONTO, esc), 'CA');                       // country only
+  assert.equal(placeLinkHtml('Toronto', 'CA', null, esc), 'Toronto, CA');
+  assert.equal(placeLinkHtml('Toronto', 'CA', [null, null], esc), 'Toronto, CA');
+  assert.equal(placeLinkHtml('Toronto', 'CA', [0, 0], esc), 'Toronto, CA');        // what a missing coordinate becomes
+  assert.equal(placeLinkHtml('', '', null, esc, 'no single place'), 'no single place');
+  assert.equal(placeLinkHtml(undefined, undefined, undefined, esc), '');
+});
+
+test('placeLinkHtml: every value is escaped', () => {
+  const h = placeLinkHtml('<b>"x', '"c', TORONTO, esc, '<i>');
+  assert.doesNotMatch(h, /<b>|<i>/);
+  assert.match(h, /data-place="&lt;b>&quot;x" data-cc="&quot;c"/);
+  assert.equal(placeLinkHtml('', '', null, esc, '<i>'), '&lt;i>');
+});
+
+test('atPlace: same name and country, accents aside; two cities of one name stay apart', () => {
+  assert.ok(atPlace({ city: 'Montréal', cc: 'CA' }, { city: 'montreal', cc: 'ca' }));
+  assert.ok(atPlace({ city: 'São Paulo/SP', cc: 'BR' }, { city: 'São Paulo', cc: 'BR' }));   // an exchange's city carries its state
+  assert.ok(atPlace({ city: 'London', cc: 'GB', ll: LONDON }, { city: 'London', ll: LONDON }));
+  assert.ok(!atPlace({ city: 'London', cc: 'GB', ll: LONDON }, { city: 'London', cc: 'CA', ll: LONDON_ON }));
+  assert.ok(!atPlace({ city: 'London', ll: LONDON }, { city: 'London', ll: LONDON_ON }));
+  assert.ok(!atPlace({ city: 'Toronto', ll: TORONTO }, { city: 'Ottawa', ll: TORONTO }));
+  assert.ok(atPlace({ city: 'Toronto', ll: TORONTO }, { ll: [-79.4, 43.7] }));     // no name: by position
+  assert.ok(!atPlace({ city: 'Toronto', ll: TORONTO }, { ll: OTTAWA }));
+});
+
+test('placeMembers: placed remote hosts, busiest first, and routers; not the LAN, unknown places or the destination hop', () => {
+  const host = (ip, over) => [ip, { ip, ll: TORONTO, geo: { city: 'Toronto', cc: 'CA' }, act: 0, ...over }];
+  const hosts = new Map([host('192.0.2.1'), host('192.0.2.2', { act: 3 }), host('192.0.2.3', { unknown: true }), host('192.0.2.4', { local: true }),
+    host('192.0.2.5', { geo: { city: 'Ottawa' }, ll: OTTAWA }), host('192.0.2.6', { pop: { city: 'Toronto' }, geo: {} })]);
+  const hopDots = new Map([['t', { ll: TORONTO, routers: new Map([['198.51.100.2', { ip: '198.51.100.2', city: 'Toronto', cc: 'CA', ttl: 4 }],
+    ['198.51.100.1', { ip: '198.51.100.1', city: 'Toronto', cc: 'CA', ttl: 2 }], ['192.0.2.1', { ip: '192.0.2.1', city: 'Toronto', dest: true }]]) }],
+  ['o', { ll: OTTAWA, routers: new Map([['203.0.113.1', { ip: '203.0.113.1', city: 'Ottawa' }]]) }]]);
+  const m = placeMembers({ city: 'Toronto', cc: 'CA', ll: TORONTO }, hosts, hopDots, (h) => !h.local);
+  assert.deepEqual(m.hosts.map((h) => h.ip), ['192.0.2.2', '192.0.2.1', '192.0.2.6']);
+  assert.deepEqual(m.routers.map((r) => r.ip), ['198.51.100.1', '198.51.100.2']);
+});
+
+test('placeRoutes: routes with a hop there, newest first, and how many of the hops are GeoIP guesses', () => {
+  const hop = (ip, city, over) => ({ ip, city, cc: 'CA', ...over });
+  const routes = new Map([
+    ['192.0.2.1', { at: 1, path: [OTTAWA, TORONTO], hops: [[hop('198.51.100.1', 'Ottawa')], [hop('198.51.100.2', 'Toronto', { geo_conf: 'low' })]] }],
+    ['192.0.2.2', { at: 2, path: [TORONTO], hops: [[hop('198.51.100.2', 'Toronto', { geo_conf: 'low' }), hop('198.51.100.3', 'Toronto')]] }],
+    ['192.0.2.3', { at: 3, path: [OTTAWA], hops: [[hop('198.51.100.1', 'Ottawa')]] }]]);
+  assert.deepEqual(placeRoutes({ city: 'Toronto', cc: 'CA', ll: TORONTO }, routes), { dests: ['192.0.2.2', '192.0.2.1'], hops: 2, guesses: 1 });
+  assert.deepEqual(placeRoutes({ city: 'Paris' }, routes), { dests: [], hops: 0, guesses: 0 });
+});
+
+test('hopWhereHtml: the city is the link, "probably ... area" stays outside it', () => {
+  const geo = { city: 'Toronto', cc: 'CA', lat: 43.65, lon: -79.38 };
+  assert.match(hopWhereHtml({ geo }, esc), />Toronto, CA<\/span>$/);
+  assert.match(hopWhereHtml({ geo, place: { value: { probable: true } } }, esc), /^probably <span class="place-link"[^>]*>Toronto<\/span> area$/);
+  assert.equal(hopWhereHtml({ geo: { cc: 'CA' } }, esc), 'CA');
+  assert.equal(hopWhereHtml({}, esc), '');
+});
+
+test('endText: the text form is unchanged, and a pane can link its city', () => {
+  const x = { asn: 64501, as_name: 'Transit <Alpha>', ip: '192.0.2.7', city: 'Toronto', cc: 'CA', ttl: 6 };
+  assert.equal(endText(x), 'Transit <Alpha> (AS64501) · 192.0.2.7 · Toronto, hop 6');
+  const h = endText(x, esc, (e) => placeLinkHtml(e.city, e.cc, TORONTO, esc, e.city));
+  assert.match(h, /^Transit &lt;Alpha> \(AS64501\) · 192\.0\.2\.7 · <span class="place-link"[^>]*>Toronto<\/span>, hop 6$/);
+});
+
+test('headings and summary rows take the linked form in place of the text', () => {
+  const link = placeLinkHtml('Toronto', 'CA', TORONTO, esc);
+  const html = panelHtml({ title: 'Toronto, CA', titleHtml: link, sub: 'x', subHtml: link, sections: [{ h: 'Beyond Toronto', hHtml: 'Beyond ' + link }] }, esc);
+  assert.equal(html.split('class="place-link"').length - 1, 3);
+  const head = paneHeaderHtml({ title: 'Toronto, CA', titleHtml: link, sub: 'Toronto, CA', subHtml: link }, esc);
+  assert.match(head, /<h2 class="pt" title="Toronto, CA · Toronto, CA"><span class="place-link"/);
+  assert.match(head, /<span class="sub" title="Toronto, CA"><span class="place-link"/);
+  const rows = nodeSummary({ ip: '192.0.2.1', remote: true, where: 'Toronto, CA', whereHtml: link, how: [], paths: 0, rtts: [] }, esc);
+  assert.ok(rows.find((r) => r[0] === 'location')[1].startsWith('<span class="place-link"'));
+});

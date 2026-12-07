@@ -19,6 +19,10 @@ function renderHost(d, sel) {
     : hh?.locBy === 'traceroute' ? 'last traceroute hop'
     : hh?.unplaced ? (g.country || g.cc ? `${g.country || g.cc} (country only)` : '')
     : geoTxt;
+  // the same text with its city as a link; country-only, anycast and edge places have none and stay plain
+  const whereHtml = d.node_only && rtr ? (rtr.city ? placeLink(rtr.city, rtr.cc, rtr.ll) : '')
+    : hh?.pop ? `${placeLink(hh.pop.city, '', hh.ll, hh.pop.city)} (${esc(hh.pop.code)})`
+    : loc && loc === geoTxt && g.city ? placeLink(g.city, g.cc, [g.lon, g.lat], geoTxt) : '';
   // how it was placed: pewpath's sentences, the same ones the map tooltip shows
   const nodeLocBy = d.node_only ? (rtr?.how || []).join(' · ') : '';   // a router: how its traceroute hop was placed
   const toHost = hh?.locBy === 'traceroute' && rt ? `${lastHop && lastHop.ix ? ` · ${lastHop.ix}` : ''}${rt.tail ? ` · ${rt.tail} hop${rt.tail > 1 ? 's' : ''} short` : ''}` : '';
@@ -32,7 +36,7 @@ function renderHost(d, sel) {
   const [prov, provHow, provKey] = providerOf(d, rtr?.ix);
   const roles = nodeRoles({ local: isRemote(d) ? '' : d.kind, traffic: !d.node_only || !!rtr?.dest, router: !!rtr && !rtr.dest, paths: others.size,
     ix: (ex && !Array.isArray(ex) && ex.name) || rtr?.ix || '', pop: !!hh?.pop, anycast: !!(g.anycast || hh?.anycast), edge: hh?.locBy === 'edge' });
-  const summary = nodeSummary({ ip: d.ip, remote: isRemote(d), where: loc, how: (nodeLocBy || placedBy || '').split(' · ').filter(Boolean),
+  const summary = nodeSummary({ ip: d.ip, remote: isRemote(d), where: loc, whereHtml, how: (nodeLocBy || placedBy || '').split(' · ').filter(Boolean),
     paths: others.size, bytes: thruBytes ? fmtB(thruBytes) : null,
     rtts: rttsThrough(d.ip), pingMs: hh?.pingMs, provider: prov, providerHow: provHow, providerKey: provKey }, esc);
   const trafficHtml = d.node_only ? '' : `

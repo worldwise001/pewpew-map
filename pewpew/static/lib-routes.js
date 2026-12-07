@@ -325,12 +325,13 @@ function commonEnd(map) {
   return { top: all.length ? all[0].x : null, n: all.length ? all[0].n : 0, others: Math.max(0, all.length - 1) };
 }
 // One end hop as text: "Transit Alpha (AS64501) · 192.0.2.7 · Metro, hop 6 (via 2 unanswered hops)", 'Home', or 'destination'.
-function endText(x) {
+// `fmt` and `place` let a pane render it as HTML: fmt escapes the plain parts, place(x) renders the city (as a link).
+function endText(x, fmt = String, place = (e) => fmt(e.city || '')) {
   if (!x) return '';
   if (x.home) return 'Home' + (x.upTo ? ` (hop${x.upTo === 1 ? '' : 's 1\u2013'}${x.upTo === 1 ? ' 1' : x.upTo} private or unplaced)` : '');
   if (x.dest) return 'destination';
   const net = x.asn ? `${String(x.as_name || '').split(' - ').pop().replace(/,.*$/, '') || 'AS' + x.asn} (AS${x.asn})` : '';
-  return [net, x.ip, x.city, ].filter(Boolean).join(' · ') + (x.ttl != null ? `, hop ${x.ttl}` : '') + (x.via ? ` (via ${x.via} unanswered hop${x.via === 1 ? '' : 's'})` : '');
+  return [fmt(net), fmt(x.ip || ''), place(x)].filter(Boolean).join(' · ') + (x.ttl != null ? `, hop ${x.ttl}` : '') + (x.via ? ` (via ${x.via} unanswered hop${x.via === 1 ? '' : 's'})` : '');
 }
 function stretchFacts(stretch, group, routes, km) {
   if (!stretch || !stretch.length) return null;

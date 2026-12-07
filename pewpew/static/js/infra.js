@@ -238,7 +238,7 @@ function showInfraItem(hit) {
   $('#panel').hidden = false;
   const what = hit.type === 'ix' ? 'exchange' : 'facility';
   $('#panel-body').innerHTML = panelHtml({
-    title: x.name, tag: hit.type === 'ix' ? 'IXP' : 'facility', sub: [x.city, x.cc].filter(Boolean).join(', '), at: [x.lon, x.lat],
+    title: x.name, tag: hit.type === 'ix' ? 'IXP' : 'facility', sub: [x.city, x.cc].filter(Boolean).join(', '), subHtml: placeLink(x.city, x.cc, [x.lon, x.lat]), at: [x.lon, x.lat],
     sections: [
       { kv: [[hit.type === 'ix' ? 'members' : 'networks', x.nets.toLocaleString()], x.ixs ? ['exchanges here', String(x.ixs)] : null,
         ['source', `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a>`]].filter(Boolean) },
@@ -264,7 +264,7 @@ function showLanding(hit) {
     cells: [`${esc(c.name)}<div class="note">${esc(cableFacts(c))}</div>`, `<a href="${esc(cableUrl(c.id))}" target="_blank" rel="noopener noreferrer">↗</a>`] }));
   const ixRows = ixs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-ix="${i}"`, cells: [esc(S.infra.ixps[i].name), `${Math.round(km)} km`] }));
   const facRows = facs.map(({ i, km }) => ({ cls: 'go', attrs: ` data-fac="${i}"`,
-    cells: [`${esc(S.infra.facilities[i].name)}<div class="note">${esc(S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div>`, `${Math.round(km)} km`] }));
+    cells: [`${esc(S.infra.facilities[i].name)}<div class="note">${placeLink(S.infra.facilities[i].city, S.infra.facilities[i].cc, [S.infra.facilities[i].lon, S.infra.facilities[i].lat], S.infra.facilities[i].city || '')} · ${S.infra.facilities[i].nets.toLocaleString()} networks</div>`, `${Math.round(km)} km`] }));
   $('#panel-body').innerHTML = panelHtml({
     title: l.name, tag: 'cable landing', at: [l.lon, l.lat],
     sections: [

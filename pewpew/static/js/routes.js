@@ -73,15 +73,17 @@ function showBackbone(key) {
   const routerRows = (m) => [...m.values()].sort((a, b) => b.n - a.n).map(({ hop, n }) => ({
     cls: 'go', attrs: ` data-node="${esc(hop.ip)}" title="click for the traffic through this router"`,
     cells: [`${esc(hop.name || hop.ip)}${hop.name ? `<div class="ip">${esc(hop.ip)}</div>` : ''}`, netLink(hop.asn, hop.as_name), String(n)] }));
-  const peerSection = (title, side) => {
+  const placeHtml = (ll) => { const d = spot(ll); return d ? hopDotLink(d) : esc(placeName(ll)); };
+  const peerSection = (title, side, end) => {
+    const hHtml = `Beyond ${placeHtml(end)}`;
     const nets = peerNetworks(side);
-    return nets.length ? { h: title, table: { head: ['network', 'router', 'routes'], rows: nets.flatMap((p) => p.routers.slice(0, 4).map((r, i) => ({
+    return nets.length ? { h: title, hHtml, table: { head: ['network', 'router', 'routes'], rows: nets.flatMap((p) => p.routers.slice(0, 4).map((r, i) => ({
       cls: 'go', attrs: ` data-node="${esc(r.hop.ip)}"`,
       cells: [i ? '' : netLink(p.asn, p.as_name) + (p.asn === e.asn ? ' <span class="note">same network</span>' : ''), `${esc(r.hop.name || r.hop.ip)}${r.hop.name ? `<div class="ip">${esc(r.hop.ip)}</div>` : ''}`, String(r.n)] }))).slice(0, 24) } }
-      : { h: title, note: 'none seen: the edge is at the start or end of every route that uses it' };
+      : { h: title, hHtml, note: 'none seen: the edge is at the start or end of every route that uses it' };
   };
   const dests = [...e.dests];
-  const peers = [peerSection(`Beyond ${placeName(e.a)}`, e.sideA), peerSection(`Beyond ${placeName(e.b)}`, e.sideB)];
+  const peers = [peerSection(`Beyond ${placeName(e.a)}`, e.sideA, e.a), peerSection(`Beyond ${placeName(e.b)}`, e.sideB, e.b)];
   $('#panel').hidden = false;
   $('#panel-body').innerHTML = panelHtml({
     title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${Math.round(e.km).toLocaleString('en-US')} km`,
@@ -89,7 +91,7 @@ function showBackbone(key) {
     sections: [
       { h: 'Endpoints', table: { rows: [e.a, e.b].map((ll, i) => ({
         cls: 'go', attrs: ` data-ll="${ll[0]},${ll[1]}" title="click to fly there and open this location"`,
-        cells: [`<b>${esc(placeName(ll))}</b><div class="ip">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</div>`,
+        cells: [`<b>${placeHtml(ll)}</b><div class="ip">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</div>`,
           [...(i ? e.hb : e.ha).values()].slice(0, 3).map((x) => esc(x.hop.name || x.hop.ip)).join('<br>')] })) } },
       { h: `Routes (${e.n})`, chips: dests.slice(0, 40).map((ip) => ({ text: S.hosts.has(ip) ? label(S.hosts.get(ip)) : ip, attrs: ` data-node="${esc(ip)}"` })) },
       { html: `<details class="more" data-sect="route-more"${sectionOpen(sectMemory, 'route-more') ? ' open' : ''}><summary>Routers & peers</summary>
@@ -108,6 +110,7 @@ function showTrunks() {
   panelView(() => showTrunks());
   S.sel = { type: 'trunks' };
   const placeName = (ll) => { const d = S.hopDots.get(ll[0].toFixed(1) + ',' + ll[1].toFixed(1)); return d ? hopDotLabel(d) : `${ll[1].toFixed(1)}, ${ll[0].toFixed(1)}`; };
+  const placeHtml = (ll) => { const d = S.hopDots.get(ll[0].toFixed(1) + ',' + ll[1].toFixed(1)); return d ? hopDotLink(d) : esc(placeName(ll)); };
   S.bbEdges = backboneEdges(S.routes, kmBetween);   // fresh, and present even when no layer is on (showBackbone reads it)
   const all = trunkEdges(S.bbEdges, S.trunkAll ? 2 : TRUNK_MIN);
   const hopRange = (t) => t.ttlMin == null ? '' : t.ttlMin === t.ttlMax ? `${t.ttlMed}` : `${t.ttlMed} (${t.ttlMin}–${t.ttlMax})`;
@@ -120,7 +123,7 @@ function showTrunks() {
       all.length ? { table: { head: ['network', 'from → to', 'km', 'paths', 'hop'], rows: all.slice(0, 100).map((t) => ({
         cls: 'go', attrs: ` data-trunk="${esc(t.top)}" data-mid="${t.mid[0]},${t.mid[1]}" title="click to fly there and open this route"`,
         cells: [t.nets.slice(0, 2).map((n) => netLink(n.asn, n.as_name)).join('<br>') + (t.nets.length > 2 ? `<div class="ip">+${t.nets.length - 2} more</div>` : ''),
-          `${esc(placeName(t.a))} → ${esc(placeName(t.b))}`, Math.round(t.km).toLocaleString('en-US'), `${t.paths}<div class="ip">${t.dnets} networks</div>`, esc(hopRange(t))] })) } }
+          `${placeHtml(t.a)} → ${placeHtml(t.b)}`, Math.round(t.km).toLocaleString('en-US'), `${t.paths}<div class="ip">${t.dnets} networks</div>`, esc(hopRange(t))] })) } }
         : { note: 'None yet: needs saved traceroutes sharing a middle section. "show all edges" lowers the threshold to 2 networks.' },
       all.length > 100 ? { note: `Showing the busiest 100 of ${all.length}.` } : null,
       { note: 'Inferred from traceroutes, not cable. hop: median TTL where the pair was crossed (range in brackets). Paths: saved routes, each counted once.' }] }, esc);
@@ -143,7 +146,7 @@ function showBundles() {
       bundles.length ? { table: { head: ['network', 'city', 'routers', 'hop', 'rtt', 'paths'], rows: bundles.slice(0, 150).map((b) => {
         const d = dotFor(b);
         return { cls: 'go', attrs: d ? ` data-bundle="${esc(d.key)}" title="click to fly there and open the routers"` : '',
-          cells: [netLink(b.asn, b.as_name) + (b.isp ? '<div class="ip">your ISP</div>' : ''), esc(b.city ? `${b.city}${b.cc ? ', ' + b.cc : ''}` : 'unplaced'),
+          cells: [netLink(b.asn, b.as_name) + (b.isp ? '<div class="ip">your ISP</div>' : ''), b.city ? placeLink(b.city, b.cc, d?.ll) : 'unplaced',
             b.routers.size, esc(rng(b.ttlMin, b.ttlMax)), esc(rng(b.rttMin, b.rttMax, (x) => x.toFixed(1) + ' ms')), b.dests.size] };
       }) } } : { note: 'None yet: needs saved traceroutes.' },
       bundles.length > 150 ? { note: `Showing the first 150 of ${bundles.length}.` } : null,

@@ -21,7 +21,8 @@ function askPlaces(parsed) {
 }
 function pickPlace(p) {
   searchBox.list.hidden = true; searchBox.input.blur();
-  openRoutes('place:' + p.city + ':' + p.cc, p.dests, `Routes through ${p.city}${p.cc ? ', ' + p.cc : ''} (${p.hops} hop${p.hops === 1 ? '' : 's'}${p.probable ? ', ' + p.probable + ' probable' : ''})`);
+  const count = ` (${p.hops} hop${p.hops === 1 ? '' : 's'}${p.probable ? ', ' + p.probable + ' probable' : ''})`;
+  openRoutes('place:' + p.city + ':' + p.cc, p.dests, `Routes through ${p.city}${p.cc ? ', ' + p.cc : ''}${count}`, undefined, `Routes through ${placeLink(p.city, p.cc)}${esc(count)}`);
 }
 
 function buildSearchEntries() {
