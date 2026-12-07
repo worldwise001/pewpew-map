@@ -317,166 +317,28 @@ class Handler(BaseHTTPRequestHandler):
             body = None
         if not isinstance(body, dict):
             return self._json({"error": "send a small JSON object"}, 400)
-        lk = self.lookups
-        if u.path == "/api/trace":   # the Trace tool: {target} starts one, {cancel: ip} stops one
-            if body.get("cancel"):
-                return self._json({"ok": lk.cancel_custom(str(body["cancel"]))})
-            res, code = customtrace.start(lk, self.trace_gate, body, resolver=getattr(lk, "resolver", None) or customtrace.resolve)
-            return self._json(res, code)
+        name = self.POST.get(u.path)
+        if name:
+            return getattr(self, name)(body)
         self._json({"error": "not found"}, 404)
+
+    def post_trace(self, body):   # the Trace tool: {target} starts one, {cancel: ip} stops one
+        lk = self.lookups
+        if body.get("cancel"):
+            return self._json({"ok": lk.cancel_custom(str(body["cancel"]))})
+        res, code = customtrace.start(lk, self.trace_gate, body, resolver=getattr(lk, "resolver", None) or customtrace.resolve)
+        return self._json(res, code)
+
+    POST = {"/api/trace": "post_trace"}
 
     def _do_get(self):
         if not self._host_ok() or not self._authorized():
             return
         u = urlparse(self.path)
         q = {k: v[0] for k, v in parse_qs(u.query).items()}
-        st, lk = self.state, self.lookups
-        if u.path == "/events":
-            return self._sse()
-        if u.path == "/api/search/places":   # hops by where the rules put them, for the search box (read-only, capped)
-            vias = [v for v in q.get("via", "").split(",") if v][:8]
-            return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
-        if u.path == "/api/health":
-            with st.lock:
-                rows = [(ip, h.pkts, collections.Counter(h.errs)) for ip, h in st.hosts.items() if h.kind == "remote" and h.errs]
-                body = health_mod.payload(st.health, rows)
-            return self._json(body)
-        if u.path == "/api/snapshot":
-            return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
-                               "autotrace": self.tracer.status() if self.tracer else None})
-        if u.path == "/api/about":   # versions, data sources and flags for the About page: no addresses, tokens, paths or places
-            return self._json(self.about.payload(self.ipinfo.status() if self.ipinfo else None) if self.about else {})
-        if u.path == "/api/info":   # light status poll (the UI's trace-queue button): no host list
-            return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
-                               "autotrace": self.tracer.status() if self.tracer else None,
-                               "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
-                               "sanity": self.sanity.status() if self.sanity else None,
-                               "placement": self.replacer.status() if self.replacer else None,
-                               "ipinfo": self.ipinfo.status() if self.ipinfo else None,
-                               "sources": self.refresher.status() if self.refresher else []})
-        if u.path == "/api/through":   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
-            ips = [x for x in q.get("ips", "").split(",") if x][:200]
-            return self._json(st.host_traffic(ips))
-        if u.path == "/api/host":
-            d = st.host_detail(q.get("ip", "")) or node_detail(lk, q.get("ip", ""))
-            if d:
-                d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
-                d["badges"] = badges.from_facts(d["probable"])
-                if d.get("kind") == "self" and self.pops:
-                    d["wan_ip"] = self.pops.wan_ip()   # the address the internet sees for this network (NAT), from a CDN trace
-                ex = ((d["probable"] or {}).get("exchange") or {}).get("value")
-                if isinstance(ex, dict) and ex.get("member_asn"):   # the network PeeringDB lists for this exchange port
-                    ex["member_name"] = lk.as_names.get(ex["member_asn"], "")
-                hit = lk.shodan_peek(d["ip"], shodan.TTL) if d.get("kind") == "remote" else None   # cache only, no request
-                if hit and hit.get("found"):
-                    d["shodan"] = shodan.enrich(hit, d["ip"])
-                    d["badges"] += shodan.badges(hit, d["ip"])
-            return self._json(d or {"error": "unknown host"}, 200 if d else 404)
-        if u.path == "/api/flow":
-            d = st.flow_detail(q.get("a", ""), q.get("b", ""))
-            return self._json(d or {"error": "unknown flow"}, 200 if d else 404)
-        if u.path == "/api/autotrace":   # how often a path with live traffic is traced again (the settings panel)
-            if not self.tracer:
-                return self._json({"error": "auto-trace is off"}, 400)
-            if "active_refresh_min" in q or "refresh_min" in q:
-                if not self._action_ok():
-                    return
-                try:
-                    if "active_refresh_min" in q:
-                        self.tracer.set_active_refresh(int(q["active_refresh_min"]))
-                    if "refresh_min" in q:
-                        self.tracer.set_refresh(int(q["refresh_min"]))
-                except ValueError:
-                    return self._json({"error": "the intervals are whole numbers of minutes"}, 400)
-            return self._json(self.tracer.status())
-        if u.path == "/api/trace/custom":   # a Trace tool run (live or just finished), in memory only
-            ip = q.get("ip", "")
-            if valid_ip(ip) is None:
-                return self._json({"error": "bad ip"}, 400)
-            return self._json(probable.annotate_trace(lk.custom_trace(ip, lk.origin_from(q)), self.refresher, st.hints))
-        if u.path == "/api/trace":
-            if q.get("start") and not self._action_ok():
-                return
-            ip = q.get("ip", "")
-            if q.get("start"):
-                res = lk.start_trace(ip)
-                if res.get("error"):
-                    return self._json(res, 400)
-            return self._json(probable.annotate_trace(lk.trace(ip, lk.origin_from(q)), self.refresher, st.hints))
-        if u.path == "/api/ping":
-            if not self._action_ok():
-                return
-            ip = q.get("ip", "")
-            with st.lock:
-                seen = ip in st.hosts
-            return self._json(lk.ping(ip) if seen else {"error": "unknown host"}, 200 if seen else 404)
-        if u.path == "/api/topology":
-            topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
-            return self._json({k: v for k, v in topo.items() if k != "names"})
-        if u.path == "/api/runs":   # the stored runs of one route (newest first, at most 10, a few fields per hop), read-only
-            ip = q.get("ip", "")
-            if valid_ip(ip) is None:
-                return self._json({"error": "bad ip"}, 400)
-            return self._json({"ip": ip, "runs": lk.trace_runs(ip)})
-        if u.path == "/api/routes":
-            return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
-        if u.path == "/api/suggestions":   # unidentified networks and names to send back by hand: read-only, see suggest.py
-            own = set(st.self_ips) | {st.gateway, self.pops.wan_ip() if self.pops else None}
-            return self._json(suggest.build(suggest.gather(st, lk, place_evidence), st.hints, probable.bundle(self.refresher), own))
-        if u.path == "/api/infra":
-            return self._json(infra.payload(self.refresher))
-        if u.path == "/api/providers":
-            return self._json(providers.payload(self.refresher))
-        if u.path == "/api/cities":
-            return self._json({"cities": cities_payload()})
-        if u.path == "/api/placement":   # q = JSON [[ip, rtt_ms|null, [lon, lat]|null], ...], plus the user's own home
-            return self._json(self._placement(q))
-        if u.path == "/api/pops":
-            return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
-                               "me": self.pops.whereami() if self.pops else None,
-                               "fine_asns": sorted(fine_asns(lk.hints))})
-        if u.path == "/api/ipinfo":
-            if not self._action_ok():
-                return
-            d = lk.ip_info(q.get("ip", ""))
-            if d.get("asn") or d.get("rdns"):
-                st.set_names(d["ip"], (), d.get("asn"), ptr=d.get("rdns"))
-            return self._json(d)
-        if u.path == "/api/asn":
-            if not self._action_ok():
-                return
-            try:
-                asn = int(q.get("asn", "").upper().removeprefix("AS"))
-            except ValueError:
-                return self._json({"error": "bad asn"}, 400)
-            if not 0 < asn < 2**32:   # each distinct number costs upstream requests and a cache row
-                return self._json({"error": "bad asn"}, 400)
-            return self._json(lk.asn_details(asn))
-        if u.path == "/api/shodan":
-            if not self._action_ok():
-                return
-            return self._json(lk.shodan(q.get("ip", "")))
-        if u.path == "/metrics":
-            b = st.metrics(self.info).encode()
-            self.send_response(200)
-            self.send_header("Content-Type", "text/plain; version=0.0.4")
-            self.send_header("Content-Length", str(len(b)))
-            self.end_headers()
-            self.wfile.write(b)
-            return
-        if u.path == "/api/hits":
-            try:
-                window = max(60, min(int(q.get("window", 3600)), self.info["retention"]))
-            except ValueError:
-                window = 3600
-            group = q.get("group", "host")
-            if group not in State.HIT_GROUPS:
-                group = "host"
-            direction = q.get("dir", "all")
-            if direction not in ("all", "in", "out", "scan", "lan"):
-                direction = "all"
-            resolver = lk.asn_for if group == "asn" and not lk.offline else None
-            return self._json(st.hits_report(window, group, direction, resolver))
+        name = self.GET.get(u.path)
+        if name:
+            return getattr(self, name)(q)
         path = {"/": "index.html", "": "index.html", "/hits": "hits.html"}.get(u.path, u.path.lstrip("/"))
         full = os.path.realpath(os.path.join(STATIC, path))
         if not full.startswith(os.path.realpath(STATIC) + os.sep) or not os.path.isfile(full):
@@ -494,6 +356,227 @@ class Handler(BaseHTTPRequestHandler):
         self.send_header("X-Content-Type-Options", "nosniff")
         self.end_headers()
         self.wfile.write(b)
+
+    def get_events(self, q):
+        return self._sse()
+
+    def get_search_places(self, q):   # hops by where the rules put them, for the search box (read-only, capped)
+        st = self.state
+        vias = [v for v in q.get("via", "").split(",") if v][:8]
+        return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
+
+    def get_health(self, q):
+        st = self.state
+        with st.lock:
+            rows = [(ip, h.pkts, collections.Counter(h.errs)) for ip, h in st.hosts.items() if h.kind == "remote" and h.errs]
+            body = health_mod.payload(st.health, rows)
+        return self._json(body)
+
+    def get_snapshot(self, q):
+        st, lk = self.state, self.lookups
+        return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
+                           "autotrace": self.tracer.status() if self.tracer else None})
+
+    def get_about(self, q):   # versions, data sources and flags for the About page: no addresses, tokens, paths or places
+        return self._json(self.about.payload(self.ipinfo.status() if self.ipinfo else None) if self.about else {})
+
+    def get_info(self, q):   # light status poll (the UI's trace-queue button): no host list
+        return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
+                           "autotrace": self.tracer.status() if self.tracer else None,
+                           "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
+                           "sanity": self.sanity.status() if self.sanity else None,
+                           "placement": self.replacer.status() if self.replacer else None,
+                           "ipinfo": self.ipinfo.status() if self.ipinfo else None,
+                           "sources": self.refresher.status() if self.refresher else []})
+
+    def get_through(self, q):   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
+        st = self.state
+        ips = [x for x in q.get("ips", "").split(",") if x][:200]
+        return self._json(st.host_traffic(ips))
+
+    def get_host(self, q):
+        st, lk = self.state, self.lookups
+        d = st.host_detail(q.get("ip", "")) or node_detail(lk, q.get("ip", ""))
+        if d:
+            d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
+            d["badges"] = badges.from_facts(d["probable"])
+            if d.get("kind") == "self" and self.pops:
+                d["wan_ip"] = self.pops.wan_ip()   # the address the internet sees for this network (NAT), from a CDN trace
+            ex = ((d["probable"] or {}).get("exchange") or {}).get("value")
+            if isinstance(ex, dict) and ex.get("member_asn"):   # the network PeeringDB lists for this exchange port
+                ex["member_name"] = lk.as_names.get(ex["member_asn"], "")
+            hit = lk.shodan_peek(d["ip"], shodan.TTL) if d.get("kind") == "remote" else None   # cache only, no request
+            if hit and hit.get("found"):
+                d["shodan"] = shodan.enrich(hit, d["ip"])
+                d["badges"] += shodan.badges(hit, d["ip"])
+        return self._json(d or {"error": "unknown host"}, 200 if d else 404)
+
+    def get_flow(self, q):
+        st = self.state
+        d = st.flow_detail(q.get("a", ""), q.get("b", ""))
+        return self._json(d or {"error": "unknown flow"}, 200 if d else 404)
+
+    def get_autotrace(self, q):   # how often a path with live traffic is traced again (the settings panel)
+        if not self.tracer:
+            return self._json({"error": "auto-trace is off"}, 400)
+        if "active_refresh_min" in q or "refresh_min" in q:
+            if not self._action_ok():
+                return
+            try:
+                if "active_refresh_min" in q:
+                    self.tracer.set_active_refresh(int(q["active_refresh_min"]))
+                if "refresh_min" in q:
+                    self.tracer.set_refresh(int(q["refresh_min"]))
+            except ValueError:
+                return self._json({"error": "the intervals are whole numbers of minutes"}, 400)
+        return self._json(self.tracer.status())
+
+    def get_trace_custom(self, q):   # a Trace tool run (live or just finished), in memory only
+        st, lk = self.state, self.lookups
+        ip = q.get("ip", "")
+        if valid_ip(ip) is None:
+            return self._json({"error": "bad ip"}, 400)
+        return self._json(probable.annotate_trace(lk.custom_trace(ip, lk.origin_from(q)), self.refresher, st.hints))
+
+    def get_trace(self, q):
+        st, lk = self.state, self.lookups
+        if q.get("start") and not self._action_ok():
+            return
+        ip = q.get("ip", "")
+        if q.get("start"):
+            res = lk.start_trace(ip)
+            if res.get("error"):
+                return self._json(res, 400)
+        return self._json(probable.annotate_trace(lk.trace(ip, lk.origin_from(q)), self.refresher, st.hints))
+
+    def get_ping(self, q):
+        st, lk = self.state, self.lookups
+        if not self._action_ok():
+            return
+        ip = q.get("ip", "")
+        with st.lock:
+            seen = ip in st.hosts
+        return self._json(lk.ping(ip) if seen else {"error": "unknown host"}, 200 if seen else 404)
+
+    def get_topology(self, q):
+        topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
+        return self._json({k: v for k, v in topo.items() if k != "names"})
+
+    def get_runs(self, q):   # the stored runs of one route (newest first, at most 10, a few fields per hop), read-only
+        lk = self.lookups
+        ip = q.get("ip", "")
+        if valid_ip(ip) is None:
+            return self._json({"error": "bad ip"}, 400)
+        return self._json({"ip": ip, "runs": lk.trace_runs(ip)})
+
+    def get_routes(self, q):
+        st, lk = self.state, self.lookups
+        return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
+
+    def get_suggestions(self, q):   # unidentified networks and names to send back by hand: read-only, see suggest.py
+        st, lk = self.state, self.lookups
+        own = set(st.self_ips) | {st.gateway, self.pops.wan_ip() if self.pops else None}
+        return self._json(suggest.build(suggest.gather(st, lk, place_evidence), st.hints, probable.bundle(self.refresher), own))
+
+    def get_infra(self, q):
+        return self._json(infra.payload(self.refresher))
+
+    def get_providers(self, q):
+        return self._json(providers.payload(self.refresher))
+
+    def get_cities(self, q):
+        return self._json({"cities": cities_payload()})
+
+    def get_placement(self, q):   # q = JSON [[ip, rtt_ms|null, [lon, lat]|null], ...], plus the user's own home
+        return self._json(self._placement(q))
+
+    def get_pops(self, q):
+        lk = self.lookups
+        return self._json({"pops": self.pops.get() if self.pops else {}, "asn": pops.ASN_PROVIDER,
+                           "me": self.pops.whereami() if self.pops else None,
+                           "fine_asns": sorted(fine_asns(lk.hints))})
+
+    def get_ipinfo(self, q):
+        st, lk = self.state, self.lookups
+        if not self._action_ok():
+            return
+        d = lk.ip_info(q.get("ip", ""))
+        if d.get("asn") or d.get("rdns"):
+            st.set_names(d["ip"], (), d.get("asn"), ptr=d.get("rdns"))
+        return self._json(d)
+
+    def get_asn(self, q):
+        lk = self.lookups
+        if not self._action_ok():
+            return
+        try:
+            asn = int(q.get("asn", "").upper().removeprefix("AS"))
+        except ValueError:
+            return self._json({"error": "bad asn"}, 400)
+        if not 0 < asn < 2**32:   # each distinct number costs upstream requests and a cache row
+            return self._json({"error": "bad asn"}, 400)
+        return self._json(lk.asn_details(asn))
+
+    def get_shodan(self, q):
+        lk = self.lookups
+        if not self._action_ok():
+            return
+        return self._json(lk.shodan(q.get("ip", "")))
+
+    def get_metrics(self, q):
+        st = self.state
+        b = st.metrics(self.info).encode()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/plain; version=0.0.4")
+        self.send_header("Content-Length", str(len(b)))
+        self.end_headers()
+        self.wfile.write(b)
+        return
+
+    def get_hits(self, q):
+        st, lk = self.state, self.lookups
+        try:
+            window = max(60, min(int(q.get("window", 3600)), self.info["retention"]))
+        except ValueError:
+            window = 3600
+        group = q.get("group", "host")
+        if group not in State.HIT_GROUPS:
+            group = "host"
+        direction = q.get("dir", "all")
+        if direction not in ("all", "in", "out", "scan", "lan"):
+            direction = "all"
+        resolver = lk.asn_for if group == "asn" and not lk.offline else None
+        return self._json(st.hits_report(window, group, direction, resolver))
+
+    GET = {
+        "/events": "get_events",
+        "/api/search/places": "get_search_places",
+        "/api/health": "get_health",
+        "/api/snapshot": "get_snapshot",
+        "/api/about": "get_about",
+        "/api/info": "get_info",
+        "/api/through": "get_through",
+        "/api/host": "get_host",
+        "/api/flow": "get_flow",
+        "/api/autotrace": "get_autotrace",
+        "/api/trace/custom": "get_trace_custom",
+        "/api/trace": "get_trace",
+        "/api/ping": "get_ping",
+        "/api/topology": "get_topology",
+        "/api/runs": "get_runs",
+        "/api/routes": "get_routes",
+        "/api/suggestions": "get_suggestions",
+        "/api/infra": "get_infra",
+        "/api/providers": "get_providers",
+        "/api/cities": "get_cities",
+        "/api/placement": "get_placement",
+        "/api/pops": "get_pops",
+        "/api/ipinfo": "get_ipinfo",
+        "/api/asn": "get_asn",
+        "/api/shodan": "get_shodan",
+        "/metrics": "get_metrics",
+        "/api/hits": "get_hits",
+    }
 
     def _sse(self):
         self.send_response(200)
