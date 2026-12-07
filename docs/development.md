@@ -44,7 +44,7 @@ Frontend logic that can be pure lives in `pewpew/static/lib.js`: marker scale, d
 
 ## Debugging packets in the browser
 
-`pewDebug` in the browser console shows counts of what happened to each event: events received, packets drawn, and each reason one was dropped. `pewDebug.reset()` clears them.
+`pewDebug` in the browser console shows counts of what happened to each event: events received, packets drawn, and each reason one was dropped. `pewDebug.reset()` clears them. For example, `rejected endpoint` counts packets refused for a bad end point, and `drop:fade would end over water` counts packets that would have faded out over open water.
 
 ## CI
 
