@@ -22,6 +22,7 @@ function showHop(key) {
           r.rtt != null ? esc(r.rtt.toFixed(2)) + ' ms' : ''] })) } },
       { note: 'Click a router for the traffic through it, or a network for its details.' },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
+      ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc) })),   // one line per source the routers here were placed by
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
       { h: `Routes through here (${routeRows([...d.dests], S.routes, S.hosts).length})`, html: routeChooserHtml([...d.dests]) }] }, esc);
 }

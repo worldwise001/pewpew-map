@@ -51,7 +51,7 @@ function renderHost(d, sel) {
     title, tag: roles,   // destination, hop, anycast...: badges by the name
     at: d.node_only ? rtr?.ll || null : isRemote(d) && isPlaced(hl) && !hl.unplaced ? hl.ll : null,
     badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges(d.protos, esc) + (d.apps?.length ? `<div class="bdgs">${appChips(d.apps, esc)}</div>` : '')),
-    sections: [{ kv: summary }, { html: `
+    sections: [{ kv: summary }, ...(isRemote(d) ? [{ html: geoSourceHtml(d, kmBetween, esc) }] : []), { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     ${d.label || d.names.length || d.mac || !d.node_only ? '<h3>Identity</h3>' : ''}<dl class="kv">
       ${d.label ? `<dt>label</dt><dd>${esc(d.label)}</dd>` : ''}
