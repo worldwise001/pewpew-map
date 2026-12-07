@@ -965,7 +965,7 @@ test('ispRouterGraph (layers): steps of 2..cap routers expand into one node per 
   assert.ok(c.nodes.some((n) => n.id === 'r:L2' && n.n === 2));
 });
 
-test('ispLayers: rows stacked upward by step and centred on the trunk, routers ordered under their predecessors, clouds on the top row, stable under insertion', () => {
+test('ispLayers: rows stacked upward by step on the trunk column, clouds on the top row, stable under insertion', () => {
   const nd = (id, layer, kind = 'router') => ({ id, kind, layer, dests: new Set(['d']), ttls: [] });
   const L = (a, b) => ({ a, b, dests: new Set(['d']) });
   const mk = (extra = []) => ({ nodes: [nd('wan', 0, 'wan'), nd('r:a', 1), nd('r:b', 2), nd('r:c', 2), nd('r:d', 3), nd('m:L3', 3, 'more'), nd('x:A', 4, 'exit'), nd('x:B', 4, 'exit'), ...extra],
@@ -974,10 +974,10 @@ test('ispLayers: rows stacked upward by step and centred on the trunk, routers o
   assert.deepEqual([sp.get('wan').x, sp.get('wan').y], [400, 600]);
   assert.equal(sp.get('r:a').x, 400);   // a one-router row sits on the trunk
   assert.ok(sp.get('r:a').y < 600 && sp.get('r:b').y < sp.get('r:a').y && sp.get('r:d').y < sp.get('r:b').y && sp.get('r:b').y === sp.get('r:c').y);
-  assert.ok(sp.get('r:b').x < 400 && sp.get('r:c').x > 400 && Math.abs(sp.get('r:b').x + sp.get('r:c').x - 800) < 1e-9);   // two routers, centred
+  assert.ok(sp.get('r:b').x === 400 && sp.get('r:c').x > 400 && sp.get('r:c').x - 400 <= 96);   // two equal routers: one on the centre line, the other a slot beside it
   assert.ok(sp.get('r:d').x < sp.get('m:L3').x);   // the "more" node is last
   assert.ok(sp.get('x:A').y < sp.get('r:d').y && sp.get('x:A').y === sp.get('x:B').y);   // clouds on the top row
-  assert.ok(sp.get('x:A').x < sp.get('x:B').x);   // ordered under their parents
+  assert.ok(sp.get('x:A').x !== sp.get('x:B').x);
   // a wide row still fits the box
   const wide = { nodes: [nd('wan', 0, 'wan'), ...Array.from({ length: 9 }, (_, i) => nd('r:' + i, 1))], links: Array.from({ length: 9 }, (_, i) => L('wan', 'r:' + i)) };
   const sw = ispLayers(wide, { x: 300, y: 300 }, 300, { w: 600, top: 40, margin: 30 });
@@ -1069,4 +1069,36 @@ test('routeFog: segments bridging hops that did not reply, middle and tail, neve
   assert.deepEqual(fogRanges([H, A, B, C], f, (a, b) => Math.abs(a[0] - b[0])).map((r) => r.map((x) => +x.toFixed(3))), [[0.667, 1]]);
   assert.deepEqual(fogRanges([H, A, B], new Map([[2, { frac: 0.5 }]]), (a, b) => Math.abs(a[0] - b[0])).map((r) => r.map((x) => +x.toFixed(3))), [[0.5, 0.75]]);   // half of the last segment only
   assert.deepEqual(fogRanges([H, A], new Map(), () => 1), []);
+});
+
+test('ispLayers: balanced and symmetric: heavy nodes in the middle, rows centred over WAN, a lopsided graph does not drift, a deep one stays inside the box', () => {
+  const nd = (id, layer, kind, pk, ttl = 5) => ({ id, kind, layer, pk, dests: new Set(['d']), ttls: [ttl] });
+  const L = (a, b) => ({ a, b, dests: new Set(['d']) });
+  // lopsided: one huge layer of 12 routers, several tiny clouds, one heavy cloud
+  const routers = Array.from({ length: 12 }, (_, i) => nd('r:' + String(i).padStart(2, '0'), 1, 'router', i === 7 ? 5000 : 10));
+  const clouds = [nd('x:big', 2, 'exit', 9000), nd('x:t1', 2, 'exit', 1), nd('x:t2', 2, 'exit', 1), nd('x:t3', 2, 'exit', 1), nd('x:t4', 2, 'exit', 1)];
+  const g = { nodes: [nd('wan', 0, 'wan', 0), ...routers, ...clouds], links: [...routers.map((r) => L('wan', r.id)), ...clouds.map((c) => L('r:07', c.id))] };
+  const sp = ispLayers(g, { x: 400, y: 600 }, 400, { w: 800, top: 40, margin: 40, minGap: 34 });
+  assert.equal(sp.get('r:07').x, 400);   // the heaviest router is on the centre line
+  assert.equal(sp.get('x:big').x, 400);   // so is the heaviest cloud
+  const xs = (ids) => ids.map((id) => sp.get(id).x);
+  const centre = (ids) => (Math.min(...xs(ids)) + Math.max(...xs(ids))) / 2;
+  assert.ok(Math.abs(centre(routers.map((r) => r.id)) - 400) <= 96);   // the row is centred, within one slot
+  assert.ok(Math.abs(centre(clouds.map((c) => c.id)) - 400) <= 40);   // so is the top row: nothing drifts to one side
+  const dist = (id) => Math.abs(sp.get(id).x - 400);
+  assert.ok(dist('x:big') < Math.min(...['x:t1', 'x:t2', 'x:t3', 'x:t4'].map(dist)));   // light clouds toward the edges
+  for (const ids of [routers.map((r) => r.id), clouds.map((c) => c.id)]) { const s = xs(ids).sort((a, b) => a - b); for (let i = 1; i < s.length; i++) assert.ok(s[i] - s[i - 1] >= 34 - 1e-9); }   // never overlapping
+  // stability: a small change in weight (same power of two) or a new light node does not move the heavy ones
+  const g2 = { nodes: [...g.nodes.map((n) => (n.id === 'x:t1' ? { ...n, pk: 1 } : n)), nd('x:t5', 2, 'exit', 1)], links: [...g.links, L('r:07', 'x:t5')] };
+  const sp2 = ispLayers(g2, { x: 400, y: 600 }, 400, { w: 800, top: 40, margin: 40, minGap: 34 });
+  assert.equal(sp2.get('x:big').x, 400);
+  assert.equal(sp2.get('r:07').x, 400);
+  // deep: 15 layers, one router each, then a cloud: rows stack up to the top margin and never above it (the caller zooms beyond that)
+  const deep = [nd('wan', 0, 'wan', 0), ...Array.from({ length: 15 }, (_, i) => nd('r:' + i, i + 1, 'router', 10)), nd('x:A', 16, 'exit', 10)];
+  const dl = [...Array.from({ length: 15 }, (_, i) => L(i ? 'r:' + (i - 1) : 'wan', 'r:' + i)), L('r:14', 'x:A')];
+  const sd = ispLayers({ nodes: deep, links: dl }, { x: 400, y: 800 }, 400, { w: 800, top: 40, margin: 40 });
+  const ys = deep.slice(1).map((n) => sd.get(n.id).y);
+  for (let i = 1; i < ys.length; i++) assert.ok(ys[i] < ys[i - 1]);   // strictly upward
+  assert.ok(Math.min(...ys) >= 40 - 1e-9 || ys[0] - ys[1] >= 40 - 1e-9);   // fits above the margin, or is at the minimum readable spacing
+  assert.ok([...sd.values()].every((p) => p.x === 400));   // a trunk stays on one column
 });

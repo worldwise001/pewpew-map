@@ -1080,36 +1080,42 @@ function ispTreeSpots(tree, wan, cx, box, dx = 90, dy = 56) {
   return out;
 }
 // Fixed screen positions for the layered way out, growing UPWARD from WAN (wan {x, y}, centred on cx): step k's routers side by
-// side in one row, k rows above WAN, the 'more' node last in its row; each row ordered by the mean place of the routers that
-// lead into it (so links run mostly straight), centred on the trunk column; every cloud on the top row, ordered by where it
-// hangs. Spacing shrinks to fit box {w, top, margin, minGap, right}. A pure function of the graph (ties break by id).
+// side in one row, k rows above WAN, every cloud on the top row, every row centred over WAN. Within a row the heaviest node
+// (traffic, else destinations) sits in the middle, the next either side, the lightest at the edges, so the picture is
+// symmetric whatever order things arrived in; a 'more' node is always last. The weight is bucketed (powers of two) and ties
+// break by first TTL then id, so a node only moves when its traffic doubles or something is added. Spacing shrinks to fit box
+// {w, top, margin, minGap, right, rowMin} (rows never closer than rowMin, 40 by default; then the caller zooms to fit). A pure function of the graph.
 // Returns Map id -> {x, y}.
 function ispLayers(g, wan, cx, box, dx = 96, dy = 64) {
-  const layers = new Map(), leaves = [], preds = new Map();
+  const layers = new Map(), leaves = [];
   for (const n of g.nodes) {
     if (n.id === 'wan') continue;
     if (n.kind === 'exit') leaves.push(n);
     else { const L = n.layer || n.depth || 1; if (!layers.has(L)) layers.set(L, []); layers.get(L).push(n); }
   }
-  for (const l of g.links) { if (!preds.has(l.b)) preds.set(l.b, []); preds.get(l.b).push(l.a); }
-  const K = Math.max(0, ...layers.keys()), pos = new Map([['wan', 0]]);
-  const mean = (n) => { const ps = (preds.get(n.id) || []).map((p) => pos.get(p)).filter((v) => v != null); return ps.length ? ps.reduce((a, b) => a + b, 0) / ps.length : 0; };
+  const bucket = (n) => Math.round(Math.log2(1 + (n.pk || 0) + (n.dests ? n.dests.size : 0)));
+  const rank = (a, b) => (a.kind === 'more') - (b.kind === 'more') || bucket(b) - bucket(a) || (a.ttls?.[0] ?? 99) - (b.ttls?.[0] ?? 99) || (a.id < b.id ? -1 : 1);
+  const centreOut = (ns) => {   // heaviest in the middle, then alternately right and left; a 'more' node stays at the far right
+    const sorted = ns.slice().sort(rank), more = sorted.filter((n) => n.kind === 'more'), rest = sorted.filter((n) => n.kind !== 'more'), left = [], right = [];
+    rest.slice(1).forEach((n, i) => (i % 2 ? left : right).push(n));
+    const row = [...left.reverse(), ...rest.slice(0, 1), ...right, ...more];
+    row.mid = left.length;   // the index of the heaviest: it sits on the centre line (the row is centred to within half a slot)
+    return row;
+  };
+  const K = Math.max(0, ...layers.keys()), pos = new Map();
   let widest = 1;
   for (let L = 1; L <= K; L++) {
-    const ns = (layers.get(L) || []).slice().sort((a, b) => (a.kind === 'more') - (b.kind === 'more') || (a.id < b.id ? -1 : 1));
-    const base = new Map(ns.map((n, i) => [n.id, i])), m = new Map(ns.map((n) => [n.id, mean(n)]));
-    ns.sort((a, b) => (a.kind === 'more') - (b.kind === 'more') || m.get(a.id) - m.get(b.id) || base.get(a.id) - base.get(b.id));
-    ns.forEach((n, i) => pos.set(n.id, i - (ns.length - 1) / 2));
+    const ns = centreOut(layers.get(L) || []);
+    ns.forEach((n, i) => pos.set(n.id, i - ns.mid));
     layers.set(L, ns); widest = Math.max(widest, ns.length);
   }
-  const lm = new Map(leaves.map((n) => [n.id, mean(n)]));
-  leaves.sort((a, b) => lm.get(a.id) - lm.get(b.id) || (a.id < b.id ? -1 : 1));
+  const ls = centreOut(leaves);
   const w = (box.w || 800) - 2 * (box.margin || 40);
-  const sx = Math.max(34, Math.min(dx, w / Math.max(1, widest - 1))), lg = Math.max(box.minGap || 34, Math.min(dx, (w - (box.right || 0)) / Math.max(1, leaves.length - 1)));
-  const rows = K + (leaves.length ? 1 : 0), sy = Math.max(48, Math.min(dy, (wan.y - (box.top ?? 60)) / Math.max(1, rows)));
+  const sx = Math.max(34, Math.min(dx, w / Math.max(1, widest - 1))), lg = Math.max(box.minGap || 34, Math.min(dx, (w - (box.right || 0)) / Math.max(1, ls.length - 1)));
+  const rows = K + (ls.length ? 1 : 0), sy = Math.max(box.rowMin || 40, Math.min(dy, (wan.y - (box.top ?? 60)) / Math.max(1, rows)));
   const out = new Map([['wan', { x: wan.x, y: wan.y }]]);
   for (const [L, ns] of layers) ns.forEach((n) => out.set(n.id, { x: cx + pos.get(n.id) * sx, y: wan.y - L * sy }));
-  leaves.forEach((n, i) => out.set(n.id, { x: cx + (i - (leaves.length - 1) / 2) * lg, y: wan.y - (K + 1) * sy }));
+  ls.forEach((n, i) => out.set(n.id, { x: cx + (i - ls.mid) * lg, y: wan.y - (K + 1) * sy }));
   return out;
 }
 // Where the WAN node sits: `dist` away from the gateway gw ({x, y}) towards the outward anchor ({x, y}); the gateway's own
