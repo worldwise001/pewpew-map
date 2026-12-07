@@ -61,7 +61,7 @@ function nearestEdge(list, wx, wy, tol) {
   }
   return best;
 }
-const netLink = (asn, name) => `${asn ? `<span class="asn-link" data-asn="${esc(asn)}" style="color:${hashHue(asn)}">AS${esc(asn)}</span> ` : ''}${esc(name || '')}`;
+const netLink = (asn, name) => asnLinkHtml(asn, name, esc, hashHue);
 function showBackbone(key) {
   const e = S.bbEdges.get(key);
   unselect();
