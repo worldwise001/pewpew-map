@@ -2015,6 +2015,27 @@ function routeSegs(pts) {
   }
   return out;
 }
+const ispLinkKey = (l) => (l ? `${l.a.key || l.a.id}>${l.b.key || l.b.id}` : '');   // a link of the Home graph survives a relayout under this key
+// What a click on a link of the Home graph opens. l: {a, b, dests} with each end {kind, ips} (the addresses of its routers; the WAN has
+// none and stands for home). A link into a cloud opens the route pane of its most recently traced destination; a link between the WAN or a
+// step and a step opens the segment pane for the stretch of a route that ends at B, keyed as routeSegs keys it (the place before B on the drawn
+// line, then B's place), using the newest route through both ends. null when nothing is drawn there (the gateway link, hops with no place,
+// both ends at one place). Returns {type: 'route', ip} | {type: 'segment', key, ip} | null.
+function ispEdgeTarget(l, routes, home) {
+  if (!l || !l.a || !l.b || l.a.kind === 'gateway') return null;
+  const dests = [...(l.dests || [])].filter((ip) => routes.has(ip)).sort((x, y) => (routes.get(y).at || 0) - (routes.get(x).at || 0) || (x < y ? -1 : 1));
+  if (l.b.kind === 'exit') return dests.length ? { type: 'route', ip: dests[0] } : null;
+  const at = (v, ips) => (v.hops || []).findIndex((g) => (g || []).some((h) => h && ips.includes(h.ip)));
+  for (const ip of dests) {
+    const v = routes.get(ip), ib = at(v, l.b.ips || []);
+    if (ib < 0 || !isDrawable((v.path || [])[ib])) continue;
+    if (l.a.kind !== 'wan' && !(at(v, l.a.ips || []) >= 0 && at(v, l.a.ips || []) < ib)) continue;
+    const pts = [home, ...(v.full || v.path || []).filter(isDrawable)], pb = v.path[ib], i = pts.findIndex((p, j) => j > 0 && llKey(p) === llKey(pb));
+    if (i < 1 || llKey(pts[i - 1]) === llKey(pb)) continue;
+    return { type: 'segment', key: segKey(pts[i - 1], pb), ip };
+  }
+  return null;
+}
 // The routes that contain a segment: lists is [{ip, pts, at}] (pts as routeSegs takes them, at: when it was traced); newest first, then by address.
 function segmentRoutes(lists, key) {
   return (lists || []).filter((r) => routeSegs(r.pts).some((s) => s.key === key)).sort((x, y) => (y.at || 0) - (x.at || 0) || (x.ip < y.ip ? -1 : 1));
@@ -2232,3 +2253,4 @@ function fogVisibleCells(lon, lat, radius, out = []) {
   return out;
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells });
+if (typeof module !== 'undefined') Object.assign(module.exports, { ispEdgeTarget, ispLinkKey });

@@ -213,6 +213,14 @@ cv.addEventListener('click', (e) => {
   }
   if (hit.type === 'internet') return showHandoffs();
   if (hit.type === 'ispnode') return clickIspNode(hit.id);
+  if (hit.type === 'isplink') {   // an edge of the way out: a stretch of a route (segment pane), or a cloud's route (route pane)
+    const l = S.ispLinks[hit.i], ends = (n) => ({ kind: n.kind, ips: n.ips || (n.ip ? [n.ip] : []) });
+    const t = l && ispEdgeTarget({ a: ends(l.a), b: ends(l.b), dests: l.dests }, S.routes, S.home);
+    if (!t) return;
+    if (t.type === 'route') openRoute(t.ip); else openSegment(t.key, t.ip);
+    S.ispSel = { link: ispLinkKey(l), sel: S.sel };   // drawn pink while its pane is open
+    return;
+  }
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
   if (hit.type === 'route') {
@@ -230,6 +238,7 @@ cv.addEventListener('click', (e) => {
 cv.addEventListener('mousemove', (e) => {
   const hit = hitTest(e.clientX, e.clientY);
   cv.classList.toggle('hot', !!hit);
+  S.ispHot = hit?.type === 'isplink' ? ispLinkKey(S.ispLinks[hit.i]) : '';   // the edge a click would open: drawn pink, the others dim
   const tip = $('#tip');
   const hot = hit?.type === 'route' ? hit.group.slice(0, 1) : [];   // the one the click would pick, not the whole bundle
   if (hot.length !== S.hotRoutes.size || hot.some((ip) => !S.hotRoutes.has(ip))) S.hotRoutes = new Set(hot);
