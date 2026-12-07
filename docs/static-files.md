@@ -5,7 +5,7 @@
 | File | Owns |
 |---|---|
 | `lib.js` | pure helpers, tested by `tests/js` |
-| `shortcuts.js` | the one table of settings and keyboard shortcuts (pure; read by `js/keys.js`, `js/settings.js` and the help line) |
+| `shortcuts.js` | the one table of settings and keyboard shortcuts (pure; read by `js/keys.js` and `js/settings.js`) |
 | `diagnostics.js` | the plain-text summary behind the About page's "Copy diagnostics" button (pure; named fields only) |
 | `js/modes.js` | colour modes, palettes, `KIND_COLOR`, constants |
 | `js/state.js` | shared state `S` |
