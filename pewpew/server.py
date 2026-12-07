@@ -28,7 +28,6 @@ from . import (
     autotrace,
     badges,
     cloud,
-    customtrace,
     demo,
     frontend,
     infra,
@@ -49,6 +48,7 @@ from . import (
 )
 from . import health as health_mod
 from .api_places import PLACEMENT_BATCH, PlaceRoutes, cities_payload, place_evidence  # noqa: F401
+from .api_trace import TraceRoutes
 from .capture import (  # noqa: F401  (re-exported, as below)
     COLLECTOR_UDP_PORTS,
     MAC_WS_BIN,
@@ -122,14 +122,7 @@ def node_detail(lk, ip):
             "peers": [], "peers_out": {}, "recent": [], "rate": [], "enc": {}, "errs": [], "dirs": {}}
 
 
-class Handler(PlaceRoutes, BaseHandler):
-    def post_trace(self, body):   # the Trace tool: {target} starts one, {cancel: ip} stops one
-        lk = self.lookups
-        if body.get("cancel"):
-            return self._json({"ok": lk.cancel_custom(str(body["cancel"]))})
-        res, code = customtrace.start(lk, self.trace_gate, body, resolver=getattr(lk, "resolver", None) or customtrace.resolve)
-        return self._json(res, code)
-
+class Handler(TraceRoutes, PlaceRoutes, BaseHandler):
     POST = {"/api/trace": "post_trace"}
 
     def get_events(self, q):
@@ -186,62 +179,9 @@ class Handler(PlaceRoutes, BaseHandler):
         d = st.flow_detail(q.get("a", ""), q.get("b", ""))
         return self._json(d or {"error": "unknown flow"}, 200 if d else 404)
 
-    def get_autotrace(self, q):   # how often a path with live traffic is traced again (the settings panel)
-        if not self.tracer:
-            return self._json({"error": "auto-trace is off"}, 400)
-        if "active_refresh_min" in q or "refresh_min" in q:
-            if not self._action_ok():
-                return
-            try:
-                if "active_refresh_min" in q:
-                    self.tracer.set_active_refresh(int(q["active_refresh_min"]))
-                if "refresh_min" in q:
-                    self.tracer.set_refresh(int(q["refresh_min"]))
-            except ValueError:
-                return self._json({"error": "the intervals are whole numbers of minutes"}, 400)
-        return self._json(self.tracer.status())
-
-    def get_trace_custom(self, q):   # a Trace tool run (live or just finished), in memory only
-        st, lk = self.state, self.lookups
-        ip = q.get("ip", "")
-        if valid_ip(ip) is None:
-            return self._json({"error": "bad ip"}, 400)
-        return self._json(probable.annotate_trace(lk.custom_trace(ip, lk.origin_from(q)), self.refresher, st.hints))
-
-    def get_trace(self, q):
-        st, lk = self.state, self.lookups
-        if q.get("start") and not self._action_ok():
-            return
-        ip = q.get("ip", "")
-        if q.get("start"):
-            res = lk.start_trace(ip)
-            if res.get("error"):
-                return self._json(res, 400)
-        return self._json(probable.annotate_trace(lk.trace(ip, lk.origin_from(q)), self.refresher, st.hints))
-
-    def get_ping(self, q):
-        st, lk = self.state, self.lookups
-        if not self._action_ok():
-            return
-        ip = q.get("ip", "")
-        with st.lock:
-            seen = ip in st.hosts
-        return self._json(lk.ping(ip) if seen else {"error": "unknown host"}, 200 if seen else 404)
-
     def get_topology(self, q):
         topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
         return self._json({k: v for k, v in topo.items() if k != "names"})
-
-    def get_runs(self, q):   # the stored runs of one route (newest first, at most 10, a few fields per hop), read-only
-        lk = self.lookups
-        ip = q.get("ip", "")
-        if valid_ip(ip) is None:
-            return self._json({"error": "bad ip"}, 400)
-        return self._json({"ip": ip, "runs": lk.trace_runs(ip)})
-
-    def get_routes(self, q):
-        st, lk = self.state, self.lookups
-        return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
 
     def get_suggestions(self, q):   # unidentified networks and names to send back by hand: read-only, see suggest.py
         st, lk = self.state, self.lookups
