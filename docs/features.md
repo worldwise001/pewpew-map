@@ -59,7 +59,7 @@ Click anything on the map to open its panel. A host's panel shows:
 - a live traceroute, tagged with exchanges and AS relationships
 - ports, protocols, peers and recent packets, plus Shodan if you enabled it
 
-Every panel has the same header: title, kind, address, coordinates and badges.
+Every panel has the same pinned header: a back button, the title, a close button, and under the title the kind chips (`host`, `hop`, `route` ...) and one short identifying line such as an address or coordinates. The title and that line stay on one row and end in `…` when too long (hover the title for all of it), and the chips never wrap. Explanations and counts belong in the body, not the header.
 
 In a host's panel, Recent packets is always the last block, below everything else, and sits at the bottom of the panel when the panel is shorter than the window.
 
@@ -124,7 +124,7 @@ When the window narrows, the search box shrinks first. The hosts stat, then the 
 
 - **Settings.** Sections View, Layers, Motion, Filters, This machine and Data. Each setting shows its description and its key. A key press updates the open page in place. `Reset to defaults` puts every setting back. The browser remembers the settings, including spin and route lines. Data also holds the re-trace and refresh intervals, the Hits page link and the traceroute queue. The unplaced-hosts list and the other panels that used to have their own header buttons are actions here too. View also holds `Centre on home`, which flies to home on the map and opens this computer's panel (it was the laptop button; it has no key).
 - **Shortcuts.** Every key, from the same table ([Keyboard shortcuts](keyboard-shortcuts.md)).
-- **About.** The pewpew-map version, with the git commit and a "modified" flag for a source checkout; the pewpath version and whether it is the published package or a local checkout; the capture source and interface; the history window; whether `--apps` is on; uptime; the GeoIP files by build date; whether the IPinfo API is on, with its monthly usage counts; the reference data and when it was refreshed; licences and notices; links to both GitHub repositories and the docs; a Support on Ko-fi link; and the line that pewpew is experimental and written almost entirely by an AI (Claude) under human direction. A `Copy diagnostics` button puts a block of text on the clipboard for a bug report. It holds no address, token, path or home place.
+- **About.** The pewpew-map version, with the git commit and a "modified" flag for a source checkout; the pewpath version and whether it is the published package or a local checkout; the capture source and interface; the history window; whether `--apps` is on; uptime; the GeoIP files by build date; whether the IPinfo API is on, with its monthly usage counts; the reference data and when it was refreshed; licences and notices; links to both GitHub repositories, the docs and a "Have a suggestion or idea?" link that opens a new GitHub issue; a Support on Ko-fi link; and the line that pewpew is experimental and written almost entirely by an AI (Claude) under human direction. A `Copy diagnostics` button puts a block of text on the clipboard for a bug report. It holds no address, token, path or home place.
 
 The About tab reads `GET /api/about` (`pewpew/about.py`): the versions, git state, capture source, GeoIP files, IPinfo usage counts, flags and uptime. Facts that never change are read once at start. A server that is older than the page still shows the tab, without the version, source and uptime parts.
 

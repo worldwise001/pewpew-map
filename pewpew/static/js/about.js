@@ -37,7 +37,7 @@ function buildAbout() {
   lic.append(ul);
   const links = aSection('Links');
   const ld = aEl('div', 'anotices');
-  for (const [t, h] of [['pewpew-map on GitHub', ABOUT_REPO], ['pewpath on GitHub', PEWPATH_REPO], ['Documentation', ABOUT_REPO + '/tree/main/docs']]) { const d = aEl('div'); d.append(aLink(t, h)); ld.append(d); }
+  for (const [t, h] of [['pewpew-map on GitHub', ABOUT_REPO], ['pewpath on GitHub', PEWPATH_REPO], ['Documentation', ABOUT_REPO + '/tree/main/docs'], ['Have a suggestion or idea?', ABOUT_REPO + '/issues/new']]) { const d = aEl('div'); d.append(aLink(t, h)); ld.append(d); }
   links.append(ld, aEl('div', 'asmall adim', 'Press , for settings, / to search; the Shortcuts tab lists every key.'));
   const copy = aEl('button', null, 'Copy diagnostics'); copy.id = 'a-copy';
   copy.title = 'Versions, data sources, flags and counts as plain text, for a bug report: no addresses, tokens, paths or home place';
