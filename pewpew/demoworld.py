@@ -301,8 +301,8 @@ class World:
         n = len(path)
         # where the answers stop for a destination behind a filter, and a run of silent routers in the middle of some paths
         cut = None
-        if d.outcome == "tcp" and method == "udp":
-            cut = max(5, n - 3)   # the destination network's own routers and the host say nothing to a UDP probe
+        if d.outcome == "tcp" and method != "tcp":
+            cut = max(5, n - 3)   # the destination network's own routers and the host answer TCP probes only
         if d.outcome == "fog":
             span = max(6, int(n * (0.45 + 0.35 * _h01("fog", d.ip))))
             cut = span + (rng.randint(1, 3) if method == "tcp" else 0)
@@ -310,6 +310,15 @@ class World:
         if _h01("gap", d.ip) < 0.35 and n > 9:
             start = 5 + int(_h01("gapat", d.ip) * (n - 9))
             gap = (start, start + 1 + int(_h01("gaplen", d.ip) * 5))
+        # load balancing on some paths: ICMP probes are answered by another router of the same network in one city
+        twin = None
+        if method == "icmp" and _h01("lb", d.ip) < 0.5:
+            for i, x in enumerate(path[2:-1], 2):
+                others = [r for r in self.by_ip.values() if isinstance(r, Router) and r is not x and not r.silent
+                          and (r.org, r.true_city, r.ip.count(":")) == (x.org, x.true_city, x.ip.count(":"))] if isinstance(x, Router) else []
+                if others:
+                    twin = (i, others[0])
+                    break
         out, within = [], {}
         for i, x in enumerate(path):
             ttl = i + 1
@@ -323,6 +332,8 @@ class World:
             if silent:
                 out.append((ttl, "", None))
                 continue
+            if twin and twin[0] == i:
+                x = twin[1]
             ip_s = x if isinstance(x, str) else x.ip
             city = HOME_CITY if isinstance(x, str) else (x.true_city if isinstance(x, Router) else x.city)
             within[city] = within.get(city, 0) + 1

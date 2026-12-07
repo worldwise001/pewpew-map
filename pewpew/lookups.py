@@ -47,6 +47,7 @@ class Lookups(TraceMixin, PathMixin, RegistryMixin):
         self.tool4 = shutil.which("traceroute") or "/usr/sbin/traceroute"
         self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
         self.tcp_ok = {4: None, 6: None}   # whether this system's traceroute can send TCP probes; found out on the first try, never forced
+        self.probe_ok = {}   # (method, IP version) -> False once this system's traceroute refused it (the Trace tool's ICMP)
         self._runs = {}   # ip -> (when, stored runs): see trace_runs
         self._tcp_tried = {}   # prefix -> when the TCP fallback last ran for it (automatic traces)
 

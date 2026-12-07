@@ -352,12 +352,15 @@ class DemoLookups(Lookups):
 
     def _probe(self, t, into, version, max_hops, namers, method="udp", extra=(), wait=90):
         for ttl, ip, rtt in self.world.trace(t["ip"], self.rng, method):
-            if t.get("cancel"):
+            if t.get("cancel") or (into and into[-1]["ttl"] >= t.get("end_ttl", max_hops + 1)):
                 break
             time.sleep(self.HOP_DELAY)
             with self.lock:
                 into.append(hop_dict(self.world, ttl, ip, rtt, method))
         return 0, ""
+
+    def _probe_args(self, method, version, port):
+        return []   # the world answers every method, whatever this system's traceroute can send
 
     def _tcp_fallback(self, t, version, max_hops, namers):
         for port in tcptrace.PORTS:

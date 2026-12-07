@@ -111,10 +111,10 @@ class FallbackTest(unittest.TestCase):
         self.assertEqual(len(self.runs()), 2)
         self.trace("8.8.4.5")   # same /24, within the gap: UDP only
         self.assertEqual(len(self.runs()), 3)
-        self.trace("8.8.4.6", custom=True)   # the user asked: allowed
-        self.assertEqual(len(self.runs()), 5)
-        self.trace("1.1.1.1")   # another prefix
+        self.trace("8.8.4.6", custom=True)   # the user asked: UDP, TCP 443 and ICMP at once, then TCP 80
         self.assertEqual(len(self.runs()), 7)
+        self.trace("1.1.1.1")   # another prefix
+        self.assertEqual(len(self.runs()), 9)
 
     def test_private_and_unreachable_destinations_are_never_retried_with_tcp(self):
         self.trace("192.168.1.5")

@@ -1,4 +1,4 @@
-"""Lookups that probe: running the system traceroute (and the TCP fallback) against one address, reading its hops as
+"""Lookups that probe: running the system traceroute (TCP fallback; every method for the Trace tool) against one address, reading its hops as
 they land, naming and placing them, and the opt-in ping. A mixin of lookups.Lookups."""
 import copy
 import ipaddress
@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import customtrace, netaddr, tcptrace
+from . import customtrace, multitrace, netaddr, tcptrace
 from .lookup_net import DAY, valid_ip
 
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
@@ -157,7 +157,7 @@ class TraceMixin:
         os.close(slave)
         buf, deadline = b"", time.time() + wait
         try:
-            while time.time() < deadline and not t.get("cancel"):
+            while time.time() < deadline and not t.get("cancel") and not (into and into[-1]["ttl"] >= t.get("end_ttl", max_hops + 1)):
                 try:
                     chunk = os.read(master, 4096)
                 except OSError:
@@ -179,14 +179,20 @@ class TraceMixin:
             p.stderr.close()
         return p.returncode, err
 
+    def _probe_args(self, method, version, port):
+        return multitrace.args(method, version, port)
+
     def _run_trace(self, t, version, max_hops):
         namers = []
         try:
-            self._probe(t, t["hops"], version, max_hops, namers)
+            if t.get("custom"):   # the Trace tool: every method at once
+                multitrace.run(self, t, version, max_hops, namers)
+            else:
+                self._probe(t, t["hops"], version, max_hops, namers)
         except OSError as e:
             self._finish(t, "error", str(e))
             return
-        if not t.get("cancel") and tcptrace.needs_retry(t["hops"], t["ip"]):
+        if not t.get("custom") and not t.get("cancel") and tcptrace.needs_retry(t["hops"], t["ip"]):
             try:
                 self._tcp_fallback(t, version, max_hops, namers)
             except Exception as e:   # the fallback is extra: the UDP result stands
@@ -212,8 +218,6 @@ class TraceMixin:
     def _tcp_may_try(self, t, version):
         if self.tcp_ok[version] is False:
             return False
-        if t.get("custom"):   # the user asked for this one; the Trace tool's own rate limit applies
-            return True
         a = valid_ip(t["ip"])
         key = str(ipaddress.ip_network(f"{t['ip']}/{24 if version == 4 else 48}", strict=False)) if a else t["ip"]
         now = time.time()

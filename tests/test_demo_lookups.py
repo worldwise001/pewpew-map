@@ -75,7 +75,7 @@ class DemoLookupsTest(unittest.TestCase):
             hops, _tried = demo.run_trace(self.w, self.w.dests[5].ip, demoworld.rng_for(1))
             self.assertTrue(hops)
 
-    def test_trace_tool_runs_against_the_world_with_tcp_fallback_and_pings(self):
+    def test_trace_tool_runs_every_method_against_the_world_and_pings(self):
         d = next(x for x in self.w.dests if x.outcome == "tcp")
         with mock.patch.object(demo.DemoLookups, "HOP_DELAY", 0), mock.patch.object(customtrace, "REVEAL_GAP", 0.0), \
                 mock.patch.object(customtrace, "PING_SPACE", 0.0), \
@@ -89,11 +89,11 @@ class DemoLookupsTest(unittest.TestCase):
                     break
                 time.sleep(0.05)
         self.assertEqual(t["status"], "done")
-        self.assertEqual((t["method"], t["tcp_port"]), ("tcp", 443))
-        self.assertTrue(t["tried"][0]["reached"])
-        self.assertTrue(tcptrace.reached(t["hops"], d.ip))
+        self.assertEqual({p["method"]: p["reached"] for p in t["probes"]}, {"udp": False, "tcp": True, "icmp": False})
+        self.assertEqual([i for i, h in enumerate(t["hops"]) if h["ip"] == d.ip], [len(t["hops"]) - 1])   # ends at the destination
+        self.assertEqual(t["hops"][-1]["methods"], ["tcp"])
         self.assertTrue(any(h.get("pings") for h in t["hops"]))
-        self.assertEqual({h["method"] for h in t["hops"]}, {"udp", "tcp"})
+        self.assertIn(["udp", "tcp", "icmp"], [h["methods"] for h in t["hops"]])
 
     def test_the_resolver_never_uses_real_dns(self):
         _res, code = customtrace.start(self.lk, customtrace.Gate(), {"target": "no-such-host.example.net"}, resolver=self.lk.resolver)
