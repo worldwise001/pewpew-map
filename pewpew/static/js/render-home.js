@@ -14,7 +14,7 @@ function drawHome(now, k) {
     if (a.x == null || b.x == null) continue;
     if (!l.structural && l.e && (hiddenNow(l.e) || (S.inboundOnly && !(l.e.dir === 'in' || l.e.dir === 'scan')))) continue;
     const isSel = (selDev && (a.key === selDev || b.key === selDev)) || (S.sel?.type === 'flow' && l.pair && l.pair[0] === S.sel.a && l.pair[1] === S.sel.b);
-    ctx.strokeStyle = alpha(l.e ? colorOf(l.e) : l.structural ? '#22d3ee' : '#64748b', isSel ? 0.8 : Math.min(0.6, (l.structural ? 0.22 : 0.12) + l.act * 0.15));
+    ctx.strokeStyle = alpha(l.e ? colorOf(l.e) : '#64748b', isSel ? 0.8 : Math.min(0.6, (l.structural ? 0.22 : 0.12) + l.act * 0.15));
     ctx.lineWidth = (isSel ? 2 : 1 + Math.min(3, l.act * 0.5)) / zs(k);
     ctx.beginPath(); ctx.moveTo(a.x, a.y); ctx.lineTo(b.x, b.y); ctx.stroke();
   }
@@ -23,16 +23,9 @@ function drawHome(now, k) {
     const backbone = l.a.kind === 'gateway' && l.b.kind === 'wan';   // pinned to pinned: a plain solid line
     ctx.setLineDash([]);
     const pick = S.ispHot || (S.ispSel && S.sel === S.ispSel.sel ? S.ispSel.link : '');   // the hovered or opened edge: pink, the rest dim
-    ctx.strokeStyle = pick === ispLinkKey(l) ? SELECTED_ROUTE_COLOR : alpha(backbone ? '#38bdf8' : l.b === internetNode ? l.a.color : l.b.color, ispLinkAlpha(l.act, backbone) * (pick ? 0.4 : 1));   // bright sky blue: it stands out from the dim hop links
+    ctx.strokeStyle = pick === ispLinkKey(l) ? SELECTED_ROUTE_COLOR : alpha(backbone ? '#94a3b8' : l.b === internetNode ? l.a.color : l.b.color, ispLinkAlpha(l.act, backbone) * (pick ? 0.4 : 1));   // router to WAN: plain grey, not a traffic colour
     ctx.lineWidth = (1 + Math.min(3, Math.log2(Math.max(1, l.dests.size))) * 0.7 + Math.min(2, l.act * 0.15)) / zs(k);
     ctx.beginPath(); ctx.moveTo(l.a.x, l.a.y); ctx.lineTo(l.b.x, l.b.y); ctx.stroke();
-  }
-  for (const c of orgClusters(S.ispNodes)) {   // a faint backdrop behind an organisation's networks, drawn under them; it takes no clicks
-    const m = c.ids.map((id) => S.ispByKey.get(id)).filter(Boolean);
-    if (m.length < 2) continue;
-    const x0 = Math.min(...m.map((n) => n.x - n.r)) - 12, x1 = Math.max(...m.map((n) => n.x + n.r)) + 12, y0 = Math.min(...m.map((n) => n.y - n.r)) - 10, y1 = Math.max(...m.map((n) => n.y + n.r)) + 10;
-    ctx.fillStyle = 'rgba(148,163,184,0.07)'; ctx.strokeStyle = 'rgba(148,163,184,0.22)'; ctx.lineWidth = 1 / zs(k);
-    ctx.beginPath(); ctx.roundRect(x0, y0, x1 - x0, y1 - y0, 10 / zs(k)); ctx.fill(); ctx.stroke();
   }
   for (const n of S.ispNodes) {
     n.act = ispActOf(n.dests);
@@ -71,12 +64,6 @@ function drawHome(now, k) {
 }
 function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
-  for (const c of orgClusters(S.ispNodes)) {   // the cluster's name, small and dim, under its backdrop
-    const m = c.ids.map((id) => S.ispByKey.get(id)).filter(Boolean);
-    if (m.length < 2) continue;
-    const x = (Math.min(...m.map((n) => n.x)) + Math.max(...m.map((n) => n.x))) / 2 * z.k + z.x, y = Math.max(...m.map((n) => n.y + n.r)) * z.k + z.y + 13;
-    ctx.font = '10px sans-serif'; ctx.fillStyle = 'rgba(148,163,184,0.7)'; ctx.fillText(c.text, x, y);
-  }
   for (const n of S.ispNodes) {   // a white title (the network, or the address alone) over a grey address; clouds above their leaf, hops beside the trunk
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y, r = (n.r + 3) * z.k;
     if ((n.layered || n.kind === 'more') && z.k < 0.75) continue;   // zoomed out, the rows are too tight to name every router: hover for it

@@ -26,7 +26,7 @@ const MODES = {
     transit: ['#a78bfa', 'transit'] } },
 };
 const KIND_COLOR = { self: '#38bdf8', gateway: '#f59e0b', local: '#a3e635', owned: '#f472b6', multicast: '#64748b', switch: '#22d3ee',
-                     internet: '#c084fc', remote: '#f43f5e' };
+                     internet: '#38bdf8', remote: '#f43f5e' };
 const ENC_KEYS = [['enc', '#34d399', 'encrypted'], ['plain', '#f97316', 'plaintext'], ['ctl', '#94a3b8', 'control'], ['unk', '#a78bfa', 'unknown']];
 const DIR_KEYS = [['out', '#38bdf8', 'out'], ['in', '#34d399', 'in'], ['scan', '#f43f5e', 'scan'], ['lan', '#94a3b8', 'LAN'], ['transit', '#a78bfa', 'transit']];
 const PORTS = { 20: 'ftp-data', 21: 'ftp', 22: 'ssh', 23: 'telnet', 25: 'smtp', 53: 'dns', 67: 'dhcp', 68: 'dhcp',
