@@ -322,13 +322,13 @@ Click a stretch of a route line on the globe or the flat map (the tooltip says "
 - **Routes**, newest first. Each opens its route pane.
 - **Traffic**, and **Last seen**.
 
-Chips mark `N routes`, `hops missing` and `faster than light allows`. The last one comes with a note that the time difference is less than light through fibre needs for the distance.
+Chips mark `N routes`, `hops missing` and `faster than light allows`. The last one comes with a note that the time difference is below fibre propagation for the distance.
 
 ### Route pane
 
 A route line, a "routes through here" list, or a search hit for a destination opens it, in place of the host panel. The header is the destination's name or address, tagged `route`, with a Re-trace button. The sections are:
 
-- **Summary.** Hops, total reply time, networks, countries, `probes: N by udp/tcp`, where the route goes blind and about how many hops.
+- **Summary.** Hops, total reply time, networks, countries, `probes: N by udp/tcp`, where replies stop and about how many hops.
 - **Hops.** The same table as the host panel.
 - **Segments.** Each opens a segment pane.
 - **Trace history.** Up to 10, newest first, each marked `changed from the run before`, `same hops` or `oldest stored`.
