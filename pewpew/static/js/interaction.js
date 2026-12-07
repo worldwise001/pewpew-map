@@ -408,10 +408,8 @@ function buildLegend() {
   }
 }
 function updateHint() {
-  if (S.view === 'machine') { $('#hint').textContent = ''; return; }
-  $('#hint').innerHTML = S.view === 'global'
-    ? `drag to ${S.globe ? 'spin' : 'pan'} · scroll to zoom · click a dot or arc · <b>shift-click</b> to ${S.homeSet ? 'move' : 'set'} home · ${esc(keysHint())}`
-    : 'drag to pan · click a device or link · click WAN for where traffic leaves your ISP · click a ☁ for its destinations · ' + esc(keysHint());
-  if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML += `<br><span class="credit">${esc(S.infra.attribution)}</span>`;
+  // The key help is gone (Settings > Shortcuts lists every key); only the data credit the cable layer owes stays.
+  $('#hint').textContent = '';
+  if (S.view === 'global' && S.showInfra && S.infra?.cables.length) $('#hint').innerHTML = `<span class="credit">${esc(S.infra.attribution)}</span>`;
 }
 
