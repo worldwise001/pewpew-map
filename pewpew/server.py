@@ -35,6 +35,7 @@ from urllib.parse import parse_qs, urlparse
 import pewpath
 from pewpath import geohint
 
+from . import about as about_mod
 from . import (
     autotrace,
     badges,
@@ -1396,7 +1397,7 @@ def place_evidence(geo, asn):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = ipinfo = None
+    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = ipinfo = about = None
     info = {}
     auth = None
     frontend = "vendor"   # "cdn" (--cdn): index.html names jsdelivr, not /vendor (see frontend.py)
@@ -1507,6 +1508,8 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/snapshot":
             return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
                                "autotrace": self.tracer.status() if self.tracer else None})
+        if u.path == "/api/about":   # versions, data sources and flags for the About page: no addresses, tokens, paths or places
+            return self._json(self.about.payload(self.ipinfo.status() if self.ipinfo else None) if self.about else {})
         if u.path == "/api/info":   # light status poll (the UI's trace-queue button): no host list
             return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
                                "autotrace": self.tracer.status() if self.tracer else None,
@@ -1952,6 +1955,7 @@ def main():
         threading.Thread(target=Handler.pops.run, daemon=True, name="pops").start()
 
     print(f"geo:     {geo.describe()}")
+    Handler.about = about_mod.Facts(root=ROOT, pewpath_mod=pewpath, geo=geo, info=info, retention=args.retention)
     print(f"hints:   {len(HINTS.rules)} hostname rules, {len(HINTS.edge_asns) + len(HINTS.asn_places)} ASN hints, "
           f"{len(HINTS.prefixes)} prefixes from {', '.join(os.path.basename(f) for f in HINTS.files) or 'none'}")
     print(f"db:      {args.db} (history {args.retention // 3600}h)")

@@ -136,6 +136,11 @@ class OpenServerTest(HTTPTest):
                 self.assertEqual(code, 200)
                 json.loads(body)
 
+    def test_about_is_served_and_empty_when_not_set_up(self):
+        code, _, body = self.get("/api/about")
+        self.assertEqual(code, 200)
+        self.assertIsInstance(json.loads(body), dict)
+
     def test_suggestions_are_read_only_and_carry_no_addresses(self):
         code, _, body = self.get("/api/suggestions")
         self.assertEqual(code, 200)
