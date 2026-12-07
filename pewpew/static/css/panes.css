@@ -21,6 +21,7 @@
   vertical-align: middle; border: 1px solid currentColor; text-transform: uppercase; letter-spacing: .5px; }
 .kv { display: grid; grid-template-columns: 96px 1fr; gap: 3px 10px; font-size: 12px; }
 .kv dt { color: var(--dim); } .kv dd { margin: 0; word-break: break-all; }
+.kv dd .note { word-break: normal; }
 .chips { display: flex; flex-wrap: wrap; gap: 5px; }
 .chip { font-family: var(--mono); font-size: 11px; padding: 1px 7px; border-radius: 5px; background: #0e1a30;
   border: 1px solid var(--line); cursor: pointer; }

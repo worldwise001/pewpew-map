@@ -177,3 +177,11 @@ test('places as "City, ON, CA": codes where people write them, the names in full
   assert.equal(placeText('London', 'GB'), 'London, GB');
   assert.equal(placeText('', 'CA'), 'CA');
 });
+
+test('topRoutes: ranked by the server counts when the page has seen nothing since it opened', () => {
+  const { topRoutes } = require('../../pewpew/static/lib.js');
+  const hosts = new Map(['a', 'b', 'c'].map((ip) => [ip, { seen: 0, inb: 0 }]));
+  const server = { a: { pkts: 5, age: 900 }, b: { pkts: 900, age: 1200 }, c: { pkts: 2, age: 30 } };
+  const rows = topRoutes(['a', 'b', 'c'], [], hosts, 1e6, () => true, (ip) => server[ip]);
+  assert.deepEqual(rows.map((r) => [r.ip, r.packets, r.age]), [['c', 2, 30], ['b', 900, 1200], ['a', 5, 900]]);
+});

@@ -8,7 +8,7 @@ function loadPorts(sel, again = renderPlace) {
   if (!stale.length || sel.portsAsked && Date.now() - sel.portsAsked < 3000) return;
   sel.portsAsked = Date.now();
   api('/api/through?ips=' + stale.map(encodeURIComponent).join(',')).then((t) => {
-    for (const ip of stale) S.portsOf.set(ip, { at: Date.now(), ports: (t[ip] || {}).ports || [], apps: (t[ip] || {}).apps || [], hop_est: (t[ip] || {}).hop_est, ping: (t[ip] || {}).ping });
+    for (const ip of stale) S.portsOf.set(ip, { at: Date.now(), ports: (t[ip] || {}).ports || [], apps: (t[ip] || {}).apps || [], hop_est: (t[ip] || {}).hop_est, ping: (t[ip] || {}).ping, pkts: (t[ip] || {}).pkts, last: (t[ip] || {}).last });
     again(sel);
   }).catch(() => {});
 }

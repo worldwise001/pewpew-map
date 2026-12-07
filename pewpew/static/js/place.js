@@ -37,8 +37,12 @@ function openCity(city, cc, ll) {
 // The routes that end in the city or have a hop there, from the saved routes the page holds (the search's own index only has traces
 // older than the server's last start), ranked by use (topRoutes) and lit on the map. ending: the ips of the hosts there.
 function cityRoutesHtml(sel, want, ending) {
-  const p = placeRoutes(want, S.routes);
-  const rows = topRoutes(p.dests, ending.filter((ip) => S.routes.has(ip)), S.hosts, performance.now(), routeHostOk);
+  const p = placeRoutes(want, S.routes), ends = ending.filter((ip) => S.routes.has(ip));
+  sel.routeFacts = sel.routeFacts || { ips: [] };
+  sel.routeFacts.ips = [...new Set([...ends, ...p.dests])];
+  loadPorts(sel.routeFacts, () => { if (S.sel === sel) renderPlace(sel); });   // the server's packet counts and ages
+  const facts = (ip) => { const f = S.portsOf.get(ip); return f && f.last ? { pkts: f.pkts, age: Math.max(0, Date.now() / 1000 - f.last) } : null; };
+  const rows = topRoutes(p.dests, ends, S.hosts, performance.now(), routeHostOk, facts);
   if (!rows.length) return '<h3>Top routes</h3><div class="note">no saved traceroute ends or has a hop here</div>';
   if (S.hotRoutes.size && sel.topOrder) {   // the pointer is on a row: hold the order, newcomers last
     const was = new Map(sel.topOrder.map((ip, i) => [ip, i])), at = (r) => (was.has(r.ip) ? was.get(r.ip) : was.size);
@@ -46,13 +50,15 @@ function cityRoutesHtml(sel, want, ending) {
   }
   sel.topOrder = rows.map((r) => r.ip);
   S.litRoutes = new Set(sel.topOrder);
-  const cut = segmentListCut(rows.length, sel.allRoutes);
+  const cut = segmentListCut(rows.length, sel.allRoutes), shown = rows.slice(0, cut.n);
+  sel.topShown = new Set(shown.filter((r) => r.ends).map((r) => r.ip));   // not listed again under their network
+  const through = '<span class="note" role="img" aria-label="passes through" title="passes through: a hop here, ending elsewhere">⇢</span> ';
   const row = (r) => {
-    const h = S.hosts.get(r.ip), name = label(h);
-    return `<tr class="go" data-openroute="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open this route"><td class="host">${esc(name)}${name !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td>` +
-      `<td class="note nw">${r.ends ? 'ends here' : 'through'}</td><td class="num">${esc(r.live ? rateText(r.pps, r.bps).split(' · ')[0] : `${r.packets.toLocaleString()} pkts`)}</td><td class="num">${r.age === Infinity ? '' : esc(agoShort(r.age))}</td></tr>`;
+    const name = label(S.hosts.get(r.ip));
+    return `<tr class="go" data-openroute="${esc(r.ip)}" data-route="${esc(r.ip)}" title="open the route to ${esc(name === r.ip ? r.ip : `${name} · ${r.ip}`)}"><td class="host">${r.ends ? '' : through}${esc(shortHost(name))}</td>` +
+      `<td class="num">${esc(r.live ? rateText(r.pps, r.bps).split(' · ')[0] : r.packets ? `${r.packets.toLocaleString()} pkts` : '')}</td><td class="num">${r.age === Infinity ? '' : esc(agoShort(r.age))}</td></tr>`;
   };
-  return `<h3>Top routes (${rows.length})</h3><table class="hops">${rows.slice(0, cut.n).map(row).join('')}</table>` +
+  return `<h3>Top routes (${rows.length})</h3><table class="hops">${shown.map(row).join('')}</table>` +
     (cut.note ? `<div class="note">${cut.note}</div>` : '') + (cut.toggle ? `<div class="chips"><span class="chip" data-allroutes="1">${cut.toggle}</span></div>` : '') +
     (p.guesses ? `<div class="note">${p.guesses} of ${p.hops} hop${p.hops === 1 ? '' : 's'} here placed by guess</div>` : '');
 }
