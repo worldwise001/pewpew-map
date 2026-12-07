@@ -306,13 +306,17 @@ Saved routes (the `r` key, on by default) can be hovered and clicked on the glob
 
 A node you can click (a host or cluster dot, a hop dot, home, a Trace hop, a Home-graph node) shows a white ring with a soft halo while the pointer is on it and the cursor becomes a pointer. A city name on the map can be clicked too (it opens the city pane); under the pointer it is white and underlined instead of ringed. A point or city name under the pointer always wins over the lines there, for hover and click, and its hit area is a little larger than a line's. Lines and cables get the pointer and a tooltip but no ring.
 
-Map, Home and Trace tooltips are about three short lines: what or where, the address and network, then compact facts. The reasoning behind a place is in the panes. A line says `click: segment`, `click: list` or `click: details` where a click does something that is not obvious. The symbols:
+Map, Home and Trace tooltips are about three short lines: what or where, the address and network, then compact facts. The reasoning behind a place is in the panes. A line says `click: segment`, `click: list` or `click: details` where a click does something that is not obvious. The location marks (also in the Map key, with the source beside them in a tooltip) and the other symbols:
 
 | symbol | meaning |
 |---|---|
-| `📍` | how it was placed, followed by the source |
-| `✓` | the place is corroborated or has direct evidence |
-| `~` | a guess, a probable area or an approximate count |
+| `📍` | location confirmed by a hostname, exchange, cloud range or site rule |
+| `🌐` | location from a GeoIP database only |
+| `≈` | probable area (an unannounced address) |
+| `◎` | anycast or CDN edge: no fixed place |
+| `⚠` | doubtful: a guess, uncorroborated, country only or ruled out by ping |
+| `?` | unplaced |
+| `~` | a guess (the ISP read from your public IP) or an approximate count |
 | `↗` `↙` | outbound, inbound |
 | `⚡` | current rate |
 | `⏱` | how long ago it was traced |

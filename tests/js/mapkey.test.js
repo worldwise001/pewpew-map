@@ -46,3 +46,10 @@ test('the timing lines quote the speed the code uses, and say what is not modell
   assert.match(text, new RegExp(`${2 * FIBRE_KM_PER_RTT_MS} km per ms one way, ${FIBRE_KM_PER_RTT_MS} per ms of round trip`));
   for (const medium of ['Cable types, copper', 'Microwave, air', 'Satellite']) assert.match(text, new RegExp(`${medium}: Not modelled`));
 });
+
+test('the key explains every location mark, each named for a screen reader', () => {
+  const { placeMark } = require('../../pewpew/static/lib.js');
+  const group = sections.find((s) => s.id === 'map').groups.find((g) => g.title === 'Location marks');
+  assert.deepEqual(group.items.map(([spec, , text]) => [spec.s, text]), placeMark.all.map((m) => [m.symbol, m.explanation]));
+  for (const [spec] of group.items) assert.match(mkSwatch(spec, 'x'), /role="img" aria-label="[a-z][^"]*"><title>/);
+});

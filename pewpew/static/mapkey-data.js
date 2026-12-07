@@ -13,6 +13,9 @@ const MK_INK = {
   sent: ['blue', 'css/machine.css'], recv: ['green', 'css/machine.css'], enc: ['green', 'css/machine.css'], plain: ['amber', 'css/machine.css'],
 };
 
+// the location marks tooltips and panes use (placeMark, lib-trace.js)
+const MK_MARKS = typeof placeMark !== 'undefined' ? placeMark.all : require('./lib.js').placeMark.all;
+
 const mkEsc = (s) => String(s).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 
 // ---- swatches: small inline SVG (viewBox 48x18) or the page's own chip classes. spec: {t, ...}. `id` makes gradient names unique.
@@ -38,6 +41,8 @@ const MK_SHAPES = {
     `<stop offset=".3" stop-color="${c}" stop-opacity=".55"/><stop offset=".7" stop-color="${c}" stop-opacity=".55"/><stop offset="1" stop-color="${c}" stop-opacity="0"/></linearGradient></defs>` +
     `<rect x="3" y="5" width="42" height="8" rx="4" fill="url(#${id})"/>` + mkLine(1, 8, line, 1.2) + mkLine(40, 47, line, 1.2)),
   text: ({ c, s }) => mkSvg(mkText(24, 13, s, c, 11)),
+  // a symbol that means something by itself: named for a screen reader and on hover
+  mark: ({ c, s, label }) => `<svg viewBox="0 0 48 18" width="48" height="18" role="img" aria-label="${mkEsc(label)}"><title>${mkEsc(label)}</title>${mkText(24, 13, s, c, 12)}</svg>`,
   square: ({ c, w = 8, h = 8 }) => mkSvg(`<rect x="${24 - w / 2}" y="${9 - h / 2}" width="${w}" height="${h}" fill="${c}"/>`),
   split: ({ a, b, share = 0.65 }) => mkSvg(`<rect x="4" y="5" width="40" height="8" rx="4" fill="${b}"/><rect x="4" y="5" width="${40 * share}" height="8" rx="4" fill="${a}"/>`),
 };
@@ -61,6 +66,7 @@ function mapKeySections(c) {
         [dot(ink.home, { ring: 'home' }), 'Home', 'Your location.'],
         selected(ink.host),
       ] },
+      { title: 'Location marks', items: MK_MARKS.map((m) => [{ t: 'mark', c: ink.hop, s: m.symbol, label: m.label }, m.label[0].toUpperCase() + m.label.slice(1), m.explanation]) },
       { title: 'Lines', items: [
         [line(ink.route, { op: 0.5 }), 'Traced route', 'From a saved traceroute.'],
         [packet, 'Traffic', 'Colour: the legend, bottom left.'],

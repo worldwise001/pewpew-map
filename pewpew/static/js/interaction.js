@@ -88,8 +88,8 @@ cv.addEventListener('mousemove', (e) => {
     const dh = dev ? dev.ips.map((ip) => S.hosts.get(ip)).filter(Boolean) : h ? [h] : [];   // a device's addresses: any one may carry the MAC or vendor
     const mac = (dh.find((x) => x.mac) || {}).mac;
     const maker = h && !remote && !dh.some((x) => x.vendor) && makerNote(mac, '') ? makerHtml(mac, '', esc) : '';
-    const tag = remote ? locTag(h)[0] : '';
-    const facts = [tag ? esc(`📍 ${tag.replace('≈', '')}${h.coarse || tag.startsWith('≈') ? ' ~guess' : ''}`) : '', maker, h?.inb ? `<span class="scan">↙ ${h.inb.toLocaleString()} pkts</span>` : ''];
+    const m = remote ? placeMark(h) : null, tag = m ? locTag(h)[0].replace('≈', '') : '';
+    const facts = [m ? `${placeMark.html(m)} ${esc(m.key === 'doubtful' ? tag + ' guess' : tag)}` : '', maker, h?.inb ? `<span class="scan">↙ ${h.inb.toLocaleString()} pkts</span>` : ''];
     html = tipHtml(`<b>${esc(dev ? dev.label : label(h))}</b>${geo}`, [esc(hit.ip), esc(asnShort(h?.asn?.asn, h?.asn?.name))].filter(Boolean).join(' · '), facts.filter(Boolean).join(' · '));
   } else if (hit.type === 'flow') {
     const l = S.links.get(hit.a + '|' + hit.b);
