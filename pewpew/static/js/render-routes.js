@@ -30,9 +30,10 @@ function drawFog(a, b, k, now, boost, f) {
 }
 // The fog segments of a route drawn through `pts` (see routeFog), cached on the route until its points or its destination's round trip change.
 function fogOf(ip, v, pts) {
-  const rtt = destRttOf(S.hosts.get(ip), v, ip), sig = pts.length + '|' + llKey(pts[pts.length - 1]) + '|' + (rtt == null ? '' : Math.round(rtt)), c = v._fog;
+  const rtt = destRttOf(S.hosts.get(ip), v, ip), est = S.hosts.get(ip)?.hop_est ?? null;
+  const sig = pts.length + '|' + llKey(pts[pts.length - 1]) + '|' + (rtt == null ? '' : Math.round(rtt)) + '|' + (est ?? ''), c = v._fog;
   if (c && c.sig === sig) return c.map;
-  const map = routeFog(pts, v, ip, rtt); v._fog = { sig, map }; return map;
+  const map = routeFog(pts, v, ip, rtt, est); v._fog = { sig, map }; return map;
 }
 function drawSavedRoutes(k) {
   if (!S.follow || !S.routes.size) return;

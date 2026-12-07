@@ -82,7 +82,7 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       const known = pp.pts.length > 2 ? pp.pts : null, fade = pp.kind === 'fade' ? (rs ? 'in' : 'out') : null;
       dbg('path:' + pp.kind);
       let fogT = null;   // where along the path hops did not reply (packets dim there)
-      if (known) { const r = fogRanges(pp.pts, routeFog(pp.pts, S.follow ? savedRoute(target) : null, target.ip, destRttOf(target, savedRoute(target), target.ip)), d3.geoDistance); if (r.length) fogT = rs ? r.map(([x, y]) => [1 - y, 1 - x]) : r; }
+      if (known) { const r = fogRanges(pp.pts, routeFog(pp.pts, S.follow ? savedRoute(target) : null, target.ip, destRttOf(target, savedRoute(target), target.ip), target.hop_est ?? null), d3.geoDistance); if (r.length) fogT = rs ? r.map(([x, y]) => [1 - y, 1 - x]) : r; }
       const end = pp.pts[pp.pts.length - 1], a = rs ? end : S.home, b = rd ? end : S.home;   // the packet's own endpoints, never an unknown host's placeholder
       const route = viaCables(known || [S.home, target.ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)

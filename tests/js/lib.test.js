@@ -1643,3 +1643,25 @@ test('hop method: only the TCP-found hops are marked; the trace says what the TC
   assert.match(traceMethodNote({ method: 'tcp' }), /port 443/);   // the port missing: the first one tried
   assert.match(traceMethodNote({ tried: [{ port: 443 }, { port: 80 }] }), /port 443, 80\) were tried and got no further/);
 });
+
+test('fog from the hop estimate: hops between the last answer and the estimate are the unseen share, latency is the fallback', () => {
+  const { routeFog, fogSpan } = require('../../pewpew/static/lib.js');
+  const H = [0, 0], A = [10, 10], B = [20, 20], C = [30, 30], D = [40, 40], hp = (ip, ttl, rtt) => [{ ip, ttl, rtt }];
+  const v = { path: [A, B, C], hops: [hp('192.0.2.1', 2, 5), [...hp('192.0.2.2', 3, 8), ...hp('192.0.2.3', 4, 9)], hp('192.0.2.4', 8, 20)] };   // the last answer is hop 8
+  const est = routeFog([H, A, B, C, D], v, '198.51.100.9', null, 14);
+  assert.equal(est.get(4).n, 6);   // 14 - 8
+  assert.equal(+est.get(4).frac.toFixed(3), 0.429);   // 6 of 14 hops unseen
+  assert.equal(est.get(4).conf, 0.7);
+  assert.match(est.get(4).how, /^about 6 hops unseen: the packets from this host suggest about 14 hops away, and the trace answered up to hop 8/);
+  assert.match(routeFog([H, A, B, C, D], v, '198.51.100.9', 45, 14).get(4).how, /^about 6 hops unseen/);   // the estimate comes before the latency
+  assert.match(routeFog([H, A, B, C, D], v, '198.51.100.9', 45, null).get(4).how, /^latency suggests/);   // no estimate: latency as before
+  assert.match(routeFog([H, A, B, C, D], v, '198.51.100.9', 45, 8).get(4).how, /^latency suggests/);   // an estimate no further than the last answer says nothing
+  assert.match(routeFog([H, A, B, C, D], v, '198.51.100.9', 45, 5).get(4).how, /^latency suggests/);
+  assert.equal(routeFog([H, A, B, C, D], v, '198.51.100.9', null, 8).get(4).n, null);   // and without latency: the old rough tail
+  const known = routeFog([H, A, B, C, D], { ...v, hops: [...v.hops, hp('198.51.100.9', 12, 45)] }, '198.51.100.9', null, 30);
+  assert.equal(known.get(4).n, 3);   // the destination's own hop number is saved: it, not the estimate, sizes the tail
+  assert.match(fogSpan({ n: 1, tail: true, lastTtl: 8, est: 9 }).how, /^about 1 hop unseen/);   // singular
+  assert.equal(fogSpan({ n: 20, tail: true, lastTtl: 1, est: 40 }).frac, 39 / 40);
+  assert.ok(fogSpan({ tail: true, lastTtl: 5, est: 5000 }).frac <= 1);   // never more than all of it
+  assert.equal(fogSpan({ n: 2 }).frac, 1);   // a middle gap ignores the estimate
+});
