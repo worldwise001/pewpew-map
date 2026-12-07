@@ -24,10 +24,18 @@ function ringAt(x, y, r, k) {
   if (o) o[2] = Math.max(o[2], r); else selRings.push([x, y, r]);
 }
 // Is this address the selected node itself? Not the hosts a selected router or hop only lights up (selHas).
-const selNodeIp = (ip) => (S.sel?.type === 'host' ? (S.sel.ips ? S.sel.ips.includes(ip) : S.sel.ip === ip) : S.sel?.type === 'place' && S.sel.ips.includes(ip));
-// A hop dot is the selected node: picked itself, the router whose host pane is open, or one listed at the selected spot.
-const selHopDot = (d) => (S.sel?.type === 'hop' ? S.sel.key === d.key : S.sel?.type === 'host' ? !S.hosts.has(S.sel.ip) && d.routers.has(S.sel.ip)
-  : S.sel?.type === 'place' && !!S.sel.routers?.some((r) => d.routers.has(r.ip)));
+const selNodeIp = (ip) => S.sel?.type === 'host' && (S.sel.ips ? S.sel.ips.includes(ip) : S.sel.ip === ip);
+// A hop dot is the selected node: picked itself, or the router whose host pane is open.
+const selHopDot = (d) => (S.sel?.type === 'hop' ? S.sel.key === d.key : S.sel?.type === 'host' && !S.hosts.has(S.sel.ip) && d.routers.has(S.sel.ip));
+// The city (or shared spot) whose pane is open, as {name, ll}: it is ringed once and named in a box, not dot by dot. null otherwise.
+function selCity() {
+  const s = S.sel; if (s?.type !== 'place') return null;
+  if (s.city) return { name: s.city, ll: s.at };
+  const h = s.ips.map((ip) => S.hosts.get(ip)).find((x) => x && isPlaced(x));
+  if (h) return { name: h.pop?.city || h.geo?.city || '', ll: h.ll };
+  for (const r of s.routers || []) for (const d of S.hopDots.values()) if (d.routers.has(r.ip)) return { name: d.routers.get(r.ip).city || '', ll: d.ll };
+  return null;
+}
 
 function drawLinksAndDots(now, k) {
   const sk = zs(k), selOn = !!S.sel;
@@ -67,7 +75,7 @@ function drawLinksAndDots(now, k) {
     if (S.sel?.dev === 'self') ringAt(hp[0], hp[1], 3.5 / sk, k);
   }
   ctx.globalCompositeOperation = 'source-over';
-  const at = S.sel?.type === 'place' && S.sel.at ? pt(S.sel.at) : null;   // a city picked by name
+  const city = selCity(), at = city ? pt(city.ll) : null;   // far side of the globe: nothing
   if (at) ringAt(at[0], at[1], 3.5 / sk, k);
   for (const [x, y, r] of selRings) selRing(x, y, r, k);
 }
@@ -126,6 +134,7 @@ function labelSpot(ip, i) {
 }
 // Two label styles: what is active now, and the map's own background names.
 const LABEL_ON = '#e2e8f0', LABEL_BG = '#64748b';
+const CITY_FONT = '12px -apple-system, sans-serif';
 function drawGlobalLabels(z) {
   ctx.font = '600 11px -apple-system, sans-serif'; ctx.textBaseline = 'middle';
   const hp = pt(S.home);
@@ -141,7 +150,21 @@ function drawGlobalLabels(z) {
     .sort((a, b) => (selHas(b.ip) - selHas(a.ip)) || (labelHot.get(b.ip) || 0) - (labelHot.get(a.ip) || 0));
   const top = hot.filter((h) => selHas(h.ip) || !isEc2(h)).slice(0, LABEL_MAX).map((h) => ({ h, t: nameTag(h), hotAt: labelHot.get(h.ip), sel: selHas(h.ip) }));
   ctx.font = '11px -apple-system, sans-serif';
-  const placed = [];
+  const placed = [];   // [x, y, width] of every label so far
+  const clash = (x, y, w) => placed.some(([px, py, pw]) => x < px + pw + 10 && px < x + w + 10 && Math.abs(py - y) < 14);
+  const codes = new Map(S.cities.map((c) => [c[0], c[4] || c[3] || '']));
+  const cityText = (name, lit) => (lit && codes.get(name) ? `${codes.get(name)} ${name}` : name);
+  // The selected city's name: its room is taken first, and it is drawn last, over everything.
+  const city = selCity(), cityAt = city?.name ? pt(city.ll) : null;
+  let box = null;
+  if (cityAt) {
+    const s = toScreen(cityAt, z), t = cityText(city.name, true);
+    ctx.save(); ctx.font = '600 13px -apple-system, sans-serif';
+    box = { x: s[0] + 14, y: s[1], w: ctx.measureText(t).width, t };
+    ctx.restore();
+    placed.push([box.x - 5, box.y, box.w + 10]);
+  }
+  const boxed = (name, ll) => !!box && name === city.name && d3.geoDistance(ll, city.ll) < 0.02;
   for (const c of clusters.values()) {   // hosts sharing a dot: how many more than the one it stands for
     const p = c.length > 1 ? pt(c[0].ll) : null; if (!p) continue;
     const s = toScreen(p, z), t = '+' + (c.length - 1), x = s[0] + 5, y = s[1] - 8;
@@ -165,15 +188,15 @@ function drawGlobalLabels(z) {
   }
   // A city that traffic is passing through right now lights up with its airport code: "KORD Chicago", ICAO where there is
   // one, else IATA. Busy cities always get a label; quiet ones keep the usual crowding rules.
-  const litSpots = hotSpots(), codes = new Map(S.cities.map((c) => [c[0], c[4] || c[3] || '']));
+  const litSpots = hotSpots();
   const isHot = (lon, lat) => litSpots.some(([hx, hy]) => Math.abs(hx - lon) < 0.7 && Math.abs(hy - lat) < 0.7);
-  const cityText = (name, lit) => (lit && codes.get(name) ? `${codes.get(name)} ${name}` : name);
-  ctx.font = '10px -apple-system, sans-serif';   // hub names, wherever they fit
+  ctx.font = CITY_FONT;   // hub names, wherever they fit
   for (const [name, lon, lat] of HUBS) {
     const p = pt([lon, lat]); if (!p) continue;
     const lit = isHot(lon, lat), s = toScreen(p, z), x = s[0] + 6, y = s[1] + 8;
-    if (x < 0 || y < 0 || x > W || y > H || (!lit && placed.some(([px, py]) => Math.abs(px - x) < 80 && Math.abs(py - y) < 12))) continue;
-    placed.push([x, y]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(cityText(name, lit), x, y);
+    const t = cityText(name, lit), tw = ctx.measureText(t).width;
+    if (boxed(name, [lon, lat]) || x < 0 || y < 0 || x > W || y > H || (!lit && clash(x, y, tw))) continue;
+    placed.push([x, y, tw]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(t, x, y);
   }
   // more city names the closer you look: pewpath's gazetteer, most important first, wherever one fits
   const n = Math.min(S.cities.length, Math.round(40 + 70 * (k - 1)));
@@ -184,7 +207,12 @@ function drawGlobalLabels(z) {
     if (i >= n && !lit) continue;
     const p = pt([lon, lat]); if (!p) continue;
     const s = toScreen(p, z), x = s[0] + 5, y = s[1] + 7;
-    if (x < 0 || y < 0 || x > W || y > H || (!lit && placed.some(([px, py]) => Math.abs(px - x) < 70 && Math.abs(py - y) < 11))) continue;
-    placed.push([x, y]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(cityText(name, lit), x, y);
+    const t = cityText(name, lit), tw = ctx.measureText(t).width;
+    if (boxed(name, [lon, lat]) || x < 0 || y < 0 || x > W || y > H || (!lit && clash(x, y, tw))) continue;
+    placed.push([x, y, tw]); ctx.fillStyle = lit ? LABEL_ON : LABEL_BG; ctx.fillText(t, x, y);
+  }
+  if (box) {
+    ctx.fillStyle = 'rgba(4,6,12,0.85)'; ctx.beginPath(); ctx.roundRect(box.x - 6, box.y - 10, box.w + 12, 20, 5); ctx.fill();
+    ctx.font = '600 13px -apple-system, sans-serif'; ctx.fillStyle = '#fff'; ctx.fillText(box.t, box.x, box.y);
   }
 }
