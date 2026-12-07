@@ -87,7 +87,7 @@ function showBackbone(key) {
     title: e.as_name || 'AS' + e.asn, tag: 'seen link', sub: `AS${e.asn} · ${Math.round(e.km).toLocaleString('en-US')} km`,
     at: e.mid,
     sections: [
-      { h: 'Ends', table: { rows: [e.a, e.b].map((ll, i) => ({
+      { h: 'Endpoints', table: { rows: [e.a, e.b].map((ll, i) => ({
         cls: 'go', attrs: ` data-ll="${ll[0]},${ll[1]}" title="click to fly there and open this location"`,
         cells: [`<b>${esc(placeName(ll))}</b><div class="ip">${ll[1].toFixed(2)}, ${ll[0].toFixed(2)}</div>`,
           [...(i ? e.hb : e.ha).values()].slice(0, 3).map((x) => esc(x.hop.name || x.hop.ip)).join('<br>')] })) } },

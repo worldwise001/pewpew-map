@@ -70,7 +70,7 @@ function renderSegment(sel) {
     return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td>${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
   $('#panel-body').innerHTML = `<h2>${esc(A.label)} → ${esc(B.label)}</h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
     <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
-    <h3>Ends</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>
+    <h3>Endpoints</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>
     <h3>RTT & distance</h3><dl class="kv">
       <dt>reply time</dt><dd>${st.n ? `${esc(ms(last))} ms last run (B − A)<div class="note">${st.n} stored run${st.n === 1 ? '' : 's'}: min ${esc(ms(st.min))}, median ${esc(ms(st.median))}, max ${esc(ms(st.max))} ms</div>` : loading ? '<span class="note">loading the stored runs…</span>' : '<span class="note">no stored run with replies from both ends</span>'}</dd>
       <dt>distance</dt><dd>${esc(Math.round(km).toLocaleString())} km, so at least ${esc(ms(fl.floorMs))} ms there and back through fibre</dd></dl>
