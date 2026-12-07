@@ -4,7 +4,7 @@
 // Every saved traceroute stays on the map as a thin faint line, whether or not its host has traffic now or is selected:
 // a path you found out about does not disappear because its host went quiet. Shared stretches are drawn once.
 function routePts(ip, v) {   // home, the saved path, then the host's own dot when the path stops short of it
-  const pts = [S.home, ...(v.full || v.path)], h = S.hosts.get(ip);
+  const pts = [S.home, ...(v.full || v.path).filter(isDrawable)], h = S.hosts.get(ip);   // a hop at the placeholder or 0,0 is not a place
   if (isPlaced(h) && d3.geoDistance(pts[pts.length - 1], h.ll) > 0.004) pts.push(h.ll);   // an unplaced host's dot is a placeholder, never a line end
   return pts;
 }

@@ -566,7 +566,15 @@ function routesNear(polys, px, py, tol, eps = tol / 4) {
 // coordinates; it must never be drawn, hit-tested, linked, pinged or animated. isDrawable(ll) is false for no coordinates and for
 // that placeholder (or anything within half a degree of it), isPlaced(h) for a host that is not marked unknown and has a drawable ll.
 const UNLOCATED = [-128, -52];
-const isDrawable = (ll) => Array.isArray(ll) && Number.isFinite(ll[0]) && Number.isFinite(ll[1]) && !(Math.abs(ll[0] - UNLOCATED[0]) < 0.5 && Math.abs(ll[1] - UNLOCATED[1]) < 0.5);
+const nearLL = (ll, at) => Math.abs(ll[0] - at[0]) < 0.5 && Math.abs(ll[1] - at[1]) < 0.5;
+const isDrawable = (ll) => Array.isArray(ll) && Number.isFinite(ll[0]) && Number.isFinite(ll[1]) && !nearLL(ll, UNLOCATED) && !nearLL(ll, [0, 0]);   // [0, 0] is what a missing coordinate becomes
+// A fading packet must not stop over open water: cut its path back to the last point on land (onLand(ll) says so). null when no
+// point past home is on land. pts[0] is home.
+function trimToLand(pts, onLand) {
+  let last = -1;
+  for (let i = 1; i < pts.length; i++) if (onLand(pts[i])) last = i;
+  return last < 1 ? null : pts.slice(0, last + 1);
+}
 const isPlaced = (h) => !!h && !h.unknown && isDrawable(h.ll);
 // The part of a saved route that is known: home, then every placed hop in order (never the placeholder), or null when no hop
 // was placed. A packet to a host with no place of its own travels this far and fades out there.
@@ -1406,7 +1414,7 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });

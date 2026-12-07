@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1030,7 +1030,7 @@ test('packetPath: toward the destination as far as is known, gaps bridged, never
   assert.deepEqual(packetPath(H, { path: [A, B] }, host(D, { unknown: true })), { pts: [H, A, B], kind: 'fade' });   // no place of its own: as far as known, then fade
   assert.equal(packetPath(H, { path: [] }, host(D, { unknown: true })), null);
   assert.equal(packetPath(H, null, host(UNLOCATED)), null); assert.equal(packetPath(H, null, undefined), null);
-  for (const r of [packetPath(H, { path: [A, UNLOCATED] }, host(D)), packetPath(H, null, host(D))]) assert.ok(r.pts.every(isDrawable));
+  for (const r of [packetPath(H, { path: [A, UNLOCATED] }, host(D)), packetPath(H, null, host(D))]) assert.ok(r.pts.slice(1).every(isDrawable));
 });
 
 test('fogSpan: a middle gap is all fog, scaled by the hops missing; a tail is sized by latency, else by the hop count, fainter', () => {
@@ -1139,4 +1139,32 @@ test('geo source line: age in words, stale files, votes with distance from the c
   assert.match(html, /3 sources voted \(they disagree\)/); assert.match(html, /\u2713 IPinfo/); assert.match(html, /1000 km away/);
   assert.ok(!html.includes('<b>')); assert.match(html, /Other&lt;b&gt;/);
   assert.ok(!/old database/.test(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_src_age: 5 }, km, esc)));
+});
+
+test('guard: no packet path ends at UNLOCATED, at 0,0, or fades over open water', () => {
+  const H = [-79, 43], A = [-75, 45], B = [2, 48], D = [10, 50], host = (ll, extra = {}) => ({ ll, ...extra }), NULLI = [0, 0], near0 = [0.3, -0.2];
+  assert.equal(isDrawable(NULLI), false); assert.equal(isDrawable(near0), false); assert.equal(isDrawable([0, 2]), true); assert.equal(nearLL([0.2, 0.2], [0, 0]), true);
+  // each failure mode: a destination at the placeholder, at 0,0, one marked unknown late, hops at the placeholder or 0,0 in the route, no coordinates
+  const cases = [
+    packetPath(H, { path: [A, B] }, host(UNLOCATED)), packetPath(H, { path: [A, B] }, host(NULLI)), packetPath(H, { path: [A, B] }, host(D, { unknown: true })),
+    packetPath(H, { path: [A, NULLI, B, UNLOCATED] }, host(D)), packetPath(H, { full: [NULLI, A], path: [UNLOCATED] }, host(D)),
+    packetPath(H, { path: [A, B] }, host(null)), packetPath(H, { path: [UNLOCATED, NULLI] }, host(UNLOCATED, { unknown: true })), packetPath(H, null, host(D)),
+  ];
+  for (const r of cases) if (r) assert.ok(r.pts.every(isDrawable), JSON.stringify(r));
+  for (const i of [0, 1, 5]) assert.deepEqual(cases[i], { pts: [H, A, B], kind: 'fade' });   // no real place for the destination: only as far as the route is known
+  assert.deepEqual(cases[2].pts, [H, A, B]); assert.equal(cases[2].kind, 'fade');   // marked unknown late: only as far as the route is known
+  assert.deepEqual(cases[3].pts, [H, A, B, D]);   // the bad hops are skipped, the destination is still the real one
+  assert.equal(cases[6], null);
+  // a random sweep: whatever mix of good and bad points, nothing drawn ends on a bad one
+  let s = 7; const rnd = () => (s = (s * 16807) % 2147483647) / 2147483647, pick = () => [[A, B, D, UNLOCATED, NULLI, near0, [NaN, 1], null][Math.floor(rnd() * 8)]];
+  for (let i = 0; i < 300; i++) {
+    const path = Array.from({ length: Math.floor(rnd() * 5) }, () => pick()[0]).filter(Boolean);
+    const r = packetPath(H, { path }, host(pick()[0], { unknown: rnd() < 0.3 }));
+    if (r) assert.ok(r.pts.every(isDrawable), JSON.stringify(r));
+  }
+  // a fading packet is cut back to the last point on land
+  const land = (ll) => ll[0] > -80 && ll[0] < -70 || ll[0] > 0;   // two "continents"
+  assert.deepEqual(trimToLand([H, A, [-40, 45], [-30, 45]], land), [H, A]);   // the last two points are sea
+  assert.deepEqual(trimToLand([H, A, [-40, 45], B], land), [H, A, [-40, 45], B]);   // ends on land: kept whole
+  assert.equal(trimToLand([H, [-40, 45]], land), null); assert.equal(trimToLand([H], land), null);
 });

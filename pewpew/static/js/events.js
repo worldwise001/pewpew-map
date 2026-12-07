@@ -70,13 +70,19 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       if (rs === rd) { dbg('drop:local-local or remote-remote'); return; }
       const target = rs ? hs : hd;
       // as far toward the destination as is known: its route's placed hops (gaps bridged), else straight from home; a host with no place of its own fades at the last hop
-      const pp = packetPath(S.home, S.follow ? savedRoute(target) : null, target);
+      let pp = packetPath(S.home, S.follow ? savedRoute(target) : null, target);
       if (!pp) { dbg('drop:no place and no placed hop'); return; }
+      if (pp.kind === 'fade' && landGeo) {   // a packet that stops short fades on land, never over open water
+        const kept = trimToLand(pp.pts, (ll) => d3.geoContains(landGeo, ll));
+        if (!kept) { dbg('drop:fade would end over water'); return; }
+        pp = { ...pp, pts: kept };
+      }
+      if (!pp.pts.slice(1).every(isDrawable)) { dbg('rejected endpoint'); return; }   // never to the placeholder or 0,0 (this should not happen: the guard test)
       const known = pp.pts.length > 2 ? pp.pts : null, fade = pp.kind === 'fade' ? (rs ? 'in' : 'out') : null;
       dbg('path:' + pp.kind);
       let fogT = null;   // where along the path hops did not reply (packets dim there)
       if (known) { const r = fogRanges(pp.pts, routeFog(pp.pts, S.follow ? savedRoute(target) : null, target.ip, destRttOf(target, savedRoute(target), target.ip)), d3.geoDistance); if (r.length) fogT = rs ? r.map(([x, y]) => [1 - y, 1 - x]) : r; }
-      const a = rs ? hs.ll : S.home, b = rd ? hd.ll : S.home;
+      const end = pp.pts[pp.pts.length - 1], a = rs ? end : S.home, b = rd ? end : S.home;   // the packet's own endpoints, never an unknown host's placeholder
       const route = viaCables(known || [S.home, target.ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
         const P = makePath(rs ? route.slice().reverse() : route);
