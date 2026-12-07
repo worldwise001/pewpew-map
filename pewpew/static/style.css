@@ -222,3 +222,12 @@ body.embed #search { display: none; }
 .hl-tbl tr.hl-total td:first-child { font-weight: 600; }
 .health h4 { margin: 8px 0 4px; font-size: 11px; color: var(--dim); font-weight: 600; }
 .hl-tbl tr.hl-info td { color: #7d8ba3; }
+
+/* icon buttons and their tooltip (js/tips.js) */
+#bar .seg button svg, #gohome svg { display: block; }
+#bar .seg button { padding: 6px 12px; line-height: 0; }
+#gohome { padding: 6px 9px; line-height: 0; }
+#btip { position: fixed; z-index: 60; max-width: 260px; padding: 4px 9px; border-radius: 6px; background: #0b1426; border: 1px solid #2a3a55; color: var(--fg);
+  font-size: 12px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
+#btip[hidden] { display: none; }
+@media (max-width: 700px) { #hint { display: none; } }   /* the help line lists every key now: no room for it on a phone (the settings page has the table) */
