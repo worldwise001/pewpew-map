@@ -5,9 +5,11 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import lookup_registry, lookup_trace, lookups
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups, valid_ip
+from pewpew.lookup import lookups
+from pewpew.lookup import registry as lookup_registry
+from pewpew.lookup import trace as lookup_trace
+from pewpew.lookup.lookups import Lookups, valid_ip
 from pewpew.store import Store
 
 

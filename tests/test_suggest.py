@@ -5,10 +5,11 @@ import unittest
 
 import pewpath
 
-from pewpew import state, suggest
+from pewpew import state
 from pewpew.api import places as api_places
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups
+from pewpew.lookup import suggest
+from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
 
 

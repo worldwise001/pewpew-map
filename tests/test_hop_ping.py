@@ -5,7 +5,7 @@ import unittest
 
 from pewpew import customtrace
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups
+from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
 
 R2 = "198.51.100.2"

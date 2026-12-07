@@ -4,7 +4,9 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from pewpew import infra, lookup_net, lookups, refresh
+from pewpew import infra, refresh
+from pewpew.lookup import lookups
+from pewpew.lookup import net as lookup_net
 
 RAW = {
     "cables": {"features": [

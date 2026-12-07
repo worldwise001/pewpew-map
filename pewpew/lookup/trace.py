@@ -14,8 +14,8 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import customtrace, multitrace, netaddr, tcptrace
-from .lookup_net import DAY, valid_ip
+from .. import customtrace, multitrace, netaddr, tcptrace
+from .net import DAY, valid_ip
 
 HOP_RE = re.compile(r"^\s*(\d+)\s+(.*)$")
 REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")

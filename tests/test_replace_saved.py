@@ -6,9 +6,10 @@ import tempfile
 import time
 import unittest
 
-from pewpew import lookups, replace_saved
+from pewpew import replace_saved
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups
+from pewpew.lookup import lookups
+from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
 
 

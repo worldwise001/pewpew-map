@@ -167,7 +167,7 @@ class MigrationTest(unittest.TestCase):
 
 class LastTraceEmptyTest(unittest.TestCase):
     def test_silent_hops_count_as_empty(self):
-        from pewpew.lookups import Lookups
+        from pewpew.lookup.lookups import Lookups
         s = Store(":memory:")
         lk = Lookups.__new__(Lookups)
         lk.store = s

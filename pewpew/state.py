@@ -13,9 +13,10 @@ import pewpath
 from pewpath import geohint
 
 from . import health as health_mod
-from . import hopest, macs, ownlookups, procs, shodan
+from . import hopest, macs, ownlookups, procs
 from .classify import cast_of, classify, ip_kind, port_label, server_is_dst
 from .geoip.geo import rule_source
+from .lookup import shodan
 
 # ---------------------------------------------------------------- state
 

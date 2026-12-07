@@ -4,9 +4,9 @@ import time
 
 import pewpath
 
-from . import netaddr
-from .geoip import geo as geo_mod
-from .lookup_net import DAY, valid_ip
+from .. import netaddr
+from ..geoip import geo as geo_mod
+from .net import DAY, valid_ip
 
 
 class PathMixin:

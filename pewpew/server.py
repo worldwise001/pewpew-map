@@ -21,7 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import autotrace, demo, infra, mikrotik, netaddr, ownlookups, pops, probable, procs, providers, refresh, replace_saved, sanity, shodan
+from . import autotrace, demo, infra, mikrotik, netaddr, ownlookups, pops, procs, providers, refresh, replace_saved, sanity
 from . import health as health_mod
 from .api import about as about_mod
 from .api import frontend
@@ -35,7 +35,8 @@ from .capture import COLLECTOR_UDP_PORTS, SOURCES, default_iface, local_addrs
 from .cli import build_parser, fine_asns, load_hints, pewpath_info, resolve_db, want_apps
 from .geoip import cloud, ipbackfill, ipinfo
 from .geoip.geo import Geo, find_dbs
-from .lookups import Lookups
+from .lookup import probable, shodan
+from .lookup.lookups import Lookups
 from .state import State, broadcaster
 from .store import Store
 

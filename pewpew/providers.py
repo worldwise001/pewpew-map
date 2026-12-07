@@ -16,7 +16,8 @@ PROVIDERS below is the curated list. Add an ASN there (name is how pewpew shows 
 """
 from pewpath import datasets
 
-from . import lookups, refresh
+from . import refresh
+from .lookup import lookups
 
 WEEK = 7 * 86400
 KEY = "v1"

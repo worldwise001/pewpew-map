@@ -19,10 +19,10 @@ import time
 
 import pewpath
 
-from .lookup_net import DAY, LookupError_, PeeringDB, ShodanGate, valid_ip  # noqa: F401  (read from here by other modules)
-from .lookup_paths import PathMixin
-from .lookup_registry import RegistryMixin
-from .lookup_trace import MAX_TRACES, TraceMixin  # noqa: F401  (MAX_TRACES: read as lookups.MAX_TRACES)
+from .net import DAY, LookupError_, PeeringDB, ShodanGate, valid_ip  # noqa: F401  (read from here by other modules)
+from .paths import PathMixin
+from .registry import RegistryMixin
+from .trace import MAX_TRACES, TraceMixin  # noqa: F401  (MAX_TRACES: read as lookups.MAX_TRACES)
 
 
 class Lookups(TraceMixin, PathMixin, RegistryMixin):

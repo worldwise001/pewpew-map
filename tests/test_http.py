@@ -11,7 +11,7 @@ from pewpew import cli, server, state
 from pewpew import store as store_mod
 from pewpew.api import web
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups
+from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
 
 

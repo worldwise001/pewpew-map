@@ -8,9 +8,9 @@ import urllib.parse
 
 import pewpath
 
-from . import netaddr
+from .. import netaddr
 from . import shodan as shodan_mod
-from .lookup_net import DAY, LookupError_, PeeringDB, ShodanGate, _http_json, cymru_bulk, rdns, valid_ip
+from .net import DAY, LookupError_, PeeringDB, ShodanGate, _http_json, cymru_bulk, rdns, valid_ip
 
 
 class RegistryMixin:

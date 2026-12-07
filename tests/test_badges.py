@@ -1,6 +1,6 @@
 import unittest
 
-from pewpew import badges
+from pewpew.lookup import badges
 
 F = {
     "anonymizer": {"value": {"kind": "tor-exit"}, "confidence": "high", "how": ["Tor exit list lists this address, fetched 2h ago"]},

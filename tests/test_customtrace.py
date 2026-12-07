@@ -10,7 +10,7 @@ from unittest import mock
 
 from pewpew import customtrace
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups
+from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
 from tests.test_http import HTTPTest
 
@@ -118,7 +118,7 @@ class CustomRunTest(unittest.TestCase):
         self.lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False)
 
     def run_trace(self, ip, custom):
-        with mock.patch("pewpew.lookups.threading.Thread"):   # no real process: the thread is never started
+        with mock.patch("pewpew.lookup.lookups.threading.Thread"):   # no real process: the thread is never started
             self.lk.offline = False
             self.assertEqual(self.lk.start_trace(ip, custom=custom), {"ok": True})
         t = self.lk.running[ip]

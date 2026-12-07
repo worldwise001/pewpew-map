@@ -8,9 +8,10 @@ from collections import OrderedDict
 from types import SimpleNamespace
 from unittest import mock
 
-from pewpew import lookup_registry, lookups, shodan
 from pewpew.geoip.geo import Geo
-from pewpew.lookups import Lookups
+from pewpew.lookup import lookups, shodan
+from pewpew.lookup import registry as lookup_registry
+from pewpew.lookup.lookups import Lookups
 from pewpew.store import Store
 
 A, B, C = "192.0.2.10", "198.51.100.20", "203.0.113.30"

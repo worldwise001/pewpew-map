@@ -14,7 +14,7 @@ import time
 
 from . import demoworld, tcptrace
 from .geoip.geo import Geo
-from .lookups import Lookups
+from .lookup.lookups import Lookups
 
 ME = "192.168.1.23"
 LAN = [("192.168.1.10", "demo-speaker", "Sonos"), ("192.168.1.31", "demo-tv", "Google"), ("192.168.1.44", "demo-phone", "Apple, Inc."),
