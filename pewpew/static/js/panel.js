@@ -28,6 +28,7 @@ function select(sel) {
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
   if (sel.type === 'host') loadExtras(sel.ip);
   if (sel.type === 'routes') { renderRoutes(sel); panelTimer = setInterval(() => { if (!S.paused) renderRoutes(sel); }, 5000); return; }
+  if (sel.type === 'segment') { renderSegment(sel); panelTimer = setInterval(() => { if (!S.paused) renderSegment(sel); }, 5000); return; }
   if (sel.type === 'asn') { renderAsn(sel); panelTimer = setInterval(() => { if (!S.paused) renderAsn(sel); }, 5000); return; }
   if (sel.type === 'place') { renderPlace(sel); panelTimer = setInterval(() => { if (!S.paused) renderPlace(sel); }, 1000); return; }
   refreshPanel();

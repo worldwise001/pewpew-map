@@ -63,13 +63,14 @@ function routePolys() {
   for (const [ip, v] of S.routes) {
     const h = S.hosts.get(ip);
     if (h && !routeHostOk(h)) continue;
-    const pts = routePts(ip, v), out = [], fog = fogOf(ip, v, pts), fogAt = [];   // fogAt: [first sample, last sample, hops that did not reply]
+    const pts = routePts(ip, v), out = [], fog = fogOf(ip, v, pts), fogAt = [], segAt = [];   // fogAt: [first sample, last sample, hops that did not reply]; segAt: [first, last, index of the segment's end]
     for (let i = 1; i < pts.length; i++) {
       const from = out.length;
       for (let j = i === 1 ? 0 : 1; j <= 6; j++) out.push(arcPoint(pts[i - 1], pts[i], j / 6));
       if (fog.has(i)) fogAt.push([from, out.length - 1, fog.get(i).how]);
+      segAt.push([i === 1 ? 1 : from, out.length - 1, i]);
     }
-    polys.push({ ip, pts: out, seen: 0, fogAt });
+    polys.push({ ip, pts: out, seen: 0, fogAt, segAt, ll: pts });
   }
   hitSig = sig; hitAt = now; return (hitPolys = polys);
 }
@@ -81,9 +82,10 @@ function routeHit(wx, wy, tol) {
   if (!r) return null;
   const live = r.group.map((h) => h.ip).filter((ip) => S.hosts.has(ip));   // a host that aged out has nothing to list or select
   const poly = polys.find((q) => q.ip === r.best.ip), fz = poly && poly.fogAt.find((f) => r.best.at >= f[0] && r.best.at <= f[1]);
-  return { type: 'route', ip: live[0] || r.best.ip, group: live.length ? live : [r.best.ip], fog: fz ? { how: fz[2] } : null };   // fog: the pointer is on a bridge over hops that did not reply
+  const sg = poly && poly.segAt.find((f) => r.best.at >= f[0] && r.best.at <= f[1]), seg = sg && isDrawable(poly.ll[sg[2] - 1]) && llKey(poly.ll[sg[2] - 1]) !== llKey(poly.ll[sg[2]]) ? { key: segKey(poly.ll[sg[2] - 1], poly.ll[sg[2]]), ip: r.best.ip } : null;   // the stretch under the pointer
+  return { type: 'route', ip: live[0] || r.best.ip, group: live.length ? live : [r.best.ip], fog: fz ? { how: fz[2] } : null, seg };   // fog: the pointer is on a bridge over hops that did not reply
 }
-function routeTip(ip, n, fog) {
+function routeTip(ip, n, fog, seg) {
   const v = S.routes.get(ip), h = S.hosts.get(ip);
   if (!v) return '';
   const routers = new Set();
@@ -93,7 +95,7 @@ function routeTip(ip, n, fog) {
   return fogNote + `<b>${esc(h ? label(h) : ip)}</b> · route${n > 1 ? ` <span class="ip">(+${n - 1} more share this stretch)</span>` : ''}<br>` +
     (asn ? `<span class="ip">${asn}</span><br>` : '') +
     `<span class="ip">${(v.hops || []).length} hops · ${routers.size} router${routers.size === 1 ? '' : 's'} · ${inward ? 'inbound' : 'outbound'}` +
-    `${v.at ? ' · traced ' + esc(agoShort(Date.now() / 1000 - v.at)) : ''}</span>${n > 1 ? '<br><span class="ip">click to list them</span>' : ''}`;
+    `${v.at ? ' · traced ' + esc(agoShort(Date.now() / 1000 - v.at)) : ''}</span>${seg ? '<br><span class="ip">click for this segment</span>' : n > 1 ? '<br><span class="ip">click to list them</span>' : ''}`;
 }
 function hitTest(mx, my) {
   const scene = sceneKey();
@@ -214,6 +216,7 @@ cv.addEventListener('click', (e) => {
   if (hit.type === 'switch') return showSwitch(S.devices.get(hit.dev));
   if (hit.type === 'hop') return showHop(hit.key);
   if (hit.type === 'route') {
+    if (hit.seg) return openSegment(hit.seg.key, hit.seg.ip);   // the stretch under the pointer has its own pane; its routes are listed there
     if (hit.group.length > 1) return select({ type: 'routes', key: 'routes:' + hit.group.join(','), ips: hit.group, title: `${hit.group.length} routes share this stretch`,
       stretch: sharedStretch(hit.group.map((ip) => routePts(ip, S.routes.get(ip)))) });
     return select({ type: 'host', ip: hit.ip });
@@ -232,7 +235,7 @@ cv.addEventListener('mousemove', (e) => {
   if (hot.length !== S.hotRoutes.size || hot.some((ip) => !S.hotRoutes.has(ip))) S.hotRoutes = new Set(hot);
   if (!hit) { tip.style.display = 'none'; return; }
   let html = '';
-  if (hit.type === 'route') html = routeTip(hit.ip, hit.group.length, hit.fog);
+  if (hit.type === 'route') html = routeTip(hit.ip, hit.group.length, hit.fog, !!hit.seg);
   else
   if (hit.type === 'host') {
     const h = S.hosts.get(hit.ip), dev = hit.dev && S.devices.get(hit.dev);

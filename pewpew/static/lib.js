@@ -2035,11 +2035,22 @@ function runStats(vals) {
   return { n: v.length, min: v[0], median: v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2, max: v[v.length - 1] };
 }
 // The least reply time of an address in one stored run ({hops: [{ttl, ip, rtt}]}), or null; 'home' is 0.
+// `ip` may be a list of addresses (the routers at one dot): the least reply time of any of them.
 const runRtt = (run, ip) => {
   if (ip === 'home') return 0;
-  const r = ((run && run.hops) || []).filter((h) => h.ip === ip && h.rtt != null).map((h) => +h.rtt);
+  const set = new Set([].concat(ip)), r = ((run && run.hops) || []).filter((h) => set.has(h.ip) && h.rtt != null).map((h) => +h.rtt);
   return r.length ? Math.min(...r) : null;
 };
+// The index of the hop group of a saved route ({path, hops}) that sits at a place: the dot at the same tenth of a degree, else the nearest
+// within 0.6 degrees (the reach routeFog uses), else -1.
+function routeGroupAt(v, ll) {
+  const path = (v && v.path) || [], k = llKey(ll);
+  const exact = path.findIndex((p) => llKey(p) === k);
+  if (exact >= 0) return exact;
+  let bi = -1, bd = 0.6;
+  path.forEach((p, i) => { const d = Math.hypot((p[0] - ll[0]) * Math.cos(ll[1] * Math.PI / 180), p[1] - ll[1]); if (d < bd) { bd = d; bi = i; } });
+  return bi;
+}
 // The round-trip difference between two addresses of a route, run by run, newest first: [{started, ms}] for the runs where both replied
 // (ipA 'home' for the first segment). A negative difference happens: replies to the far hop can come back by a faster way.
 function segmentDeltas(runs, ipA, ipB) {
@@ -2145,7 +2156,7 @@ function traceRestore(S, snap) {
   for (const k of ['globe', 'gz', 'spin', 'showInfra', 'paused']) S[k] = snap[k];
   S.rot = snap.rot.slice(); Object.assign(S.zt, snap.zt);   // in place: other code holds S.zt
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+if (typeof module !== 'undefined') Object.assign(module.exports, { routeGroupAt, segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
 
 // ---- fog of war: a coarse lon/lat grid of "how well known is this place". Pure helpers; js/fog-of-war.js draws it.
 // Cells are FOG_DEG degrees square (72 x 36 = 2592). `clar` is earned by saved routes and re-fogs slowly (hours); `live` is

@@ -60,7 +60,8 @@ function stretchHtml(stretch, ips) {
       .map((r) => `${(r.as_name || '').split(' - ').pop().replace(/,.*$/, '') || 'AS' + r.asn} (AS${r.asn})`);
     return [hopDotLabel(d).split(',')[0], ...nets.length ? [nets.join(' / ')] : []].join(' · ');
   };
-  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${f.ttl ? `hops ${esc(ttlText(f.ttl))} · ` : ''}${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div>${line('before', e.before)}${line('after', e.after)}</div>`;
+  const segs = stretch.slice(0, 6).map(([a, b]) => `<span class="chip" data-seg="${esc(segKey(a, b))}" title="open this segment">${esc(end(a).split(' · ')[0])} → ${esc(end(b).split(' · ')[0])}</span>`).join('');
+  return `<div class="stretch"><b>${esc(end(f.from))}</b> → <b>${esc(end(f.to))}</b><div class="note">shared stretch · ${f.ttl ? `hops ${esc(ttlText(f.ttl))} · ` : ''}${Math.round(f.km).toLocaleString()} km · ${f.routers.size} router${f.routers.size === 1 ? '' : 's'} on it</div>${line('before', e.before)}${line('after', e.after)}${segs ? `<div class="chips">${segs}</div>` : ''}</div>`;
 }
 function renderRoutes(sel) {
   if (S.sel !== sel) return;

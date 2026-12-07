@@ -1747,3 +1747,19 @@ test('segments: keys, the routes that share one (newest first), the speed floor,
   assert.deepEqual(runDiff({ hops: [{ ttl: 2, ip: 'a' }] }, { hops: [{ ttl: 2 }] }).changed, [{ ttl: 2, from: 'a', to: '' }]);   // went silent
   assert.deepEqual(runDiff(null, null), { changed: [], same: 0 });
 });
+
+test('segment ends: the hop group at a place, and a list of addresses for the reply time', () => {
+  const { routeGroupAt, runRtt, segmentDeltas } = require('../../pewpew/static/lib.js');
+  const v = { path: [[10, 10], [20, 20], [30, 30]], hops: [] };
+  assert.equal(routeGroupAt(v, [20.04, 20.04]), 1);   // the same tenth of a degree
+  assert.equal(routeGroupAt(v, [20.4, 20.3]), 1);   // near enough
+  assert.equal(routeGroupAt(v, [50, 50]), -1);
+  assert.equal(routeGroupAt(null, [1, 1]), -1);
+  assert.equal(routeGroupAt({ path: [] }, [1, 1]), -1);
+  const run = { started: 1, hops: [{ ttl: 1, ip: 'a', rtt: 4 }, { ttl: 1, ip: 'b', rtt: 3 }, { ttl: 2, ip: 'c', rtt: 9 }] };
+  assert.equal(runRtt(run, ['a', 'b']), 3);   // the least of any address at the dot
+  assert.equal(runRtt(run, ['x']), null);
+  assert.equal(runRtt(run, 'a'), 4);
+  assert.deepEqual(segmentDeltas([run], ['a', 'b'], ['c']), [{ started: 1, ms: 6 }]);
+  assert.deepEqual(segmentDeltas([run], 'home', ['a']), [{ started: 1, ms: 4 }]);
+});

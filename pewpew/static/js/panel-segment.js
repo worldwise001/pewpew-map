@@ -1,0 +1,92 @@
+'use strict';
+// panel-segment.js: the segment pane. A click on the line between two adjacent places of a saved route (globe, flat map, or a "shared stretch"
+// link) opens it in the same side pane as hosts, hops and networks (Back and Esc work). It answers, for that one stretch A -> B: what the two
+// ends are (each opens its hop pane), how much longer a reply from B takes than from A (the last run, and min / median / max over the stored
+// runs of the routes that cross it), how far apart they are and whether that is physically possible, which networks it crosses, which routes
+// share it (each opens its route pane), what traffic goes over it, whether it is a bridge over hops that never answered, and when it was last
+// seen. The segment is drawn pink and the other routes dim (render-routes.js). The numbers come from what the page holds plus /api/runs.
+const SEG_ROUTES = 6;    // routes whose stored runs are fetched to size the reply-time difference
+const segRuns = new Map();   // dest ip -> {at, runs} from /api/runs, kept a minute
+function openSegment(key, ip) { select({ type: 'segment', key, ip }); }
+function segmentLists() {
+  const out = [];
+  for (const [ip, v] of S.routes) { const h = S.hosts.get(ip); if (h && !routeHostOk(h)) continue; out.push({ ip, v, pts: routePts(ip, v), at: v.at || 0 }); }
+  return out;
+}
+// One end of a segment as the pane shows it: Home, a hop dot (its routers, its place and how it was placed) or the destination's own dot.
+function segEnd(ll, dest) {
+  if (kmBetween(ll, S.home) < 1) return { kind: 'home', label: 'Home', ll };
+  const d = S.hopDots.get(llKey(ll));
+  if (d) {
+    const rs = [...d.routers.values()].sort((a, b) => (a.ttl || 0) - (b.ttl || 0));
+    return { kind: 'hop', label: hopDotLabel(d).split(',')[0], key: d.key, d, rs, note: hopDotNote(rs), ll };
+  }
+  const h = S.hosts.get(dest);
+  return { kind: 'dest', label: h ? label(h) : dest, ip: dest, ll };
+}
+function segFetchRuns(ips, again) {
+  for (const ip of ips) {
+    const have = segRuns.get(ip);
+    if (have && Date.now() - have.at < 60000) continue;
+    segRuns.set(ip, { at: Date.now(), runs: have ? have.runs : null });
+    api(`/api/runs?ip=${encodeURIComponent(ip)}`).then((d) => { segRuns.set(ip, { at: Date.now(), runs: d.runs || [] }); again(); }).catch(() => {});
+  }
+}
+function renderSegment(sel) {
+  if (S.sel !== sel) return;
+  const lists = segmentLists(), mine = lists.find((r) => r.ip === sel.ip), seg = routeSegs(mine ? mine.pts : []).find((s) => s.key === sel.key)
+    || (lists.flatMap((r) => routeSegs(r.pts)).find((s) => s.key === sel.key));
+  if (!seg) { $('#panel-body').innerHTML = '<h2>Segment<span class="tag">segment</span></h2><div class="empty">this stretch is not on any saved route any more</div>'; return; }
+  const scroll = $('#panel').scrollTop, now = Date.now() / 1000, routes = segmentRoutes(lists, sel.key);
+  const dest = (mine && mine.pts[mine.pts.length - 1] && llKey(mine.pts[mine.pts.length - 1]) === llKey(seg.b) ? mine.ip : null) || (routes.find((r) => llKey(r.pts[r.pts.length - 1]) === llKey(seg.b)) || {}).ip;
+  const A = segEnd(seg.a, null), B = segEnd(seg.b, dest);
+  // the runs of the first few routes: the reply-time difference between the two ends, run by run
+  const ends = (r) => {
+    const v = S.routes.get(r.ip), at = (ll, e) => { if (e.kind === 'home') return 'home'; const i = routeGroupAt(v, ll); return i >= 0 ? ((v.hops || [])[i] || []).filter((h) => h && h.ip).map((h) => h.ip) : (llKey(ll) === llKey(r.pts[r.pts.length - 1]) ? [r.ip] : []); };
+    return [at(seg.a, A), at(seg.b, B)];
+  };
+  const top = routes.slice(0, SEG_ROUTES);
+  segFetchRuns(top.map((r) => r.ip), () => renderSegment(sel));
+  const deltas = [];
+  for (const r of top) { const runs = (segRuns.get(r.ip) || {}).runs; if (!runs) continue; const [pa, pb] = ends(r); if (pa.length && pb.length) deltas.push(...segmentDeltas(runs, pa, pb)); }
+  deltas.sort((a, b) => b.started - a.started);
+  const st = runStats(deltas.map((d) => d.ms)), last = deltas.length ? deltas[0].ms : null, km = kmBetween(seg.a, seg.b), fl = segmentFloor(km, st.n ? st.median : last);
+  const ms = (x) => (x == null ? '' : x < 10 && x > -10 ? x.toFixed(1) : String(Math.round(x)));
+  const loading = top.some((r) => !(segRuns.get(r.ip) || {}).runs);
+  const fog = mine ? fogOf(mine.ip, mine.v, mine.pts).get(seg.i) : null;
+  const nets = new Map();
+  for (const e of [A, B]) for (const h of (e.rs || [])) if (h.asn && !nets.has(String(h.asn))) nets.set(String(h.asn), h.as_name || '');
+  if (B.kind === 'dest') { const h = S.hosts.get(B.ip); if (h && h.asn && h.asn.asn && !nets.has(String(h.asn.asn))) nets.set(String(h.asn.asn), h.asn.name || ''); }
+  const endRow = (e, which) => {
+    const r0 = (e.rs || [])[0] || {}, where = e.kind === 'hop' ? hopDotLabel(e.d) : e.kind === 'home' ? 'this machine' : (S.hosts.get(e.ip)?.geo?.city || '');
+    const attrs = e.kind === 'hop' ? ` class="go" data-hopkey="${esc(e.key)}" title="open this hop"` : e.kind === 'dest' ? ` class="go" data-node="${esc(e.ip)}" title="open this host"` : '';
+    const src = e.kind === 'hop' ? esc(locSource((r0.how || [])[0] || 'GeoIP')) : '';
+    return `<tr${attrs}><td class="num">${which}</td><td>${esc(e.label)}${e.kind === 'hop' && e.rs.length ? `<div class="ip">${esc(e.rs.slice(0, 2).map((r) => r.name || r.ip).join(', '))}${e.rs.length > 2 ? ` +${e.rs.length - 2}` : ''}</div>` : ''}</td>` +
+      `<td>${esc(where)}${src ? `<div class="ip">${src}</div>` : ''}${e.note ? `<div class="ip guess">${esc(e.note)}</div>` : ''}</td></tr>`;
+  };
+  const traceAt = Math.max(0, ...routes.map((r) => r.at)), dests = routes.map((r) => r.ip).filter((ip) => S.hosts.has(ip)), sum = sumRates(dests, S.hosts);
+  const sent = dests.reduce((a, ip) => a + (S.hosts.get(ip).outb || 0), 0), recv = dests.reduce((a, ip) => a + (S.hosts.get(ip).inb || 0), 0), seenAt = Math.max(0, ...dests.map((ip) => S.hosts.get(ip).seen || 0));
+  const routeRowsHtml = routes.slice(0, 50).map((r) => { const h = S.hosts.get(r.ip);
+    return `<tr class="go" data-openroute="${esc(r.ip)}" title="open this route"><td>${esc(h ? label(h) : r.ip)}${h && label(h) !== r.ip ? `<div class="ip">${esc(r.ip)}</div>` : ''}</td><td class="num">${(r.v.hops || []).length} hops</td><td class="num">${r.at ? esc(agoShort(now - r.at)) : ''}</td></tr>`; }).join('');
+  $('#panel-body').innerHTML = `<h2>${esc(A.label)} → ${esc(B.label)}<span class="tag">segment</span></h2><div class="sub">${esc(Math.round(km).toLocaleString())} km${A.note || B.note ? ' · ' + esc(A.note || B.note) : ''}</div>
+    <div class="chips"><span class="tag">${routes.length} route${routes.length === 1 ? '' : 's'}</span>${last != null ? `<span class="tag">${esc(ms(last))} ms</span>` : ''}${fog ? '<span class="tag">hops missing</span>' : ''}${fl.verdict === 'implausible' ? '<span class="tag guess">faster than light allows</span>' : ''}</div>
+    <h3>Ends</h3><table class="hops">${endRow(A, 'from')}${endRow(B, 'to')}</table>
+    <h3>Time and distance</h3><dl class="kv">
+      <dt>reply time</dt><dd>${st.n ? `${esc(ms(last))} ms last run (B minus A)<div class="note">over ${st.n} stored run${st.n === 1 ? '' : 's'}: min ${esc(ms(st.min))}, median ${esc(ms(st.median))}, max ${esc(ms(st.max))} ms</div>` : loading ? '<span class="note">loading the stored runs…</span>' : '<span class="note">no stored run has a reply from both ends</span>'}</dd>
+      <dt>distance</dt><dd>${esc(Math.round(km).toLocaleString())} km, so at least ${esc(ms(fl.floorMs))} ms there and back through fibre</dd></dl>
+    ${fl.verdict === 'implausible' ? `<div class="note guess">The time difference (${esc(ms(fl.deltaMs))} ms) is less than light through fibre needs for this distance. Reply times include the router's own delay and the way back can differ, so look at the two ends: one of them may be placed wrongly.</div>` : ''}
+    ${fog ? `<div class="note guess">This stretch bridges hops that did not reply: ${esc(fog.how)}.${fog.n != null ? ` ${fog.n} hop${fog.n === 1 ? '' : 's'} ${/about|~/.test(fog.how) ? 'estimated' : 'missing'}.` : ''}</div>` : ''}
+    <h3>Networks it crosses</h3>${nets.size ? `<div class="chips">${[...nets].map(([a, n]) => `<span class="chip">${asnLinkHtml(a, n.split(' - ').pop(), esc, hashHue)}</span>`).join('')}</div>` : '<div class="note">no network is known for either end</div>'}
+    <h3>Routes that share it (${routes.length})</h3><div class="note">newest trace first; click one for its route</div><table class="hops">${routeRowsHtml}</table>${routes.length > 50 ? `<div class="note">showing the first 50 of ${routes.length}</div>` : ''}
+    <h3>Traffic over it</h3><dl class="kv"><dt>destinations</dt><dd>${dests.length} behind it${rateText(sum.pps, sum.bps) ? ` · ${esc(rateText(sum.pps, sum.bps))} now` : ''}</dd>
+      <dt>packets</dt><dd>↑ ${sent.toLocaleString()} sent, ↓ ${recv.toLocaleString()} received (their hosts, since this page opened)</dd></dl>
+    <h3>Last seen</h3><div class="note">${traceAt ? `traced ${esc(agoShort(now - traceAt))}` : 'never traced'}${seenAt ? ` · traffic to a host behind it ${esc(agoShort((performance.now() - seenAt) / 1000))}` : ''}</div>`;
+  $('#panel').scrollTop = scroll;
+}
+$('#panel-body').addEventListener('click', (e) => {
+  const hop = e.target.closest('[data-hopkey]'), rt = e.target.closest('[data-openroute]'), sg = e.target.closest('[data-seg]');
+  if (e.target.closest('.asn-link')) return;
+  if (hop) showHop(hop.dataset.hopkey);
+  else if (rt && typeof openRoute === 'function') openRoute(rt.dataset.openroute);
+  else if (sg) openSegment(sg.dataset.seg, sg.dataset.route || null);
+});
