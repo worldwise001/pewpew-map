@@ -74,6 +74,8 @@ To place remote hosts on the map, download the free MaxMind GeoLite2 City and AS
 pewpew-map --mmdb GeoLite2-City.mmdb --mmdb GeoLite2-ASN.mmdb
 ```
 
+No account? In a git clone, `uv run python scripts/fetch_geoip.py` downloads the free [DB-IP City Lite](https://db-ip.com) database (CC BY 4.0), which pewpew then finds by itself.
+
 pewpew-map can also replay a pcap file. See [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md).
 
 ## Docs

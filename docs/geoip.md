@@ -1,6 +1,6 @@
 # GeoIP databases
 
-pewpew places remote hosts with GeoIP databases, and **none is bundled**. You download one and tell pewpew where it is. This page covers where to get one, which folder to put it in, and how to check it worked.
+pewpew places remote hosts with GeoIP databases, and **none is bundled**. You download one and tell pewpew where it is. The quickest way, from a git clone, is the free [DB-IP City Lite](#db-ip-city-lite) file, which needs no account. This page covers where to get one, which folder to put it in, and how to check it worked.
 
 > [!IMPORTANT]
 > Without a database the map is much emptier. pewpew still places some hosts from cloud ranges, CDN PoPs, hints, names in reverse DNS and traceroutes, but most remote hosts have no place and stay off the map. Do this step.
@@ -22,18 +22,19 @@ pewpew loads every database it finds, looking in this order:
 2. paths in `PEWPEW_MMDB`, separated by `:` (the OS path separator)
 3. the folder that holds `server.py`, which only exists in a git clone, not in a `pip` or `uv tool` install
 4. the folder in `PEWPEW_GEOIP_DIR`
-5. `/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP` (Homebrew on Apple silicon), `/usr/share/GeoIP`, `/var/lib/GeoIP`
+5. `~/.local/share/pewpew/geoip`
+6. `/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP` (Homebrew on Apple silicon), `/usr/share/GeoIP`, `/var/lib/GeoIP`
 
-In the folders (3 to 5) pewpew looks only for these file names: `GeoLite2-City.mmdb`, `GeoIP2-City.mmdb`, `GeoLite2-ASN.mmdb`, `GeoIP2-ISP.mmdb`, `ipinfo_location.mmdb`, `ipinfo_asn.mmdb`, and any other `ipinfo*.mmdb`. With `--mmdb` or `PEWPEW_MMDB` any name works.
+In the folders (3 to 6) pewpew looks only for these file names: `GeoLite2-City.mmdb`, `GeoIP2-City.mmdb`, `GeoLite2-ASN.mmdb`, `GeoIP2-ISP.mmdb`, `ipinfo_location.mmdb`, `ipinfo_asn.mmdb`, and any other `ipinfo*.mmdb`, plus `dbip-city-lite*.mmdb`, of which it loads only the one whose name sorts last (the newest month). With `--mmdb` or `PEWPEW_MMDB` any name works.
 
-**Recommended:** use a folder you own, and point `PEWPEW_GEOIP_DIR` at it. This works the same on macOS and Linux and needs no `sudo`.
+**Recommended:** use `~/.local/share/pewpew/geoip`. pewpew always looks there, it works the same on macOS and Linux and it needs no `sudo`. The commands below call it `$PEWPEW_GEOIP_DIR`; the same variable points pewpew at another folder.
 
 ```bash
 mkdir -p ~/.local/share/pewpew/geoip
 export PEWPEW_GEOIP_DIR=~/.local/share/pewpew/geoip
 ```
 
-Add the `export` line to your shell profile (`~/.zshrc` or `~/.bashrc`) so it holds in new terminals. Then put your `.mmdb` files in that folder.
+Then put your `.mmdb` files in that folder.
 
 ## Where to get a database
 
@@ -77,11 +78,17 @@ Set `DatabaseDirectory` to your pewpew folder, or leave the tool's default and p
 
 ### DB-IP City Lite
 
-Download the MMDB from [db-ip.com/db/lite.php](https://db-ip.com/db/lite.php), unpack the `.gz`, and put the file in your folder. Its file name carries a date, so either rename it to `GeoLite2-City.mmdb` or pass it by path:
+Free, no account, published monthly, licensed [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). From a git clone:
 
 ```bash
-pewpew-map --mmdb ~/.local/share/pewpew/geoip/dbip-city-lite-YYYY-MM.mmdb
+uv run python scripts/fetch_geoip.py
 ```
+
+It saves `dbip-city-lite-YYYY-MM.mmdb` into `$PEWPEW_GEOIP_DIR`, else `~/.local/share/pewpew/geoip` (or the folder given with `--dir`), and pewpew finds it there at the next start. Run it again each month: it skips a month it already has (`--force` downloads it again), uses last month's file when this month's is not out yet, and leaves older files for you to delete. A download that pewpew cannot read as a City database replaces nothing.
+
+Without a clone, download the MMDB from [db-ip.com](https://db-ip.com/db/download/ip-to-city-lite), unpack the `.gz` and put the file in your folder under its own name.
+
+**Credit DB-IP:** `IP Geolocation by DB-IP` (https://db-ip.com), CC BY 4.0. While a DB-IP database is loaded, the map and the hits page show that link (the map hides it on narrow screens and in the embedded view; Settings > About keeps it).
 
 You can load it next to a GeoLite2 City file. Two City databases that agree raise pewpew's confidence in the place.
 
