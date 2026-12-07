@@ -13,7 +13,6 @@ browser over Server-Sent Events, and rolled up into a windowed SQLite history.
 Stdlib only.  python3 server.py --help
 """
 import argparse  # noqa: F401  (tests read server.argparse)
-import collections
 import ipaddress
 import os
 import sys
@@ -46,6 +45,7 @@ from . import (
 )
 from . import health as health_mod
 from .api_hosts import HostRoutes, node_detail  # noqa: F401
+from .api_live import LiveRoutes
 from .api_meta import MetaRoutes
 from .api_places import PLACEMENT_BATCH, PlaceRoutes, cities_payload, place_evidence  # noqa: F401
 from .api_trace import TraceRoutes
@@ -107,57 +107,8 @@ from .web import HERE, STATIC, BaseHandler, QuietServer, _request_failed, local_
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 
 
-class Handler(MetaRoutes, HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
+class Handler(LiveRoutes, MetaRoutes, HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
     POST = {"/api/trace": "post_trace"}
-
-    def get_events(self, q):
-        return self._sse()
-
-    def get_health(self, q):
-        st = self.state
-        with st.lock:
-            rows = [(ip, h.pkts, collections.Counter(h.errs)) for ip, h in st.hosts.items() if h.kind == "remote" and h.errs]
-            body = health_mod.payload(st.health, rows)
-        return self._json(body)
-
-    def get_snapshot(self, q):
-        st, lk = self.state, self.lookups
-        return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
-                           "autotrace": self.tracer.status() if self.tracer else None})
-
-    def get_info(self, q):   # light status poll (the UI's trace-queue button): no host list
-        return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
-                           "autotrace": self.tracer.status() if self.tracer else None,
-                           "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
-                           "sanity": self.sanity.status() if self.sanity else None,
-                           "placement": self.replacer.status() if self.replacer else None,
-                           "ipinfo": self.ipinfo.status() if self.ipinfo else None,
-                           "sources": self.refresher.status() if self.refresher else []})
-
-    def get_metrics(self, q):
-        st = self.state
-        b = st.metrics(self.info).encode()
-        self.send_response(200)
-        self.send_header("Content-Type", "text/plain; version=0.0.4")
-        self.send_header("Content-Length", str(len(b)))
-        self.end_headers()
-        self.wfile.write(b)
-        return
-
-    def get_hits(self, q):
-        st, lk = self.state, self.lookups
-        try:
-            window = max(60, min(int(q.get("window", 3600)), self.info["retention"]))
-        except ValueError:
-            window = 3600
-        group = q.get("group", "host")
-        if group not in State.HIT_GROUPS:
-            group = "host"
-        direction = q.get("dir", "all")
-        if direction not in ("all", "in", "out", "scan", "lan"):
-            direction = "all"
-        resolver = lk.asn_for if group == "asn" and not lk.offline else None
-        return self._json(st.hits_report(window, group, direction, resolver))
 
     GET = {
         "/events": "get_events",
