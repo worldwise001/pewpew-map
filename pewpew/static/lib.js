@@ -1279,14 +1279,28 @@ function ispLayers(g, wan, cx, box, dx = 96, dy = 64) {
   const cl = centreOut([...byOrg].map(([key, ns]) => ({ id: key, kind: 'cluster', pk: ns.reduce((a, n) => a + weight(n), 0), ttls: [Math.min(...ns.map((n) => n.ttls?.[0] ?? 99))], ns })));
   for (const c of cl) c.ns.sort((a, b) => (pos.get(par.get(a.id)) ?? 0) - (pos.get(par.get(b.id)) ?? 0) || rank(a, b));
   const w = (box.w || 800) - 2 * (box.margin || 40);
-  const sx = Math.max(34, Math.min(dx, w / Math.max(1, widest - 1))), AIR = 0.5, lg = Math.max(box.minGap || 34, Math.min(dx, (w - (box.right || 0)) / Math.max(1, leaves.length - 1 + AIR * (cl.length - 1))));
-  const rows = K + (leaves.length ? 1 : 0), sy = Math.max(box.rowMin || 40, Math.min(dy, (wan.y - (box.top ?? 60)) / Math.max(1, rows)));
+  const AIR = 0.5, sx = Math.max(34, Math.min(dx, w / Math.max(1, widest - 1)));
+  // The clouds never fan out past the box width: when one row would be wider, the clusters (whole, never split) wrap onto up to
+  // three rows, each unit going to the row with the fewest slots so far, heaviest first, and each row is centred on the WAN.
+  const slotsOf = (u) => u.ns.length, minGap = box.minGap || 34, avail = w - (box.right || 0);
+  const need = leaves.length + AIR * Math.max(0, cl.length - 1), cap = Math.max(1, Math.floor(avail / minGap) + 1);
+  const R = Math.max(1, Math.min(3, Math.ceil(need / cap)));
+  const byRow = Array.from({ length: R }, () => ({ units: [], slots: 0 }));
+  const order = cl.map((u, i) => [u, i]).sort((a, b) => b[0].pk - a[0].pk || a[1] - b[1]);   // heaviest first
+  for (const [u, i] of order) { const r = byRow.reduce((m, x) => (x.slots < m.slots ? x : m), byRow[0]); r.units.push([u, i]); r.slots += slotsOf(u) + (r.units.length > 1 ? AIR : 0); }
+  const widestRow = Math.max(1, ...byRow.map((r) => r.slots));
+  const lg = Math.max(minGap, Math.min(dx, avail / Math.max(1, widestRow - 1)));
+  const rows = K + (leaves.length ? R : 0), sy = Math.max(box.rowMin || 40, Math.min(dy, (wan.y - (box.top ?? 60)) / Math.max(1, rows)));
+  const leafGap = Math.max(sy, box.leafGap || sy);   // vertical room between wrapped rows for the slanted names
   const out = new Map([['wan', { x: wan.x, y: wan.y }]]);
   for (const [L, ns] of layers) ns.forEach((n) => out.set(n.id, { x: cx + pos.get(n.id) * sx, y: wan.y - L * sy }));
-  const xs = new Map(); let at = 0;
-  cl.forEach((c, ci) => { if (ci) at += AIR; c.x0 = at; c.ns.forEach((n) => { xs.set(n.id, at); at += 1; }); c.x1 = at - 1; });
-  const mid = cl.length ? (cl[cl.mid].x0 + cl[cl.mid].x1) / 2 : 0;   // the heaviest cluster is centred
-  for (const [id, x] of xs) out.set(id, { x: cx + (x - mid) * lg, y: wan.y - (K + 1) * sy });
+  byRow.forEach((row, ri) => {
+    row.units.sort((a, b) => a[1] - b[1]);   // back into left-to-right order
+    let at = 0, heavy = null; const xs = new Map();
+    row.units.forEach(([c, i], ui) => { if (ui) at += AIR; const x0 = at; c.ns.forEach((n) => { xs.set(n.id, at); at += 1; }); if (i === cl.mid) heavy = (x0 + at - 1) / 2; });
+    const mid = R === 1 && heavy != null ? heavy : row.units.length ? (at - 1) / 2 : 0;   // one row: the heaviest cluster is centred; wrapped rows centre on their span
+    for (const [id, x] of xs) out.set(id, { x: cx + (x - mid) * lg, y: wan.y - (K + 1) * sy - ri * leafGap });
+  });
   return out;
 }
 // The zoom that takes in the whole way out (spots: a Map id -> {x, y}) and the LAN below the gateway (lanY: how far below WAN's

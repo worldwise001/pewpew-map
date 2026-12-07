@@ -177,7 +177,7 @@ function rebuildIspNodes() {
   const w0 = S.ispByKey.get('wan'), wanAt = w0 && w0.pinned ? [w0.fx, w0.fy] : wanPos(gw);   // a dragged WAN carries the tree with it
   // Text keeps its size when the view zooms out, so what the layout must leave room for grows as 1/zoom: lay out, see what zoom
   // that needs, and lay out again with the gaps and width that zoom implies (a few rounds settle it).
-  const layout = (k) => ispLayers(g, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W / k, top: EMBED ? 130 : 160, margin: 40, minGap: slantGap() / k, right: 120 / k, rowMin: 44 / k });
+  const layout = (k) => ispLayers(g, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W / k, top: EMBED ? 130 : 160, margin: 40, minGap: slantGap() / k, right: 120 / k, rowMin: 44 / k, leafGap: 130 / k });
   let spots = layout(1);
   for (let i = 0; i < 3; i++) { const k = fitScale(spots, wanAt, gw.fy + 240, W, H).k; if (k > 0.99) break; spots = layout(k); }
   const near = new Map();   // a new node first appears next to a neighbour that is already placed

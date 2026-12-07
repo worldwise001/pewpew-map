@@ -1449,3 +1449,23 @@ test('traceHistoryAdd: newest first, one per target, capped, input untouched', (
   assert.equal(many.length, 8);
   assert.equal(many[0].target, 't11');
 });
+
+test('ispLayers: many clouds wrap onto a few rows instead of fanning out sideways; clusters stay whole', () => {
+  const ex = [], links = [];
+  const orgs = ['akamai', 'google', 'apple', 'lumen', 'cloudflare', 'zayo', 'cogent', 'gtt', 'he', 'ms'];
+  let n = 0;
+  orgs.forEach((o, oi) => { for (let j = 0; j < (oi < 3 ? 3 : 2) ; j++, n++) { ex.push({ id: 'x:' + n, kind: 'exit', depth: 3, pk: 20 - oi, dests: new Set(['d' + n]), ttls: [4], org: { key: o, label: o } }); links.push({ a: 'r:1', b: 'x:' + n, dests: new Set(['d' + n]) }); } });
+  const g = { nodes: [{ id: 'wan', kind: 'wan', depth: 0, dests: new Set() }, { id: 'r:1', kind: 'router', depth: 1, layer: 1, dests: new Set(['d0']), pk: 1, ttls: [2] }, ...ex], links, maxDepth: 3 };
+  for (const w of [700, 1000, 1600]) {
+    const box = { w, top: 40, margin: 40, minGap: 40, right: 120, leafGap: 130 }, sp = ispLayers(g, { x: 500, y: 900 }, 500, box);
+    const xs = ex.map((e) => sp.get(e.id).x), ys = new Set(ex.map((e) => sp.get(e.id).y));
+    assert.ok(Math.min(...xs) >= 500 - w / 2 && Math.max(...xs) <= 500 + w / 2, `width ${w}`);   // inside the box, centred on the WAN
+    assert.ok(ys.size >= 1 && ys.size <= 3, `rows ${w}`);
+    for (const y of ys) { const row = ex.filter((e) => sp.get(e.id).y === y).map((e) => sp.get(e.id).x).sort((a, b) => a - b); for (let i = 1; i < row.length; i++) assert.ok(row[i] - row[i - 1] >= 40 - 1e-9); }   // never closer than minGap
+    for (const o of orgs) {   // an organisation's clouds share a row and nothing of another organisation sits between them
+      const m = ex.filter((e) => e.org.key === o), y = sp.get(m[0].id).y, xr = m.map((e) => sp.get(e.id).x);
+      assert.ok(m.every((e) => sp.get(e.id).y === y), o);
+      assert.ok(!ex.some((e) => e.org.key !== o && sp.get(e.id).y === y && sp.get(e.id).x > Math.min(...xr) && sp.get(e.id).x < Math.max(...xr)), o);
+    }
+  }
+});
