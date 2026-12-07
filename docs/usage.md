@@ -35,6 +35,8 @@ pip install .
 
 Once the package is installed, `python3 server.py` and `python3 -m pewpew` in a checkout do the same as the `pewpew-map` command. To edit the code, use `pip install -e .` or `uv sync`.
 
+At startup pewpew prints `pewpath: <version> (<folder>)`, which says which copy of pewpath is running, useful when you work against a local checkout.
+
 ## Start it
 
 ```bash

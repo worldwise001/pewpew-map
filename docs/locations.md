@@ -94,7 +94,9 @@ Every place the server sends carries the source that gave it. This holds for the
 | `geo_src_kind` | `live` (an IPinfo answer fetched within the last hour), `cached-live` (an older cached IPinfo answer), `file` (a database) or `rule` (not from a source, so it has no age) |
 | `geo_src_age` | seconds since the API fetch, or since the file's build date. `null` for a rule or an unknown age |
 | `geo_fix` | the same source as a label, such as `IPinfo (live, 2 days)` or `GeoLite2-City (built 14 months ago)` |
-| `geo_votes` | one entry per source that knew the address: `source`, `kind`, `age` (seconds), `lat`, `lon`, `city`, `radius`, `cc`, `label`, `weight`, `db` (the file name) and `chosen` (true for the vote that set the place) |
+| `geo_votes` | one entry per source that knew the address: `source`, `kind`, `age` (seconds), `lat`, `lon`, `city`, `radius`, `cc`, `label`, `weight`, `db` (the file name), `radius_assumed` and `chosen` (true for the vote that set the place) |
+
+`radius_assumed` is true on a vote, and on the host record when that vote set the place, when IPinfo gave no radius and pewpew's default stands in for it. The votes table shows such a radius as "assumed".
 
 `geo_disagree_km` is the largest distance in km between any two sources' fixes, present whenever they are more than 300 km apart. No vote is `chosen` when a rule overrode the databases, and a host placed by a rule normally has no votes. The fields hold only values derived from the databases and API answers already used: no raw responses and no token. How the sources are ranked: [Which source sets the place](geoip.md#which-source-sets-the-place). A saved trace keeps the `geo` it was saved with, but it is not shown that way: every time `/api/trace` or `/api/routes` serves a trace, saved or still running, each public hop's `geo` is refreshed from the current lookup before pewpath places the path, so the path table, the map and the hop's own panel agree. Nothing saved is rewritten. A hop whose lookup finds nothing keeps its saved `geo`, and an address whose IPinfo answer arrives later is picked up on the next read.
 
