@@ -235,3 +235,19 @@ test('Trace tool: only its own hop dots answer the pointer, tooltips stay in the
   assert.match(traceHopTipHtml([], [1, 2], esc), /traceroute hop/);
   assert.match(traceHopTipHtml(null, [1, 2], esc), /<b>2\.0, 1\.0<\/b>/);
 });
+
+test('hoverKey names the node a click opens, clickHint words it', () => {
+  const { hoverKey, clickHint, CLICK_OPEN_HINT } = require('../../pewpew/static/lib.js');
+  assert.equal(hoverKey(null), '');
+  assert.equal(hoverKey({ type: 'host', ip: '203.0.113.9' }), 'host:203.0.113.9');
+  assert.equal(hoverKey({ type: 'host', ip: '192.0.2.5', dev: 'aa' }), 'n:aa');   // the Home graph's nodes
+  assert.equal(hoverKey({ type: 'ispnode', id: 'x' }), 'n:x');
+  assert.equal(hoverKey({ type: 'internet' }), 'n:internet');
+  assert.equal(hoverKey({ type: 'cluster', key: '1.0,2.0' }), 'cluster:1.0,2.0');
+  assert.equal(hoverKey({ type: 'tracehop', i: 3 }), 'tracehop:3');
+  assert.equal(hoverKey({ type: 'route', ip: 'x' }), '');   // a line is not a node
+  assert.equal(hoverKey({ type: 'flow' }), '');
+  assert.match(clickHint({ type: 'host' }), new RegExp(CLICK_OPEN_HINT));
+  assert.equal(clickHint({ type: 'cluster' }), '');   // its tooltip already says 'click to list them'
+  assert.equal(clickHint(null), '');
+});

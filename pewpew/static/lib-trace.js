@@ -191,6 +191,26 @@ function placeTip(x, y, w, h, vw, vh, gap = 14, pad = 8) {
   if (top + h > vh - pad) top = y - gap - h;
   return { left: Math.max(pad, Math.min(left, vw - pad - w)), top: Math.max(pad, Math.min(top, vh - pad - h)) };
 }
+// What a click on the hovered thing would open, as one key the drawing compares ('' = nothing clickable or a line, not a node): the
+// render loop rings the node with this key, so hovering costs no redraw of its own. Graph nodes of the Home view share the 'n:' space.
+function hoverKey(hit) {
+  if (!hit) return '';
+  switch (hit.type) {
+    case 'host': return hit.dev ? 'n:' + hit.dev : 'host:' + hit.ip;
+    case 'cluster': return 'cluster:' + hit.key;
+    case 'hop': return 'hop:' + hit.key;
+    case 'home': return 'home';
+    case 'tracehop': return 'tracehop:' + hit.i;
+    case 'ispnode': return 'n:' + hit.id;
+    case 'switch': return 'n:' + hit.dev;
+    case 'internet': return 'n:internet';
+    default: return '';
+  }
+}
+// The closing line of a tooltip for a node a click opens: the same wording as 'click for this segment', only for nodes whose tooltip
+// does not already say it.
+const CLICK_OPEN_HINT = 'click to open';
+function clickHint(hit) { return hit && ['host', 'hop', 'tracehop', 'switch'].includes(hit.type) ? `<br><span class="ip">${CLICK_OPEN_HINT}</span>` : ''; }
 // The tooltip of a traceroute hop dot in the Trace tool: where it is, the routers at it and the TTL (the hop pane's wording).
 function traceHopTipHtml(group, ll, esc) {
   const g = (group || []).filter((h) => h && h.ip), first = g[0] || {}, ttls = g.map((h) => +h.ttl).filter(Number.isFinite);
@@ -200,4 +220,4 @@ function traceHopTipHtml(group, ll, esc) {
     '<br><span class="ip">click for this hop</span>';
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml });
+if (typeof module !== 'undefined') Object.assign(module.exports, { traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml, hoverKey, clickHint, CLICK_OPEN_HINT });

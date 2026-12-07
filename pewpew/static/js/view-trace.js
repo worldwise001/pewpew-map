@@ -216,6 +216,7 @@ function drawTraceView(now) {
       const h0 = grp[0] || {}, col = fin ? ink : h0.asn ? hashHue(h0.asn) : '#e2e8f0', ttls = grp.map((h) => +h.ttl).filter(Number.isFinite);
       ctx.beginPath(); ctx.arc(s[0], s[1], 4 / zs(k), 0, 7);
       if (hopIsGuess(h0)) { ctx.strokeStyle = col; ctx.lineWidth = 1.4 / k; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); }
+      if (S.hoverKey === 'tracehop:' + i) hoverRing(s[0], s[1], 4 / zs(k), k);
       ctx.fillStyle = '#e2e8f0'; ctx.fillText(ttls.length ? (Math.min(...ttls) === Math.max(...ttls) ? String(ttls[0]) : `${Math.min(...ttls)}–${Math.max(...ttls)}`) : '', s[0] + 7 / k, s[1] - 7 / k);
     });
     ctx.lineCap = 'butt';
@@ -252,7 +253,7 @@ function traceHit(mx, my) {
 function traceHopTip(hit) { const rt = traceRoute(); return traceHopTipHtml((rt.hops || [])[hit.i], hit.ll, esc); }
 function syncTraceBar() {
   $('#trace').setAttribute('aria-pressed', String(TR.on));
-  if (TR.on) { $('#tip').style.display = 'none'; cv.classList.remove('hot'); S.hotRoutes = new Set(); S.ispHot = ''; }   // a live tooltip left from before is gone
+  if (TR.on) { $('#tip').style.display = 'none'; cv.classList.remove('hot'); S.hotRoutes = new Set(); S.ispHot = ''; S.hoverKey = ''; }   // a live tooltip left from before is gone
   syncLegend();
   const g = document.querySelector('.seg [data-view="global"]'); if (g) g.classList.toggle('on', S.view === 'global' && !TR.on);
 }

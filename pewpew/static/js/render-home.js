@@ -47,6 +47,7 @@ function drawHome(now, k) {
       ctx.font = '13px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('🏠', n.x, n.y + 1); ctx.textAlign = 'left';
     }
     if (n.kind === 'run' || n.kind === 'more') { ctx.setLineDash([2, 2]); ctx.beginPath(); ctx.arc(n.x, n.y, n.r + 3, 0, 7); ctx.stroke(); ctx.setLineDash([]); }
+    if (S.hoverKey === 'n:' + n.key) hoverRing(n.x, n.y, n.r, 1);
   }
   for (const d of [...S.devices.values(), ...legacyNet()]) {
     if (d.x == null) continue;
@@ -69,6 +70,7 @@ function drawHome(now, k) {
     if (d.kind === 'switch') { ctx.fillStyle = col; for (let i = -6; i <= 6; i += 4) ctx.fillRect(d.x + i - 1, d.y + 1, 2, 3); }
     if (d === internetNode) { ctx.fillStyle = col; ctx.font = '16px sans-serif'; ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText('☁', d.x, d.y + 1); ctx.textAlign = 'left'; }
     if (selDev === d.key) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(d.x, d.y, base + 5, 0, 7); ctx.stroke(); }
+    if (S.hoverKey === 'n:' + d.key) hoverRing(d.x, d.y, base + (d.kind === 'switch' ? 3 : 0), 1);
     ctx.globalAlpha = 1;
   }
 }

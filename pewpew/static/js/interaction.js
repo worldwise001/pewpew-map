@@ -71,6 +71,7 @@ cv.addEventListener('click', (e) => {
 cv.addEventListener('mousemove', (e) => {
   const hit = hitTest(e.clientX, e.clientY);
   cv.classList.toggle('hot', !!hit);
+  S.hoverKey = hoverKey(hit);   // the render loop rings that node: no redraw here
   S.ispHot = hit?.type === 'isplink' ? ispLinkKey(S.ispLinks[hit.i]) : '';   // the edge a click would open: drawn pink, the others dim
   const tip = $('#tip');
   const hot = hit?.type === 'route' ? hit.group.slice(0, 1) : [];   // the one the click would pick, not the whole bundle
@@ -145,8 +146,9 @@ cv.addEventListener('mousemove', (e) => {
   else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
   else if (hit.type === 'internet') html = '<b>Other</b> — traffic whose route never left your ISP’s routers or has no saved path; click to see where traffic leaves your ISP';
   if (hit.type === 'ispnode' && html) { const n = S.ispNodes.find((x) => x.key === hit.id), r = n && sumRates(n.dests, S.hosts), t = r && rateText(r.pps, r.bps); html += `<br><span class="ip">now: ${t ? esc(t) : 'idle'}</span>`; }
+  if (html) html += clickHint(hit);
   tip.innerHTML = html; tip.style.display = 'block';
   const tw = tip.offsetWidth, th = tip.offsetHeight, tp = placeTip(e.clientX, e.clientY, tw, th, innerWidth, innerHeight);   // inside the window, flipped at an edge
   tip.style.left = tp.left + 'px'; tip.style.top = tp.top + 'px';
 });
-cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; S.hotRoutes = new Set(); });
+cv.addEventListener('mouseleave', () => { $('#tip').style.display = 'none'; S.hotRoutes = new Set(); S.hoverKey = ''; });

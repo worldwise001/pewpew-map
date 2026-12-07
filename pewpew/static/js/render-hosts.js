@@ -45,18 +45,25 @@ function drawLinksAndDots(now, k) {
     if (h.coarse) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1 / k; ctx.stroke(); } else ctx.fill();  // hollow = location is a guess
     if (h.act > 0.3 && !dim) { ctx.fillStyle = alpha(col, Math.min(0.35, h.act * 0.1)); ctx.beginPath(); ctx.arc(p[0], p[1], r * 3, 0, 7); ctx.fill(); }
     if (selHas(h.ip)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4 / k, 0, 7); ctx.stroke(); }
+    if (S.hoverKey && S.hoverKey === (c.length > 1 ? 'cluster:' + h.bkey : 'host:' + h.ip)) hoverRing(p[0], p[1], r, k);
   }
   const hp = pt(S.home);
   if (hp) {
     const pulse = 4 + 3 * Math.sin(now / 300);
     ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5 / sk, 0, 7); ctx.fill();
     ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], (6 + pulse) / sk, 0, 7); ctx.stroke();
+    if (S.hoverKey === 'home') hoverRing(hp[0], hp[1], 3.5 / sk, k);
   }
   ctx.globalCompositeOperation = 'source-over';
 }
 function hopDotLabel(d) {
   const r = [...d.routers.values()][0] || {};
   return r.city ? `${r.city}${r.cc ? ', ' + r.cc : ''}` : `${d.ll[1].toFixed(1)}, ${d.ll[0].toFixed(1)}`;
+}
+// The ring on the node under the pointer (hover.key from hoverKey): a soft halo and a white ring wider than the dot, so it reads as clickable.
+function hoverRing(x, y, r, k) {
+  ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.arc(x, y, r + 7 / k, 0, 7); ctx.fill();
+  ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 / k; ctx.beginPath(); ctx.arc(x, y, r + 5 / k, 0, 7); ctx.stroke();
 }
 function drawHopDots(k) {
   for (const d of S.hopDots.values()) {
@@ -74,6 +81,7 @@ function drawHopDots(k) {
     if (guess && !point) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow dot = only a GeoIP guess
     ctx.globalAlpha = 1;
     if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
+    if (S.hoverKey === 'hop:' + d.key) hoverRing(p[0], p[1], s, k);
   }
 }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }

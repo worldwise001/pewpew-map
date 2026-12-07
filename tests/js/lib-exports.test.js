@@ -5,18 +5,18 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 
 const EXPORTS = `
-CHART_BUCKET_MS FIBRE_KM_PER_RTT_MS FOG_DEG FOG_N FOG_NX FOG_NY FOG_TAU_CLEAR FOG_TAU_LIVE FOG_W_MAX FOG_W_MIN
+CHART_BUCKET_MS CLICK_OPEN_HINT FIBRE_KM_PER_RTT_MS FOG_DEG FOG_N FOG_NX FOG_NY FOG_TAU_CLEAR FOG_TAU_LIVE FOG_W_MAX FOG_W_MIN
 GEO_AGREE_KM GEO_GUESS_NOTE HANDOFF_KINDS HEALTH_COLORS HEALTH_ERR_PCT HEALTH_WARN_PCT HEALTH_WINDOWS LABEL_SLANT
 LANDING_MIN_K LEGEND_VIEWS LOADING_MAX_S OTHER_FOLD_ABOVE PLACE_VIAS PROBABLE_NOTE RATE_TAU SEARCH_CAP
 SELECTED_ROUTE_COLOR SHOW_ISP_HOPS SUGGEST_MAX_BODY TRACE_LAYERS TRUNK_MIN UNLOCATED WINDOW_MS addWan agoShort
 airportCodes appChips appName appTotals asnGather asnLinkHtml asnTarget backboneEdges backboneStyle barSpan
-bucketMeans builtAgo bundleRoutes cableFacts cableUrl cablesNearOf commonEnd coordsHtml createPanelNav dataAge
+bucketMeans builtAgo bundleRoutes cableFacts cableUrl cablesNearOf clickHint commonEnd coordsHtml createPanelNav dataAge
 destPkts destRttOf deviceNaming dotPx easeWidth encSplit endKey endText entryRank fitScale fogAgeLevel fogAt
 fogCellBox fogCellLL fogDecay fogDensity fogGrid fogIndex fogLevel fogObserve fogRanges fogRouteCells fogSegCells
 fogSpan fogUsageWidth fogVisibleCells foldTail geoConfNote geoSourceHtml geoSourceInfo geoSpread geoSrcOf geoSummary
 geoVoteRows geoVotesNote greatCircleMid groupRouters handoffEvidence handoffKind healthChip healthHtml healthPps
 healthRows healthSpark healthTone hideHops hitPx homeQuery hopDotIsGuess hopDotNote hopIsGuess hopIxsOf hopMethodTag
-hopMethodTip hopProbable hopSourceBadge hopWhere hopsAbout ipRank ipToBig isDrawable isPlaced ispEdgeTarget ispLayers
+hopMethodTip hopProbable hopSourceBadge hopWhere hopsAbout hoverKey ipRank ipToBig isDrawable isPlaced ispEdgeTarget ispLayers
 ispLinkAlpha ispLinkKey ispPaths ispRouterGraph ispRoutes ispTree ispTreeSpots kmLL knownPath landingCables
 landingNote landingRadius landingUrl landingVisible lastHopOf latencyText layerKey layersFromJson layersOpen
 layersToJson legendShown lerpRot linkPull liveHitAllowed loadingBanner locSource macChange makerHtml makerNote
