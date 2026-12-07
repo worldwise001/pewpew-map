@@ -5,7 +5,7 @@ import tempfile
 import time
 import unittest
 
-from pewpew import server
+from pewpew import capture, server
 from pewpew.geo import Geo
 from pewpew.store import Store
 
@@ -407,7 +407,7 @@ class CaptureGlueTest(unittest.TestCase):
         a = SimpleNamespace(filter="not port 22", no_exclude=False, exclude_udp={2055, 4739}, pcap=None)
         self.assertEqual(server.build_bpf(a), "(not port 22) and not (udp port 2055 or udp port 4739)")
         self.assertEqual(server.build_bpf(SimpleNamespace(filter="", no_exclude=True, exclude_udp={1})), "")
-        with mock.patch.object(server, "find_tool", return_value="/usr/bin/tshark"):
+        with mock.patch.object(capture, "find_tool", return_value="/usr/bin/tshark"):
             cmd = server.tshark_cmd(a, "en0")
             self.assertEqual(cmd[0], "/usr/bin/tshark")
             self.assertIn("-f", cmd)
@@ -416,7 +416,7 @@ class CaptureGlueTest(unittest.TestCase):
             a.pcap = "x.pcapng"
             self.assertEqual(server.tshark_cmd(a)[-2:], ["-r", "x.pcapng"])
             self.assertNotIn("-M", server.tshark_cmd(a))
-        with mock.patch.object(server, "find_tool", return_value=None), self.assertRaises(SystemExit):
+        with mock.patch.object(capture, "find_tool", return_value=None), self.assertRaises(SystemExit):
             server.tshark_cmd(a)
 
     def test_pump_paces_replay(self):

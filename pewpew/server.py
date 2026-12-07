@@ -21,9 +21,7 @@ import json
 import os
 import queue
 import re
-import shutil
 import socket
-import subprocess
 import sys
 import threading
 import time
@@ -61,6 +59,22 @@ from . import (
     suggest,
 )
 from . import health as health_mod
+from .capture import (  # noqa: F401  (re-exported, as below)
+    COLLECTOR_UDP_PORTS,
+    MAC_WS_BIN,
+    SOURCES,
+    TSHARK_RESET,
+    build_bpf,
+    default_iface,
+    find_tool,
+    local_addrs,
+    pump,
+    run_demo,
+    run_tshark,
+    safe_ingest,
+    stderr_logger,
+    tshark_cmd,
+)
 from .classify import (  # noqa: F401  (re-exported: tests and older callers read them from here)
     CTL_PROTOS,
     ENC_PORTS,
@@ -97,52 +111,6 @@ def static_rev():
     except OSError:
         return ""
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
-MAC_WS_BIN = "/Applications/Wireshark.app/Contents/MacOS"
-COLLECTOR_UDP_PORTS = {2055, 4739, 9995, 9996, 6343, 37008}  # NetFlow, IPFIX, sFlow, TZSP
-
-# ---------------------------------------------------------------- helpers
-
-
-def find_tool(name):
-    p = shutil.which(name)
-    if p:
-        return p
-    p = os.path.join(MAC_WS_BIN, name)
-    return p if os.path.exists(p) else None
-
-
-def local_addrs(iface):
-    ips, gw = set(), None
-    try:
-        out = subprocess.run(["ifconfig", iface], capture_output=True, text=True, timeout=3).stdout
-        ips |= {m.split("%")[0] for m in re.findall(r"inet6? (?:addr:)?([0-9a-f:.]+)", out)}
-    except (OSError, subprocess.SubprocessError):
-        pass
-    try:
-        out = subprocess.run(["ip", "-o", "addr", "show", "dev", iface], capture_output=True, text=True, timeout=3).stdout
-        ips |= {m.split("/")[0] for m in re.findall(r"inet6? ([0-9a-f:./]+)", out)}
-    except (OSError, subprocess.SubprocessError):
-        pass
-    for cmd, rx in ((["route", "-n", "get", "default"], r"gateway: (\S+)"), (["ip", "route", "show", "default"], r"via (\S+)")):
-        try:
-            m = re.search(rx, subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout)
-            if m:
-                gw = m.group(1)
-                break
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return ips, gw
-
-
-def default_iface():
-    for cmd, rx in ((["route", "-n", "get", "default"], r"interface: (\S+)"), (["ip", "route", "show", "default"], r"dev (\S+)")):
-        try:
-            m = re.search(rx, subprocess.run(cmd, capture_output=True, text=True, timeout=3).stdout)
-            if m:
-                return m.group(1)
-        except (OSError, subprocess.SubprocessError):
-            pass
-    return "eth0"
 
 # ---------------------------------------------------------------- state
 
@@ -1036,9 +1004,6 @@ class State:
                       "# TYPE pewpew_excluded_packets_total counter", f"pewpew_excluded_packets_total {self.excluded}"]
         return "\n".join(lines) + "\n"
 
-# ---------------------------------------------------------------- sources
-
-
 UNSPECIFIED = {"0.0.0.0", "::"}
 HOSTS_MAX = 50_000              # tracked hosts (each carries counters and packet rings): a scan or spoofed flood must not exhaust memory
 PTR_BACKLOG_MAX = 1000          # reverse-DNS lookups queued or running
@@ -1046,39 +1011,6 @@ MAC_TABLE_MAX = 20_000          # MAC -> address ownership, learned from packets
 GEO_BACKLOG_MAX = 2000         # addresses waiting for a registry (RDAP) lookup: one per 1.5 s, so a flood must not pile up
 CLIENT_DNS_MAX = 50_000         # (client, answer) pairs remembered for naming connections
 CLIENT_DNS_AGE = 6 * 3600       # a lookup older than this no longer names a new connection
-TSHARK_RESET = 100_000  # packets between tshark session resets
-
-
-def tshark_cmd(args, iface=None):
-    tshark = find_tool("tshark")
-    if not tshark:
-        sys.exit("tshark not found: install Wireshark / tshark")
-    cmd = [tshark, "-l", "-n", "-N", "m", "-Q", "-T", "fields",
-           "-E", "separator=/t", "-E", "occurrence=a", "-E", "aggregator=,"]
-    for f in FIELDS:
-        cmd += ["-e", f]
-    if args.pcap:
-        cmd += ["-r", args.pcap]
-    else:
-        cmd += ["-i", iface]
-        cmd += ["-M", str(TSHARK_RESET)]  # tshark keeps per-stream state forever otherwise: reset it to bound its memory
-        bpf = build_bpf(args)
-        if bpf:
-            cmd += ["-f", bpf]
-    return cmd
-
-
-def build_bpf(args):
-    parts = []
-    if args.filter:
-        parts.append(f"({args.filter})")
-    if not args.no_exclude:
-        ex = " or ".join(f"udp port {p}" for p in sorted(args.exclude_udp))
-        if ex:
-            parts.append(f"not ({ex})")
-    return " and ".join(parts)
-
-
 _request_errors = [0, 0.0]
 
 
@@ -1091,62 +1023,6 @@ def _request_failed(path, e):
         print(f"request failed: {urlparse(path).path}: {type(e).__name__}" + (f" ({n} since the last line)" if n > 1 else ""),
               file=sys.stderr, flush=True)
 
-
-_ingest_errors = [0]
-
-
-def safe_ingest(state, r):
-    """One packet we can't digest must not end the capture thread (it would never come back)."""
-    try:
-        state.ingest(r)
-    except Exception as e:
-        _ingest_errors[0] += 1
-        if _ingest_errors[0] <= 5 or _ingest_errors[0] % 1000 == 0:
-            print(f"ingest error #{_ingest_errors[0]}: {type(e).__name__}: {e}", file=sys.stderr, flush=True)
-
-
-def pump(state, proc, pace=False):
-    last = None
-    for line in proc.stdout:
-        r = parse_line(line)
-        if not r:
-            continue
-        if pace:
-            if last is not None and r["ts"] > last:
-                time.sleep(min((r["ts"] - last) / pace, 1.0))
-            last = r["ts"]
-            r["ts"] = time.time()
-        safe_ingest(state, r)
-
-
-def stderr_logger(proc, prefix):
-    for line in proc.stderr:
-        if isinstance(line, bytes):
-            line = line.decode(errors="replace")
-        line = line.rstrip()
-        if line and "Capturing on" not in line:
-            print(f"{prefix}: {line}", file=sys.stderr, flush=True)
-
-
-def run_tshark(state, args, info):
-    cmd = tshark_cmd(args, iface=args.iface)
-    while True:
-        p = subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, errors="replace", bufsize=1)
-        threading.Thread(target=stderr_logger, args=(p, "tshark"), daemon=True).start()
-        pump(state, p, pace=args.speed if args.pcap else False)
-        p.wait()
-        if args.pcap:
-            print("pcap replay finished; looping", flush=True)
-            continue
-        print(f"tshark exited ({p.returncode}); restarting in 3s", file=sys.stderr, flush=True)
-        time.sleep(3)
-
-
-def run_demo(state, args, info):
-    demo.run(state, args, info)
-
-
-SOURCES = {"tshark": run_tshark, "pcap": run_tshark, "demo": run_demo}
 
 # ---------------------------------------------------------------- http
 
