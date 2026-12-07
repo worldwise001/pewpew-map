@@ -293,8 +293,8 @@ Saved routes (the `r` key, on by default) can be hovered and clicked on the glob
 The Home panel, the panel of your own machine, shows how your routes leave your ISP. It has three parts and needs saved traceroutes (`--auto-trace`). The demo has them from the start.
 
 - **Your ISP.** Its ASN and name, and how pewpew found it. In order: an ASN you set (`correct…` asks for one, saved in the browser; leave it empty for automatic), then the ASN of this machine's public IP, then the network of the first public router on most saved routes. All of these are guesses, and wrong behind a VPN, CGNAT or hidden hops.
-- **Inside it.** A tree, in path order, of your ISP's own routers, grouped by network and city like [route bundles](#route-bundles), with destination and packet counts. Click a branch to light its routes on the map and open the route chooser. The arrow folds a branch.
-- **Where traffic leaves it.** The first network after your ISP, grouped as `exchange`, `transit`, `peer`, `cloud / CDN` and `other`. Each group lists every network in it, busiest first, with nothing cut off. A row reads "N dest · N pkts" before the network name, then a grey tag `kind · evidence (n routers)`. Hover the tag, or open the row's arrow, for the full explanation. A network appears under exactly one kind, with its cities merged under it. Networks of one organisation are listed under an organisation header that sums their destinations, packets and rate. Click a group or a network to list the destinations behind it, and click a row to open that host.
+- **Inside ISP.** A tree, in path order, of your ISP's own routers, grouped by network and city like [route bundles](#route-bundles), with destination and packet counts. Click a branch to light its routes on the map and open the route chooser. The arrow folds a branch.
+- **Egress.** The first network after your ISP, grouped as `exchange`, `transit`, `peer`, `cloud / CDN` and `other`. Each group lists every network in it, busiest first, with nothing cut off. A row reads "N dest · N pkts" before the network name, then a grey tag `kind · evidence (n routers)`. Hover the tag, or open the row's arrow, for the full explanation. A network appears under exactly one kind, with its cities merged under it. Networks of one organisation are listed under an organisation header that sums their destinations, packets and rate. Click a group or a network to list the destinations behind it, and click a row to open that host.
   - **Evidence, strongest first.** (1) An exchange address: the router sits on an IXP range, so `exchange`. (2) A BGP relationship saved on the hop from RIPEstat: upstream means `transit`, neighbour or downstream means `peer`; "not adjacent" is ignored. (3) The network's type badge: backbone is `transit`, datacenter or content is `cloud / CDN`, ISP or cable is `peer`. (4) A hosting provider's address is `cloud / CDN`. With none of these the kind is `other`, tagged "no evidence".
   - **One kind per network.** Every router seen in the network votes with its own evidence. The strongest evidence present decides, and within that strength the most common kind wins.
 
@@ -315,10 +315,10 @@ Two side panes show one stretch of a route, and one whole route, in detail. Back
 Click a stretch of a route line on the globe or the flat map (the tooltip says "click for this segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, tagged `segment`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn pink and the other routes dim. The sections are:
 
 - **Ends.** Each end opens its hop.
-- **Time and distance.** The reply-time difference across the segment, with the minimum, median and maximum over the stored runs, and the distance against the speed-of-light floor.
-- **Networks it crosses**, with links to each ASN.
-- **Routes that share it**, newest first. Each opens its route pane.
-- **Traffic over it**, and **Last seen**.
+- **RTT & distance.** The reply-time difference across the segment, with the minimum, median and maximum over the stored runs, and the distance against the speed-of-light floor.
+- **ASNs**, with links to each ASN.
+- **Routes**, newest first. Each opens its route pane.
+- **Traffic**, and **Last seen**.
 
 Chips mark `N routes`, `hops missing` and `faster than light allows`. The last one comes with a note that the time difference is less than light through fibre needs for the distance.
 
@@ -329,7 +329,7 @@ A route line, a "routes through here" list, or a search hit for a destination op
 - **Summary.** Hops, total reply time, networks, countries, `probes: N by udp/tcp`, where the route goes blind and about how many hops.
 - **Hops.** The same table as the host panel.
 - **Segments.** Each opens a segment pane.
-- **Stored runs.** Up to 10, newest first, each marked `changed from the run before`, `same hops` or `oldest stored`.
+- **Trace history.** Up to 10, newest first, each marked `changed from the run before`, `same hops` or `oldest stored`.
 - **Destination traffic**, with a link to the host panel.
 
 There is no new shortcut or setting for either pane.
