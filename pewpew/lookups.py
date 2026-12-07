@@ -177,6 +177,8 @@ class Lookups:
         self.shodan_auto = shodan_auto and self.shodan_enabled   # background lookups (--shodan-auto); see shodan.AutoShodan
         self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
         self.lock = threading.Lock()
+        self._hist_lock = threading.Lock()   # not self.lock: place_path is called with that one held
+        self._hist = (0.0, {})   # (when, {ip: least reply time over all stored runs}), rebuilt every HIST_TTL
         self.where = None      # callable -> {"lat", "lon"} of this machine as measured (pops.whereami), the home when the page set none
         self._warned = {}
         self.running = {}      # ip -> live trace dict
@@ -516,11 +518,36 @@ class Lookups:
         extra = f" (+{n} since the last line)" if n else ""
         print(f"{what}: {type(e).__name__}{extra}", file=sys.stderr, flush=True)
 
+    HIST_TTL = 300
+
+    def rtt_history(self):
+        """{ip: least reply time over all stored runs}, cached: one pass over the stored traces every few minutes."""
+        with self._hist_lock:
+            when, d = self._hist
+        if time.time() - when > self.HIST_TTL:
+            try:
+                d = self.store.min_rtts()
+            except Exception as e:   # the history only tightens bounds: without it placement is as before
+                self._warn("reply-time history could not be read", e)
+            with self._hist_lock:
+                self._hist = (time.time(), d)
+        return d
+
     def place_path(self, hops, home=None):
         """pewpath.place_path for one trace, or None when it raises: a record the library cannot place must cost that one
-        trace its re-placement (the stored placement is served), not the whole endpoint."""
+        trace its re-placement (the stored placement is served), not the whole endpoint. Each hop is judged by the least
+        reply time it has ever had (all stored runs); the reply time the hop shows stays its own."""
         try:
-            return self._draw_placed(pewpath.place_path(hops, home=home, hints=self.hints), home)
+            hist = self.rtt_history()
+            judged = []
+            for h in hops:
+                r, best = h.get("rtt"), hist.get(h.get("ip"))
+                judged.append(dict(h, rtt=min(r, best)) if best is not None and isinstance(r, (int, float)) and best < r else h)
+            out = pewpath.place_path(judged, home=home, hints=self.hints)
+            for given, c in zip(hops, out["hops"], strict=True):
+                if "rtt" in given:
+                    c["rtt"] = given["rtt"]
+            return self._draw_placed(out, home)
         except Exception as e:
             self._warn("trace placement failed, serving the stored placement", e)
             return None

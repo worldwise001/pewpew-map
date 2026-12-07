@@ -139,6 +139,29 @@ class Store:
                 ") x ON x.ip = t.ip AND x.m = t.started", (since,)).fetchall()
         return [(r[0], r[1], json.loads(r[2])) for r in rows]
 
+    def min_rtts(self):
+        """{ip: least reply time in ms} over every stored run, where a hop's time is the least of its own and every later
+        hop's in that run (a router cannot be farther than a later hop that answers sooner). A bound on distance from
+        wherever the traces ran, tighter than any single run's slow replies."""
+        with self.lock:
+            rows = self.db.execute("SELECT hops FROM traces WHERE status = 'done'").fetchall()
+        best = {}
+        for (raw,) in rows:
+            try:
+                hops = json.loads(raw)
+            except ValueError:
+                continue
+            soonest = None
+            for h in reversed(hops):
+                r = h.get("rtt")
+                if isinstance(r, (int, float)) and not isinstance(r, bool) and r > 0:
+                    soonest = r if soonest is None else min(soonest, r)
+                ip = h.get("ip")
+                if ip and soonest is not None and not h.get("private"):
+                    if soonest < best.get(ip, float("inf")):
+                        best[ip] = soonest
+        return best
+
     def update_trace_hops(self, rows):
         """Rewrite the hops of saved traces: rows are [(id, hops list)]. Used to refresh the location data a hop carries."""
         self._batch("UPDATE traces SET hops = ? WHERE id = ?", [(json.dumps(h), i) for i, h in rows])

@@ -296,6 +296,33 @@ class LookupsTest(unittest.TestCase):
         lk._replace(h)
         self.assertEqual(h[0]["place"]["value"]["via"], "unplaced")
 
+    def test_the_least_reply_time_over_all_runs_judges_a_hop_but_its_shown_time_stays(self):
+        """A router answering in 4 ms in one run cannot be Montreal in another run that happened to see 20 ms."""
+        hints = lookups.pewpath.load([])
+        if not getattr(hints, "sites", None):
+            self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
+        lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, hints=hints)
+        ott = {"lat": 45.34, "lon": -75.58, "radius": 25, "cc": "CA", "city": "Ottawa"}
+
+        def run(dst, rtt):
+            hops = [{"ttl": 2, "ip": "93.184.216.7", "name": "", "rtt": rtt, "private": False, "asn": 577, "geo": dict(ott), "geo_src": "geoip"},
+                    {"ttl": 3, "ip": "93.184.216.8", "name": "", "rtt": rtt + 1, "private": False, "asn": 577, "geo": dict(ott), "geo_src": "geoip"}]
+            self.store.save_trace({"ip": dst, "started": time.time(), "finished": time.time(), "status": "done", "hops": hops})
+            return hops
+        run("198.51.100.94", 4.0)
+        slow = run("198.51.100.95", 20.0)
+        self.assertEqual(self.store.min_rtts()["93.184.216.8"], 5.0)
+        lk._hist = (0.0, {})
+        cities = [lk.place_path(slow, [-79.38, 43.65])["hops"][i]["place"]["value"]["city"] for i in (0, 1)]
+        self.assertEqual(cities, ["Toronto", "Toronto"])
+        out = lk.place_path(slow, [-79.38, 43.65])["hops"]
+        self.assertEqual([h["rtt"] for h in out], [20.0, 21.0])               # what the table shows is what the run measured
+        self.assertEqual(slow[0]["rtt"], 20.0)                                 # and the caller's hops are not changed
+        # without the history the same run puts the first hop out at Montreal
+        lk._hist = (time.time() + 10 ** 6, {})
+        far = lk.place_path(slow, [-79.38, 43.65])["hops"][0]["place"]["value"]["city"]
+        self.assertEqual(far, "Montreal")
+
     def test_every_bell_naming_pattern_follows_the_sites_rule_not_the_ottawa_registry_address(self):
         """Bell's own routers and the interconnect ports that carry its name have no site code and GeoIP says Ottawa."""
         hints = lookups.pewpath.load([])
