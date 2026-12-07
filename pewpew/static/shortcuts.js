@@ -40,6 +40,7 @@ const SETTINGS = [
     options: [['0', 'refresh only'], ['10', 'every 10 min'], ['15', 'every 15 min'], ['30', 'every 30 min'], ['60', 'every hour'], ['120', 'every 2 hours']] },
   { id: 'refreshall', sec: 'Data', kind: 'select', label: 'Refresh every route', desc: 'Re-trace other hosts with fresh traffic once their saved route is this old.', store: 'refreshall', noKey: true,
     options: [['60', 'after 1 hour'], ['360', 'after 6 hours'], ['1440', 'after a day']] },
+  { id: 'own', sec: 'Data', kind: 'toggle', label: "pewpew's own traffic", desc: 'Count the lookups and downloads pewpew makes in the map and statistics. Applies to every open page.', default: false, store: null, noKey: true },
   { id: 'hits', sec: 'Data', kind: 'link', label: 'Hits page', desc: 'Hosts hit over a time window.', href: '/hits', noKey: true },
   { id: 'traceq', sec: 'Data', kind: 'action', label: 'Traceroute queue', desc: 'Background traceroutes: running and queued.', noKey: true },
   { id: 'settings', sec: 'Panels', kind: 'action', label: 'Settings', desc: 'Toggle settings.' },

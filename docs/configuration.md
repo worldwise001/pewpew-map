@@ -66,7 +66,7 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 | `--apps` | guess which program made each of this machine's own connections, by reading its socket table every 3 s, and show it as "probably …" (see [likely app](features.md#likely-app)). Off by default, and only with the live `tshark` source |
 | `--no-anonymizer-lists` | don't download the Tor, Mullvad and VPN address lists |
 | `--no-reputation-lists` | don't download the FireHOL blocklists |
-| `--show-own-lookups` | draw pewpew's own lookup connections (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads), which are hidden by default |
+| `--show-own-lookups` | include pewpew's own lookups and downloads in the map and statistics. Hidden by default; also a switch under Settings > Data ([what counts](privacy.md#pewpews-own-traffic)) |
 | `--cable-details` | also fetch each undersea cable's page from TeleGeography, for exact landing links, RFS year, length and owners. About 700 requests, 1-2 s apart, spread over about a day, once a year. Off by default (see [privacy](privacy.md#outbound-lookups)) |
 
 ### Traceroutes

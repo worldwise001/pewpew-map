@@ -139,7 +139,13 @@ class State:
         self.self_name = None  # this machine's label; None = its hostname
         self.exclude = exclude            # dict: udp ports set, tcp ports-with-self set
         self.attr = None                  # procs.Attribution: which local program owns this machine's connections
-        self.own_lookups = None           # ownlookups.Registry: drop pewpew's own lookup connections
+        # pewpew's own lookups and downloads: known by connection (ownlookups.Registry), left out of everything unless
+        # include_own, and rolled up apart from the rest so the history can show or hide them later
+        self.own_lookups = None
+        self.include_own = False
+        self.own_hits = collections.defaultdict(lambda: [0, 0])
+        self.own_only, self.own_flows = set(), set()   # hosts and flows that exist only because of that traffic
+        self.own_pkts = 0
         self.pending = collections.defaultdict(lambda: [0, 0])
         self.hits = collections.defaultdict(lambda: [0, 0])
         self.dirty_meta, self.persist_meta = set(), set()
@@ -414,6 +420,7 @@ class State:
         gone = {ip for _, ip in old[:max(1, HOSTS_MAX // 10)]}
         for ip in gone:
             del self.hosts[ip]
+        self.own_only -= gone
         for k in [k for k in self.flows if k[0] in gone or k[1] in gone]:
             del self.flows[k]
         self.evicted += len(gone)
@@ -439,11 +446,46 @@ class State:
         return r["src"] in self.self_ips and r["dst"] in targets and (
             t == (128 if v6 else 8) or (r.get("tr") == "udp" and 33434 <= r["dport"] <= 33700))
 
+    def _note_own(self, r, way):
+        """Hidden own traffic: nothing but its minute bucket, for when the history is asked to include it."""
+        remote, port = (r["dst"], r["dport"]) if way == "out" else (r["src"], r["sport"])
+        d = "out" if ip_kind(remote) == "remote" else "lan"
+        with self.lock:
+            e = self.own_hits[(int(r["ts"]) // 60 * 60, r["src"], r["dst"], r["cat"], r["tr"], r["enc"], r["err"], d, port)]
+            e[0] += r.get("n", 1)
+            e[1] += r["len"]
+
+    def set_include_own(self, on):
+        """Show or hide pewpew's own traffic in the live picture. Turning it on counts it from now. Turning it off also
+        forgets the hosts and connections that were only that traffic and tells open pages to; a host that had other
+        traffic too keeps its totals until it ages out."""
+        with self.lock:
+            self.include_own = bool(on)
+            gone, links = set(), []
+            if not on:
+                gone = {ip for ip in self.own_only if ip in self.hosts and self.hosts[ip].kind == "remote"}
+                links = [k for k in self.flows if k in self.own_flows or k[0] in gone or k[1] in gone]
+                for k in links:
+                    del self.flows[k]
+                for ip in gone:
+                    del self.hosts[ip]
+                dead = set(links)
+                for k in [k for k in self.pending if tuple(sorted(k[:2])) in dead]:
+                    del self.pending[k]
+                self.dirty_meta -= gone
+                self.persist_meta -= gone
+                self.own_only.clear()
+                self.own_flows.clear()
+        msg = "data: " + json.dumps({"own": {"include": bool(on), "hosts": sorted(gone), "flows": links}}) + "\n\n"
+        for q in list(self.clients):
+            try:
+                q.put_nowait(msg)
+            except queue.Full:
+                pass
+
     def is_excluded(self, r):
         sp, dp, tr = r["sport"], r["dport"], r.get("tr")
         if self.is_own_trace(r):
-            return True
-        if self.own_lookups is not None and self.own_lookups.matches(r, self.self_ips):
             return True
         if tr == "udp" and (sp in self.exclude["udp"] or dp in self.exclude["udp"]):
             return True
@@ -470,6 +512,12 @@ class State:
         if self.is_excluded(r):
             self.excluded += 1
             return
+        own = self.own_lookups.matches(r, self.self_ips) if self.own_lookups is not None else None
+        if own:
+            self.own_pkts += r.get("n", 1)
+            if not self.include_own:
+                self._note_own(r, own)
+                return
         ts, ln, src, dst, n = r["ts"], r["len"], r["src"], r["dst"], r.get("n", 1)
         sp, dp = r["sport"], r["dport"]
         with self.lock:
@@ -510,6 +558,10 @@ class State:
                     self.persist_meta.add(ip)
             if len(self.hosts) >= HOSTS_MAX:
                 self._evict_hosts()
+            if own:
+                self.own_only.update(ip for ip in (src, dst) if ip not in self.hosts)
+            elif self.own_only:
+                self.own_only.difference_update((src, dst))
             hs, hd = self._host(src, ts), self._host(dst, ts)
             gw = self.hosts.get(self.gateway)
             # The router's MAC fronts every routed packet, including hosts on other subnets, so neither the
@@ -595,6 +647,11 @@ class State:
                     h.rate[-1][2] += n
                 else:
                     h.rate.append([sec, ln, n])
+            if not own:
+                if self.own_flows:
+                    self.own_flows.discard(key)
+            elif f is None:
+                self.own_flows.add(key)
             if f is None:
                 f = self.flows[key] = {"ab": 0, "ba": 0, "pkts": 0, "protos": collections.Counter(),
                                        "enc": collections.Counter(), "errs": collections.Counter(),
@@ -619,7 +676,7 @@ class State:
             e = self.pending[k]
             e[0] += n
             e[1] += ln
-            hh = self.hits[(sec // 60 * 60,) + k[:7] + (port,)]
+            hh = (self.own_hits if own else self.hits)[(sec // 60 * 60,) + k[:7] + (port,)]
             hh[0] += n
             hh[1] += ln
             mk = (d, r["enc"], r["tr"])
@@ -699,6 +756,8 @@ class State:
         with self.lock:
             rows = [k + tuple(v) for k, v in self.hits.items()]
             self.hits.clear()
+            own = [k + tuple(v) for k, v in self.own_hits.items()]
+            self.own_hits.clear()
             metas = [self.hosts[ip].meta() for ip in self.persist_meta if ip in self.hosts]
             self.persist_meta.clear()
             pairs = [(a, b, n, how, ts) for (a, b, n), (how, ts) in self.persist_pair_names.items()]
@@ -707,6 +766,8 @@ class State:
             self.store.upsert_pair_names(pairs)
         if rows:
             self.store.add_hits(rows)
+        if own:
+            self.store.add_hits(own, own=True)
         if metas:
             self.store.upsert_meta(metas)
 
@@ -714,7 +775,7 @@ class State:
         with self.lock:
             return {"hosts": [h.meta() if (e := h.hop_est()) is None else dict(h.meta(), hop_est=e) for h in self.hosts.values()],
                     "flows": [[a, b, self.flow_name(f)] for (a, b), f in self.flows.items()],
-                    "self": sorted(self.self_ips), "gateway": self.gateway}
+                    "self": sorted(self.self_ips), "gateway": self.gateway, "include_own": self.include_own}
 
     def host_detail(self, ip):
         with self.lock:
@@ -758,6 +819,8 @@ class State:
             live = {ip for k in self.flows for ip in k}
             for ip in [ip for ip, h in self.hosts.items() if h.last < cutoff and h.kind == "remote" and ip not in live]:
                 del self.hosts[ip]
+            self.own_only &= self.hosts.keys()
+            self.own_flows &= self.flows.keys()
 
     # ---- windowed "what's been hit"
     HIT_GROUPS = ("host", "asn", "country", "device", "service", "pair")
@@ -765,10 +828,14 @@ class State:
     def hits_report(self, window, group, direction="all", asn_resolver=None):
         since = int(time.time() - window) // 60 * 60
         self.persist()
-        rows = self.store.query_hits(since)
+        rows = self.store.query_hits(since, own=self.include_own)
         ips = {r[0] for r in rows} | {r[1] for r in rows}
         meta = self.store.get_meta(ips)
         meta.update(self.host_meta(ips))
+        if self.include_own:   # traffic that was hidden when seen left no host record: place it now
+            for ip in ips - meta.keys():
+                if ip_kind(ip) == "remote":
+                    meta[ip] = {"ip": ip, "kind": "remote", "geo": self.geo.lookup(ip)}
 
         def kind(ip):
             m = meta.get(ip)
@@ -882,6 +949,8 @@ class State:
             lines += [f'pewpew_hosts{{kind="{k}"}} {v}' for k, v in kinds.items()]
             lines += ["# HELP pewpew_excluded_packets_total Packets dropped as collector/UI traffic.",
                       "# TYPE pewpew_excluded_packets_total counter", f"pewpew_excluded_packets_total {self.excluded}"]
+            lines += ["# HELP pewpew_own_packets_total Packets of pewpew's own lookups and downloads (elsewhere only when included).",
+                      "# TYPE pewpew_own_packets_total counter", f"pewpew_own_packets_total {self.own_pkts}"]
         return "\n".join(lines) + "\n"
 
 

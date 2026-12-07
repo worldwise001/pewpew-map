@@ -4,6 +4,7 @@
 async function loadSnapshot() {
   const snap = await (await fetch('/api/snapshot')).json();
   S.info = snap; S.caps = snap.caps || {};
+  S.includeOwn = !!snap.include_own; syncSettings();
   for (const m of snap.hosts) upsertHost(m);
   for (const [a, b, n] of snap.flows) { const l = linkFor(a, b); l.isNew = false; if (n) l.name = n; }
   rebuildDevices();

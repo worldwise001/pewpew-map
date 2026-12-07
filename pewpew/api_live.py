@@ -11,6 +11,14 @@ class LiveRoutes:
     def get_events(self, q):
         return self._sse()
 
+    def post_own(self, body):   # Settings: whether pewpew's own lookups and downloads are part of the map and statistics
+        on = body.get("include")
+        if not isinstance(on, bool):
+            return self._json({"error": "include must be true or false"}, 400)
+        self.state.store.set_setting("include_own", on)
+        self.state.set_include_own(on)
+        return self._json({"include": on})
+
     def get_health(self, q):
         st = self.state
         with st.lock:

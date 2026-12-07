@@ -3,6 +3,8 @@
 - traces:    traceroute runs with their hops
 - cache:     TTL'd lookup results (ASN/peering, RDAP, rDNS, Shodan, IP->ASN)
 - hits:      traffic rolled up into 1-minute buckets, kept for a retention window
+- own_hits:  the same for pewpew's own lookups and downloads, kept apart so they can be shown or hidden
+- settings:  choices made in the page that the server keeps
 - host_meta: last known names / ASN / location per IP, so the hits page survives restarts
 - pair_names: names a connection between two IPs was made for (TLS SNI / HTTP Host, or the client's DNS lookup)
 """
@@ -47,6 +49,12 @@ CREATE TABLE IF NOT EXISTS hits (
     PRIMARY KEY (bucket, src, dst, cat, tr, enc, err, dir, port)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS hits_bucket ON hits (bucket);
+CREATE TABLE IF NOT EXISTS own_hits (    -- same columns as hits: pewpew's own lookups and downloads
+    bucket INTEGER NOT NULL, src TEXT NOT NULL, dst TEXT NOT NULL, cat TEXT NOT NULL, tr TEXT NOT NULL, enc TEXT NOT NULL,
+    err INTEGER NOT NULL, dir TEXT NOT NULL, port INTEGER NOT NULL, pkts INTEGER NOT NULL, bytes INTEGER NOT NULL,
+    PRIMARY KEY (bucket, src, dst, cat, tr, enc, err, dir, port)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS host_meta (
     ip        TEXT PRIMARY KEY,
     kind      TEXT,
@@ -380,18 +388,29 @@ class Store:
                             (kind, str(key), time.time(), json.dumps(value)))
 
     # ---- hits (windowed traffic history)
-    def add_hits(self, rows):
-        """rows: iterable of (bucket, src, dst, cat, tr, enc, err, dir, port, pkts, bytes)."""
+    def add_hits(self, rows, own=False):
+        """rows: iterable of (bucket, src, dst, cat, tr, enc, err, dir, port, pkts, bytes). own: pewpew's own traffic."""
         self._batch(
-            "INSERT INTO hits VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
+            f"INSERT INTO {'own_hits' if own else 'hits'} VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?) "
             "ON CONFLICT (bucket, src, dst, cat, tr, enc, err, dir, port) DO UPDATE SET "
             "pkts = pkts + excluded.pkts, bytes = bytes + excluded.bytes", rows)
 
-    def query_hits(self, since):
+    def query_hits(self, since, own=False):
+        """own: also count pewpew's own lookups and downloads."""
+        table = "(SELECT * FROM hits UNION ALL SELECT * FROM own_hits)" if own else "hits"
         with self.lock:
             return self.db.execute(
                 "SELECT src, dst, cat, tr, enc, err, dir, port, SUM(pkts), SUM(bytes), MIN(bucket), MAX(bucket) "
-                "FROM hits WHERE bucket >= ? GROUP BY src, dst, cat, tr, enc, err, dir, port", (since,)).fetchall()
+                f"FROM {table} WHERE bucket >= ? GROUP BY src, dst, cat, tr, enc, err, dir, port", (since,)).fetchall()
+
+    def setting(self, key):
+        with self.lock:
+            row = self.db.execute("SELECT value FROM settings WHERE key = ?", (key,)).fetchone()
+        return json.loads(row[0]) if row else None
+
+    def set_setting(self, key, value):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO settings (key, value) VALUES (?, ?)", (key, json.dumps(value)))
 
     def hits_range(self):
         with self.lock:
@@ -401,6 +420,7 @@ class Store:
         cutoff = time.time() - retention_s
         with self.lock:
             self.db.execute("DELETE FROM hits WHERE bucket < ?", (cutoff,))
+            self.db.execute("DELETE FROM own_hits WHERE bucket < ?", (cutoff,))
             self.db.execute("DELETE FROM host_meta WHERE updated < ?", (cutoff,))
             self.db.execute("DELETE FROM pair_names WHERE last < ?", (cutoff,))
             self.db.execute("DELETE FROM cache WHERE fetched < ?", (time.time() - 30 * 86400,))

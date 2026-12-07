@@ -11,7 +11,7 @@ ROUTES = {
     ("GET", "/api/providers"), ("GET", "/api/routes"), ("GET", "/api/runs"), ("GET", "/api/search/places"),
     ("GET", "/api/shodan"), ("GET", "/api/snapshot"), ("GET", "/api/suggestions"), ("GET", "/api/through"),
     ("GET", "/api/topology"), ("GET", "/api/trace"), ("GET", "/api/trace/custom"),
-    ("POST", "/api/trace"),
+    ("POST", "/api/trace"), ("POST", "/api/own"),
 }
 
 

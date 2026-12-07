@@ -4,11 +4,17 @@
 function setFollow(v) { S.follow = v; save('follow', v); S.proj.length = 0; }
 function setSpin(v) { S.spin = v; save('spin', v); }
 function showHiddenClasses() { S.hidden = {}; save('hidden2', S.hidden); buildLegend(); }
+// pewpew's own lookups in the map and statistics: the server owns the choice (js/events.js hears it change, for every open page).
+SET_STATE.own = () => !!S.includeOwn;
+function setOwn(v) {
+  S.includeOwn = v;
+  fetch('/api/own', { method: 'POST', headers: { 'X-Pewpew': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ include: v }) }).catch(() => {});
+}
 // target id -> what to do. Toggles take no argument: they flip the state the page already has.
 const SET_RUN = {
   globe: () => toggleGlobe(), inbound: () => toggleInbound(), fade: () => setFade(!S.fade), infra: () => setInfra(!S.showInfra),
   backbone: () => setBackbone(!S.showBackbone), trunks: () => setTrunks(!S.showTrunks), follow: () => setFollow(!S.follow), spin: () => setSpin(!S.spin),
-  goHome: () => goHome(), paused: () => togglePause(), unknown: () => showUnknown(), locate: () => locateHome(true), hidden: () => showHiddenClasses(),
+  own: () => setOwn(!S.includeOwn), goHome: () => goHome(), paused: () => togglePause(), unknown: () => showUnknown(), locate: () => locateHome(true), hidden: () => showHiddenClasses(),
   trunkList: () => showTrunks(), bundles: () => showBundles(), traceq: () => showTraceQueue(),
   settings: () => setSettings($('#settings').hidden), search: () => searchBox.input.focus(),
   close: () => { if (!$('#settings').hidden) setSettings(false); else select(null); },
@@ -51,6 +57,7 @@ function resetSettings() {
   if (S.inboundOnly !== d.inbound) toggleInbound();
   setInfra(d.infra); setBackbone(d.backbone); setTrunks(d.trunks); setFollow(d.follow); setSpin(d.spin); setFade(d.fade);
   if (S.paused !== d.paused) togglePause();
+  if (!!S.includeOwn !== d.own) setOwn(d.own);
   showHiddenClasses();
   if (typeof resetMachine === 'function') resetMachine();
   syncSettings();

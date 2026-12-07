@@ -115,8 +115,8 @@ def build_parser(description):
     data.add_argument("--no-reputation-lists", action="store_true",
                       help="don't download the FireHOL blocklists (see docs/privacy.md)")
     data.add_argument("--show-own-lookups", action="store_true",
-                      help="draw pewpew's own lookup traffic (PeeringDB, RIPEstat, RDAP, Cymru, Shodan, downloads) "
-                           "instead of hiding it")
+                      help="count pewpew's own lookups and downloads in the map and statistics (hidden by default; also "
+                           "a switch under Settings > Data)")
     data.add_argument("--apps", action="store_true",
                       help="read this machine's socket table (lsof / ss) to guess which program made each of its own "
                            "connections and show it as 'probably ...'; off by default (see docs/privacy.md)")

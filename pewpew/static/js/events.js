@@ -14,7 +14,17 @@ const hiddenNow = (e) => !!(S.hidden[S.mode] || []).includes(MODES[S.mode].key(e
 const pewDebug = window.pewDebug = { reset() { for (const k of Object.keys(this)) if (typeof this[k] === 'number') this[k] = 0; } };
 const dbg = (k) => { pewDebug[k] = (pewDebug[k] || 0) + 1; };
 let lastStats = null, statT = performance.now();
+// pewpew's own traffic was switched on or off: forget the hosts and links that were only that.
+function onOwn(own) {
+  S.includeOwn = own.include;
+  for (const [a, b] of own.flows) S.links.delete(a + '|' + b);
+  if (own.hosts.some((ip) => selHas(ip))) select(null);
+  for (const ip of own.hosts) S.hosts.delete(ip);
+  S.devDirty = true;
+  syncSettings();
+}
 function onBatch(msg) {
+  if (msg.own) { onOwn(msg.own); return; }
   for (const m of msg.meta) upsertHost(m);
   for (const [a, b, n] of msg.fn || []) linkFor(a, b).name = n;  // what the connection was for (SNI / DNS)
   const now = performance.now();

@@ -60,7 +60,7 @@ ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the to
 
 
 class Handler(LiveRoutes, MetaRoutes, HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
-    POST = {"/api/trace": "post_trace"}
+    POST = {"/api/trace": "post_trace", "/api/own": "post_own"}
 
     GET = {
         "/events": "get_events",
@@ -144,9 +144,10 @@ def main():
     state.health = health_mod.Health(feed=args.source, synthetic=args.source == "demo")
     if args.source == "demo":
         state.self_name = "demo-laptop"
-    elif not args.show_own_lookups:
+    else:   # before anything connects: every connection from here on is known to be pewpew's own
         state.own_lookups = ownlookups.registry
         ownlookups.install()
+    state.include_own = args.show_own_lookups or store.setting("include_own") is True
     if not args.no_rdns and not args.offline and args.source != "demo":
         state.rdns = ThreadPoolExecutor(max_workers=8)
     lookups = (demo.DemoLookups if args.source == "demo" else Lookups)(

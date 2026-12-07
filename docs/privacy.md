@@ -178,18 +178,21 @@ A background thread goes over the saved traceroutes in the SQLite file 30 second
 - **Odd traces.** Each other trace is placed again with the current pewpath. Ones that place nothing, or look impossible, get a note: `unplaced`, `at 0,0`, `at placeholder` or `backtrack` (the path flies far out and back). The stored hops are never rewritten, because `/api/routes` places them afresh when it reads them.
 - **Deleted.** Traces to addresses that are not globally routable, traces whose hop data can't be read, and traces older than `--sanity-keep` (30 days by default).
 
-`--sanity-dry-run` counts and logs without changing anything, and `--no-sanity` turns the check off. The check does not cover pewpew's own lookup traffic, which only a short-lived in-memory registry knows about. The `traces` table has a nullable `note` column for the marks; an older database gets it added on start.
+`--sanity-dry-run` counts and logs without changing anything, and `--no-sanity` turns the check off. The `traces` table has a nullable `note` column for the marks; an older database gets it added on start.
 
-### pewpew's own lookups
+### pewpew's own traffic
 
-The lookups above are connections from the watched machine, so the map would show them as shots to PeeringDB, RIPEstat and the rest. pewpew filters them out:
+The lookups and downloads above are connections from the watched machine, so the map would show them as shots to ipinfo.io, PeeringDB, Linode and the rest. By default pewpew leaves them out of the map, the totals, the This machine and Home views, health, metrics, the hits page and the automatic traceroute queue. The switch **Settings > Data > pewpew's own traffic** (or `--show-own-lookups`) includes them.
 
-- It records the addresses its resolver returns (`socket.getaddrinfo`) in a small registry: 512 addresses, kept for 20 seconds.
-- It drops TCP packets to and from those addresses on ports 80, 443 and 43.
-- Caveat: a CDN address shared with a site you really visit can hide that site's traffic for those 20 seconds.
-- Reverse-DNS queries go to your resolver and are not filtered.
+**How it knows.** Every connection the pewpew process opens goes through Python's `socket.connect`, which pewpew wraps. It records the protocol, local address and port, and remote address and port in memory (at most 4096, forgotten after 2 idle minutes), and a packet counts as pewpew's only when all of those match. Your browser or another program talking to the same service uses a different local port, so it is shown. This covers HTTP(S) lookups and downloads, whois, CDN PoP probes and the MikroTik poller. Traceroute and ping run as separate programs: their probes and replies are matched by the target being traced, and stay hidden whatever the switch says.
 
-`--show-own-lookups` turns the filter off. `--demo` never needs it.
+**What it cannot tell apart**, so it stays on the map:
+
+- **Name lookups, reverse DNS included.** The system resolver sends them, from the C library or a separate service (`mDNSResponder` on macOS, often `systemd-resolved` on Linux), not on a connection pewpew can name. They show as ordinary DNS traffic to your resolver.
+- Traffic captured **after address translation** (for example a router's WAN side) or **inside a VPN tunnel**: the capture does not show the address and port pewpew's connection used. A mirror of the LAN side does show them.
+- Connections from **other processes**, including a second pewpew on the same machine.
+
+**History.** Hidden traffic is not thrown away: it is rolled up into its own table (`own_hits`, same retention), so the switch also changes what the hits page shows for the past. That reaches back only to the version that added it. The live map counts it from the moment you switch it on. Switching it off removes the hosts and connections that were only pewpew's; a host you also talked to yourself keeps the totals it has until it ages out. While it is included, such hosts are treated like any other: they can be saved and traced, and those saved routes remain afterwards. The choice is kept in the database.
 
 ### Active ping (opt-in)
 
