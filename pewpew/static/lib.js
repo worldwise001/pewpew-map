@@ -690,6 +690,20 @@ function routeFog(pts, v, dest, destRtt = null) {
   }
   return fog;
 }
+// How thick the fog is at position t (0..1) along a fogged stretch: 0 at both ends, fully fogged from `ramp` of the way in until
+// `ramp` before the far end, easing smoothly in between (so the line fades into the fog and back out of it). Symmetric; 0 outside 0..1.
+// A short stretch has the same shape as a long one: the ramps are a share of its length.
+function fogDensity(t, ramp = 0.22) {
+  if (!(t > 0 && t < 1)) return 0;
+  const x = Math.min(1, Math.min(t, 1 - t) / Math.max(0.05, Math.min(0.5, ramp)));
+  return x * x * (3 - 2 * x);   // smoothstep
+}
+// The fog a packet is in at position t (0..1 of its whole path): the thickest density over the fogged ranges (fogRanges), 0 outside them.
+function fogAt(ranges, t) {
+  let d = 0;
+  for (const [x, y] of ranges || []) if (y > x && t > x && t < y) d = Math.max(d, fogDensity((t - x) / (y - x)));
+  return d;
+}
 // The stretches of a path (0..1 of its length) that are fog, for dimming a packet inside them. dist(a, b) is the length of a segment.
 function fogRanges(pts, fog, dist) {
   if (!fog || !fog.size) return [];
@@ -1455,7 +1469,7 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });

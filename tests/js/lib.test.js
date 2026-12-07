@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1194,4 +1194,21 @@ test('guard: no packet path ends at UNLOCATED, at 0,0, or fades over open water'
   assert.deepEqual(trimToLand([H, A, [-40, 45], [-30, 45]], land), [H, A]);   // the last two points are sea
   assert.deepEqual(trimToLand([H, A, [-40, 45], B], land), [H, A, [-40, 45], B]);   // ends on land: kept whole
   assert.equal(trimToLand([H, [-40, 45]], land), null); assert.equal(trimToLand([H], land), null);
+});
+
+test('fogDensity / fogAt: zero at the ends, thickest in the centre, symmetric, the same shape for any stretch', () => {
+  assert.equal(fogDensity(0), 0); assert.equal(fogDensity(1), 0); assert.equal(fogDensity(-0.3), 0); assert.equal(fogDensity(1.4), 0); assert.equal(fogDensity(NaN), 0);   // endpoints and outside: none
+  assert.equal(fogDensity(0.5), 1);   // the centre is the thickest
+  for (const t of [0.02, 0.1, 0.22, 0.3, 0.45]) assert.ok(Math.abs(fogDensity(t) - fogDensity(1 - t)) < 1e-12, `symmetry at ${t}`);
+  let prev = 0; for (let t = 0.01; t <= 0.5; t += 0.01) { const d = fogDensity(t); assert.ok(d >= prev - 1e-12 && d <= 1, `monotone up to the centre at ${t}`); prev = d; }
+  assert.equal(fogDensity(0.22), 1); assert.equal(fogDensity(0.78), 1); assert.equal(fogDensity(0.4), 1);   // a plateau between the ramps
+  assert.ok(fogDensity(0.11) > 0.4 && fogDensity(0.11) < 0.6);   // halfway up the ramp: about half (smoothstep)
+  assert.ok(fogDensity(0.05) < 0.15);   // eases in slowly: the line fades out gently
+  assert.equal(fogDensity(0.1, 0.5), 0.2 * 0.2 * (3 - 2 * 0.2));   // a wider ramp: all ramp, no plateau
+  assert.equal(fogDensity(0.5, 0.9), 1);   // the ramp is capped at half the stretch
+  assert.ok(fogDensity(0.01) > 0 && fogDensity(0.99) > 0);   // a very short stretch still has its fade
+  // for a packet: the thickest of the fog it is in, 0 outside, matching the drawn fog (ranges as fogRanges gives them)
+  const r = [[0.2, 0.6], [0.7, 0.9]];
+  assert.equal(fogAt(r, 0.1), 0); assert.equal(fogAt(r, 0.2), 0); assert.equal(fogAt(r, 0.4), 1); assert.equal(fogAt(r, 0.6), 0); assert.equal(fogAt(r, 0.8), 1); assert.equal(fogAt(r, 0.95), 0);
+  assert.ok(Math.abs(fogAt(r, 0.25) - fogDensity(0.125)) < 1e-12); assert.equal(fogAt([], 0.5), 0); assert.equal(fogAt(null, 0.5), 0); assert.equal(fogAt([[0.5, 0.5]], 0.5), 0);
 });

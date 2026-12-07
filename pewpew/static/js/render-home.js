@@ -120,7 +120,7 @@ function drawProjectiles(now, sk) {
     if (t < 0) continue;
     const direct = p.v === 'g' && !p.path;   // no traceroute path known: a straight guess, drawn dashed and a bit longer
     let fa = p.fade === 'out' ? Math.min(1, (1 - t) * 4) : p.fade === 'in' ? Math.min(1, t * 4) : 1;
-    if (p.fogT && p.fogT.some(([x, y]) => t >= x && t <= y)) fa *= 0.45;   // inside fog: where hops did not reply   // fades where the route stops being known
+    if (p.fogT) fa *= 1 - 0.55 * fogAt(p.fogT, t);   // dims into the fog where hops did not reply, brightens on the way out (the same shape as the fog)   // fades where the route stops being known
     const tail = direct ? 0.3 : 0.14, t0 = Math.max(0, t - tail);
     // sample the tail, plus every hop vertex inside it, so the trail turns sharply at a hop
     // instead of a chord cutting the corner (which reads as the packet curving around it)
