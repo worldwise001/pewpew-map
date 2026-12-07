@@ -1648,3 +1648,84 @@ function sparkPoints(values, w, h, floorMax = 0, pad = 2) {
 // The last hour of this machine's packets per second, from /api/health `self.series` ([minute, total, errors, warnings]).
 const healthPps = (series) => (series || []).map(([, total]) => (total || 0) / 60);
 if (typeof module !== 'undefined') Object.assign(module.exports, { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+
+// ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
+// A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
+// this only gives an answer before Run is pressed. A pasted URL or host:port is cut down to its host.
+const TRACE_NAME = /^(?=.{1,253}$)([a-z0-9_]([a-z0-9_-]{0,61}[a-z0-9_])?\.)*[a-z0-9]([a-z0-9-]{0,61}[a-z0-9])?$/i;
+function traceHost(text) {
+  let s = String(text == null ? '' : text).trim().replace(/^[a-z][a-z0-9+.-]*:\/\//i, '').split(/[/?#]/, 1)[0];
+  s = s.slice(s.lastIndexOf('@') + 1);
+  if (s.startsWith('[')) return s.slice(1).split(']', 1)[0];
+  if ((s.match(/:/g) || []).length === 1) s = s.split(':', 1)[0];
+  return s.length <= 253 ? s.trim().replace(/\.$/, '') : '';
+}
+function traceV4Why(ip) {
+  const [a, b, c] = ip.split('.').map(Number);
+  if (a === 127) return 'a loopback address';
+  if (a === 169 && b === 254) return 'a link-local address';
+  if (a >= 224 && a <= 239) return 'a multicast address';
+  if (a === 0) return 'an unspecified address';
+  if (a === 100 && b >= 64 && b <= 127) return 'a carrier-grade NAT address';
+  if (a === 10 || (a === 172 && b >= 16 && b <= 31) || (a === 192 && b === 168) || a >= 240 || (a === 192 && b === 0 && c === 2) ||
+    (a === 198 && b === 51 && c === 100) || (a === 203 && b === 0 && c === 113) || (a === 198 && (b === 18 || b === 19))) return 'a private address';
+  return '';
+}
+function traceV6Why(ip) {
+  const x = ip.toLowerCase();
+  const m = x.match(/^::ffff:(\d+\.\d+\.\d+\.\d+)$/);
+  if (m) return traceV4Why(m[1]);
+  if (x === '::1') return 'a loopback address';
+  if (x === '::') return 'an unspecified address';
+  if (/^fe[89ab]/.test(x)) return 'a link-local address';
+  if (/^f[cd]/.test(x)) return 'a private address';
+  if (x.startsWith('ff')) return 'a multicast address';
+  if (x.startsWith('2001:db8')) return 'a private address';
+  return '';
+}
+function traceTarget(text) {
+  const host = traceHost(text);
+  if (!host) return { host: '', kind: '', ok: false, why: '' };
+  if (/^\d{1,3}(\.\d{1,3}){3}$/.test(host) && host.split('.').every((n) => +n <= 255)) {
+    const why = traceV4Why(host);
+    return { host, kind: 'ip4', ok: !why, why: why ? `${host} is ${why}: only public addresses can be traced here` : '' };
+  }
+  if (host.includes(':') && /^[0-9a-f:.]+$/i.test(host) && (host.match(/:/g) || []).length >= 2) {
+    const why = traceV6Why(host);
+    return { host, kind: 'ip6', ok: !why, why: why ? `${host} is ${why}: only public addresses can be traced here` : '' };
+  }
+  if (TRACE_NAME.test(host) && /[a-z_]/i.test(host)) return { host, kind: 'name', ok: true, why: '' };
+  return { host, kind: '', ok: false, why: 'that is not a host name or an IP address' };
+}
+// The hop table of a trace, in TTL order: one row per hop, a hop with no reply as a row of its own.
+function traceRows(hops) {
+  return (hops || []).slice().sort((a, b) => (a.ttl || 0) - (b.ttl || 0)).map((h) => {
+    const g = h.geo || {}, place = [g.city, g.cc].filter(Boolean).join(', ');
+    return { ttl: h.ttl, ip: h.ip || '', silent: !h.ip, name: h.name || '', asn: h.asn || '', net: h.as_name || h.owner || '', private: !!h.private,
+      place, src: place ? ((h.how || [])[0] || g.loc_src || 'GeoIP') : '', rtt: h.rtt == null ? null : h.rtt, ix: h.ix && h.ix.name ? h.ix.name : (typeof h.ix === 'string' ? h.ix : ''), hop: h };
+  });
+}
+// What a trace came to: hops that answered, the round trip of the last that did, whether the target itself replied, the countries and
+// networks crossed in order, and where it went blind: a run of hops with no reply at the end (the target was not reached) or the longest one in the middle.
+function traceSummary(hops, target) {
+  const rows = traceRows(hops), answered = rows.filter((r) => !r.silent), last = answered[answered.length - 1];
+  const countries = [], nets = [], seenNet = new Set();
+  for (const r of answered) {
+    const cc = r.hop.geo && r.hop.geo.cc;
+    if (cc && !countries.includes(cc)) countries.push(cc);
+    if (r.asn && !seenNet.has(String(r.asn))) { seenNet.add(String(r.asn)); nets.push({ asn: String(r.asn), name: r.net }); }
+  }
+  let blind = null, run = null;
+  for (const r of rows) {
+    if (r.silent) { if (!run) run = { from: r.ttl, n: 0 }; run.n++; run.to = r.ttl; }
+    else { if (run && (!blind || run.n > blind.n)) blind = { ...run, end: false }; run = null; }
+  }
+  if (run) blind = { ...run, end: true };   // the trace ends in silence: it went blind there
+  const reached = !!last && !!target && last.ip === target;
+  return { hops: answered.length, total: rows.length, rtt: last ? last.rtt : null, reached, countries, nets, blind };
+}
+// The recent custom traces, newest first, one per target, at most `cap`: [{target, ip, name, at, hops, rtt, reached}].
+function traceHistoryAdd(list, entry, cap = 8) {
+  return [entry, ...(list || []).filter((e) => e.target !== entry.target)].slice(0, cap);
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

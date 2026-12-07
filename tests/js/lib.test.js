@@ -1372,3 +1372,58 @@ test('healthRows / healthHtml: notes follow the real classes, and connections af
   const none = HL.healthHtml({ feed: 'flow', classes, self: { windows: { '5m': { total: 1, errors: 0, warnings: 0, classes: {} }, '1h': { total: 1, errors: 0, warnings: 0, classes: {} }, all: { total: 1, errors: 0, warnings: 0, classes: {} } }, series: [] }, top: [] }, hEsc);
   assert.doesNotMatch(none, /connections affected/);                  // a server without flow counts shows no such row
 });
+
+const { traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd } = require('../../pewpew/static/lib.js');
+test('traceTarget: names and addresses are told apart, a URL is cut to its host, non-public addresses say why', () => {
+  assert.deepEqual(traceTarget('Example.com'), { host: 'Example.com', kind: 'name', ok: true, why: '' });
+  assert.equal(traceHost('https://user@example.com:8443/a?b#c'), 'example.com');
+  assert.equal(traceHost('[2001:db8::1]:443'), '2001:db8::1');
+  assert.equal(traceHost('example.com.'), 'example.com');
+  assert.equal(traceTarget('1.1.1.1').kind, 'ip4');
+  assert.ok(traceTarget('1.1.1.1').ok && traceTarget('2606:4700:4700::1111').ok);
+  assert.equal(traceTarget('2606:4700:4700::1111').kind, 'ip6');
+  for (const [ip, kind] of [['10.0.0.1', 'private'], ['192.168.1.1', 'private'], ['172.20.0.1', 'private'], ['127.0.0.1', 'loopback'], ['169.254.1.1', 'link-local'],
+    ['224.0.0.1', 'multicast'], ['100.64.0.1', 'carrier-grade'], ['::1', 'loopback'], ['fe80::1', 'link-local'], ['fd00::1', 'private'], ['::ffff:10.0.0.1', 'private'],
+    ['192.0.2.1', 'private']]) {
+    const t = traceTarget(ip);
+    assert.equal(t.ok, false, ip);
+    assert.ok(t.why.includes(kind) && t.why.includes('only public addresses'), ip + ' ' + t.why);
+  }
+  assert.equal(traceTarget('172.32.0.1').ok, true);   // just outside 172.16/12
+  assert.equal(traceTarget('100.128.0.1').ok, true);   // just outside the CGNAT block
+  for (const bad of ['', '   ', 'bad host!', '999.1.1.1', '-x.example', 'a'.repeat(300)]) assert.equal(traceTarget(bad).ok, false, bad);
+  assert.equal(traceTarget('bad host!').why, 'that is not a host name or an IP address');
+  assert.equal(traceTarget('').why, '');
+});
+const THOP = (ttl, ip, extra = {}) => ({ ttl, ip, rtt: ip ? ttl * 2.5 : null, geo: ip ? { city: 'Testville', cc: 'XA' } : null, ...extra });
+test('traceRows: TTL order, a hop with no reply is a silent row, the location carries its source', () => {
+  const rows = traceRows([THOP(3, '203.0.113.3', { asn: 64500, as_name: 'Example Net', how: ['hostname'] }), THOP(1, '198.51.100.1'), THOP(2, '')]);
+  assert.deepEqual(rows.map((r) => [r.ttl, r.silent]), [[1, false], [2, true], [3, false]]);
+  assert.deepEqual([rows[2].place, rows[2].src, rows[2].asn, rows[2].net, rows[2].rtt], ['Testville, XA', 'hostname', 64500, 'Example Net', 7.5]);
+  assert.equal(rows[0].src, 'GeoIP');   // no placement evidence: the database fix
+  assert.equal(rows[1].place, '');
+  assert.deepEqual(traceRows(null), []);
+});
+test('traceSummary: hops, last round trip, countries and networks in order, and where it went blind', () => {
+  const hops = [THOP(1, '198.51.100.1', { asn: 64500, as_name: 'A' }), THOP(2, ''), THOP(3, ''), THOP(4, '203.0.113.4', { asn: 64501, as_name: 'B', geo: { cc: 'XB' } }),
+    THOP(5, '203.0.113.5', { asn: 64501, as_name: 'B' }), THOP(6, '')];
+  const s = traceSummary(hops, '203.0.113.9');
+  assert.deepEqual([s.hops, s.total, s.rtt, s.reached], [3, 6, 12.5, false]);
+  assert.deepEqual(s.countries, ['XA', 'XB']);
+  assert.deepEqual(s.nets, [{ asn: '64500', name: 'A' }, { asn: '64501', name: 'B' }]);
+  assert.deepEqual(s.blind, { from: 6, n: 1, to: 6, end: true });   // it ends in silence
+  const done = traceSummary([...hops.slice(0, 5), THOP(6, '203.0.113.9')], '203.0.113.9');
+  assert.equal(done.reached, true);
+  assert.deepEqual(done.blind, { from: 2, n: 2, to: 3, end: false });   // the longest gap in the middle
+  assert.deepEqual(traceSummary([], 'x'), { hops: 0, total: 0, rtt: null, reached: false, countries: [], nets: [], blind: null });
+});
+test('traceHistoryAdd: newest first, one per target, capped, input untouched', () => {
+  const a = { target: 'a.example' }, b = { target: 'b.example' };
+  const l1 = traceHistoryAdd([], a), l2 = traceHistoryAdd(l1, b), l3 = traceHistoryAdd(l2, { target: 'a.example', n: 2 });
+  assert.deepEqual(l2.map((e) => e.target), ['b.example', 'a.example']);
+  assert.deepEqual(l3, [{ target: 'a.example', n: 2 }, b]);
+  assert.equal(l2.length, 2);
+  const many = Array.from({ length: 12 }, (_, i) => ({ target: 't' + i })).reduce((l, e) => traceHistoryAdd(l, e), []);
+  assert.equal(many.length, 8);
+  assert.equal(many[0].target, 't11');
+});
