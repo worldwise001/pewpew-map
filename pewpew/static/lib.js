@@ -349,7 +349,7 @@ function voteWhen(v) {
 function geoVoteRows(votes, km) {
   const chosen = (votes || []).find((v) => v.chosen) || null, first = chosen || (votes || [])[0] || null;
   return (votes || []).map((v) => ({ source: String(v.source || v.label || v.db || '?'), shortName: shortSource(v), when: voteWhen(v), city: v.city || '', cc: v.cc || '', lat: v.lat, lon: v.lon,
-    radius: v.radius === '' || v.radius == null ? null : +v.radius, chosen: v === chosen,
+    radius: v.radius === '' || v.radius == null ? null : +v.radius, assumed: !!v.radius_assumed, chosen: v === chosen,
     km: first && v !== first && v.lat != null && first.lat != null ? Math.round(km([first.lon, first.lat], [v.lon, v.lat])) : 0 }))
     .sort((a, b) => (b.chosen - a.chosen) || a.km - b.km);
 }
@@ -389,7 +389,7 @@ function geoSourceHtml(x, km, esc, open = false) {
   const body = rows.length ? '<table class="hops geo-tbl"><tr><th>Source</th><th>Place</th><th>Fix</th><th>Radius</th><th title="distance from the fix that was used, in km">\u0394 used</th></tr>' +
     rows.map((r) => `<tr class="${r.chosen ? 'geo-used' : r.km > GEO_AGREE_KM ? 'geo-far' : ''}"><td title="${esc(r.when)}">${esc(r.shortName)}${r.when ? `<div class="note">${esc(r.when)}</div>` : ''}</td>` +
       `<td>${r.lat == null ? '<span class="note">no answer</span>' : esc([r.city, r.cc].filter(Boolean).join(', '))}</td>` +
-      num(r.lat != null ? esc(r.lat.toFixed(2) + ', ' + r.lon.toFixed(2)) : '') + num(r.radius != null ? esc(r.radius + ' km') : '') +
+      num(r.lat != null ? esc(r.lat.toFixed(2) + ', ' + r.lon.toFixed(2)) : '') + num(r.radius != null ? esc(r.radius + ' km') + (r.assumed ? ' <span class="note" title="IPinfo gives no radius; this is our default for a city-level fix">assumed</span>' : '') : '') +
       num(r.chosen ? 'used' : r.lat != null ? esc(r.km.toLocaleString('en-US') + ' km') : '') + '</tr>').join('') + '</table>' : '';
   const src = s ? `<div class="note">location source: ${esc(info.text)}${stale}</div>` : '';
   const warn = far ? `<div class="note guess">databases disagree by ${esc(spread.toLocaleString('en-US'))} km</div>` : '';

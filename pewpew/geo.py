@@ -540,14 +540,15 @@ class Geo:
                                   "lat": c["lat"], "lon": c["lon"], "city": c["city"] or "", "radius": c["radius"], "chosen": chosen,
                                   "db": c["src"], "cc": cc.get("iso_code", ""), "label": c["label"], "weight": round(c["weight"], 3)})
                     if chosen:
+                        # the place, its label and its radius all come from this one source, never mixed with another's
                         g.update(lat=c["lat"], lon=c["lon"], radius=c["radius"], geo_fix=c["label"], geo_src_name=c["name"],
                                  geo_src_kind=skind, geo_src_age=votes[-1]["age"])
+                        if c["city"]:
+                            g["city"] = c["city"]
                         if c["kind"] == "api":
                             g["loc_src"] = "ipinfo"
                 if cc and "cc" not in g:
                     g.update(cc=cc.get("iso_code", ""), country=(cc.get("names") or {}).get("en", ""))
-                if c["city"] and "city" not in g:
-                    g["city"] = c["city"]
             if votes:
                 g["geo_votes"] = votes
                 total_spread = vote_spread_km(votes)
@@ -558,6 +559,10 @@ class Geo:
                     # a fresh IPinfo answer is the better source: older files that disagree do not blur it
                     if not isinstance(g.get("radius"), (int, float)) or isinstance(g.get("radius"), bool):
                         g["radius"] = API_CITY_RADIUS if g.get("city") else API_AREA_RADIUS
+                        g["radius_assumed"] = True   # IPinfo gives no radius: this is our default, shown as such
+                        for v in votes:
+                            if v["chosen"]:
+                                v["radius"], v["radius_assumed"] = g["radius"], True
                 else:
                     counted = [v for v in votes if v["weight"] >= STALE_W] or votes   # a stale source that disagrees loses
                     spread = vote_spread_km(counted)

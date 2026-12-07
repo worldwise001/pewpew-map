@@ -366,6 +366,29 @@ class GeoWithApiTest(unittest.TestCase):
         self.assertEqual((r["city"], r["loc_src"], r["radius"]), ("Springfield", "ipinfo", 25))   # IPinfo gave none: the city default
         self.assertEqual([v["db"] for v in r["geo_votes"]], ["ipinfo api", "c.mmdb"])
 
+    def test_the_record_is_all_one_source_the_chosen_one(self):
+        # IPinfo says Toronto (no radius); GeoLite2, 19 km away, says Exampleton with 100 km: none of Exampleton leaks in
+        g = self.geo(self.local(43.65, -79.62, "Exampleton"),
+                     answer={"city": "Toronto", "region": "Ontario", "country": "CA", "loc": "43.65,-79.38"})
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["lat"], r["lon"], r["radius"], r["geo_src_name"], r["geo_fix"]),
+                         ("Toronto", 43.65, -79.38, 25, "IPinfo API", "IPinfo (live, today)"))
+        self.assertIs(r["radius_assumed"], True)
+        chosen = [v for v in r["geo_votes"] if v["chosen"]][0]
+        self.assertEqual((chosen["city"], chosen["radius"], chosen.get("radius_assumed")), ("Toronto", 25, True))
+        other = [v for v in r["geo_votes"] if not v["chosen"]][0]
+        self.assertEqual((other["city"], other["radius"], "radius_assumed" in other), ("Exampleton", 20, False))
+
+    def test_a_chosen_source_without_a_city_does_not_borrow_the_files(self):
+        g = self.geo(self.local(43.65, -79.62, "Exampleton"), answer={"loc": "43.65,-79.38", "country": "CA"})
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertNotIn("city", r)                       # no city of IPinfo's own: none shown, not Exampleton
+        self.assertEqual((r["radius"], r["cc"]), (100, "CA"))
+
     def test_order_file_keeps_the_files_first_and_the_api_a_vote(self):
         g = self.geo(self.local(50.3, 8.6, "Town"), order="file")
         g.lookup(PUBLIC)

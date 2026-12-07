@@ -1801,6 +1801,7 @@ def main():
     else:
         self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, ROOT)
+    print(f"pewpath: {getattr(pewpath, '__version__', '?')} ({os.path.dirname(pewpath.__file__)})")   # which copy is running
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
     geo = Geo(city, asn, hints=HINTS, order="file" if args.ipinfo_vote_only else args.geo_order)
     for e in HINTS.errors:

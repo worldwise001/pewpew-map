@@ -469,6 +469,23 @@ class GeoHintStateTest(unittest.TestCase):
         self.assertEqual(st.hosts["93.184.216.34"].geo["city"], "Springfield")
         st.regeo_ip("203.0.113.9")   # an unknown host is no error
 
+    def test_a_late_ipinfo_answer_replaces_the_whole_old_record(self):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        geo = mock.Mock()
+        geo.lookup.return_value = {"lat": 43.81, "lon": -79.45, "radius": 100, "city": "Exampleton", "cc": "CA", "geo_fix": "GeoLite2"}
+        st = server.State(geo, Store(os.path.join(tmp.name, "l.sqlite")), {"192.168.1.10"}, None,
+                          {"udp": set(), "tcp_self": set()})
+        st.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443))
+        self.assertEqual(st.hosts["93.184.216.34"].geo["city"], "Exampleton")
+        geo.lookup.return_value = {"lat": 43.65, "lon": -79.38, "radius": 25, "radius_assumed": True, "city": "Toronto", "cc": "CA",
+                                   "geo_fix": "IPinfo (live, today)", "loc_src": "ipinfo"}
+        st.regeo_ip("93.184.216.34")
+        g = st.hosts["93.184.216.34"].geo
+        self.assertEqual((g["city"], g["radius"], g["geo_fix"]), ("Toronto", 25, "IPinfo (live, today)"))   # nothing of Exampleton left
+        geo.forget.assert_called_with("93.184.216.34")
+
     def test_ptr_name_moves_coarse_host(self):
         from unittest import mock
         tmp = tempfile.TemporaryDirectory()
