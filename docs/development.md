@@ -61,6 +61,10 @@ Frontend logic that can be pure lives in `pewpew/static/lib.js`: marker scale, d
 - no account needed
 - on every push to `main` and pull request, and weekly
 
+## The demo's addresses
+
+The demo world uses documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), which Python's `ipaddress` calls non-global. So that the demo's hosts are drawn, looked up and traced like real ones, `pewpew/netaddr.py` `is_public` treats those ranges as public, but only after `netaddr.set_demo(True)`, which the server calls when the source is `demo`. With any other source they stay non-public and real traffic is classified as before. Use `netaddr.is_public` for "is this a remote address", not `ipaddress.ip_address(x).is_global`, and keep real addresses out of `pewpew/demoworld.py`. What the demo is: [demo.md](demo.md).
+
 ## AI coding agents
 
 Notes for AI coding agents: [AGENTS.md](../AGENTS.md).
