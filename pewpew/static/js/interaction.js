@@ -356,7 +356,7 @@ function setFade(v) {
 function togglePause() { S.paused = !S.paused; $('#pause').classList.toggle('on', S.paused); $('#pause').textContent = S.paused ? '▶' : '❚❚'; }
 document.querySelectorAll('.seg button').forEach((b) => b.addEventListener('click', () => switchView(b.dataset.view)));
 // Display settings live in a popover behind the gear; every control keeps its id and handler.
-function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); if (open) syncSettings(); }
+function setSettings(open) { $('#settings').hidden = !open; $('#gear').classList.toggle('on', open); $('#gear').setAttribute('aria-expanded', open); if (open) { syncSettings(); aboutShown(store('settingsTab', 'settings') === 'about'); } }
 // The home button: fly to where home is on the map and open home's own panel.
 function goHome() {
   const selfDev = S.devices.get('self');

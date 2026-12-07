@@ -6,6 +6,7 @@
 |---|---|
 | `lib.js` | pure helpers, tested by `tests/js` |
 | `shortcuts.js` | the one table of settings and keyboard shortcuts (pure; read by `js/keys.js`, `js/settings.js` and the help line) |
+| `diagnostics.js` | the plain-text summary behind the About page's "Copy diagnostics" button (pure; named fields only) |
 | `js/modes.js` | colour modes, palettes, `KIND_COLOR`, constants |
 | `js/state.js` | shared state `S` |
 | `js/settings.js` | the settings page behind the gear: built from `shortcuts.js`; keeps the older control ids |
@@ -33,6 +34,8 @@
 | `js/panel-suggest.js` | Suggestions pane |
 | `js/search.js` | top-bar search box (DNS name, IP/prefix/CIDR, ASN, route); matching helpers are in `lib.js` |
 | `js/keys.js` | the keyboard handler and the settings page's buttons, driven by `shortcuts.js` |
+| `js/about.js` | the About tab of the settings page (`/api/about`, licences, links, copy diagnostics) |
+| `js/tips.js` | the text tooltip for the icon buttons in the top bar |
 | `js/routes.js` | observed backbone routes |
 | `js/boot.js` | startup and timers |
 

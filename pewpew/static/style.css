@@ -231,3 +231,9 @@ body.embed #search { display: none; }
   font-size: 12px; pointer-events: none; box-shadow: 0 4px 14px rgba(0,0,0,.5); }
 #btip[hidden] { display: none; }
 @media (max-width: 700px) { #hint { display: none; } }   /* the help line lists every key now: no room for it on a phone (the settings page has the table) */
+
+/* settings: About tab (js/about.js) */
+#settings .ahead { margin: 4px 0 8px; } .abig { font-size: 20px; font-weight: 700; } .asmall { font-size: 12px; margin-top: 2px; } .adim { color: var(--dim); }
+#settings .asec { margin-top: 8px; } #settings .anotices > div { padding: 2px 0; font-size: 12px; }
+#settings a { color: var(--acc); } #settings a.btn { color: var(--fg); text-decoration: none; }
+#settings .adiag { width: 100%; margin-top: 6px; font: 11px var(--mono); color: var(--fg); background: #101a2e; border: 1px solid var(--line); border-radius: 6px; }
