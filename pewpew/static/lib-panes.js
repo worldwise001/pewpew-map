@@ -385,8 +385,8 @@ function asnTarget(raw) {
 }
 // The link for a network wherever one is shown: AS number (green dotted) and name; an address block with no ASN gets its owner name
 // as the link (it opens the same pane, keyed by that name); nothing to link to is just text.
-function asnLinkHtml(asn, name, esc, hue) {
-  if (asn) return `<span class="asn-link" data-asn="${esc(asn)}" style="color:${hue(asn)}">AS${esc(asn)}</span> ${esc(name || '')}`;
+function asnLinkHtml(asn, name, esc) {
+  if (asn) return `<span class="asn-link" data-asn="${esc(asn)}">AS${esc(asn)}</span> ${esc(name || '')}`;
   if (name) return `<span class="asn-link" data-asn="${esc('owner:' + name)}" title="an unannounced address block: it has an owner name but no ASN">${esc(name)}</span>`;
   return '';
 }

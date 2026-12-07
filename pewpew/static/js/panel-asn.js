@@ -14,7 +14,7 @@ function openAsn(raw) {
 function renderAsn(sel) {
   if (S.sel !== sel) return;
   const t = sel.t, g = asnGather(t, S.hosts, S.routes), scroll = $('#panel').scrollTop, now = Date.now() / 1000;
-  const title = t.kind === 'asn' ? `<span style="color:${hashHue(t.asn)}">AS${esc(t.asn)}</span> ${esc(g.name.replace(/^\S+ - /, ''))}` : esc(t.name);
+  const title = t.kind === 'asn' ? `AS${esc(t.asn)} ${esc(g.name.replace(/^\S+ - /, ''))}` : esc(t.name);
   const rtt = (r) => (r ? (r.min === r.max ? `${r.min.toFixed(1)} ms` : `${r.min.toFixed(1)} to ${r.max.toFixed(1)} ms`) : '');
   const facts = [[`${g.hosts.length} host${g.hosts.length === 1 ? '' : 's'}`], [`${g.hops.length} router${g.hops.length === 1 ? '' : 's'} on paths`], [`${g.routes.length} route${g.routes.length === 1 ? '' : 's'} cross it`],
     g.countries.length ? [g.countries.join(', ')] : null].filter(Boolean).map((x) => `<span class="tag">${esc(x[0])}</span>`).join('');

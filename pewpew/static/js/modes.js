@@ -56,6 +56,5 @@ const fmtBits = (bps) => { const u = ['b', 'Kb', 'Mb', 'Gb']; let i = 0; while (
 const ago = (t) => { const s = Math.max(0, Date.now() / 1000 - t); return s < 60 ? Math.round(s) + 's ago' : s < 3600 ? Math.round(s / 60) + 'm ago' : s < 86400 ? (s / 3600).toFixed(1) + 'h ago' : (s / 86400).toFixed(1) + 'd ago'; };
 const isV6 = (ip) => ip.includes(':');
 const alpha = (hex, a) => hex + Math.round(Math.max(0, Math.min(1, a)) * 255).toString(16).padStart(2, '0');
-const hashHue = (n) => `hsl(${(n * 137.508) % 360} 75% 62%)`;
 const api = (url) => fetch(url, { headers: { 'X-Pewpew': '1' } }).then((r) => r.json());
 

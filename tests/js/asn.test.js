@@ -14,13 +14,14 @@ test('asnTarget: numbers, AS prefixes and owner names; anything else is null', (
 });
 
 test('asnLinkHtml: an ASN link, an owner link for an unannounced block, or plain nothing', () => {
-  const esc = (x) => String(x).replace(/</g, '&lt;'), hue = () => '#abc';
-  assert.match(asnLinkHtml(8075, 'MICROSOFT', esc, hue), /data-asn="8075".*>AS8075<\/span> MICROSOFT/);
-  const o = asnLinkHtml(null, 'ACME-ICN21', esc, hue);
+  const esc = (x) => String(x).replace(/</g, '&lt;');
+  assert.match(asnLinkHtml(8075, 'MICROSOFT', esc), /data-asn="8075".*>AS8075<\/span> MICROSOFT/);
+  const o = asnLinkHtml(null, 'ACME-ICN21', esc);
   assert.match(o, /data-asn="owner:ACME-ICN21"/);
   assert.match(o, />ACME-ICN21<\/span>/);
-  assert.equal(asnLinkHtml(null, '', esc, hue), '');
-  assert.match(asnLinkHtml(null, '<b>', esc, hue), /&lt;b>/);   // escaped
+  assert.equal(asnLinkHtml(null, '', esc), '');
+  assert.match(asnLinkHtml(null, '<b>', esc), /&lt;b>/);   // escaped
+  assert.doesNotMatch(asnLinkHtml(64500, 'Example', esc), /style=/);   // one link colour, none per network
   assert.equal(asnTarget(/data-asn="([^"]*)"/.exec(o)[1]).kind, 'owner');   // the link round-trips
 });
 

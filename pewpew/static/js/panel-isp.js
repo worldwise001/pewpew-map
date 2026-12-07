@@ -30,7 +30,7 @@ function treeRowsHtml(root, limit = 12) {
       const open = S.treeOpen.has(c.id) || (c.depth === 0 && !S.treeOpen.has('-' + c.id)), kids = c.children.length;
       rows.push(`<div class="tnode" style="padding-left:${c.depth * 14}px"><span class="ttog" ${kids ? `data-tog="${esc(c.id)}"` : ''}>${kids ? (open ? '▾' : '▸') : '·'}</span>` +
         `<span class="tbr" data-branch="${esc(c.id)}" title="light these routes on the map and list the ${c.dests.size} destination${c.dests.size === 1 ? '' : 's'}">` +
-        `<span style="color:${hashHue(c.asn)}">AS${esc(c.asn)}</span> ${esc(c.as_name.split(' - ').pop() || '')}${c.city ? ' · ' + placeLink(c.city, c.cc, null, c.city) : ''}</span>` +
+        `AS${esc(c.asn)} ${esc(c.as_name.split(' - ').pop() || '')}${c.city ? ' · ' + placeLink(c.city, c.cc, null, c.city) : ''}</span>` +
         `<span class="note"> ${c.dests.size} dest · ${c.pk.toLocaleString()} pkts</span>${rateSpan(c.dests)}</div>`);
       if (open && kids) walk(c, 8);
     }
@@ -58,7 +58,7 @@ function handoffTreeHtml(r, kinds) {
         const rows = grp.map((n) => {
           const eo = S.treeOpen.has('e:' + n.id), ev = n.ev;
           return `<div class="tnode" style="padding-left:${pad}px"><span class="ttog" data-tog="e:${esc(n.id)}" title="${eo ? 'hide' : 'show'} why it is counted as ${esc(k)}">${eo ? '▾' : '▸'}</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
-            `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + placeLink(n.city, n.cc, null, n.city) : ''}</span> ` +
+            `<span class="tbr" data-handoff="${esc(n.id)}">AS${esc(n.asn)} ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + placeLink(n.city, n.cc, null, n.city) : ''}</span> ` +
             `<span class="note" title="${esc(ev.why)}">${esc(k)} \u00b7 ${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span>${rateSpan(n.dests)}</div>` +
             (eo ? `<div class="note" style="padding-left:${pad + 28}px">${esc(ev.why)}</div>` : '');
         }).join('');

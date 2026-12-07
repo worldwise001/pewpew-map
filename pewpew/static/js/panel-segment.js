@@ -29,7 +29,7 @@ function segEnd(ll, dest, side) {
 // The networks the segment's link joins, a row per pair, most routes first.
 const SEG_PAIRS = 8;
 function segPairsHtml(pairs) {
-  const net = (n) => (n ? `<span title="${esc(n.name)}">${asnLinkHtml(n.asn, shortNet(n.name), esc, hashHue)}</span>` : '<span class="note">no ASN</span>');
+  const net = (n) => (n ? `<span title="${esc(n.name)}">${asnLinkHtml(n.asn, shortNet(n.name), esc)}</span>` : '<span class="note">no ASN</span>');
   const row = (p) => {
     const nets = p.kind === 'backbone' ? net(p.from) : p.from && p.to ? `${net(p.from)} → ${net(p.to)}` : net(p.from || p.to);
     const mark = p.kind === 'handoff' ? '<span title="the two ends are in different networks">⇄ handoff</span>' : p.kind === 'backbone' ? '<span title="both ends are in one network">backbone</span>' : '';

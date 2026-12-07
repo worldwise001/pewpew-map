@@ -18,7 +18,7 @@ function showHop(key) {
         cls: 'go', attrs: ` data-node="${esc(r.ip)}" title="click for the traffic through this router"`,
         cells: [esc(r.ttl ?? ''),
           `<div class="host">${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}</div>${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}`,
-          `${asnLinkHtml(r.asn, r.as_name, esc, hashHue)}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
+          `${asnLinkHtml(r.asn, r.as_name, esc)}${r.provider ? `<div class="ip" title="${esc(r.provider.confidence)} confidence">${esc(r.provider.value)}</div>` : ''}`,
           r.rtt != null ? `<span class="nw">${esc(r.rtt.toFixed(2))} ms</span>` : ''] })) } },
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) })),   // one line per source the routers here were placed by

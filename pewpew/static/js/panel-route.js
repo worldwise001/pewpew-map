@@ -25,7 +25,7 @@ function renderRoute(sel) {
   const sub = [v && v.at ? `traced ${agoShort(now - v.at)}` : t && t.started ? `traced ${agoShort(now - t.started)}` : 'not traced', `${s.hops} of ${s.total} hops replied`].join(' · ');
   const summary = hops.length ? `<dl class="kv"><dt>hops</dt><dd>${s.hops} replied of ${s.total}${s.rtt != null ? `, last reply ${esc(s.rtt.toFixed(1))} ms` : ''}${s.reached ? ', the destination replied' : ', the destination did not reply'}</dd>
       ${est != null ? `<dt>distance</dt><dd>${esc(hopsAbout(est))} <span class="note">(estimated from received TTL)</span></dd>` : ''}
-      ${s.nets.length ? `<dt>networks</dt><dd>${s.nets.map((n) => asnLinkHtml(n.asn, (n.name || '').split(' - ').pop(), esc, hashHue)).join(' → ')}</dd>` : ''}
+      ${s.nets.length ? `<dt>networks</dt><dd>${s.nets.map((n) => asnLinkHtml(n.asn, (n.name || '').split(' - ').pop(), esc)).join(' → ')}</dd>` : ''}
       ${s.countries.length ? `<dt>countries</dt><dd>${s.countries.map(esc).join(' → ')}</dd>` : ''}
       <dt>probes</dt><dd>${[...methods].map(([m, n]) => `${n} by ${esc(m === 'unrecorded' ? 'an older trace (method not kept)' : m)}`).join(', ')}${traceMethodNote(t) ? `<div class="note">${esc(traceMethodNote(t))}</div>` : ''}</dd>
       ${s.blind ? `<dt>no replies</dt><dd>${s.blind.n === 1 ? `hop ${s.blind.from}` : `hops ${s.blind.from}-${s.blind.to}`}${s.blind.end ? ' to the end' : ' (later hops replied)'}</dd>` : ''}</dl>` : '<div class="note">no hop replied, or not traced yet</div>';

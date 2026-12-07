@@ -6,7 +6,7 @@ function routesOutHtml() {
   const r = lastIsp = ispRoutes(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0));
   lastTree = r.trunk;
   const kinds = HANDOFF_KINDS.filter((k) => r.handoffs.has(k)), handoff = handoffTreeHtml(r, kinds);
-  return `<h3>Your ISP</h3><div><span style="color:${hashHue(isp.asn)}">AS${esc(isp.asn)}</span> ${esc(isp.name)} <span class="chip" data-act2="isp" style="cursor:pointer" title="the wrong network? set the ASN yourself">correct…</span></div>
+  return `<h3>Your ISP</h3><div>AS${esc(isp.asn)} ${esc(isp.name)} <span class="chip" data-act2="isp" style="cursor:pointer" title="the wrong network? set the ASN yourself">correct…</span></div>
     <div class="note">${esc(isp.how)}${isp.how === 'set by you' ? '' : '; a guess, wrong behind a VPN, CGNAT or hidden hops'}</div>
     <h3>Inside ISP <span class="empty">(${r.trunk.dests.size} routes)</span></h3>
     ${r.trunk.children.length ? `<div class="tree">${treeRowsHtml(r.trunk)}</div>` : '<div class="note">no saved route starts in this network</div>'}
@@ -138,7 +138,7 @@ function spotNetworksHtml(sel, hs, rts) {
     const above = sel.topShown || new Set(), listed = x.hosts.filter((h) => !above.has(h.ip)), upThere = x.hosts.length - listed.length;
     const rows = [...listed.map((h) => spotHostRow(h, shared)), ...x.routers.map(spotRouterRow)];
     const common = [shared.where && `<span class="note">all ${placeMark.html(placeMark(x.hosts[0]))}</span>`, shared.ports && portsText(shared.ports), shared.apps && appChips(shared.apps, esc)].filter(Boolean);
-    return `<div class="netgroup">${x.asn ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc, hashHue) : '<b>No ASN</b>'} <span class="note">${[count(x.hosts.length, 'host'), count(x.routers.length, 'router'), x.guesses ? `${x.guesses} placed by guess` : ''].filter(Boolean).join(' · ')}</span>` +
+    return `<div class="netgroup">${x.asn ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc) : '<b>No ASN</b>'} <span class="note">${[count(x.hosts.length, 'host'), count(x.routers.length, 'router'), x.guesses ? `${x.guesses} placed by guess` : ''].filter(Boolean).join(' · ')}</span>` +
       `${common.length ? `<div>${common.join(' ')}</div>` : ''}${upThere ? `<div class="note">↑ ${upThere} in Top routes</div>` : ''}</div>` +
       `<table class="hops">${(all ? rows : rows.slice(0, SPOT_GROUP_ROWS)).join('')}</table>` +
       (rows.length > SPOT_GROUP_ROWS ? `<div class="chips"><span class="chip" data-netall="${esc(x.key)}">${all ? 'show fewer' : `show all ${rows.length}`}</span></div>` : '');
@@ -148,7 +148,7 @@ const SPOT_CITIES = 4;   // adjacent cities, and network pairs under each, befor
 // The cities one step away on saved routes, and which networks carry each step.
 function spotNeighboursHtml(sel, want) {
   const cities = cityNeighbours(want, S.routes), all = !!sel.allCities;
-  const who = (x) => (x ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc, hashHue) : '<span class="note">no ASN</span>');
+  const who = (x) => (x ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc) : '<span class="note">no ASN</span>');
   const row = (l) => `<tr><td>${who(l.near)} → ${who(l.far)}<div>${l.near && l.far ? `<span class="tag" title="${+l.near.asn === +l.far.asn ? 'one network on both sides' : 'the traffic changes network between the two cities'}">${+l.near.asn === +l.far.asn ? 'backbone' : 'handoff'}</span>` : ''}` +
     `${l.missing ? ' <span class="tag guess" title="hops between the two never answered or have no place">via missing hops</span>' : ''}${l.guess ? ' <span class="tag geo-guess" title="a hop here is placed by guess">guess</span>' : ''}</div></td><td class="num">${l.n}</td></tr>`;
   const one = (c) => `<div class="netgroup">${placeLink(c.city, c.cc, c.ll)} <span class="note">${c.n} route${c.n === 1 ? '' : 's'}</span></div>` +

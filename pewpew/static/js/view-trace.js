@@ -132,7 +132,7 @@ function renderTraceBody() {
   if (sig === TR.sig) return;
   TR.sig = sig;
   const dotIps = new Set([...TR.added.keys()].flatMap((k) => [...S.hopDots.get(k).routers.keys()]));
-  const net = (r) => (r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}" style="color:${hashHue(r.asn)}">AS${esc(r.asn)}</span> ` : '') + esc(r.net.split(' - ').pop());
+  const net = (r) => (r.asn ? `<span class="asn-link" data-asn="${esc(r.asn)}">AS${esc(r.asn)}</span> ` : '') + esc(r.net.split(' - ').pop());
   const body = rows.length ? `<table class="hops trhops"><tr><th>ttl</th><th>router</th><th>network</th><th>place</th><th>rtt</th></tr>${rows.map((r) => r.silent
     ? `<tr class="silent"><td>${esc(r.ttl)}</td><td colspan="4" class="note">no reply</td></tr>`
     : `<tr${dotIps.has(r.ip) ? ` class="go" data-trip="${esc(r.ip)}" title="click for this hop's panel"` : ' title="not placed on the map"'}><td>${esc(r.ttl)}</td>` +
@@ -145,7 +145,7 @@ function renderTraceBody() {
     (traceMethodNote(TR.trace) ? `<div class="note">${esc(traceMethodNote(TR.trace))}</div>` : '') +
     `<div><b>${s.hops}</b> of ${s.total} hops replied${s.rtt != null ? `, last reply <b>${esc(s.rtt.toFixed(1))} ms</b>` : ''}${done ? (s.reached ? ', the target replied' : ', the target did not reply') : ''}</div>` +
     (s.countries.length ? `<div>countries: ${s.countries.map(esc).join(' → ')}</div>` : '') +
-    (s.nets.length ? `<div>networks: ${s.nets.map((n) => `<span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc((n.name || '').split(' - ').pop())}`).join(' → ')}</div>` : '') +
+    (s.nets.length ? `<div>networks: ${s.nets.map((n) => `AS${esc(n.asn)} ${esc((n.name || '').split(' - ').pop())}`).join(' → ')}</div>` : '') +
     (s.blind && (done || s.blind.end === false) ? `<div class="guess">no replies from ${s.blind.n === 1 ? `hop ${s.blind.from}` : `hops ${s.blind.from}–${s.blind.to}`}${s.blind.end ? ' to the end' : ' (later hops replied)'}</div>` : '') + '</div>' : '';
   trEl('tr-body').innerHTML = body + sum;
 }
