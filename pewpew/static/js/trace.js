@@ -9,7 +9,7 @@ function tracePoints(tr) {
   return pts;
 }
 function drawKeptTraces(k) {
-  const sel = S.sel?.type === 'host' ? S.sel.ip : null;
+  const sel = S.sel?.type === 'host' ? S.sel.ip : null, faint = routeFocus().on ? 0.15 : 0.55;   // others dim while a route is examined
   for (const ip of S.keep) {
     const tr = S.traces.get(ip);
     if (ip === sel || !tr || !tr.hops || !tr.hops.length) continue;
@@ -18,7 +18,7 @@ function drawKeptTraces(k) {
     for (let i = 1; i < pts.length; i++) {
       const asn = pts[i].hop?.asn, st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);
       ctx.strokeStyle = asn ? hashHue(asn) : '#e2e8f0';
-      ctx.globalAlpha = st.alpha * 0.55; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
+      ctx.globalAlpha = st.alpha * faint; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1;
   }

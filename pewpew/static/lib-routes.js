@@ -190,6 +190,15 @@ const packetPath = (home, v, h) => {
 };
 // ---- route chooser. A host is drawable and listable only when it has a place of its own: never a line to an unplaced one.
 const routeHostOk = (h) => isPlaced(h);
+// The destinations whose saved route is highlighted for the open pane: the host (or device) of a host pane, the route of a route pane,
+// every host of a place (the click was on the spot, not on one of them; a row picked there opens its own pane) and the ends of a flow.
+// Only those with a saved route (`has`), at most FOCUS_CAP so a crowded city costs no more than a few dozen lines a frame.
+const FOCUS_CAP = 40;
+function focusDests(sel, has, cap = FOCUS_CAP) {
+  const t = sel && sel.type;
+  const ips = t === 'host' ? sel.ips || [sel.ip] : t === 'route' ? [sel.ip] : t === 'place' ? sel.ips || [] : t === 'flow' ? [sel.a, sel.b] : [];
+  return [...new Set(ips)].filter((ip) => ip && has(ip)).slice(0, cap);
+}
 // Rows for the chooser, one per route ending at a placed host, most recently heard from first. routes: Map ip -> saved
 // route {hops, at}; hosts: Map ip -> host {ll, unknown, seen, inb, outb, asn}. Counts routers (not the destination itself).
 // Newest first: the most recently seen on top, then the one with more traffic, then by name; a row that was never seen goes last.
@@ -430,4 +439,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

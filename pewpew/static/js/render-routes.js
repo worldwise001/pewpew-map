@@ -44,11 +44,43 @@ function fogOf(ip, v, pts) {
   if (c && c.sig === sig) return c.map;
   const map = routeFog(pts, v, ip, rtt, est); v._fog = { sig, map }; return map;
 }
+// What the open pane highlights: `ips` have their saved route drawn pink here; `traced` says the selected host's own trace is drawn pink
+// by drawTrace instead (trace.js), so its saved line is not drawn twice. Either one dims everything else.
+function routeFocus() {
+  const sel = S.sel, host = sel?.type === 'host' ? S.traces.get(sel.ip) : null, traced = !!host?.hops?.length && tracePoints(host).length > 1;
+  const has = (ip) => S.routes.has(ip) && (!S.hosts.has(ip) || routeHostOk(S.hosts.get(ip))) && !(traced && ip === sel.ip);
+  const ips = focusDests(sel, has);
+  return { ips: new Set(ips), traced, on: traced || ips.length > 0 };
+}
+// Routes drawn over the faint ones: [destinations, width, alpha], pink, with fog where hops did not reply.
+function drawPinkRoutes(sets, k, now) {
+  for (const [set, w, a, boost] of sets) {
+    if (!set.size) continue;
+    ctx.lineWidth = w / k; ctx.globalAlpha = a; ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink (fog keeps its own colours)
+    const drawn = new Set();
+    for (const ip of set) {
+      const v = S.routes.get(ip); if (!v) continue;
+      const pts = routePts(ip, v);
+      const fog = fogOf(ip, v, pts);
+      for (let i = 1; i < pts.length; i++) {
+        const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]);
+        if (drawn.has(key)) continue;
+        drawn.add(key);
+        if (fog.has(i)) { const sw = ctx.strokeStyle; drawFog(pts[i - 1], pts[i], k, now, boost, fog.get(i), fogWidths.get(key)?.w ?? FOG_W_MIN); ctx.strokeStyle = sw; } else strokeArc(pts[i - 1], pts[i], 6);
+      }
+    }
+  }
+}
 function drawSavedRoutes(k) {
-  if (!S.follow || !S.routes.size) return;
+  if (!S.routes.size) return;
+  const focus = routeFocus();
+  if (!S.follow) {   // routes are switched off: the one being examined still shows
+    ctx.lineCap = 'round'; drawPinkRoutes([[focus.ips, 2.2, 0.9, 2.5]], k, performance.now()); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    return;
+  }
   const fogUse = new Map(), selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [], fogSegs = [], now = performance.now();
   const segSel = S.sel?.type === 'segment' ? S.sel : null;   // a chosen segment: the rest of the routes dim, it is drawn pink below
-  ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = segSel ? 0.06 : 0.17;
+  ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = segSel || focus.on ? 0.06 : 0.17;
   for (const [ip, v] of S.routes) {
     if (ip === selIp) continue;   // the selected host has its own, brighter trace
     if (S.hosts.has(ip) && !routeHostOk(S.hosts.get(ip))) continue;   // never a line to a host with no place
@@ -63,7 +95,7 @@ function drawSavedRoutes(k) {
     }
   }
   const fogKeys = new Set();
-  for (const [a, b, f] of fogSegs) { const key = llKey(a) + '>' + llKey(b); fogKeys.add(key); drawFog(a, b, k, now, segSel ? 0.3 : 1, f, fogWidthOf(key, fogUse.get(key), now)); }
+  for (const [a, b, f] of fogSegs) { const key = llKey(a) + '>' + llKey(b); fogKeys.add(key); drawFog(a, b, k, now, segSel || focus.on ? 0.3 : 1, f, fogWidthOf(key, fogUse.get(key), now)); }
   for (const key of fogWidths.keys()) if (!fogKeys.has(key)) fogWidths.delete(key);
   ctx.lineCap = 'round'; ctx.strokeStyle = '#5eead4';
   if (segSel) {
@@ -80,24 +112,9 @@ function drawSavedRoutes(k) {
     for (const [a, b] of S.stretch) strokeArc(a, b, 6);
     ctx.strokeStyle = '#5eead4';
   }
-  for (const [set, w, a] of [[S.litRoutes, 1.6, 0.6], [S.hotRoutes, 2.2, 0.9]]) {   // a chosen branch, then the route under the pointer
-    if (!set.size) continue;
-    ctx.lineWidth = w / k; ctx.globalAlpha = a; ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink (fog keeps its own colours)
-    const drawn = new Set();
-    for (const ip of set) {
-      const v = S.routes.get(ip); if (!v) continue;
-      const pts = routePts(ip, v);
-      const fog = fogOf(ip, v, pts);
-      for (let i = 1; i < pts.length; i++) {
-        const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]);
-        if (drawn.has(key)) continue;
-        drawn.add(key);
-        if (fog.has(i)) { const sw = ctx.strokeStyle; drawFog(pts[i - 1], pts[i], k, now, set === S.hotRoutes ? 4 : 2.5, fog.get(i), fogWidths.get(key)?.w ?? FOG_W_MIN); ctx.strokeStyle = sw; } else strokeArc(pts[i - 1], pts[i], 6);
-      }
-    }
-  }
+  drawPinkRoutes([[focus.ips, 2.2, 0.9, 2.5], [S.litRoutes, 1.6, 0.6, 2.5], [S.hotRoutes, 2.2, 0.9, 4]], k, now);   // the open pane's, a chosen branch, the one under the pointer
   if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map
-    ctx.fillStyle = '#5eead4'; ctx.globalAlpha = 0.5; ctx.beginPath();
+    ctx.fillStyle = '#5eead4'; ctx.globalAlpha = focus.on || segSel ? 0.12 : 0.5; ctx.beginPath();
     const L = 4 / k;
     for (const [a, b, inward] of arrows) {
       const t = inward ? 0.44 : 0.56, m = arcPoint(a, b, t), n = arcPoint(a, b, t + (inward ? -0.04 : 0.04));   // inbound heads home, outbound away
