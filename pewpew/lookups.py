@@ -177,6 +177,7 @@ class Lookups:
         self.shodan_auto = shodan_auto and self.shodan_enabled   # background lookups (--shodan-auto); see shodan.AutoShodan
         self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
         self.lock = threading.Lock()
+        self.where = None      # callable -> {"lat", "lon"} of this machine as measured (pops.whereami), the home when the page set none
         self._warned = {}
         self.running = {}      # ip -> live trace dict
         self.ended = {}        # ip -> when its last trace finished (a short while, for stray replies)
@@ -505,6 +506,10 @@ class Lookups:
         again), then drops what the round-trip times rule out, and with `origin` (where the trace ran from) a hop
         too far from it for its reply time. Updates `hops` in place; returns {"hops", "path"}."""
         self._fresh_geo(hops)
+        if origin is None and self.where:   # no home sent: where this machine measured itself, so a sites rule has an anchor
+            me = self.where()
+            if me and me.get("lat") is not None and me.get("lon") is not None:
+                origin = (me["lat"], me["lon"])
         out = self.place_path(hops, [origin[1], origin[0]] if origin else None)
         if out is None:
             return {"hops": hops, "path": None}

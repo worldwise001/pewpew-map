@@ -273,6 +273,28 @@ class LookupsTest(unittest.TestCase):
         self.assertNotIn([-75.58, 45.34], r["path"])                # nor does the path pewpath drew, re-drawn from the placement
         self.assertEqual(len(self.lk.trace("198.51.100.92")["hops"]), 3)
 
+    def test_without_a_home_from_the_page_the_machines_measured_location_anchors_a_sites_rule(self):
+        """/api/routes is called without lat/lon until the user sets home; Bell hops then had no anchor and every path was empty."""
+        hints = lookups.pewpath.load([])
+        if not getattr(hints, "sites", None):
+            self.skipTest("the installed pewpath has no `sites` hints (a published release before them)")
+        lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, hints=hints)
+        ott = {"lat": 45.34, "lon": -75.58, "radius": 25, "cc": "CA", "city": "Ottawa"}
+
+        def hops():
+            return [{"ttl": 4, "ip": "93.184.216.1", "name": "", "rtt": 2.0, "private": False, "asn": 577, "geo": dict(ott), "geo_src": "geoip"}]
+        h = hops()
+        lk._replace(h)
+        self.assertEqual(h[0]["place"]["value"]["via"], "unplaced")           # nothing to anchor the Bell hop: honestly unplaced
+        lk.where = lambda: {"lat": 43.65, "lon": -79.38, "src": "public IP"}   # this machine, as pops.whereami measures it
+        h = hops()
+        lk._replace(h)
+        self.assertEqual((h[0]["place"]["value"]["via"], h[0]["place"]["value"]["city"]), ("asn", "Toronto"))
+        lk.where = lambda: None                                               # no measurement yet: as before
+        h = hops()
+        lk._replace(h)
+        self.assertEqual(h[0]["place"]["value"]["via"], "unplaced")
+
     def test_every_bell_naming_pattern_follows_the_sites_rule_not_the_ottawa_registry_address(self):
         """Bell's own routers and the interconnect ports that carry its name have no site code and GeoIP says Ottawa."""
         hints = lookups.pewpath.load([])
@@ -281,7 +303,7 @@ class LookupsTest(unittest.TestCase):
         lk = Lookups(Geo(None, None), self.store, offline=True, shodan=False, hints=hints)
         ott = {"lat": 45.34, "lon": -75.58, "radius": 25, "cc": "CA", "city": "Ottawa", "loc_src": "ipinfo"}
         tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
-        sites = {"Montreal", "Ashburn", "Chicago", "New York", "Seattle"}
+        sites = {"Toronto", "Montreal", "Ashburn", "Chicago", "New York", "Seattle"}
 
         def hop(ttl, ip, rtt, asn=577, **kw):
             return {"ttl": ttl, "ip": ip, "name": "", "rtt": rtt, "private": False, "asn": asn, "geo": dict(ott), "geo_src": "geoip", **kw}

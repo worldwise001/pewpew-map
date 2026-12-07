@@ -2011,6 +2011,7 @@ def main():
     # the traffic is made up, and real PoPs would reveal where the machine running the demo is.
     if not args.offline and args.source != "demo":
         Handler.pops = pops.PopFinder(geo=geo)
+        lookups.where = Handler.pops.whereami
         threading.Thread(target=Handler.pops.run, daemon=True, name="pops").start()
 
     print(f"geo:     {geo.describe()}")
