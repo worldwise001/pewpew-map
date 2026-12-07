@@ -19,6 +19,7 @@ function frame(now) {
   ctx.clearRect(0, 0, W, H);
   if (!document.body.classList.contains('transparent')) { ctx.fillStyle = '#04060c'; ctx.fillRect(0, 0, W, H); }
   const scene = sceneKey();
+  if (TR.on) { drawTraceView(now); requestAnimationFrame(frame); return; }   // the Trace tool's own view (view-trace.js)
   if (S.view === 'machine') { requestAnimationFrame(frame); return; }   // metrics only: nothing to draw
   if (scene === 'globe') {
     if (S.spin && now - S.lastInteract > 4000 && !S.sel) S.rot[0] += dt * 4;
