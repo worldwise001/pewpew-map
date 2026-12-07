@@ -86,7 +86,29 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
-// ------------------------------------------------------------------ search by place (hop_places, /api/search/places)
+// ------------------------------------------------------------------ search by city name
+// Whether the box text can name a city: no keyword, two letters or more... and not something that reads as an address or an AS number.
+const cityQuery = (parsed) => !parsed.keywords && parsed.text.length >= 3 && !parseIpQuery(parsed.text) && !parseAsnQuery(parsed.text);
+// The cities a query names, from the page's own records and the city list. seen: [{city, cc, ll}] one per host or router placed there;
+// known: [{city, cc, ll}] the gazetteer. A city matches by its whole name or the start of it (accents aside). Returns
+// [{city, cc, ll, n, exact}] with n how many hosts and routers are there: whole-name matches first, then the busiest.
+function searchCities(q, seen, known, cap = SEARCH_CAP) {
+  const want = placeFold(q), out = [];
+  if (!want) return out;
+  const add = (r, n) => {
+    const name = placeFold(r.city);
+    if (!r.city || !name.startsWith(want) || !isDrawable(r.ll)) return;
+    const have = out.find((c) => atPlace(c, r));
+    if (have) { have.n += n; have.cc = have.cc || r.cc || ''; return; }
+    out.push({ city: r.city, cc: r.cc || '', ll: r.ll, n, exact: name === want });
+  };
+  for (const r of seen || []) add(r, 1);
+  for (const r of known || []) add(r, 0);
+  return out.sort((a, b) => b.exact - a.exact || b.n - a.n || a.city.localeCompare(b.city) || a.cc.localeCompare(b.cc)).slice(0, cap);
+}
+// Cities are listed first, so Enter opens one, unless a host, network or route is named exactly what was typed and no city is.
+const citiesFirst = (cities, groups, q) => cities.some((c) => c.exact) || !(groups || []).some((g) => g.rows.some(({ e }) => (e.names || []).some((n) => textRank(n, q) === 3)));
+// ------------------------------------------------------------------ search by place keywords (hop_places, /api/search/places)
 // How the server says a hop was placed; `via:` takes one of these. "probable" (or "is:probable") keeps approximate places.
 const PLACE_VIAS = ['name', 'asn', 'geoip', 'ix', 'edge', 'anycast', 'unplaced', 'traceroute'];
 // The search box text as {text, vias, probable, keywords}: `via:name`, `via:asn` ... and `probable` are keywords, the rest is
@@ -116,4 +138,4 @@ function placeQuery(parsed) {
   return p.toString();
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, SEARCH_CAP, entryRank, searchGroups, PLACE_VIAS, parseSearch, placeQuery });
+if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, SEARCH_CAP, entryRank, searchGroups, PLACE_VIAS, parseSearch, placeQuery, cityQuery, searchCities, citiesFirst });

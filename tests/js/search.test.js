@@ -127,3 +127,29 @@ test('placeQuery: asks the server for a city or a keyword, not for every address
   assert.equal(q('probable toronto'), 'q=toronto&probable=1');
   assert.equal(q('via:ix'), 'via=ix');
 });
+
+const { cityQuery, searchCities, citiesFirst, parseSearch } = require('../../pewpew/static/lib.js');
+const TORONTO = [-79.38, 43.65], LONDON = [-0.13, 51.51], LONDON_ON = [-81.25, 42.98];
+
+test('cityQuery: names only; keywords, addresses, AS numbers and short text keep their old search', () => {
+  assert.ok(cityQuery(parseSearch('Toronto')));
+  for (const q of ['via:name toronto', 'probable toronto', '192.0.2.1', '2001:db8::/32', 'AS64500', '64500', 'to']) assert.ok(!cityQuery(parseSearch(q)), q);
+});
+
+test('searchCities: observed and listed cities merge; whole names first, then the busiest; same name in two places stays two', () => {
+  const seen = [{ city: 'London', cc: 'CA', ll: LONDON_ON }, { city: 'London', cc: 'GB', ll: LONDON }, { city: 'London', cc: 'GB', ll: LONDON }, { city: 'Londonderry', cc: 'GB', ll: [-7.3, 55] }];
+  const known = [{ city: 'London', cc: 'GB', ll: LONDON }, { city: 'Toronto', cc: 'CA', ll: TORONTO }];
+  assert.deepEqual(searchCities('london', seen, known).map((c) => [c.city, c.cc, c.n, c.exact]),
+    [['London', 'GB', 2, true], ['London', 'CA', 1, true], ['Londonderry', 'GB', 1, false]]);
+  assert.deepEqual(searchCities('toron', [], known).map((c) => [c.city, c.n, c.exact]), [['Toronto', 0, false]]);
+  assert.deepEqual(searchCities('onto', [], known), []);   // the start of the name, not its middle
+  assert.deepEqual(searchCities('montreal', [], [{ city: 'Montréal', ll: [-73.57, 45.5] }]).map((c) => c.city), ['Montréal']);
+  assert.deepEqual(searchCities('nowhere', [{ city: 'Nowhere', ll: null }], []), []);
+});
+
+test('citiesFirst: cities lead unless something else is named exactly what was typed and no city is', () => {
+  const host = (name) => [{ kind: 'host', rows: [{ e: { names: [name] } }] }];
+  assert.ok(citiesFirst([{ exact: true }], host('toronto'), 'toronto'));
+  assert.ok(citiesFirst([{ exact: false }], host('toronto-gw.example.com'), 'toron'));
+  assert.ok(!citiesFirst([{ exact: false }], host('ash'), 'ash'));
+});

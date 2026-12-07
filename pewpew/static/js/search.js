@@ -7,10 +7,10 @@ const searchBox = { input: $('#q'), list: $('#q-results'), entries: [], builtAt:
 searchBox.input.placeholder = 'Search name, IP, route, ASN, city   /';
 const SEARCH_HINT = 'Keywords: via:name  via:asn (site rule)  via:geoip  via:ix  via:edge  via:anycast  via:unplaced  probable  \u00b7 e.g. \u201cprobable toronto\u201d, \u201cvia:name cork\u201d';
 
-// Places: hops by where the rules put them (the server's hop_places table). Asked for a city, or a via:/probable keyword; the
+// Places: hops by where the rules put them (the server's hop_places table). Asked for a via:/probable keyword; the
 // answer is kept per query so typing on does not flash it away, and an old answer never replaces a newer query's.
 function askPlaces(parsed) {
-  const key = placeQuery(parsed);
+  const key = parsed.keywords ? placeQuery(parsed) : null;   // a plain city name is answered from the page (cityMatches)
   if (key === searchBox.placesKey) return;
   searchBox.placesKey = key;
   clearTimeout(searchBox.placesTimer);
@@ -23,6 +23,35 @@ function pickPlace(p) {
   searchBox.list.hidden = true; searchBox.input.blur();
   const count = ` (${p.hops} hop${p.hops === 1 ? '' : 's'}${p.probable ? ', ' + p.probable + ' probable' : ''})`;
   openRoutes('place:' + p.city + ':' + p.cc, p.dests, `Routes through ${p.city}${p.cc ? ', ' + p.cc : ''}${count}`, undefined, `Routes through ${placeLink(p.city, p.cc)}${esc(count)}`);
+}
+
+// A city name typed in the box: the cities it names (searchCities), picked like a place link in a pane.
+function cityMatches(parsed) {
+  if (!cityQuery(parsed)) return [];
+  const seen = [];
+  for (const h of S.hosts.values()) {
+    if (!isRemote(h) || h.unknown) continue;
+    const g = h.pop || h.geo || {};
+    if (g.city) seen.push({ city: g.city, cc: g.cc, ll: h.ll });
+  }
+  for (const d of S.hopDots.values()) for (const r of d.routers.values()) if (r.city && !r.dest) seen.push({ city: r.city, cc: r.cc, ll: d.ll });
+  return searchCities(parsed.text, seen, S.cities.map((c) => ({ city: c[0], cc: c[5], ll: [c[1], c[2]] })));
+}
+function pickCity(c) {
+  searchBox.list.hidden = true; searchBox.input.blur();
+  openCity(c.city, c.cc, c.ll);
+}
+function renderCityRows(list, cities) {
+  if (!cities.length) return;
+  list.append(el('h4', null, `Cities (${cities.length})`));
+  for (const c of cities) {
+    const row = el('div', 'row'), main = el('div', 'main', c.city + (c.cc ? ', ' + c.cc : ''));
+    main.append(el('div', 'sub', c.n ? `${c.n} host${c.n === 1 ? '' : 's'} and routers here` : 'nothing seen here'));
+    row.append(main);
+    row.setAttribute('role', 'option');
+    row.addEventListener('mousedown', (ev) => { ev.preventDefault(); pickCity(c); });
+    searchBox.flat.push({ city: c, row }); list.append(row);
+  }
 }
 
 function buildSearchEntries() {
@@ -82,8 +111,9 @@ function renderSearch() {
   const parsed = parseSearch(q);
   askPlaces(parsed);
   const groups = parsed.text && !parsed.keywords ? searchGroups(buildSearchEntries(), parsed.text, 1e9) : [];
-  const places = searchBox.places;
-  if (!groups.length && !places.length) list.append(el('div', 'none', 'no match'));
+  const places = searchBox.places, cities = cityMatches(parsed), first = citiesFirst(cities, groups, parsed.text);
+  if (!groups.length && !places.length && !cities.length) list.append(el('div', 'none', 'no match'));
+  if (first) renderCityRows(list, cities);
   for (const g of groups) {
     const open = searchBox.open.has(g.kind), rows = open ? g.rows : g.rows.slice(0, SEARCH_CAP);
     list.append(el('h4', null, `${SEARCH_TITLES[g.kind]} (${g.total})`));
@@ -102,6 +132,7 @@ function renderSearch() {
       list.append(more);
     }
   }
+  if (!first) renderCityRows(list, cities);
   if (places.length) {
     list.append(el('h4', null, `Places (${places.length})`));
     for (const p of places) {
@@ -153,6 +184,6 @@ searchBox.input.addEventListener('blur', () => { searchBox.list.hidden = true; }
 searchBox.input.addEventListener('keydown', (ev) => {
   const n = searchBox.flat.length;
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (n) setSearchActive((searchBox.active + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n); }
-  else if (ev.key === 'Enter') { ev.preventDefault(); const x = searchBox.flat[searchBox.active]; if (x) { if (x.place) pickPlace(x.place); else pickSearch(x.e); } }
+  else if (ev.key === 'Enter') { ev.preventDefault(); const x = searchBox.flat[searchBox.active]; if (x) { if (x.city) pickCity(x.city); else if (x.place) pickPlace(x.place); else pickSearch(x.e); } }
   else if (ev.key === 'Escape') { ev.preventDefault(); searchBox.input.value = ''; searchBox.list.hidden = true; searchBox.input.blur(); }
 });

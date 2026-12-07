@@ -160,11 +160,15 @@ The box in the top bar searches what the page already knows: hosts, saved routes
 - **IP address.** An exact address, a prefix such as `203.0.`, or a CIDR range, for IPv4 and IPv6.
 - **ASN.** `AS6939`, `6939`, or part of an organisation or network name such as `hurricane`.
 - **Route.** A destination, or a hop address or ASN that appears on saved routes.
+- **City.** The whole name or its start, accents aside, of at least three letters: `toronto`.
 
-Results are grouped as Hosts, Networks / ASNs and Routes, 8 to a group, with a clickable `+N more`. Each row shows the label, address, ASN and network, and when it was last seen or its traffic.
+A matching city is listed first, so `Enter` opens it. Cities of the same name are told apart by country, an exact name before a longer one and then the busiest. The one exception: when no city is named exactly what you typed but a host, network or route is, that comes first.
+
+Results are grouped as Cities, Hosts, Networks / ASNs and Routes, 8 to a group, with a clickable `+N more`. Each row shows the label, address, ASN and network, and when it was last seen or its traffic.
 
 Choosing a result:
 
+- A city centres the globe or flat map on it and opens its spot panel, as a [place name](#place-names) does.
 - A host opens its host panel and centres the map on it. In the Home view it centres the matching node instead.
 - A network opens a routes panel with its hosts and routes.
 - A hop address opens "Routes through …".

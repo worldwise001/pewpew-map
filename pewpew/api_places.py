@@ -9,10 +9,10 @@ from .cli import fine_asns
 
 
 def cities_payload():
-    """[[city, lon, lat, iata, icao], ...] from pewpath's gazetteer. The airport codes come with pewpath 0.4.2 and later;
+    """[[city, lon, lat, iata, icao, cc], ...] from pewpath's gazetteer. The airport codes come with pewpath 0.4.2 and later;
     with an older one they are empty strings and the map labels show the city alone."""
     places = getattr(pewpath, "places", None)
-    return [[c["city"], c["lon"], c["lat"], c.get("iata", ""), c.get("icao", "")] for c in places()] if places else []
+    return [[c["city"], c["lon"], c["lat"], c.get("iata", ""), c.get("icao", ""), c.get("cc", "")] for c in places()] if places else []
 
 
 PLACEMENT_BATCH = 60   # hosts per /api/placement request
