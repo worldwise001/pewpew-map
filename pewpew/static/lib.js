@@ -1599,6 +1599,35 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
+// ------------------------------------------------------------------ search by place (hop_places, /api/search/places)
+// How the server says a hop was placed; `via:` takes one of these. "probable" (or "is:probable") keeps approximate places.
+const PLACE_VIAS = ['name', 'asn', 'geoip', 'ix', 'edge', 'anycast', 'unplaced', 'traceroute'];
+// The search box text as {text, vias, probable, keywords}: `via:name`, `via:asn` ... and `probable` are keywords, the rest is
+// the free text the normal search and a city match use. An unknown `via:foo` stays text. Case-insensitive; order does not matter.
+function parseSearch(q) {
+  const out = { text: '', vias: [], probable: false, keywords: false }, rest = [];
+  for (const w of String(q || '').trim().split(/\s+/).filter(Boolean)) {
+    const m = /^via:([a-z]+)$/i.exec(w), lw = w.toLowerCase();
+    if (m && PLACE_VIAS.includes(m[1].toLowerCase())) {
+      if (!out.vias.includes(m[1].toLowerCase())) out.vias.push(m[1].toLowerCase());
+      out.keywords = true;
+    } else if (lw === 'probable' || lw === 'is:probable') { out.probable = true; out.keywords = true; }
+    else rest.push(w);
+  }
+  out.text = rest.join(' ');
+  return out;
+}
+// The query string for /api/search/places, or null when the box holds nothing worth asking it: no keyword and either under
+// three letters or text that reads as an address (digits, dots, colons) or an AS number.
+function placeQuery(parsed) {
+  const t = parsed.text;
+  if (!parsed.keywords && (t.length < 3 || /^[\da-f.:/]*[\d.:][\da-f.:/]*$/i.test(t) || /^as\d+$/i.test(t))) return null;
+  const p = new URLSearchParams();
+  if (t) p.set('q', t);
+  if (parsed.vias.length) p.set('via', parsed.vias.join(','));
+  if (parsed.probable) p.set('probable', '1');
+  return p.toString();
+}
 // ------------------------------------------------------------------ packet health (the Health section of this machine's panel)
 // Tone thresholds, in percent of packets: more warnings than this is amber, more errors than this is red.
 const HEALTH_WARN_PCT = 5, HEALTH_ERR_PCT = 1;
@@ -1685,7 +1714,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
 if (typeof module !== 'undefined') module.exports = { layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopSourceBadge, hopWhere, hopProbable, PROBABLE_NOTE, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
-if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
+if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP, PLACE_VIAS, parseSearch, placeQuery });
 if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, pctText, healthTone, healthChip, healthRows, healthSpark, healthHtml });
 
 // ---- "This machine" view: the small computations behind its numbers and charts (js/view-machine.js draws them)

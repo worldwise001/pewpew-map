@@ -97,3 +97,33 @@ test('searchGroups: caps each group and reports how many more', () => {
   assert.equal(g[0].more, 12);
   assert.equal(g[0].rows[0].e.label, 'h19');
 });
+
+test('parseSearch: keywords come out, the rest is text; unknown keywords stay text', () => {
+  const { parseSearch, PLACE_VIAS } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(parseSearch('toronto'), { text: 'toronto', vias: [], probable: false, keywords: false });
+  assert.deepEqual(parseSearch('  '), { text: '', vias: [], probable: false, keywords: false });
+  assert.deepEqual(parseSearch('via:name cork'), { text: 'cork', vias: ['name'], probable: false, keywords: true });
+  assert.deepEqual(parseSearch('cork VIA:Name'), { text: 'cork', vias: ['name'], probable: false, keywords: true });
+  assert.deepEqual(parseSearch('probable toronto'), { text: 'toronto', vias: [], probable: true, keywords: true });
+  assert.deepEqual(parseSearch('is:probable'), { text: '', vias: [], probable: true, keywords: true });
+  assert.deepEqual(parseSearch('via:asn via:ix via:asn probable new york'), { text: 'new york', vias: ['asn', 'ix'], probable: true, keywords: true });
+  assert.deepEqual(parseSearch('via:bogus cork'), { text: 'via:bogus cork', vias: [], probable: false, keywords: false });
+  assert.deepEqual(parseSearch('via: cork'), { text: 'via: cork', vias: [], probable: false, keywords: false });
+  assert.deepEqual(parseSearch('probably cork'), { text: 'probably cork', vias: [], probable: false, keywords: false });
+  assert.deepEqual(parseSearch(null), { text: '', vias: [], probable: false, keywords: false });
+  assert.ok(PLACE_VIAS.includes('asn') && PLACE_VIAS.includes('unplaced'));
+});
+
+test('placeQuery: asks the server for a city or a keyword, not for every address or short text', () => {
+  const { parseSearch, placeQuery } = require('../../pewpew/static/lib.js');
+  const q = (s) => placeQuery(parseSearch(s));
+  assert.equal(q('toronto'), 'q=toronto');
+  assert.equal(q('to'), null);
+  assert.equal(q('203.0.113.7'), null);
+  assert.equal(q('2001:db8::1'), null);
+  assert.equal(q('AS64500'), null);
+  assert.equal(q('probable'), 'probable=1');
+  assert.equal(q('via:name via:asn cork'), 'q=cork&via=name%2Casn');
+  assert.equal(q('probable toronto'), 'q=toronto&probable=1');
+  assert.equal(q('via:ix'), 'via=ix');
+});
