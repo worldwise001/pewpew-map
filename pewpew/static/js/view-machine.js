@@ -38,8 +38,8 @@ function buildMachine() {
     card('numbers', 'Now', nums),
     card('charts', 'Last 15 minutes', chart('spark-bps', 'throughput, 10 s buckets (starts when this page opened)'), chart('spark-pps', 'packets per second, 10 s buckets (before this page opened: per minute)')),
     card('health', 'Health', list('health')),
-    card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts, bytes sent \u2191 and received \u2193 since the server started; click one for its panel'), sortBar(), list('talkers')),
-    card('apps', 'Top applications', mmNode('div', 'mmcap', 'the programs on this machine behind the busiest peers (--apps)'), list('apps')),
+    card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts, bytes sent \u2191 and received \u2193 since server start; click to open'), sortBar(), list('talkers')),
+    card('apps', 'Top applications', mmNode('div', 'mmcap', 'local processes behind the busiest peers (--apps)'), list('apps')),
     card('protos', 'Protocols', mmNode('div', 'mmcap', 'every protocol seen, by share of packets; bare TCP/UDP is named by port; scroll for the rest'), list('protos')),
     card('enc', 'Encrypted vs plain', list('enc')),
     card('capture', 'Capture', list('capture')));

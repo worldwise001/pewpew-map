@@ -44,7 +44,7 @@ function renderTraceQueue() {
     <h3>Next up</h3>${rows(q.next, (r) => ` · ${r[2] === 2 ? 'unplaced · ' : r[2] === 1 ? 'location unsure · ' : ''}${fmtB(r[1])} seen`)}
     ${q.queued > q.next.length ? `<div class="note">…and ${(q.queued - q.next.length).toLocaleString()} more</div>` : ''}
     <h3>Just finished</h3>${rows(q.recent, (r) => ` · ${r[1]}s ago`)}
-    <div class="note">Results place hosts and hop dots on the map (<b>r</b> toggles routes).</div>`;
+    <div class="note">Results place hosts and hops on the map (<b>r</b>: toggle routes).</div>`;
   $('#panel').scrollTop = scroll;
 }
 function showTraceQueue() {

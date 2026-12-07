@@ -31,16 +31,16 @@ function sgRow(x, i) {
 function renderSuggestions() {
   const g = sg.items;
   const section = (kind, head) => { const rows = (g || []).map((x, i) => x.kind === kind ? sgRow(x, i) : '').join(''); return rows ? `<h3>${head}</h3>${rows}` : ''; };
-  const rows = !g ? `<div class="empty">${esc(sg.err || 'loading…')}</div>` : !g.length ? '<div class="empty">Nothing stands out right now: no unplaced site-looking names, no large unknown networks.</div>'
+  const rows = !g ? `<div class="empty">${esc(sg.err || 'loading…')}</div>` : !g.length ? '<div class="empty">Nothing to suggest: no unplaced site-like names or large unidentified networks.</div>'
     : section('name', 'Unplaced hostnames') + section('entity', 'Unknown ASNs');
   $('#panel-body').innerHTML = `<h2>Suggestions</h2>
-    <div class="note">Only what stands out: site-looking reverse-DNS names no rule places, and networks with 2%+ of the traffic or 10+ hosts that pewpath has no facts for.</div>
-    <div class="note"><b>Nothing is sent.</b> The text below is what would go in the issue; edit it freely. Only ticked items are included, and only public network and host names: no addresses, times, exact traffic or local names.</div>
+    <div class="note">rDNS names that look like sites and match no placement rule, plus networks with 2%+ of traffic or 10+ hosts that pewpath has no facts for.</div>
+    <div class="note"><b>Nothing is sent.</b> The text below is the issue body; edit freely. Only ticked items, and only public network and host names (no addresses, times, exact traffic or local names).</div>
     ${rows}
     <h3>Issue text</h3><pre id="sg-text" class="sg-text"></pre>
     <div class="actions"><button id="sg-copy">Copy</button> <button id="sg-open">Open GitHub issue</button> <button id="sg-reload">Refresh list</button></div>
     <div class="note" id="sg-msg"></div>
-    <div class="note">Hostname patterns and ASN facts belong in pewpath's hints: see the <a href="https://github.com/worldwise001/pewpath/blob/main/docs/hints-format.md" target="_blank" rel="noopener noreferrer">hints format</a>.</div>`;
+    <div class="note">Hostname patterns and ASN facts go in pewpath's hints: <a href="https://github.com/worldwise001/pewpath/blob/main/docs/hints-format.md" target="_blank" rel="noopener noreferrer">hints format</a>.</div>`;
   sgPreview();
 }
 function showSuggestions() {

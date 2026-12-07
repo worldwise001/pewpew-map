@@ -139,14 +139,14 @@ function renderTraceBody() {
       `<td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${r.private ? '<span class="tag">private</span>' : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}</td>` +
       `<td>${net(r)}</td><td>${esc(r.place)}${r.src ? `<div class="ip">${esc(r.src)}</div>` : ''}</td><td class="rtt">${r.rtt == null ? '' : esc(r.rtt.toFixed(1)) + ' ms'}</td></tr>` +
       (r.pings.length ? `<tr class="pingrow"><td></td><td colspan="4" class="ip ping">ping ${esc(pingText(r.pings)).replace('\n', ' &nbsp; ')}</td></tr>` : '')).join('')}</table>`
-    : (TR.busy ? '<div class="note">waiting for the first hop…</div>' : '<div class="note">Type a host name or an address and press Run. Public addresses only; names are looked up by the server, which uses the first address it finds.</div>');
+    : (TR.busy ? '<div class="note">waiting for the first hop…</div>' : '<div class="note">Host name or public IP, then Run. The server resolves names and uses the first address.</div>');
   const done = TR.trace && TR.trace.status && TR.trace.status !== 'running';
   const sum = rows.length ? `<div class="trsum"><h3>${done ? 'Summary' : 'So far'}</h3>` +
     (traceMethodNote(TR.trace) ? `<div class="note">${esc(traceMethodNote(TR.trace))}</div>` : '') +
-    `<div><b>${s.hops}</b> of ${s.total} hops answered${s.rtt != null ? `, last reply <b>${esc(s.rtt.toFixed(1))} ms</b>` : ''}${done ? (s.reached ? ', the target replied' : ', the target did not reply') : ''}</div>` +
+    `<div><b>${s.hops}</b> of ${s.total} hops replied${s.rtt != null ? `, last reply <b>${esc(s.rtt.toFixed(1))} ms</b>` : ''}${done ? (s.reached ? ', the target replied' : ', the target did not reply') : ''}</div>` +
     (s.countries.length ? `<div>countries: ${s.countries.map(esc).join(' → ')}</div>` : '') +
     (s.nets.length ? `<div>networks: ${s.nets.map((n) => `<span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc((n.name || '').split(' - ').pop())}`).join(' → ')}</div>` : '') +
-    (s.blind && (done || s.blind.end === false) ? `<div class="guess">went blind at ${s.blind.n === 1 ? `hop ${s.blind.from}` : `hops ${s.blind.from}–${s.blind.to}`}${s.blind.end ? ': nothing answered to the end' : ' (later hops answered)'}</div>` : '') + '</div>' : '';
+    (s.blind && (done || s.blind.end === false) ? `<div class="guess">no replies from ${s.blind.n === 1 ? `hop ${s.blind.from}` : `hops ${s.blind.from}–${s.blind.to}`}${s.blind.end ? ' to the end' : ' (later hops replied)'}</div>` : '') + '</div>' : '';
   trEl('tr-body').innerHTML = body + sum;
 }
 function renderTraceHist() {

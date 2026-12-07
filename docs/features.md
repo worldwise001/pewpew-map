@@ -87,7 +87,7 @@ The laptop icon in the view toggle, or the `m` key, opens a view with no map: nu
 - **Charts.** A "Last 15 minutes" card with two charts on one fixed time axis: the right edge is now and the line scrolls left. Throughput is drawn in 10-second buckets and starts when the page opened. Packets per second is also in 10-second buckets, and the part from before the page opened is filled in from the server's per-minute counts. The page keeps a small ring of samples, one every 10 seconds, and no per-packet storage.
 - **Health.** The same section as in this machine's panel ([Packet health](#packet-health)).
 - **Top talkers.** The remote hosts with the most bytes with this machine. Click one for its panel.
-- **Top applications.** The programs on this machine behind the busiest peers. It needs `--apps` ([Likely app](#likely-app)).
+- **Top applications.** The local processes behind the busiest peers. It needs `--apps` ([Likely app](#likely-app)).
 - **Protocol split** (DNS, QUIC, TLS, HTTP, SSH and the rest), **Encrypted vs plain** (the share of bytes), and **Capture source** (where the packets come from and how long they are kept).
 
 Each block can be hidden under Settings, in the This machine section, and the choice is remembered. It reads the data the page already has: this machine's host detail, the Health counters and, with `--apps`, the programs behind the busiest peers.

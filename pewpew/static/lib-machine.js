@@ -74,7 +74,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
   const rows = seen.map((r) => `<tr class="${r.level === 'info' ? 'hl-info' : ''}"><td title="${esc(r.note)}">${esc(r.label)} <span class="note">${r.level === 'info' ? 'not counted above' : r.level}</span></td>` +
     HEALTH_WINDOWS.map(([k]) => `<td class="num" title="${esc(r.counts[k].toLocaleString('en-US'))} packets">${esc(pctText(r.counts[k], w[k].total))}</td>`).join('') + '</tr>').join('');
   const sub = [data.synthetic ? '<div class="note guess">demo data: these packets are made up</div>' : '',
-    `<div class="note">${esc(w.all.total.toLocaleString('en-US'))} packets since start, of this machine only; a share is of those packets</div>`].join('');
+    `<div class="note">${esc(w.all.total.toLocaleString('en-US'))} packets since start (this machine only); shares are of these</div>`].join('');
   const quietLine = quiet.length ? `<div class="note">none seen: ${quiet.map((c) => esc(c.label)).join(', ')}</div>` : '';
   const blindLine = blind.length ? `<div class="note">not measurable from this feed: ${blind.map((c) => `<span title="${esc(c.note)}">${esc(c.label)}</span>`).join(', ')}${data.feed_note ? ' (' + esc(data.feed_note) + ')' : ''}</div>` : '';
   const top = (data.top || []).length ? `<h4>Most errors by host <span class="empty">(click to jump)</span></h4><div class="chips">${data.top.map((t) =>
@@ -83,7 +83,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     <table class="hops hl-tbl"><tr><th></th>${head3}</tr>
     <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${flows}${rows}</table>
     ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last ${WINDOW_MS / 60000} minutes"></canvas>
-    <div class="hl-legend"><span><i style="background:${HEALTH_COLORS.err}"></i>errors</span><span><i style="background:${HEALTH_COLORS.warn}"></i>warnings</span><span class="note">share of packets that minute; errors at the bottom, warnings stacked on top; hover a bar</span></div>${top}</details>`;
+    <div class="hl-legend"><span><i style="background:${HEALTH_COLORS.err}"></i>errors</span><span><i style="background:${HEALTH_COLORS.warn}"></i>warnings</span><span class="note">share of packets that minute; errors at the bottom, warnings stacked; hover for values</span></div>${top}</details>`;
 }
 
 // ---- "This machine" view: the small computations behind its numbers and charts (js/view-machine.js draws them)
