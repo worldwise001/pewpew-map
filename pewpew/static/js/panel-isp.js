@@ -50,7 +50,7 @@ function handoffTreeHtml(r, kinds) {
       (open ? g.nets.map((n) => {
         const eo = S.treeOpen.has('e:' + n.id), ev = n.ev;
         return `<div class="tnode" style="padding-left:14px"><span class="ttog" data-tog="e:${esc(n.id)}" title="${eo ? 'hide' : 'show'} why it is counted as ${esc(k)}">${eo ? '▾' : '▸'}</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
-          `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span> ` +
+          `<span class="tbr" data-handoff="${esc(n.id)}"><span style="color:${hashHue(n.asn)}">${n.orgAsns && n.orgAsns.length > 1 ? n.orgAsns.length + ' ASNs' : 'AS' + esc(n.asn)}</span> ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + esc(n.city) : ''}</span> ` +
           `<span class="note" title="${esc(ev.why)}">${esc(k)} \u00b7 ${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span>${rateSpan(n.dests)}</div>` +
           (eo ? `<div class="note" style="padding-left:42px">${esc(ev.why)}</div>` : '');
       }).join('') : '');
