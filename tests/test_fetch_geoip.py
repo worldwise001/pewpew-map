@@ -10,7 +10,7 @@ import unittest
 import urllib.error
 from unittest import mock
 
-from pewpew import about
+from pewpew.api import about
 from pewpew.geoip.geo import MMDB, Geo
 from tests.helpers import build_mmdb, city
 

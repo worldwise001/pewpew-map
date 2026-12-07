@@ -4,8 +4,8 @@ import json
 
 import pewpath
 
-from . import infra, pops
-from .cli import fine_asns
+from .. import infra, pops
+from ..cli import fine_asns
 
 
 def cities_payload():

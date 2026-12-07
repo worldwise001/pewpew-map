@@ -10,9 +10,11 @@ import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlparse
 
-from . import customtrace, frontend
+from .. import customtrace
+from . import frontend
 
-HERE = os.path.dirname(os.path.abspath(__file__))
+# The pewpew package folder (one up from this subpackage): static/ lives there.
+HERE = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 STATIC = os.path.join(HERE, "static")
 
 

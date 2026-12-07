@@ -1,7 +1,7 @@
 """Routes about traceroutes: the saved route of a host and its stored runs, all routes for the map, the Trace tool (start,
 cancel, watch a run), a ping, and the auto-tracer's intervals. A mixin of server.Handler."""
-from . import customtrace, probable
-from .lookups import valid_ip
+from .. import customtrace, probable
+from ..lookups import valid_ip
 
 
 class TraceRoutes:

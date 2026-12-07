@@ -3,7 +3,8 @@ import subprocess
 import unittest
 from types import SimpleNamespace
 
-from pewpew import __version__, about
+from pewpew import __version__
+from pewpew.api import about
 
 SECRET = "SENTINEL-SECRET-xyz"
 

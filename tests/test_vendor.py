@@ -10,7 +10,7 @@ import re
 import tarfile
 import unittest
 
-from pewpew import frontend, web
+from pewpew.api import frontend, web
 from tests import test_http
 
 STATIC = web.STATIC

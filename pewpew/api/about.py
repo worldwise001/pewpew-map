@@ -4,7 +4,7 @@ import os
 import subprocess
 import time
 
-from . import __version__
+from .. import __version__
 
 GIT_TIMEOUT = 2.0
 

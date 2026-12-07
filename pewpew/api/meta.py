@@ -1,7 +1,7 @@
 """Routes that look things up or describe the program: the About page's facts, the on-demand lookups (address, ASN, Shodan),
 the provider list, and the suggestions to send back. A mixin of server.Handler."""
-from . import probable, providers, suggest
-from .api_places import place_evidence
+from .. import probable, providers, suggest
+from .places import place_evidence
 
 
 class MetaRoutes:
