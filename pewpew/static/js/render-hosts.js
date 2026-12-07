@@ -99,7 +99,7 @@ function drawHopDots(k) {
     const px = dotPx(k, 3 + Math.min(4, winSize(through) * 0.6)), s = px / k, point = px < 2.2;   // routers and hops stay readable, and grow as traffic passes through
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
-    const col = routeInk(sel, r?.asn ? hashHue(r.asn) : '#cbd5e1'), guess = hopDotIsGuess([...d.routers.values()]);
+    const col = routeInk(sel, '#cbd5e1'), guess = hopDotIsGuess([...d.routers.values()]);
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
     ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;   // zoomed out a dot is a point; a hollow ring only shows once it is big enough
     ctx.beginPath(); ctx.arc(p[0], p[1], s, 0, 7);
