@@ -1826,7 +1826,12 @@ def main():
     else:
         self_ips, gw = local_addrs(args.iface)
     city, asn = find_dbs(args.mmdb, ROOT)
-    print(f"pewpath: {getattr(pewpath, '__version__', '?')} ({os.path.dirname(pewpath.__file__)})")   # which copy is running
+    where = os.path.dirname(pewpath.__file__)
+    print(f"pewpath: {getattr(pewpath, '__version__', '?')} ({where})")   # which copy is running
+    sibling = os.path.join(os.path.dirname(ROOT), "pewpath")
+    if "site-packages" in where and os.path.isdir(os.path.join(sibling, "pewpath")):
+        print(f"WARNING: running published pewpath {getattr(pewpath, '__version__', '?')}, not the checkout next to this one; "
+              "use `uv run --with-editable ../pewpath` to test local changes", file=sys.stderr)
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
     geo = Geo(city, asn, hints=HINTS, order="file" if args.ipinfo_vote_only else args.geo_order)
     for e in HINTS.errors:
