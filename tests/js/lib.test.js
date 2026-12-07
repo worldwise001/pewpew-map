@@ -5,7 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt, seenOrder, sortBySeen } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1211,4 +1211,16 @@ test('fogDensity / fogAt: zero at the ends, thickest in the centre, symmetric, t
   const r = [[0.2, 0.6], [0.7, 0.9]];
   assert.equal(fogAt(r, 0.1), 0); assert.equal(fogAt(r, 0.2), 0); assert.equal(fogAt(r, 0.4), 1); assert.equal(fogAt(r, 0.6), 0); assert.equal(fogAt(r, 0.8), 1); assert.equal(fogAt(r, 0.95), 0);
   assert.ok(Math.abs(fogAt(r, 0.25) - fogDensity(0.125)) < 1e-12); assert.equal(fogAt([], 0.5), 0); assert.equal(fogAt(null, 0.5), 0); assert.equal(fogAt([[0.5, 0.5]], 0.5), 0);
+});
+
+test('sortBySeen: most recently seen first, then traffic, then name; never seen last; stable', () => {
+  const r = (ip, seen, pk, name) => ({ ip, seen, pk, name });
+  const rows = [r('a', 100, 5, 'b-host'), r('b', 300, 1, 'z'), r('c', 100, 9, 'a-host'), r('d', 100, 5, 'a-host'), r('e', undefined, 99, 'x'), r('f', 0, 5, 'y'), r('g', 300, 1, 'z')];
+  assert.deepEqual(sortBySeen(rows).map((x) => x.ip), ['b', 'g', 'c', 'd', 'a', 'e', 'f']);   // 300s (b, g keep their order), then 100s by traffic then name, then the never seen by traffic
+  assert.deepEqual(rows.map((x) => x.ip), ['a', 'b', 'c', 'd', 'e', 'f', 'g']);   // the input is untouched
+  assert.deepEqual(sortBySeen([]), []); assert.equal(seenOrder(r('x', 5), r('y', 5)) <= 0, true);
+  assert.deepEqual(sortBySeen([{ ip: '2' }, { ip: '1' }]).map((x) => x.ip), ['1', '2']);   // no name, no traffic, never seen: by address
+  const hosts = new Map([['198.51.100.1', { ll: [1, 1], seen: 50, inb: 5, outb: 1, label: 'Alpha' }], ['198.51.100.2', { ll: [2, 2], seen: 50, inb: 9, outb: 0, hostname: 'beta' }], ['198.51.100.3', { ll: [3, 3] }]]);
+  const routes = new Map([...hosts.keys()].map((ip) => [ip, { at: 1, hops: [[{ ip: '192.0.2.1' }]] }]));
+  assert.deepEqual(routeRows([...hosts.keys()], routes, hosts).map((x) => x.ip), ['198.51.100.2', '198.51.100.1', '198.51.100.3']);   // equal last-seen: more traffic first; the host never heard from last
 });

@@ -717,6 +717,10 @@ function fogRanges(pts, fog, dist) {
 const routeHostOk = (h) => isPlaced(h);
 // Rows for the chooser, one per route ending at a placed host, most recently heard from first. routes: Map ip -> saved
 // route {hops, at}; hosts: Map ip -> host {ll, unknown, seen, inb, outb, asn}. Counts routers (not the destination itself).
+// Newest first: the most recently seen on top, then the one with more traffic, then by name; a row that was never seen goes last.
+// rows: {seen (ms timestamp, or missing), pk (traffic), name}. Returns a new array; equal rows keep their order.
+const seenOrder = (a, b) => (b.seen || 0) - (a.seen || 0) || (b.pk || 0) - (a.pk || 0) || String(a.name || a.ip || '').localeCompare(String(b.name || b.ip || ''));
+const sortBySeen = (rows) => rows.slice().sort(seenOrder);
 function routeRows(ips, routes, hosts) {
   const rows = [];
   for (const ip of ips) {
@@ -725,9 +729,9 @@ function routeRows(ips, routes, hosts) {
     const rs = new Set();
     for (const g of v.hops || []) for (const x of g || []) if (x && x.ip && x.ip !== ip) rs.add(x.ip);
     rows.push({ ip, hops: (v.hops || []).length, routers: rs.size, inward: h.inb > (h.outb || 0), tracedAt: v.at || 0, seen: h.seen || 0,
-      asn: h.asn && h.asn.asn || null, asName: h.asn && h.asn.name || '' });
+      asn: h.asn && h.asn.asn || null, asName: h.asn && h.asn.name || '', pk: (h.inb || 0) + (h.outb || 0), name: h.label || h.hostname || (h.names && h.names[0]) || ip });
   }
-  return rows.sort((a, b) => b.seen - a.seen || b.tracedAt - a.tracedAt);
+  return sortBySeen(rows);
 }
 // The segments every one of these point lists (each starting at home) has in common, as [a, b] pairs in route order:
 // the stretch a click on shared line is about.
@@ -1469,7 +1473,7 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
