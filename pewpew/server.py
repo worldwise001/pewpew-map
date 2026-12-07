@@ -26,7 +26,6 @@ import pewpath
 from . import about as about_mod
 from . import (
     autotrace,
-    badges,
     cloud,
     demo,
     frontend,
@@ -47,6 +46,7 @@ from . import (
     suggest,
 )
 from . import health as health_mod
+from .api_hosts import HostRoutes, node_detail  # noqa: F401
 from .api_places import PLACEMENT_BATCH, PlaceRoutes, cities_payload, place_evidence  # noqa: F401
 from .api_trace import TraceRoutes
 from .capture import (  # noqa: F401  (re-exported, as below)
@@ -87,7 +87,7 @@ from .classify import (  # noqa: F401  (re-exported: tests and older callers rea
 )
 from .cli import build_parser, fine_asns, load_hints, parse_duration, pewpath_info, resolve_db, want_apps  # noqa: F401
 from .geo import Geo, find_dbs
-from .lookups import Lookups, valid_ip
+from .lookups import Lookups
 from .state import (  # noqa: F401  (re-exported, as above)
     CLIENT_DNS_AGE,
     CLIENT_DNS_MAX,
@@ -107,22 +107,7 @@ from .web import HERE, STATIC, BaseHandler, QuietServer, _request_failed, local_
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 
 
-def node_detail(lk, ip):
-    """/api/host for an address pewpew has seen no traffic with (a router on a traceroute, a hop): the same record a
-    host has, built from the lookups every view shares (GeoIP, ASN, reverse DNS) and with zero traffic. None for
-    private or malformed addresses."""
-    a = valid_ip(ip)
-    if a is None or not netaddr.is_public(a):
-        return None
-    rd = lk.rdns_cached(ip)
-    asn = lk.asn_for([ip]).get(ip)
-    return {"ip": ip, "kind": "remote", "mac": "", "vendor": "", "label": "", "hostname": rd or "",
-            "names": [rd] if rd else [], "geo": lk.geo.lookup(ip), "asn": asn, "node_only": True,
-            "bytes_in": 0, "bytes_out": 0, "pkts": 0, "first": None, "last": None, "protos": [], "protos_gen": [], "ports": [],
-            "peers": [], "peers_out": {}, "recent": [], "rate": [], "enc": {}, "errs": [], "dirs": {}}
-
-
-class Handler(TraceRoutes, PlaceRoutes, BaseHandler):
+class Handler(HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
     POST = {"/api/trace": "post_trace"}
 
     def get_events(self, q):
@@ -151,37 +136,6 @@ class Handler(TraceRoutes, PlaceRoutes, BaseHandler):
                            "placement": self.replacer.status() if self.replacer else None,
                            "ipinfo": self.ipinfo.status() if self.ipinfo else None,
                            "sources": self.refresher.status() if self.refresher else []})
-
-    def get_through(self, q):   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
-        st = self.state
-        ips = [x for x in q.get("ips", "").split(",") if x][:200]
-        return self._json(st.host_traffic(ips))
-
-    def get_host(self, q):
-        st, lk = self.state, self.lookups
-        d = st.host_detail(q.get("ip", "")) or node_detail(lk, q.get("ip", ""))
-        if d:
-            d["probable"] = probable.describe_host(d, self.refresher, st.hints, lk.origin_from(q))
-            d["badges"] = badges.from_facts(d["probable"])
-            if d.get("kind") == "self" and self.pops:
-                d["wan_ip"] = self.pops.wan_ip()   # the address the internet sees for this network (NAT), from a CDN trace
-            ex = ((d["probable"] or {}).get("exchange") or {}).get("value")
-            if isinstance(ex, dict) and ex.get("member_asn"):   # the network PeeringDB lists for this exchange port
-                ex["member_name"] = lk.as_names.get(ex["member_asn"], "")
-            hit = lk.shodan_peek(d["ip"], shodan.TTL) if d.get("kind") == "remote" else None   # cache only, no request
-            if hit and hit.get("found"):
-                d["shodan"] = shodan.enrich(hit, d["ip"])
-                d["badges"] += shodan.badges(hit, d["ip"])
-        return self._json(d or {"error": "unknown host"}, 200 if d else 404)
-
-    def get_flow(self, q):
-        st = self.state
-        d = st.flow_detail(q.get("a", ""), q.get("b", ""))
-        return self._json(d or {"error": "unknown flow"}, 200 if d else 404)
-
-    def get_topology(self, q):
-        topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
-        return self._json({k: v for k, v in topo.items() if k != "names"})
 
     def get_suggestions(self, q):   # unidentified networks and names to send back by hand: read-only, see suggest.py
         st, lk = self.state, self.lookups
