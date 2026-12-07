@@ -8,7 +8,7 @@ from collections import OrderedDict
 from types import SimpleNamespace
 from unittest import mock
 
-from pewpew import lookups, shodan
+from pewpew import lookup_registry, lookups, shodan
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
@@ -89,10 +89,10 @@ class WorkerTest(unittest.TestCase):
         self.lk = Lookups(Geo(None, None), self.store, offline=False, shodan=True, shodan_auto=True)
         self.now = [1000.0]
         self.calls = []
-        for p in (mock.patch.object(lookups, "valid_ip", lambda ip: SimpleNamespace(is_global=True)),
+        for p in (mock.patch.object(lookup_registry, "valid_ip", lambda ip: SimpleNamespace(is_global=True)),
                   mock.patch.object(shodan, "is_global", lambda ip: not ip.startswith("10.")),
                   mock.patch.object(lookups.ShodanGate, "wait", lambda: None),
-                  mock.patch.object(lookups, "_http_json", self.fake_http)):
+                  mock.patch.object(lookup_registry, "_http_json", self.fake_http)):
             p.start()
             self.addCleanup(p.stop)
         self.reply = ANS
@@ -170,7 +170,7 @@ class RefusalTest(unittest.TestCase):
     def test_non_global_is_refused_without_a_request(self):
         with tempfile.TemporaryDirectory() as d:
             lk = Lookups(Geo(None, None), Store(os.path.join(d, "s.sqlite")), shodan=True)
-            with mock.patch.object(lookups, "_http_json") as http:
+            with mock.patch.object(lookup_registry, "_http_json") as http:
                 for ip in ("192.168.1.5", "10.0.0.1", "127.0.0.1", "100.64.0.1", "192.0.2.1", "2001:db8::1", "bogus"):
                     self.assertIn("public", lk.shodan(ip)["error"], ip)
                 http.assert_not_called()

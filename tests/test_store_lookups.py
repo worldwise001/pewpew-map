@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import lookup_trace, lookups
+from pewpew import lookup_registry, lookup_trace, lookups
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups, valid_ip
 from pewpew.store import Store
@@ -504,15 +504,15 @@ class LookupsTest(unittest.TestCase):
             ["adr", {"label": "1 Main St\nSeattle\nWA\n98101\nUnited States"}, "text", ["", "", "", "", "", "", ""]]]]}
         self.assertIn("Seattle", Lookups._vcard(ent)["adr"])
         online = Lookups(Geo(None, None), self.store, offline=False, shodan=False)
-        with mock.patch.object(lookups, "_http_json", return_value={"handle": "NET-1", "country": "US", "entities": [ent]}):
+        with mock.patch.object(lookup_registry, "_http_json", return_value={"handle": "NET-1", "country": "US", "entities": [ent]}):
             self.assertEqual(online.registry_place("4.0.0.9")["city"], "Seattle")
-        with mock.patch.object(lookups, "_http_json", return_value={"handle": "NET-2", "entities": []}):
+        with mock.patch.object(lookup_registry, "_http_json", return_value={"handle": "NET-2", "entities": []}):
             self.assertIsNone(online.registry_place("4.0.0.10"))
 
     def test_asn_cymru_and_relationship(self):
         online = Lookups(Geo(None, None), self.store, offline=False, shodan=False)
         rows = [["13335", "1.1.1.1", "1.1.1.0/24", "US", "arin", "2010-07-14", "CLOUDFLARENET - Cloudflare, Inc., US"]]
-        with mock.patch.object(lookups, "cymru_bulk", return_value=rows) as cb:
+        with mock.patch.object(lookup_registry, "cymru_bulk", return_value=rows) as cb:
             self.assertEqual(online.asn_for(["1.1.1.1", "10.0.0.1"])["1.1.1.1"]["asn"], 13335)
             online.asn_for(["1.1.1.1"])          # cached: no second whois round-trip
             self.assertEqual(cb.call_count, 1)
