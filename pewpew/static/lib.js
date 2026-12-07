@@ -1656,6 +1656,51 @@ function protoSplit(protos) {
   for (const [name, n] of protos || []) { const k = protoCategory(name); by.set(k, (by.get(k) || 0) + n); }
   return shareSplit([...by].map(([k, n]) => [k, PROTO_LABELS[k], n]));
 }
+// ---- the protocol breakdown with a small "other"
+// A protocol name as the capture gives it, without the version: TLSv1.3 -> TLS, SSHv2 -> SSH, HTTP2 -> HTTP; anything else as is.
+function protoName(name) {
+  const n = String(name || '?');
+  if (/^tlsv?[\d.]*$/i.test(n)) return 'TLS';
+  if (/^sshv?[\d.]*$/i.test(n)) return 'SSH';
+  if (/^http/i.test(n)) return 'HTTP';
+  return n;
+}
+// protos: [[name, packets]] and gen: [[ 'tcp/8443', packets ]] (bare TCP/UDP/Data packets by service port; the host's /api/host `protos`
+// and `protos_gen`) -> [[name, packets]] with versions merged, and the bare transport entries replaced by their ports (what the ports do not
+// account for stays as TCP / UDP).
+function protoNames(protos, gen) {
+  const GENERIC = new Set(['TCP', 'UDP', 'Data']), by = new Map();
+  let bare = 0;
+  for (const [name, n] of protos || []) { if (GENERIC.has(name)) bare += n; else by.set(protoName(name), (by.get(protoName(name)) || 0) + n); }
+  let named = 0;
+  for (const [label, n] of gen || []) { by.set(label, (by.get(label) || 0) + n); named += n; }
+  if (bare - named > 0) by.set('other TCP/UDP', bare - named);
+  return [...by];
+}
+// Rows [{label, n}] biggest first -> the rows to show: every protocol is named except the smallest ones, which are folded into one
+// "other" row only while that tail stays at or under maxPct of the total (a tail of one row is just named). Ties keep the label order.
+function foldTail(rows, maxPct = 10) {
+  const all = (rows || []).filter((r) => r.n > 0).sort((a, b) => b.n - a.n || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
+  const total = all.reduce((a, r) => a + r.n, 0);
+  if (!total) return [];
+  let k = all.length, tail = 0;   // k rows named; the rest is the tail
+  while (k > 0 && (tail + all[k - 1].n) * 100 <= maxPct * total) { tail += all[k - 1].n; k--; }
+  const rest = all.length - k;
+  const named = rest <= 1 ? all : all.slice(0, k);
+  const out = named.map((r) => ({ id: r.label, label: r.label, n: r.n, pct: (r.n * 100) / total }));
+  if (rest > 1) out.push({ id: 'other', label: 'other', n: tail, pct: (tail * 100) / total, members: all.slice(k).map((r) => r.label) });
+  return out;
+}
+// A colour for a protocol that does not change between ticks: a fixed table for the well-known ones, otherwise a hue from the name.
+const PROTO_COLORS = { TLS: '#34d399', QUIC: '#a78bfa', HTTP: '#f97316', DNS: '#38bdf8', mDNS: '#0ea5e9', SSH: '#f472b6', ICMP: '#facc15', ARP: '#94a3b8', NTP: '#2dd4bf', DHCP: '#fb7185', SSDP: '#c084fc', other: '#64748b' };
+function protoColor(label) {
+  if (PROTO_COLORS[label]) return PROTO_COLORS[label];
+  let h = 0;
+  for (let i = 0; i < label.length; i++) h = (h * 31 + label.charCodeAt(i)) >>> 0;
+  return `hsl(${h % 360} 55% 60%)`;
+}
+// The whole thing for the view: the folded rows with a colour each.
+const protoBreakdown = (protos, gen, maxPct = 10) => foldTail(protoNames(protos, gen).map(([label, n]) => ({ label, n })), maxPct).map((r) => ({ ...r, color: protoColor(r.label) }));
 // enc: {enc, plain, ctl, unk} bytes -> encrypted vs plain vs control vs unknown, with shares.
 function encSplit(enc) {
   const e = enc || {};
@@ -1723,7 +1768,7 @@ function talkerRows(peers, peersOut, sort = 'total', n = 8) {
 }
 // The two numbers of a row as text, with the same byte formatter as the rest of the view.
 const talkerText = (row, fmtB) => ({ up: '\u2191 ' + fmtB(row.out), down: '\u2193 ' + fmtB(row.in) });
-if (typeof module !== 'undefined') Object.assign(module.exports, { talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+if (typeof module !== 'undefined') Object.assign(module.exports, { protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:

@@ -254,7 +254,7 @@ body.vmachine #legend, body.vmachine #hint { display: none; }
 .mmrow.go { cursor: pointer; } .mmrow.go:hover { background: #12305a; }
 .mmmain { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; } .mmsub { color: var(--dim); font: 11px var(--mono); overflow: hidden; text-overflow: ellipsis; }
 .mmval { color: var(--dim); white-space: nowrap; font-variant-numeric: tabular-nums; }
-.mmbar { display: grid; grid-template-columns: 70px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; }
+.mmbar { display: grid; grid-template-columns: 110px 1fr auto; gap: 8px; align-items: center; padding: 3px 0; }
 .mmtrack { height: 8px; background: #101a2e; border-radius: 4px; overflow: hidden; } .mmtrack i { display: block; height: 100%; background: var(--acc); }
 .mmtrack i.c-enc, .mmtrack i.c-tls { background: #34d399; } .mmtrack i.c-plain, .mmtrack i.c-http { background: #f97316; } .mmtrack i.c-quic { background: #a78bfa; }
 .mmtrack i.c-dns { background: #34d399; } .mmtrack i.c-ssh { background: #f472b6; } .mmtrack i.c-ctl, .mmtrack i.c-other, .mmtrack i.c-unk { background: #94a3b8; }
@@ -265,3 +265,4 @@ body.vmachine #legend, body.vmachine #hint { display: none; }
 .mmsort button { padding: 1px 8px; font-size: 11px; } .mmsort button.on { background: #12305a; color: var(--fg); }
 .mmtalk { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; gap: 10px; }
 .mmsplit { background: #3b2a55; } .mmsplit i.c-out { background: #38bdf8; }
+.mmname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

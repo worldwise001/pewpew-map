@@ -41,7 +41,7 @@ function renderHost(d, sel) {
     <h3>Direction (packets)</h3>${stack(d.dirs, DIR_KEYS, (n) => n.toLocaleString())}
     <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
     ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
-    <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
+    <h3>Protocols</h3>${bars((d.protos || []).slice(0, 10), (n) => n.toLocaleString())}
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
     <h3>Talking to <span class="empty">(click to jump)</span></h3>
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
@@ -50,7 +50,7 @@ function renderHost(d, sel) {
   $('#panel-body').innerHTML = panelHtml({
     title, tag: roles,   // destination, hop, anycast...: badges by the name
     at: d.node_only ? rtr?.ll || null : isRemote(d) && isPlaced(hl) && !hl.unplaced ? hl.ll : null,
-    badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges(d.protos, esc) + (d.apps?.length ? `<div class="bdgs">${appChips(d.apps, esc)}</div>` : '')),
+    badges: badgesSection(d.badges, 'host:' + d.ip) + (d.node_only ? '' : protoBadges((d.protos || []).slice(0, 10), esc) + (d.apps?.length ? `<div class="bdgs">${appChips(d.apps, esc)}</div>` : '')),
     sections: [{ kv: summary }, ...(isRemote(d) ? [{ html: geoSourceHtml(d, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) }] : []), { html: `
     ${sel.ips && sel.ips.length > 1 ? `<h3>Addresses</h3><div class="chips">${sel.ips.map((ip) => `<span class="chip ${ip === d.ip ? 'on' : ''}" data-switch="${esc(ip)}">${esc(ip)}</span>`).join('')}</div>` : ''}
     ${d.label || d.names.length || d.mac || !d.node_only ? '<h3>Identity</h3>' : ''}<dl class="kv">
@@ -82,7 +82,7 @@ function renderFlow(d) {
       <dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd><dt>active</dt><dd>${ago(d.first)} → ${ago(d.last)}</dd></dl>
     <h3>Encryption</h3>${stack(d.enc, ENC_KEYS)}
     ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
-    <h3>Protocols</h3>${bars(d.protos, (n) => n.toLocaleString())}
+    <h3>Protocols</h3>${bars((d.protos || []).slice(0, 10), (n) => n.toLocaleString())}
     <h3>Recent packets</h3>${pktTable(d.recent, null)}`;
 }
 function drawSpark(c, rate) {

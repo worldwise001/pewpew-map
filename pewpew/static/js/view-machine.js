@@ -40,7 +40,7 @@ function buildMachine() {
     card('health', 'Health', list('health')),
     card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts, bytes sent \u2191 and received \u2193 since the server started; click one for its panel'), sortBar(), list('talkers')),
     card('apps', 'Top applications', mmNode('div', 'mmcap', 'the programs on this machine behind the busiest peers (--apps)'), list('apps')),
-    card('protos', 'Protocols', list('protos')),
+    card('protos', 'Protocols', mmNode('div', 'mmcap', 'share of packets; "other" is kept at 10% or less, hover it to see what it holds'), list('protos')),
     card('enc', 'Encrypted vs plain', list('enc')),
     card('capture', 'Capture', list('capture')));
 }
@@ -51,7 +51,8 @@ function mmSplit(el, rows, fmt) {
   if (mm.sigs[el.id] === sig) return;
   mm.sigs[el.id] = sig;
   el.replaceChildren(...rows.map((r) => {
-    const row = mmNode('div', 'mmbar'), fill = mmNode('i'); fill.style.width = r.pct.toFixed(1) + '%'; fill.className = 'c-' + r.id;
+    const row = mmNode('div', 'mmbar'), fill = mmNode('i'); fill.style.width = r.pct.toFixed(1) + '%'; fill.className = 'c-' + r.id; if (r.color) fill.style.background = r.color;
+    row.title = `${r.label}: ${r.pct.toFixed(1)}% of packets` + (r.members ? ` (${r.members.join(', ')})` : '');
     const t = mmNode('div', 'mmtrack'); t.append(fill);
     row.append(mmNode('span', 'mmname', r.label), t, mmNode('span', 'mmval', r.pct.toFixed(r.pct < 10 ? 1 : 0) + '%' + (fmt ? ' · ' + fmt(r.n) : '')));
     return row;
@@ -147,7 +148,7 @@ function renderMachine() {
   const appsBlock = document.getElementById('mmb-apps');
   if (appsBlock) appsBlock.hidden = !mmOn('apps') || !(S.info && S.info.apps);   // no --apps: no applications
   if (mm.through && mmOn('apps') && S.info && S.info.apps) mmRows(mmEl('apps'), appTotals(mm.through, Object.keys(mm.through)).map(([name, n]) => ({ name, val: n.toLocaleString() + ' pkts' })));
-  if (d && mmOn('protos')) mmSplit(mmEl('protos'), protoSplit(d.protos), null);
+  if (d && mmOn('protos')) mmSplit(mmEl('protos'), protoBreakdown(d.protos, d.protos_gen), null);
   if (d && mmOn('enc')) mmSplit(mmEl('enc'), encSplit(d.enc), fmtB);
   if (mmOn('capture')) {
     const i = S.info || {}, f = healthData && healthData.feed;
