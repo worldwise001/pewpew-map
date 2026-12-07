@@ -11,6 +11,8 @@ GeoIP often knows only the country, which puts US addresses on one dot in Kansas
 5. **Your own traceroute**: the last hop pewpew could place.
 6. **The registrant's postal address** from RDAP. It is rough, so pewpew draws a hollow dot.
 
+GeoIP databases and the IPinfo API are weighed against each other separately. When several of them know an address, pewpew weights each by its age, and the freshest source with a fix sets the place: [GeoIP databases](geoip.md#which-source-sets-the-place).
+
 ## Who decides what
 
 [pewpath](https://github.com/worldwise001/pewpath) decides where a host goes. pewpew-map collects the evidence and draws the answer.

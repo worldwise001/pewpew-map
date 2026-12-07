@@ -45,7 +45,8 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 | Flag | What it does |
 |---|---|
 | `--mmdb PATH` | a GeoLite2 City or ASN `.mmdb` file (repeatable; see [GeoIP files](#geoip-files)) |
-| `--ipinfo-vote-only` | an IPinfo `.mmdb` is one more vote in the order given, instead of going first and setting the place (see [GeoIP databases](geoip.md#where-to-put-the-files)) |
+| `--geo-order ORDER` | which location source sets a host's place: `fresh` (default) ranks sources by age, a live IPinfo answer first and City files by build date; `file` keeps the `--mmdb` order and makes the API one more vote; `api` puts the API first (see [Which source sets the place](geoip.md#which-source-sets-the-place)) |
+| `--ipinfo-vote-only` | the same as `--geo-order file` |
 | `--no-ipinfo` | don't use the IPinfo API even when a token is in the environment. The API is otherwise on whenever there is a token, and sends the public addresses of hosts and hop routers to ipinfo.io (see [IPinfo API](geoip.md#ipinfo-api-on-with-a-token)). Never with `--demo` or `--offline` |
 | `--ipinfo-token-env NAME` | the environment variable that holds the IPinfo token (default `IPINFO_TOKEN`). The token is never a flag |
 | `--ipinfo-monthly-limit N` | the IPinfo plan's requests a month (default 150000). pewpew stops at 95% and spreads the rest over the month |
@@ -134,7 +135,7 @@ It uses every database it finds in these places, in this order:
 - the directory in `PEWPEW_GEOIP_DIR`
 - the usual system GeoIP directories (`/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP`, `/usr/share/GeoIP`, `/var/lib/GeoIP`)
 
-You can give several City databases, for example GeoLite2 and a second provider's file. pewpew looks an address up in each. Agreement makes the place more credible. When they disagree by more than 300 km, pewpew does not draw the place as precise.
+You can give several City databases, for example GeoLite2 and a second provider's file. pewpew looks an address up in each and ranks them by age: [Which source sets the place](geoip.md#which-source-sets-the-place).
 
 ## Keys
 

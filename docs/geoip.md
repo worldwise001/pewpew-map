@@ -9,7 +9,7 @@ pewpew places remote hosts with GeoIP databases, and **none is bundled**. You do
 
 pewpew reads MaxMind-format `.mmdb` files with a built-in reader. It uses two kinds:
 
-- **City**: the host's place (coordinates, city, country). You can load several. The first City database that knows an address sets its place, and the others vote on it. When they agree, the place is more credible. When they differ by more than 300 km, pewpew does not draw it as precise. IPinfo files go first by default, because they are paid and usually more precise, and the others still vote. `--ipinfo-vote-only` makes an IPinfo file one more vote, in the order given.
+- **City**: the host's place (coordinates, city, country). You can load several. How they combine is under [Which source sets the place](#which-source-sets-the-place).
 - **ASN or ISP**: the network that owns the address. pewpew uses one, the first it finds.
 
 It does not read `.bin` or `.csv` files. A file counts as City or ASN by the type recorded inside it, so a renamed file still works when you pass it with `--mmdb`.
@@ -90,8 +90,10 @@ You can load it next to a GeoLite2 City file. Two City databases that agree rais
 Start pewpew and read the `geo:` line it prints at startup:
 
 ```
-geo:     GeoLite2-City (/home/you/.local/share/pewpew/geoip/GeoLite2-City.mmdb), GeoLite2-ASN (/home/you/.local/share/pewpew/geoip/GeoLite2-ASN.mmdb)
+geo:     GeoLite2-City (/home/you/.local/share/pewpew/geoip/GeoLite2-City.mmdb; built 2026-12-01, 4 days ago; sets the place), GeoLite2-ASN (/home/you/.local/share/pewpew/geoip/GeoLite2-ASN.mmdb)
 ```
+
+Each City source shows its build date, its age and its role: `sets the place` or `vote`. With an IPinfo token the line also lists `ipinfo api (N cached), live, ranks above files while fresh`.
 
 With no database found it says:
 
@@ -100,6 +102,31 @@ geo:     none
 ```
 
 Then open the map. Hosts should appear in cities, and a host's panel should name its network.
+
+## Which source sets the place
+
+When several sources know an address, pewpew gives each a weight from its age, so a fresh source beats a stale one.
+
+- **Live IPinfo API answer.** 2.0 when new, fading to 1.1 at its TTL (`--ipinfo-ttl`, 30 days). A fresh answer outranks any file. Past its TTL it would count under a new file, but in practice an expired answer is simply asked for again.
+- **City `.mmdb` file.** 1.0 up to 30 days old, then fading in a straight line to 0.1 at one year, then 0.05: it still votes but only breaks ties. The age comes from the file's `build_epoch` metadata, else the file's modification time, and a file with no date at all counts 0.25.
+
+The best-ranked source that has a fix sets the place, and the city and country in rank order. Every other source is a vote. At equal weight an IPinfo file beats the others, then the order of `--mmdb`.
+
+**Agreement.** Sources within 300 km of each other agree and keep the radius. A source that disagrees by more than 300 km makes the place imprecise (the radius grows to at least the spread), but only if its weight is at least 0.5. So a stale file that disagrees with a fresh source loses and does not blur the place. If every source is stale, pewpew compares them among themselves.
+
+Hints, provider ranges and CDN or anycast ranges still override all of this.
+
+`--geo-order` changes the rule:
+
+| Value | Meaning |
+|---|---|
+| `fresh` (default) | rank by age, as above |
+| `file` | City files in `--mmdb` order, with the live API as one more vote, last |
+| `api` | the live API first, then the files in order |
+
+`--ipinfo-vote-only` is the same as `--geo-order file`.
+
+In the map, each vote in a host's panel carries a label such as `IPinfo (live, 2 days)` or `GeoLite2-City (built 14 months ago)`, with its kind (API or file), age and weight. The host record's `geo_fix` names the source that gave the fix.
 
 ## IPinfo API (on with a token)
 
