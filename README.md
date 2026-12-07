@@ -6,24 +6,26 @@
 [![Python](https://img.shields.io/pypi/pyversions/pewpew-map)](https://pypi.org/project/pewpew-map/)
 [![License: MIT](https://img.shields.io/github/license/worldwise001/pewpew-map)](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE)
 
-A live "pew pew" map of your network. pewpew draws every packet or flow as a shot flying between your home and the host at the other end.
+A live "pew pew" map of your network. pewpew draws every packet as a shot flying between your home and the host at the other end.
 
 > [!WARNING]
 > **Experimental, and written almost entirely by an AI (Claude) under human direction.** It has unit tests and has run against real traffic (tshark capture), but no human has reviewed it carefully. **Nobody has tested the MikroTik topology poller on real hardware yet.** Read the code before you point it at anything you care about, and don't expose it to the internet.
 
 ![Globe view with demo traffic](https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/globe.jpg)
 
-It has three views:
+It has three views, a trace tool and a history page:
 
 - **Internet**: remote hosts on a 3D globe or a flat world map. Saved traceroutes stay drawn as faint routes, and shots travel along them once a host's route is known.
-- **Home**: a graph of the devices on your LAN.
+- **Home**: a graph of the devices on your LAN, and the way out through your ISP.
+- **This machine**: numbers and charts for this computer, with no map.
+- **Trace**: a traceroute to a host or address you type, drawn hop by hop on a globe.
 - **Hits**: what was hit over a window from 15 minutes to 7 days.
 
 <table><tr>
-<td><img src="https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/flat.jpg" alt="Flat map with undersea cables"></td>
+<td><img src="https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/flat.jpg" alt="Flat map"></td>
 <td><img src="https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/home.jpg" alt="Home LAN graph"></td>
 <td><img src="https://raw.githubusercontent.com/worldwise001/pewpew-map/main/docs/img/hits.png" alt="Hits page"></td>
-</tr><tr><td>flat map with undersea cables</td><td>home LAN</td><td>hits page</td></tr></table>
+</tr><tr><td>flat map</td><td>home LAN</td><td>hits page</td></tr></table>
 
 <sub>Screenshots use `--demo` traffic.</sub>
 
@@ -59,6 +61,7 @@ pewpew-map can also replay a pcap file. See [Running pewpew](https://github.com/
 Guides, to get something done:
 
 - [Running pewpew](https://github.com/worldwise001/pewpew-map/blob/main/docs/usage.md): install, start, pick a traffic source, place hosts on the map
+- [The demo](https://github.com/worldwise001/pewpew-map/blob/main/docs/demo.md): what `--demo` shows, and what it never touches
 - [GeoIP databases](https://github.com/worldwise001/pewpew-map/blob/main/docs/geoip.md): where to download one, which folder to put it in, how to check it worked
 - [MikroTik](https://github.com/worldwise001/pewpew-map/blob/main/docs/mikrotik.md): mirror port and REST topology setup (untested)
 - [Grafana](https://github.com/worldwise001/pewpew-map/blob/main/docs/grafana.md): Prometheus metrics and an embeddable view
@@ -71,7 +74,7 @@ Reference, to look something up:
 
 Background, to understand what you see:
 
-- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels and badges, likely app, colour modes, saved routes and route bundles, homelab inbound mode, the infrastructure and backbone overlays
+- [Features](https://github.com/worldwise001/pewpew-map/blob/main/docs/features.md): views, panels and badges, likely app, colour modes, the Trace tool, saved routes and route bundles, homelab inbound mode, the cables and seen-links layers
 - [How hosts are placed](https://github.com/worldwise001/pewpew-map/blob/main/docs/locations.md): why a dot is where it is, and the hints file
 - [Privacy and security](https://github.com/worldwise001/pewpew-map/blob/main/docs/privacy.md): what is stored and what leaves your machine
 
