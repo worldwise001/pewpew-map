@@ -25,9 +25,9 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 | `--source NAME` | where traffic comes from (table above). Default: `tshark`, or `pcap` with `-r` |
 | `--demo` | same as `--source demo` ([what the demo is](demo.md)) |
 | `--demo-seed N` | seed for the demo traffic (default 7). The same number gives the same packets in the same order; the clock still decides their timestamps |
-| `-i IFACE` | capture interface for `tshark` (default: the one that holds the default route) |
-| `-f FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
-| `-r FILE`, `--speed N` | replay a pcap or pcapng file, at N times its speed (default 1) |
+| `-i IFACE`, `--iface IFACE` | capture interface for `tshark` (default: the one that holds the default route) |
+| `-f FILTER`, `--filter FILTER` | extra BPF capture filter for `tshark`, for example `'not port 22'` |
+| `-r FILE`, `--pcap FILE`, `--speed N` | replay a pcap or pcapng file, at N times its speed (default 1) |
 | `--exclude-port N` | also drop UDP traffic on this port (repeatable). Collector feeds are dropped by default |
 | `--no-exclude` | keep collector feeds and the UI's own traffic |
 | `--watch IP[/LEN][=LABEL]` | your public IPs or DNAT targets, for the [homelab inbound view](features.md#homelab-inbound-mode) (repeatable) |
@@ -111,6 +111,7 @@ Setup: [MikroTik](mikrotik.md).
 | `--no-sanity` | don't run the [saved-trace check](privacy.md#saved-trace-check). It also never runs with `--demo` |
 | `--sanity-dry-run` | run that check but only count and log, change nothing |
 | `--sanity-keep DUR` | the check deletes saved traceroutes older than this (default `30d`) |
+| `--replace-saved` | place every saved traceroute again now, with the current rules. Without it this runs once in the background whenever the rules change (a new pewpath, hints file or placement logic). pewpew copies the database first, and `/api/info` shows the progress |
 
 ## Environment variables
 
@@ -118,6 +119,7 @@ Setup: [MikroTik](mikrotik.md).
 |---|---|
 | `PEWPEW_AUTH` | `user:pass` for the web UI, instead of `--auth` |
 | `PEWPEW_DB` | SQLite path, instead of `--db` |
+| `XDG_DATA_HOME` | when set, the default database is `$XDG_DATA_HOME/pewpew/pewpew.sqlite` |
 | `PEWPEW_MMDB`, `PEWPEW_GEOIP_DIR` | GeoIP files, or a directory that holds them, instead of `--mmdb` |
 | `PEWPEW_MIKROTIK`, `PEWPEW_MIKROTIK_PASSWORD` | RouterOS REST endpoints and the password of their user |
 | `IPINFO_TOKEN` | the IPinfo API token. With it set, the IPinfo API is on (the variable name can be changed with `--ipinfo-token-env`) |
