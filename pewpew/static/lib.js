@@ -1705,7 +1705,16 @@ function bucketMeans(samples, bucketMs = CHART_BUCKET_MS) {
 }
 // The y maximum of a chart: jumps up at once to a new peak, comes down slowly (a fraction of the gap per call), never below floor.
 const ratchetMax = (prev, peak, floor = 0, ease = 0.02) => Math.max(floor, peak >= prev ? peak : prev + (peak - prev) * ease);
-if (typeof module !== 'undefined') Object.assign(module.exports, { WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+// Top talkers with the direction split. peers: [[ip, total bytes both ways]], peersOut: {ip: bytes this machine sent to it}; received is
+// the rest. sort: 'total' (default), 'out' (sent) or 'in' (received); the biggest n. outPct is the sent share of the total, for the bar.
+function talkerRows(peers, peersOut, sort = 'total', n = 8) {
+  const key = sort === 'out' || sort === 'in' ? sort : 'total';
+  const rows = (peers || []).map(([ip, total]) => { const out = Math.min(total, Math.max(0, (peersOut || {})[ip] || 0)); return { ip, total, out, in: total - out, outPct: total ? (out / total) * 100 : 0 }; });
+  return rows.sort((a, b) => b[key] - a[key] || b.total - a.total || (a.ip < b.ip ? -1 : 1)).slice(0, n);
+}
+// The two numbers of a row as text, with the same byte formatter as the rest of the view.
+const talkerText = (row, fmtB) => ({ up: '\u2191 ' + fmtB(row.out), down: '\u2193 ' + fmtB(row.in) });
+if (typeof module !== 'undefined') Object.assign(module.exports, { talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
@@ -1760,7 +1769,7 @@ function traceRows(hops) {
   return (hops || []).slice().sort((a, b) => (a.ttl || 0) - (b.ttl || 0)).map((h) => {
     const g = h.geo || {}, place = [g.city, g.cc].filter(Boolean).join(', ');
     return { ttl: h.ttl, ip: h.ip || '', silent: !h.ip, name: h.name || '', asn: h.asn || '', net: h.as_name || h.owner || '', private: !!h.private,
-      place, src: place ? ((h.how || [])[0] || g.loc_src || 'GeoIP') : '', rtt: h.rtt == null ? null : h.rtt, ix: h.ix && h.ix.name ? h.ix.name : (typeof h.ix === 'string' ? h.ix : ''), hop: h };
+      place, src: place ? ((h.how || [])[0] || g.loc_src || 'GeoIP') : '', rtt: h.rtt == null ? null : h.rtt, pings: h.pings || [], ix: h.ix && h.ix.name ? h.ix.name : (typeof h.ix === 'string' ? h.ix : ''), hop: h };
   });
 }
 // What a trace came to: hops that answered, the round trip of the last that did, whether the target itself replied, the countries and
@@ -1795,4 +1804,21 @@ function traceFailure(status, body) {
   if (status === 403) return 'the server refused the request';
   return `the server answered ${status}`;
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+// Pings to one hop, as the server collects them ([ms or null per echo request, in order]): how many were sent and answered, the fastest, the
+// average and the share lost.
+function pingSummary(pings) {
+  const p = pings || [], got = p.filter((x) => x != null);
+  return { n: p.length, got: got.length, min: got.length ? Math.min(...got) : null, avg: got.length ? got.reduce((a, b) => a + b, 0) / got.length : null,
+    loss: p.length ? Math.round((100 * (p.length - got.length)) / p.length) : 0 };
+}
+// What a hop row says about its pings: each reply as it came ("-" for none), then, once all `total` are in, the fastest, the average and the loss;
+// "no reply" when every one was lost.
+function pingText(pings, total = 4) {
+  const p = pings || [];
+  if (!p.length) return '';
+  const s = pingSummary(p), f = (x) => x.toFixed(x < 10 ? 1 : 0);
+  if (p.length >= total && !s.got) return 'no reply';
+  const each = p.map((x) => (x == null ? '-' : f(x))).join(' \u00b7 ');
+  return p.length >= total ? `${each} ms\nmin ${f(s.min)} \u00b7 avg ${f(s.avg)} \u00b7 loss ${s.loss}%` : each + ' ms';
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

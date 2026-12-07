@@ -300,6 +300,7 @@ class Host:
         "mac_pend",
         "names",
         "peers",
+        "peers_out",
         "pkts",
         "port_enc",
         "ports",
@@ -319,6 +320,7 @@ class Host:
         self.apps = {}   # program name -> [packets, last]: memory only, never persisted (see procs.py)
         self.bytes_in = self.bytes_out = self.pkts = 0
         self.protos, self.ports, self.peers = collections.Counter(), collections.Counter(), collections.Counter()
+        self.peers_out = collections.Counter()   # peer -> bytes this host sent to it (peers holds both ways; received is the difference)
         self.port_enc = collections.Counter()   # (service port, enc class) -> packets
         self.enc, self.errs, self.dirs = collections.Counter(), collections.Counter(), collections.Counter()
         self.label = ""
@@ -358,7 +360,7 @@ class Host:
         d = self.meta()
         d.update(names=list(self.names), bytes_in=self.bytes_in, bytes_out=self.bytes_out, pkts=self.pkts,
                  first=self.first, last=self.last, protos=self.protos.most_common(10),
-                 ports=self.port_states(10), peers=self.peers.most_common(15),
+                 ports=self.port_states(10), peers=(top := self.peers.most_common(15)), peers_out={ip: self.peers_out[ip] for ip, _ in top},
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
                  errs=self.errs.most_common(8), dirs=dict(self.dirs), macs=macs.history(self))
         if self.apps:   # absent, not empty, while --apps is off or nothing matched
@@ -385,7 +387,7 @@ def node_detail(lk, ip):
     return {"ip": ip, "kind": "remote", "mac": "", "vendor": "", "label": "", "hostname": rd or "",
             "names": [rd] if rd else [], "geo": lk.geo.lookup(ip), "asn": asn, "node_only": True,
             "bytes_in": 0, "bytes_out": 0, "pkts": 0, "first": None, "last": None, "protos": [], "ports": [],
-            "peers": [], "recent": [], "rate": [], "enc": {}, "errs": [], "dirs": {}}
+            "peers": [], "peers_out": {}, "recent": [], "rate": [], "enc": {}, "errs": [], "dirs": {}}
 
 
 PLACEMENT_BATCH = 60   # hosts per /api/placement request
@@ -840,6 +842,7 @@ class State:
                 if out:
                     h.bytes_out += ln
                     h.peers[dst] += ln
+                    h.peers_out[dst] += ln
                 else:
                     h.bytes_in += ln
                     h.peers[src] += ln

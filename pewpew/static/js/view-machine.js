@@ -6,7 +6,7 @@
 // block updates its own numbers, and a list is rebuilt only when its content changed, so scroll position and focus stay.
 const MM_BLOCKS = [['numbers', 'Numbers'], ['charts', 'Charts'], ['health', 'Health'], ['talkers', 'Top talkers'], ['apps', 'Top applications'],
   ['protos', 'Protocol split'], ['enc', 'Encrypted vs plain'], ['capture', 'Capture source']];
-const mm = { show: store('mm', {}), detail: null, prev: null, rates: null, ring: [], snap: null, through: null, throughAt: 0, sigs: {}, ymax: {}, timer: null, busy: false };
+const mm = { show: store('mm', {}), detail: null, prev: null, rates: null, ring: [], snap: null, through: null, throughAt: 0, sigs: {}, ymax: {}, sort: store('mmSort', 'total'), timer: null, busy: false };
 const mmOn = (id) => mm.show[id] !== false;
 const mmEl = (id) => document.getElementById('mm-' + id);
 const mmNode = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
@@ -28,12 +28,17 @@ function buildMachine() {
   const big = (id, label) => { const d = mmNode('div', 'mmbig'); d.append(mmNode('b', null, '-'), mmNode('span', null, label)); d.firstChild.id = 'mm-' + id; return d; };
   const nums = mmNode('div', 'mmnums'); nums.append(big('pps', 'pkt/s'), big('bps', 'bit/s'), big('in', 'in'), big('out', 'out'), big('hosts', 'hosts'), big('flows', 'flows (5 min)'), big('talking', 'hosts talking'));
   const chart = (id, label) => { const d = mmNode('div', 'mmchart'); d.append(mmNode('div', 'mmcap', label)); const c = mmNode('canvas'); c.id = 'mm-' + id; d.append(c); return d; };
+  const sortBar = () => {
+    const d = mmNode('div', 'mmsort'); d.append(mmNode('span', null, 'sort by'));
+    for (const [k, t] of [['total', 'total'], ['out', 'sent'], ['in', 'received']]) { const b = mmNode('button', null, t); b.dataset.sort = k; b.classList.toggle('on', mm.sort === k); d.append(b); }
+    return d;
+  };
   const list = (id) => { const d = mmNode('div', 'mmlist'); d.id = 'mm-' + id; return d; };
   root.replaceChildren(
     card('numbers', 'Now', nums),
     card('charts', 'Last 15 minutes', chart('spark-bps', 'throughput, 10 s buckets (starts when this page opened)'), chart('spark-pps', 'packets per second, 10 s buckets (before this page opened: per minute)')),
     card('health', 'Health', list('health')),
-    card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts by bytes with this machine; click one for its panel'), list('talkers')),
+    card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts, bytes sent \u2191 and received \u2193 since the server started; click one for its panel'), sortBar(), list('talkers')),
     card('apps', 'Top applications', mmNode('div', 'mmcap', 'the programs on this machine behind the busiest peers (--apps)'), list('apps')),
     card('protos', 'Protocols', list('protos')),
     card('enc', 'Encrypted vs plain', list('enc')),
@@ -68,6 +73,29 @@ function mmRows(el, rows) {   // rows: [{ip, name, sub, val}]; click opens the h
 }
 // A chart on a fixed time axis (lib.js timeX): the right edge is now, the left edge WINDOW_MS ago, a point sits at its timestamp.
 // samples: [t ms, value]. The y maximum is ratcheted (up at once, down slowly) so the line does not rescale on every tick.
+// Talkers, updated in place (the rows are clicked): a name, a sent/received bar, the two numbers. Rows are rebuilt only when the order of hosts changes.
+function mmTalkers(el, rows) {
+  const sig = rows.map((r) => r.ip).join();
+  if (mm.sigs[el.id] !== sig) {
+    mm.sigs[el.id] = sig;
+    el.replaceChildren(...rows.map((r) => {
+      const row = mmNode('div', 'mmrow go mmtalk'), main = mmNode('div', 'mmmain', ''), sub = mmNode('div', 'mmsub'), bar = mmNode('div', 'mmtrack mmsplit'), up = mmNode('i', 'c-out'), nums = mmNode('div', 'mmval');
+      row.dataset.node = r.ip; bar.append(up); main.append(mmNode('span', 'mmname'), sub); row.append(main, bar, nums);
+      return row;
+    }));
+    if (!rows.length) el.append(mmNode('div', 'mmcap', 'nothing yet'));
+  }
+  rows.forEach((r, i) => {
+    const row = el.children[i]; if (!row || !row.dataset.node) return;
+    const h = S.hosts.get(r.ip), asn = h && h.asn, name = label(h || { ip: r.ip, names: [], hostname: '' }), t = talkerText(r, fmtB);
+    const sub = [name !== r.ip ? r.ip : '', asn && asn.asn ? 'AS' + asn.asn + ' ' + (asn.name || '').replace(/^\S+ - /, '') : ''].filter(Boolean).join(' \u00b7 ');
+    const set = (n, v) => { if (n.textContent !== v) n.textContent = v; };
+    set(row.querySelector('.mmname'), name); set(row.querySelector('.mmsub'), sub);
+    row.querySelector('.mmsplit i').style.width = r.outPct.toFixed(1) + '%';
+    set(row.querySelector('.mmval'), t.up + '  ' + t.down);
+    row.title = `${name}: sent ${fmtB(r.out)}, received ${fmtB(r.in)}`;
+  });
+}
 function mmDraw(canvas, key, samples, color, fmt, floorMax) {
   if (!canvas) return;
   const w = canvas.clientWidth, h = canvas.clientHeight;
@@ -115,12 +143,7 @@ function renderMachine() {
     if (mm.sigs.health !== html) { mm.sigs.health = html; mmEl('health').innerHTML = html; }
     drawHealthSpark();
   }
-  if (d && mmOn('talkers')) {
-    mmRows(mmEl('talkers'), topN(d.peers || [], 8).map(([ip, bytes]) => {
-      const h = S.hosts.get(ip), asn = h && h.asn;
-      return { ip, name: label(h || { ip, names: [], hostname: '' }), sub: [label(h || { ip }) !== ip ? ip : '', asn && asn.asn ? 'AS' + asn.asn + ' ' + (asn.name || '').replace(/^\S+ - /, '') : ''].filter(Boolean).join(' · '), val: fmtB(bytes) };
-    }));
-  }
+  if (d && mmOn('talkers')) mmTalkers(mmEl('talkers'), talkerRows(d.peers, d.peers_out, mm.sort, 8));
   const appsBlock = document.getElementById('mmb-apps');
   if (appsBlock) appsBlock.hidden = !mmOn('apps') || !(S.info && S.info.apps);   // no --apps: no applications
   if (mm.through && mmOn('apps') && S.info && S.info.apps) mmRows(mmEl('apps'), appTotals(mm.through, Object.keys(mm.through)).map(([name, n]) => ({ name, val: n.toLocaleString() + ' pkts' })));
@@ -163,6 +186,8 @@ async function refreshMachine() {
 }
 // A click on a host or hop opens its panel as everywhere else; a <details> remembers whether it was open, like in the panel.
 $('#machine').addEventListener('click', (e) => {
+  const sb = e.target.closest('[data-sort]');
+  if (sb) { mm.sort = sb.dataset.sort; save('mmSort', mm.sort); $('#machine').querySelectorAll('[data-sort]').forEach((b) => b.classList.toggle('on', b.dataset.sort === mm.sort)); mm.sigs.talkers = ''; renderMachine(); return; }
   const n = e.target.closest('[data-node]');
   if (n) selectIp(n.dataset.node);
 });

@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -144,4 +144,22 @@ test('mergeSeries: older per-minute points fill what the finer points do not cov
   const older = [[0, 1], [60000, 2], [120000, 3]], newer = [[125000, 9], [135000, 8]];
   assert.deepEqual(mergeSeries(older, newer), [[0, 1], [60000, 2], [125000, 9], [135000, 8]]);
   assert.deepEqual(mergeSeries(older, []), older);
+});
+
+test('talkerRows: sent and received per peer, sortable', () => {
+  const peers = [['a', 1000], ['b', 600], ['c', 50]], out = { a: 100, b: 500, c: 70 };   // c: sent more than the total (clamped)
+  const rows = talkerRows(peers, out);
+  assert.deepEqual(rows.map((r) => [r.ip, r.out, r.in]), [['a', 100, 900], ['b', 500, 100], ['c', 50, 0]]);
+  assert.equal(rows[0].outPct, 10);
+  assert.deepEqual(talkerRows(peers, out, 'out').map((r) => r.ip), ['b', 'a', 'c']);
+  assert.deepEqual(talkerRows(peers, out, 'in').map((r) => r.ip), ['a', 'b', 'c']);
+  assert.deepEqual(talkerRows(peers, out, 'nonsense').map((r) => r.ip), ['a', 'b', 'c']);   // an unknown sort is by total
+  assert.equal(talkerRows(peers, out, 'total', 2).length, 2);
+  assert.deepEqual(talkerRows(peers, undefined).map((r) => r.out), [0, 0, 0]);               // an older server: nothing known as sent
+  assert.deepEqual(talkerRows(undefined, {}), []);
+});
+
+test('talkerText: arrows and the view\'s byte formatter', () => {
+  const fmt = (b) => b + ' B';
+  assert.deepEqual(talkerText({ out: 12, in: 340 }, fmt), { up: '↑ 12 B', down: '↓ 340 B' });
 });

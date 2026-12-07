@@ -101,6 +101,7 @@ class OpenServerTest(HTTPTest):
         node = json.loads(body)
         self.assertEqual((code, node["ip"], node["node_only"], node["pkts"], node["peers"]), (200, "9.9.9.9", True, 0, []))
         self.assertIn("probable", node)
+        self.assertEqual(node["peers_out"], {})
         self.assertEqual(self.get("/api/host?ip=192.168.1.99")[0], 404)   # private addresses are not looked up
         self.assertEqual(self.get("/api/host?ip=nope")[0], 404)
         self.assertEqual(self.get("/api/flow?a=192.168.1.10&b=93.184.216.34")[0], 200)

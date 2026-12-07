@@ -261,3 +261,7 @@ body.vmachine #legend, body.vmachine #hint { display: none; }
 @media (max-width: 880px) { #machine { top: 96px; } }
 #spage-about .akofi { display: inline-block; background: #72a4f2; color: #fff; font-weight: 700; text-decoration: none; padding: 7px 16px; border-radius: 8px; margin-bottom: 10px; }
 #spage-about .akofi:hover { filter: brightness(1.08); }
+.mmsort { display: flex; gap: 6px; align-items: center; color: var(--dim); font-size: 11px; margin-bottom: 4px; }
+.mmsort button { padding: 1px 8px; font-size: 11px; } .mmsort button.on { background: #12305a; color: var(--fg); }
+.mmtalk { display: grid; grid-template-columns: minmax(0, 1fr) 80px auto; align-items: center; gap: 10px; }
+.mmsplit { background: #3b2a55; } .mmsplit i.c-out { background: #38bdf8; }
