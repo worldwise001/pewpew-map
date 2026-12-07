@@ -1,6 +1,5 @@
 'use strict';
 // render-routes.js: saved traceroute lines on the map
-// Arrowheads show who started the connection: pointing away from home for outbound hosts, toward it for inbound ones.
 // Every saved traceroute stays on the map as a thin faint line, whether or not its host has traffic now or is selected:
 // a path you found out about does not disappear because its host went quiet. Shared stretches are drawn once.
 function routePts(ip, v) {   // home, the saved path, then the host's own dot when the path stops short of it
@@ -78,20 +77,19 @@ function drawSavedRoutes(k) {
     ctx.lineCap = 'round'; drawPinkRoutes([[focus.ips, 0.9, 2.5]], k, performance.now()); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
     return;
   }
-  const fogUse = new Map(), selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [], fogSegs = [], now = performance.now();
+  const fogUse = new Map(), selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), fogSegs = [], now = performance.now();
   const segSel = S.sel?.type === 'segment' ? S.sel : null;   // a chosen segment: the rest of the routes dim, it is drawn pink below
   ctx.lineCap = 'round'; ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#5eead4'; ctx.globalAlpha = segSel || focus.on ? 0.06 : 0.17;
   for (const [ip, v] of S.routes) {
     if (ip === selIp) continue;   // the selected host has its own, brighter trace
     if (S.hosts.has(ip) && !routeHostOk(S.hosts.get(ip))) continue;   // never a line to a host with no place
-    const pts = routePts(ip, v), h = S.hosts.get(ip), inward = !!h && h.inb > (h.outb || 0);   // who started the connection
+    const pts = routePts(ip, v), h = S.hosts.get(ip);
     const fog = fogOf(ip, v, pts), rate = h ? rateOf(h) : null;
     for (let i = 1; i < pts.length; i++) {
-      const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]), akey = key + (inward ? 'i' : 'o');
+      const key = llKey(pts[i - 1]) + '>' + llKey(pts[i]);
       if (fog.has(i) && rate) { const u = fogUse.get(key) || { pps: 0, bps: 0 }; u.pps += rate.pps; u.bps += rate.bps; fogUse.set(key, u); }   // the traffic of every route over this gap
       if (fog.has(i)) { if (!seen.has(key)) { seen.add(key); fogSegs.push([pts[i - 1], pts[i], fog.get(i)]); } continue; }   // fog, not a line (drawn below)
       if (!seen.has(key)) { seen.add(key); strokeArc(pts[i - 1], pts[i], 6); }
-      if (!seen.has(akey)) { seen.add(akey); arrows.push([pts[i - 1], pts[i], inward]); }
     }
   }
   const fogKeys = new Set();
@@ -113,21 +111,5 @@ function drawSavedRoutes(k) {
     ctx.strokeStyle = '#5eead4';
   }
   drawPinkRoutes([[focus.ips, 0.9, 2.5], [S.litRoutes, 0.45, 2.5], [S.hotRoutes, 0.95, 4]], k, now);   // the open pane's, a chosen branch, the one under the pointer
-  if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map
-    ctx.fillStyle = '#5eead4'; ctx.globalAlpha = focus.on || segSel ? 0.12 : 0.5; ctx.beginPath();
-    const L = 4 / k;
-    for (const [a, b, inward] of arrows) {
-      const t = inward ? 0.44 : 0.56, m = arcPoint(a, b, t), n = arcPoint(a, b, t + (inward ? -0.04 : 0.04));   // inbound heads home, outbound away
-      if (!m[2] || !n[2]) continue;
-      const dx = n[0] - m[0], dy = n[1] - m[1], d = Math.hypot(dx, dy);
-      if (d < 1e-9) continue;
-      const ux = dx / d, uy = dy / d;
-      ctx.moveTo(m[0] + ux * L, m[1] + uy * L);
-      ctx.lineTo(m[0] - ux * L * 0.6 - uy * L * 0.6, m[1] - uy * L * 0.6 + ux * L * 0.6);
-      ctx.lineTo(m[0] - ux * L * 0.6 + uy * L * 0.6, m[1] - uy * L * 0.6 - ux * L * 0.6);
-      ctx.closePath();
-    }
-    ctx.fill();
-  }
   ctx.globalAlpha = 1; ctx.lineCap = 'butt';
 }
