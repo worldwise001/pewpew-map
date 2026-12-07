@@ -1,6 +1,6 @@
 [project]
 name = "pewpew-map"
-version = "0.1.0"
+version = "0.1.1"
 description = "Live map of your network traffic: remote hosts, traceroute paths and the LAN, from tshark capture or a pcap (experimental)"
 readme = "README.md"
 license = "MIT"

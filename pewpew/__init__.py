@@ -2,7 +2,7 @@
 import os
 import sys
 
-__version__ = "0.1.0"
+__version__ = "0.1.1"
 
 # PEWPATH_DEV=../pewpath runs a pewpath checkout in place of the installed release. `uv run --with-editable ../pewpath` does
 # not: the project's own environment holds a real pewpath directory, which Python finds before an editable install's hook.
