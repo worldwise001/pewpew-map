@@ -5,6 +5,7 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, hideHops, SHOW_ISP_HOPS, layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson } = require('../../pewpew/static/lib.js');
+const { ispEdgeTarget, ispLinkKey, segKey } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt, seenOrder, sortBySeen } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -1762,6 +1763,22 @@ test('segment ends: the hop group at a place, and a list of addresses for the re
   assert.equal(runRtt(run, 'a'), 4);
   assert.deepEqual(segmentDeltas([run], ['a', 'b'], ['c']), [{ started: 1, ms: 6 }]);
   assert.deepEqual(segmentDeltas([run], 'home', ['a']), [{ started: 1, ms: 4 }]);
+});
+
+test('ispEdgeTarget: a Home graph edge maps to the route pane (clouds) or to the segment key of the stretch it draws', () => {
+  const home = [45.5, -73.6], p = [[45.5, -73.6 + 0.0001], [43.7, -79.4], [41.9, -87.6], [37.4, -122.1]];   // the first hop sits at home: not a segment
+  const hop = (ip) => [{ ip }];
+  const mk = (at, last) => ({ at, path: p, hops: [hop('192.0.2.1'), hop('192.0.2.2'), hop('192.0.2.3'), hop(last)] });
+  const routes = new Map([['203.0.113.1', mk(100, '198.51.100.1')], ['203.0.113.2', mk(200, '198.51.100.2')]]);
+  const dests = new Set(routes.keys());
+  const end = (kind, ips = []) => ({ kind, ips });
+  assert.deepEqual(ispEdgeTarget({ a: end('router', ['192.0.2.3']), b: end('exit'), dests }, routes, home), { type: 'route', ip: '203.0.113.2' });   // newest destination
+  assert.deepEqual(ispEdgeTarget({ a: end('router', ['192.0.2.2']), b: end('router', ['192.0.2.3']), dests }, routes, home), { type: 'segment', key: segKey(p[1], p[2]), ip: '203.0.113.2' });
+  assert.equal(ispEdgeTarget({ a: end('wan'), b: end('router', ['192.0.2.2']), dests }, routes, home).key, segKey(home, p[1]));   // the hop at home is skipped: the line starts at home
+  assert.equal(ispEdgeTarget({ a: end('router', ['192.0.2.3']), b: end('router', ['192.0.2.2']), dests }, routes, home), null);   // against the route's direction
+  assert.equal(ispEdgeTarget({ a: end('gateway'), b: end('wan'), dests }, routes, home), null);
+  assert.equal(ispEdgeTarget({ a: end('router', ['192.0.2.2']), b: end('router', ['203.0.113.250']), dests }, routes, home), null);
+  assert.equal(ispLinkKey({ a: { key: 'wan' }, b: { id: 'r:L1' } }), 'wan>r:L1');
 });
 
 test('fog path width: idle is thin, use fattens it (monotone, clamped), eased frame to frame, bad input is idle', () => {
