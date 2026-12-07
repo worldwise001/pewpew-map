@@ -93,8 +93,16 @@ $('#panel-body').addEventListener('click', (e) => {
     }
     refreshPanel(); return;
   }
-  const asnEl = e.target.closest('[data-asn], .asnrow');   // a network: its own pane (panel-asn.js)
-  if (asnEl) { openAsn(asnEl.dataset.asn || asnEl.dataset.ip); return; }
+  const asnEl = e.target.closest('[data-asn], .asnrow');
+  if (asnEl) {
+    const asn = +(asnEl.dataset.asn || asnEl.dataset.ip);
+    S.asnOpen = S.asnOpen === asn && asnEl.dataset.asn ? null : asn;
+    if (S.asnOpen && !S.asn.has(asn)) {
+      S.asn.set(asn, { loading: true });
+      api(`/api/asn?asn=${asn}`).then((a) => { S.asn.set(asn, a); refreshPanel(); });
+    }
+    refreshPanel(); return;
+  }
   const trEl = e.target.closest('tr[data-trunk]');
   if (trEl && !e.target.closest('.asn-link')) { flyTo(trEl.dataset.mid.split(',').map(Number)); showBackbone(trEl.dataset.trunk); return; }
   const cabEl = e.target.closest('tr[data-cable]');

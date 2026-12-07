@@ -188,6 +188,7 @@ class Lookups:
         self.tool4 = shutil.which("traceroute") or "/usr/sbin/traceroute"
         self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
         self.tcp_ok = {4: None, 6: None}   # whether this system's traceroute can send TCP probes; found out on the first try, never forced
+        self._runs = {}   # ip -> (when, stored runs): see trace_runs
         self._tcp_tried = {}   # prefix -> when the TCP fallback last ran for it (automatic traces)
 
     def capabilities(self):
@@ -706,6 +707,24 @@ class Lookups:
                 return True
         t = self.store.last_trace(ip)
         return bool(t and time.time() - t["started"] < max_age)
+
+    RUNS_TTL = 10   # seconds a route's stored runs are served from memory
+    RUNS_KEPT = 200   # routes whose runs are held
+
+    def trace_runs(self, ip):
+        """The stored runs of `ip` (store.trace_runs), served from a small cache so a pane reopened or a segment's routes asked together do
+        not read the database each time."""
+        now = time.time()
+        with self.lock:
+            hit = self._runs.get(ip)
+            if hit and now - hit[0] < self.RUNS_TTL:
+                return hit[1]
+        runs = self.store.trace_runs(ip)
+        with self.lock:
+            if len(self._runs) >= self.RUNS_KEPT:
+                self._runs.pop(next(iter(self._runs)))
+            self._runs[ip] = (now, runs)
+        return runs
 
     def last_trace_empty(self, ip):
         """True when the newest saved trace of `ip` has no answering hop: nothing along the way replied."""

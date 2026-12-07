@@ -1816,58 +1816,7 @@ function talkerRows(peers, peersOut, sort = 'total', n = 8) {
 }
 // The two numbers of a row as text, with the same byte formatter as the rest of the view.
 const talkerText = (row, fmtB) => ({ up: '\u2191 ' + fmtB(row.out), down: '\u2193 ' + fmtB(row.in) });
-// ---- the ASN pane (js/panel-asn.js)
-// What an ASN link or search result points at: a number ("8075", "AS8075") or, for an unannounced address block, its owner name
-// ("owner:EXAMPLE-ICN21"). Returns {kind, asn | name, key} or null for anything else.
-function asnTarget(raw) {
-  const s = String(raw == null ? '' : raw).trim();
-  if (!s) return null;
-  if (/^owner:/i.test(s)) { const name = s.slice(6).trim(); return name ? { kind: 'owner', name, key: 'owner:' + name.toLowerCase() } : null; }
-  const m = /^(?:as)?\s*(\d{1,10})$/i.exec(s), n = m ? +m[1] : 0;
-  return n > 0 && n < 2 ** 32 ? { kind: 'asn', asn: n, key: 'asn:' + n } : null;
-}
-// The link for a network wherever one is shown: AS number (green dotted) and name; an address block with no ASN gets its owner name
-// as the link (it opens the same pane, keyed by that name); nothing to link to is just text.
-function asnLinkHtml(asn, name, esc, hue) {
-  if (asn) return `<span class="asn-link" data-asn="${esc(asn)}" style="color:${hue(asn)}">AS${esc(asn)}</span> ${esc(name || '')}`;
-  if (name) return `<span class="asn-link" data-asn="${esc('owner:' + name)}" title="an unannounced address block: it has an owner name but no ASN">${esc(name)}</span>`;
-  return '';
-}
-// Everything the page already knows about one network, from the hosts and the saved routes (plain Maps, so it is testable):
-// its hosts by traffic, the routers of it seen on paths (with the places they were put and the reply times), the routes that cross it
-// (newest first), the cities and countries it shows up in, and the packets of its hosts (sent and received, since the page opened). hosts: ip -> host; routes: dest -> {hops, at}.
-function asnGather(t, hosts, routes) {
-  const mine = (asn, name) => (t.kind === 'asn' ? asn != null && +asn === t.asn : asn == null && !!name && String(name).toLowerCase() === t.name.toLowerCase());
-  const names = new Map(), bump = (n) => { if (n) names.set(n, (names.get(n) || 0) + 1); };
-  const hs = [];
-  if (t.kind === 'asn') for (const h of hosts.values()) if (h.asn && +h.asn.asn === t.asn) { hs.push(h); bump(h.asn.name); }
-  hs.sort((a, b) => (b.inb || 0) + (b.outb || 0) - ((a.inb || 0) + (a.outb || 0)) || (a.ip < b.ip ? -1 : 1));
-  const hops = new Map(), rows = [], cities = new Map(), ccs = new Set();
-  for (const [dest, v] of routes) {
-    let n = 0;
-    for (const g of v.hops || []) for (const x of g || []) {
-      if (!x || !x.ip || x.private || !mine(x.asn, x.as_name)) continue;
-      n++; bump(x.as_name);
-      const e = hops.get(x.ip) || { ip: x.ip, name: x.name || '', city: x.city || '', cc: x.cc || '', how: (x.how || [])[0] || '', src: x.geo_src || '', rtts: [], dests: new Set() };
-      if (x.rtt != null) e.rtts.push(x.rtt);
-      e.dests.add(dest); hops.set(x.ip, e);
-    }
-    if (n) rows.push({ dest, at: v.at || 0, n });
-  }
-  for (const e of hops.values()) {
-    if (e.cc) ccs.add(e.cc);
-    if (e.city) { const k = e.city + '|' + e.cc, c = cities.get(k) || { city: e.city, cc: e.cc, n: 0 }; c.n++; cities.set(k, c); }
-  }
-  const rtt = (e) => (e.rtts.length ? { min: Math.min(...e.rtts), max: Math.max(...e.rtts) } : null);
-  return {
-    name: [...names].sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1)).map((x) => x[0])[0] || (t.kind === 'owner' ? t.name : ''),
-    hosts: hs, routes: rows.sort((a, b) => b.at - a.at || b.n - a.n || (a.dest < b.dest ? -1 : 1)),
-    hops: [...hops.values()].map((e) => ({ ...e, rtt: rtt(e), routes: e.dests.size })).sort((a, b) => b.routes - a.routes || (a.ip < b.ip ? -1 : 1)),
-    cities: [...cities.values()].sort((a, b) => b.n - a.n || (a.city < b.city ? -1 : 1)), countries: [...ccs].sort(),
-    sent: hs.reduce((a, h) => a + (h.outb || 0), 0), received: hs.reduce((a, h) => a + (h.inb || 0), 0),
-  };
-}
-if (typeof module !== 'undefined') Object.assign(module.exports, { asnTarget, asnLinkHtml, asnGather, OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+if (typeof module !== 'undefined') Object.assign(module.exports, { OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:

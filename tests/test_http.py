@@ -242,3 +242,23 @@ class PewpathInfoTest(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class RunsEndpointTest(HTTPTest):
+    def test_stored_runs_newest_first_capped_with_a_few_fields_per_hop(self):
+        for i in range(12):
+            self.state.store.save_trace({"ip": "93.184.216.34", "started": 1000 + i, "finished": 1001 + i, "status": "done",
+                                         "hops": [{"ttl": 1, "ip": "9.9.9.1", "rtt": 1.0 + i, "method": "udp", "name": "x", "geo": {"lat": 1}},
+                                                  {"ttl": 2, "ip": "", "rtt": None}]})
+        code, _, body = self.get("/api/runs?ip=93.184.216.34")
+        d = json.loads(body)
+        self.assertEqual(code, 200)
+        self.assertEqual(len(d["runs"]), 10)
+        self.assertEqual([r["started"] for r in d["runs"][:2]], [1011, 1010])
+        self.assertEqual(d["runs"][0]["hops"][0], {"ttl": 1, "ip": "9.9.9.1", "rtt": 12.0, "method": "udp"})   # no name, no geo
+        self.assertEqual(d["runs"][0]["hops"][1], {"ttl": 2})   # a silent hop keeps only its ttl
+
+    def test_bad_and_unknown_addresses(self):
+        self.assertEqual(self.get("/api/runs?ip=nope")[0], 400)
+        code, _, body = self.get("/api/runs?ip=203.0.113.99")
+        self.assertEqual((code, json.loads(body)["runs"]), (200, []))

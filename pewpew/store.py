@@ -198,6 +198,24 @@ class Store:
                 (ip, limit)).fetchall()
         return [{"id": r[0], "started": r[1], "status": r[2], "hop_count": len(json.loads(r[3]))} for r in rows]
 
+    def trace_runs(self, ip, limit=10):
+        """The stored runs of one address, newest first, each with the few fields a comparison needs per hop (ttl, ip, rtt, method,
+        asn): [{id, started, status, hops}]. At most `limit` runs; never the geo or name records."""
+        with self.lock:
+            rows = self.db.execute(
+                "SELECT id, started, status, hops FROM traces WHERE ip = ? ORDER BY started DESC LIMIT ?",
+                (ip, max(1, min(int(limit), 10)))).fetchall()
+        out = []
+        for rid, started, status, hops in rows:
+            try:
+                hs = json.loads(hops)
+            except ValueError:
+                hs = []
+            out.append({"id": rid, "started": started, "status": status,
+                        "hops": [{k: h[k] for k in ("ttl", "ip", "rtt", "method", "asn", "as_name") if h.get(k) not in (None, "")}
+                                 for h in hs if isinstance(h, dict)]})
+        return out
+
     # ---- lookup cache
     def get(self, kind, key, max_age):
         with self.lock:

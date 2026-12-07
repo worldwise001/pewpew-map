@@ -1638,6 +1638,11 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/topology":
             topo = self.topology.get() if self.topology else {"switches": [], "links": [], "attach": {}, "disabled": True}
             return self._json({k: v for k, v in topo.items() if k != "names"})
+        if u.path == "/api/runs":   # the stored runs of one route (newest first, at most 10, a few fields per hop), read-only
+            ip = q.get("ip", "")
+            if valid_ip(ip) is None:
+                return self._json({"error": "bad ip"}, 400)
+            return self._json({"ip": ip, "runs": lk.trace_runs(ip)})
         if u.path == "/api/routes":
             return self._json(probable.annotate_routes(lk.routes(origin=lk.origin_from(q)), self.refresher, st.hints))
         if u.path == "/api/suggestions":   # unidentified networks and names to send back by hand: read-only, see suggest.py
