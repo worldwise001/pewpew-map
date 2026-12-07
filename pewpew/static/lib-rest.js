@@ -2,18 +2,6 @@
    (tests/js/, `node --test`). No DOM, no d3: anything environment-specific is passed in. */
 'use strict';
 
-// Marker size divisor for zoom k: markers grow gently (√k) up to 40×, then stay the same size on screen.
-// Marker size on screen for a dot meant to be `full` px across when zoomed in: a point (about a third of that) when
-// zoomed out, growing to full size by k = 10. The caller divides by k to get world units.
-function dotPx(k, full) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, k)) / Math.log2(10))); return Math.max(0.9, full * (0.3 + 0.7 * t)); }
-// Click radius in screen px: generous when zoomed out, where dots are points and crowd together (a click then lists
-// everything under it), settling to 9 px by k = 10. The markers keep the positions they were reported at.
-function hitPx(k) { const t = Math.max(0, Math.min(1, Math.log2(Math.max(1, k)) / Math.log2(10))); return 20 - 11 * t; }
-// Extra marker radius in px for `packets` seen in the sliding window (decayed, see WIN_TAU in js/render-core.js): 20 packets ~ +0.7,
-// 200 ~ +2.3, 20 000 ~ +6.6, never more than 7.
-const winSize = (packets) => Math.min(7, Math.log10(1 + (packets || 0) / 20) * 2.2);
-function zs(k) { return k <= 40 ? Math.sqrt(k) : Math.sqrt(40) * k / 40; }
-
 // Label and sub-line for a home-view device. `hs` are its hosts, `label` is the host-label function.
 // A router stays "Router" (its vendor goes in the sub line); a vendor-only guess reads "<vendor> device".
 // What to say about who made a device when the OUI lookup gave no vendor: just its OUI (first three octets, "a4:83:e7"), with a
@@ -205,12 +193,6 @@ function nearbyOf(list, lon, lat, km, maxKm = 50, n = 8) {
   list.forEach((x, i) => { const d = km([lon, lat], [x.lon, x.lat]); if (d <= maxKm) out.push({ i, km: d }); });
   return out.sort((a, b) => a.km - b.km).slice(0, n);
 }
-// How old fetched data is: {text, stale}. `ts` and `now` in seconds; stale beyond `limitDays` (null ts: not loaded yet).
-function dataAge(ts, now, limitDays) {
-  if (!ts) return { text: 'not fetched yet', stale: true };
-  const d = Math.max(0, Math.floor((now - ts) / 86400));
-  return { text: d === 0 ? 'fetched today' : `fetched ${d} day${d === 1 ? '' : 's'} ago`, stale: d > limitDays };
-}
 // The note under a landing's cable list: says plainly that the link is a guess unless every listed cable is exact.
 function landingNote(rows, matchKm = 5) {
   const guess = rows.some((c) => !c.exact);
@@ -339,14 +321,6 @@ function loadingBanner({ backlog, workers, recentPackets, sinceLoad }) {
   if (!(backlog > LOADING_BACKLOG_X * Math.max(1, workers || 0)) || recentPackets > 0 || !(sinceLoad < LOADING_MAX_S)) return null;
   return `Loading route data… ${backlog.toLocaleString('en-US')} traces queued; packets will appear as routes resolve`;
 }
-// How long ago, short: seconds → "5s ago", "12m ago", "3h ago", "2d ago". Null or a future time gives "just now".
-function agoShort(sec) {
-  if (sec == null || !Number.isFinite(sec) || sec < 2) return 'just now';
-  if (sec < 90) return `${Math.round(sec)}s ago`;
-  if (sec < 5400) return `${Math.round(sec / 60)}m ago`;
-  if (sec < 172800) return `${Math.round(sec / 3600)}h ago`;
-  return `${Math.round(sec / 86400)}d ago`;
-}
 // Which geo source produced a location, from the server's fields (geo_src_name, geo_src_kind 'live' | 'cached-live' | 'file',
 // geo_src_age in seconds, geo_votes [{source, kind, age, lat, lon, city, radius, chosen}]), found on a host, a hop or its geo.
 // null when the server did not say.
@@ -354,15 +328,6 @@ function geoSrcOf(x) {
   const g = (x && x.geo) || {}, pick = (k) => (x && x[k] != null ? x[k] : g[k]);
   const name = pick('geo_src_name');
   return name ? { name: String(name), kind: pick('geo_src_kind') || '', age: pick('geo_src_age'), votes: pick('geo_votes') || [] } : null;
-}
-// How old a database file is, in words: "built 12 days ago", "built 14 months ago", "built 2 years ago".
-function builtAgo(sec) {
-  if (sec == null || !Number.isFinite(sec)) return '';
-  const d = sec / 86400;
-  if (d < 2) return 'built today';
-  if (d < 60) return `built ${Math.round(d)} days ago`;
-  if (d < 730) return `built ${Math.round(d / 30.4)} months ago`;
-  return `built ${Math.round(d / 365)} years ago`;
 }
 // The source line: {text: "IPinfo API \u00b7 live \u00b7 2d ago" | "GeoLite2-City \u00b7 built 14 months ago", tone: 'stale' | 'ok'}; a database file
 // older than a year is stale. An unknown kind is just the name.
@@ -590,7 +555,6 @@ function trunkStyle(n, max) {
   return { w: 2.6 + 2 * t, alpha: 0.86 + 0.14 * t };
 }
 // Peers of an edge as rows grouped by network: [{asn, as_name, n, routers}] busiest first, from a sideA/sideB map.
-const ttlText = (r) => !r ? '' : r[0] === r[1] ? String(r[0]) : `${r[0]}\u2013${r[1]}`;
 function peerNetworks(side) {
   const by = new Map();
   for (const { hop, n } of side.values()) {
@@ -1121,26 +1085,6 @@ function groupRouters(ips, routes) {
   }
   return [...rows.values()].map((r) => ({ ...r, dests: [...r.dests].sort() })).sort((x, y) => (x.ttl ?? 99) - (y.ttl ?? 99) || (x.ip < y.ip ? -1 : 1));
 }
-// Current data and packet rates. Each host keeps a decaying packet and byte count (rwP, rwB: the sum of what it saw, fading with
-// time constant RATE_TAU seconds), which in steady traffic equals rate x tau; dividing by tau gives a rate smoothed over a few
-// seconds with no flicker.
-const RATE_TAU = 5;
-const rateOf = (h, tau = RATE_TAU) => ({ pps: ((h && h.rwP) || 0) / tau, bps: (((h && h.rwB) || 0) * 8) / tau });
-function sumRates(ips, hosts, tau = RATE_TAU) {
-  let pps = 0, bps = 0;
-  for (const ip of ips) { const r = rateOf(hosts.get(ip), tau); pps += r.pps; bps += r.bps; }
-  return { pps, bps };
-}
-// "1.2 Mb/s · 34 pkt/s": bits per second with sensible units, packets per second (one decimal below 10); '' when idle (under
-// 0.05 pkt/s and 1 b/s), so a quiet node shows nothing rather than noise.
-function rateText(pps, bps) {
-  if (!(pps >= 0.05 || bps >= 1)) return '';
-  const u = ['b', 'Kb', 'Mb', 'Gb', 'Tb']; let i = 0, v = bps;
-  while (v >= 999.95 && i < u.length - 1) { v /= 1000; i++; }
-  const bits = (i ? (v < 10 ? v.toFixed(1) : String(Math.round(v))) : String(Math.round(v))) + ' ' + u[i] + '/s';
-  const pk = pps < 10 ? pps.toFixed(1) : Math.round(pps).toLocaleString('en-US');
-  return `${bits} · ${pk} pkt/s`;
-}
 // The organisation behind a network, so one node can stand for all of its ASNs. provider: the provider fact for an address when
 // there is one ('Amazon Web Services', 'Lumen (Level 3)'); then Amazon's ASNs and registry names, a small table of well-known
 // ASNs, the first word of the network's name for the few big names below; else the name with legal suffixes, country code and
@@ -1482,7 +1426,6 @@ function lastHopOf(rt) {
 // nothing itself: these format text the person can read and edit, and build the link they open themselves.
 const SUGGEST_ISSUE_URL = 'https://github.com/worldwise001/pewpew-map/issues/new';
 const SUGGEST_MAX_BODY = 6000;   // GitHub refuses very long links: past this the text is copy-only
-const mdCell = (s, n = 160) => String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/[|`<>\\]/g, (c) => ({ '|': '\\|', '<': '&lt;', '>': '&gt;', '`': "'", '\\': '/' })[c]).trim().slice(0, n);
 const suggestKey = (it) => `${it.kind}|${it.kind === 'name' ? it.name : it.asn}`;
 const suggestNet = (it) => it.asn ? `AS${it.asn}${it.network ? ' ' + mdCell(it.network, 60) : ''}` : '-';
 // items: /api/suggestions names then entities; picks: Map suggestKey -> {on, guess}. Only ticked items are included.
@@ -1511,9 +1454,6 @@ function suggestUrl(issue, base = SUGGEST_ISSUE_URL) {
   if (!issue || !issue.count || issue.body.length > SUGGEST_MAX_BODY) return null;
   return `${base}?title=${encodeURIComponent(issue.title)}&body=${encodeURIComponent(issue.body)}`;
 }
-
-// "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
-const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
 // ---- search box: pure matching and ranking (js/search.js builds the entries from the page's state and draws the results)
 // An address as a BigInt, or null: IPv4 dotted quad, or IPv6 in full or "::" form (an embedded IPv4 tail is not supported).
 function ipToBig(s) {
@@ -1632,12 +1572,6 @@ function placeQuery(parsed) {
 // Tone thresholds, in percent of packets: more warnings than this is amber, more errors than this is red.
 const HEALTH_WARN_PCT = 5, HEALTH_ERR_PCT = 1;
 const HEALTH_WINDOWS = [['5m', 'last 5 min'], ['1h', 'last hour'], ['all', 'since start']];
-// "0.8%", "12%", "<0.1%", "0%"; '–' when there were no packets to take a share of.
-function pctText(part, total) {
-  if (!total) return '–';
-  const p = (part / total) * 100;
-  return part <= 0 ? '0%' : p < 0.1 ? '<0.1%' : p < 10 ? p.toFixed(1) + '%' : Math.round(p) + '%';
-}
 // 'none' with no packets, else 'err' above HEALTH_ERR_PCT errors, 'warn' above HEALTH_WARN_PCT warnings, else 'ok'.
 function healthTone(win) {
   if (!win || !win.total) return 'none';
@@ -1711,11 +1645,6 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last ${WINDOW_MS / 60000} minutes"></canvas>
     <div class="hl-legend"><span><i style="background:${HEALTH_COLORS.err}"></i>errors</span><span><i style="background:${HEALTH_COLORS.warn}"></i>warnings</span><span class="note">share of packets that minute; errors at the bottom, warnings stacked on top; hover a bar</span></div>${top}</details>`;
 }
-if (typeof module !== 'undefined') module.exports = { layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopSourceBadge, hopWhere, hopProbable, PROBABLE_NOTE, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
-if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP, PLACE_VIAS, parseSearch, placeQuery });
-if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, pctText, healthTone, healthChip, healthRows, healthSpark, healthHtml });
 
 // ---- "This machine" view: the small computations behind its numbers and charts (js/view-machine.js draws them)
 // A protocol name (as Wireshark names it) in one of the view's categories.
@@ -1777,8 +1706,6 @@ function foldTail(rows, maxPct = OTHER_FOLD_ABOVE) {
   if (rest > 1) out.push({ id: 'other', label: 'other', n: tail, pct: (tail * 100) / total, members: all.slice(k).map((r) => r.label) });
   return out;
 }
-// A share as text: <0.1% for a sliver, one decimal under 10%, whole percent above.
-const shareText = (pct) => (pct > 0 && pct < 0.1 ? '<0.1%' : pct < 10 ? pct.toFixed(1) + '%' : Math.round(pct) + '%');
 // A colour for a protocol that does not change between ticks: a fixed table for the well-known ones, otherwise a hue from the name.
 const PROTO_COLORS = { TLS: '#34d399', QUIC: '#a78bfa', HTTP: '#f97316', DNS: '#38bdf8', mDNS: '#0ea5e9', SSH: '#f472b6', ICMP: '#facc15', ARP: '#94a3b8', NTP: '#2dd4bf', DHCP: '#fb7185', SSDP: '#c084fc', other: '#64748b' };
 function protoColor(label) {
@@ -1907,7 +1834,6 @@ function asnGather(t, hosts, routes) {
     sent: hs.reduce((a, h) => a + (h.outb || 0), 0), received: hs.reduce((a, h) => a + (h.inb || 0), 0),
   };
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { paneHeaderParts, paneHeaderHtml, asnTarget, asnLinkHtml, asnGather, OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
@@ -2177,7 +2103,6 @@ function traceRestore(S, snap) {
   for (const k of ['globe', 'gz', 'spin', 'showInfra', 'paused']) S[k] = snap[k];
   S.rot = snap.rot.slice(); Object.assign(S.zt, snap.zt);   // in place: other code holds S.zt
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { routeGroupAt, segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
 
 // ---- fog of war: a coarse lon/lat grid of "how well known is this place". Pure helpers; js/fog-of-war.js draws it.
 // Cells are FOG_DEG degrees square (72 x 36 = 2592). `clar` is earned by saved routes and re-fogs slowly (hours); `live` is
@@ -2252,7 +2177,6 @@ function fogVisibleCells(lon, lat, radius, out = []) {
   for (let i = 0; i < FOG_N; i++) if (fogVecs[i * 3] * cx + fogVecs[i * 3 + 1] * cy + fogVecs[i * 3 + 2] * cz >= lim) out.push(i);
   return out;
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells });
 // Fog path width by use. An idle hidden-hop gap is thin, a busy one fat: `fogUsageWidth` turns the smoothed packet and byte rates over
 // the path (sumRates: already averaged over RATE_TAU, so no flicker) into a multiplier for the fog band's widths, FOG_W_MIN idle up
 // to FOG_W_MAX, on a log scale so a trickle shows and a flood does not swamp the map; `easeWidth` moves the drawn width toward it a
@@ -2268,8 +2192,6 @@ function easeWidth(cur, target, dtMs, tauMs = FOG_W_EASE_MS) {
   const a = 1 - Math.exp(-Math.max(0, Math.min(+dtMs || 0, 1000)) / tauMs);
   return cur + (target - cur) * a;
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth });
-if (typeof module !== 'undefined') Object.assign(module.exports, { ispEdgeTarget, ispLinkKey });
 // Which interactive layers answer the pointer. The live map's (hosts, route arcs, hop dots, cables, fog, packets, ...) are hidden while
 // the Trace tool is open, so they must not answer either: there only the trace's own hops do (TRACE_LAYERS). `liveHitAllowed` is the
 // one rule hitTest follows, so a layer that is not drawn cannot show a tooltip or take a click.
@@ -2295,4 +2217,5 @@ function traceHopTipHtml(group, ll, esc) {
   return `<b>${esc(where)}</b> · traceroute hop${esc(ttl)}` + g.slice(0, 3).map((h) => `<br><span class="ip">${esc(h.name || h.ip)}${h.asn ? ' · AS' + esc(h.asn) : ''}</span>`).join('') +
     '<br><span class="ip">click for this hop</span>';
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { TRACE_LAYERS, liveHitAllowed, LEGEND_VIEWS, legendShown, placeTip, traceHopTipHtml });
+
+if (typeof module !== 'undefined') Object.assign(module.exports, { makerNote, makerHtml, macChange, deviceNaming, hopIxsOf, cablesNearOf, GEO_GUESS_NOTE, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, PROBABLE_NOTE, hopProbable, hopWhere, hopSourceBadge, hopDotNote, homeQuery, placeOrder, createPanelNav, orderBadges, LANDING_MIN_K, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, landingNote, unflipFeature, coordsHtml, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, LOADING_MAX_S, loadingBanner, geoSrcOf, geoSourceInfo, voteWhen, geoVoteRows, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, geoSourceHtml, locSource, airportCodes, protoBadges, nodeSummary, bundleRoutes, greatCircleMid, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, UNLOCATED, nearLL, isDrawable, trimToLand, isPlaced, knownPath, packetPath, FIBRE_KM_PER_RTT_MS, kmLL, fogSpan, destRttOf, routeFog, fogDensity, fogAt, fogRanges, routeHostOk, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, HANDOFF_KINDS, handoffEvidence, handoffKind, networkKind, ispRoutes, ispRouterGraph, groupRouters, orgOf, tagOrgs, orgClusters, addWan, layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, linkPull, ispLinkAlpha, ispTree, LABEL_SLANT, slantGap, ispTreeSpots, ispLayers, fitScale, wanSpot, ispPaths, viaIsp, treeFind, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, SEARCH_CAP, entryRank, searchGroups, PLACE_VIAS, parseSearch, placeQuery, HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, healthTone, healthChip, healthRows, healthSpark, HEALTH_COLORS, sparkAt, sparkTip, healthHtml, protoCategory, shareSplit, protoSplit, protoName, protoNames, OTHER_FOLD_ABOVE, foldTail, protoColor, protoBreakdown, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, WINDOW_MS, CHART_BUCKET_MS, timeX, timePoints, barSpan, mergeSeries, bucketMeans, ratchetMax, talkerRows, talkerText, asnTarget, asnLinkHtml, asnGather, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, ispLinkKey, ispEdgeTarget, segmentRoutes, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells, FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth, TRACE_LAYERS, liveHitAllowed, LEGEND_VIEWS, legendShown, placeTip, traceHopTipHtml });
