@@ -57,8 +57,8 @@ def build_parser(description):
     src.add_argument("-r", "--pcap", help="replay a pcap/pcapng file")
     src.add_argument("--speed", type=float, default=1.0, help="pcap replay speed multiplier")
     src.add_argument("--exclude-port", action="append", type=int, default=[], metavar="PORT",
-                     help="also drop UDP traffic on this port (collector feeds are dropped by default)")
-    src.add_argument("--no-exclude", action="store_true", help="don't drop collector feeds / own UI traffic")
+                     help="also drop UDP traffic on this port (a router's NetFlow, IPFIX, sFlow and TZSP export ports are dropped by default)")
+    src.add_argument("--no-exclude", action="store_true", help="don't drop those export ports or this page's own traffic")
     src.add_argument("--watch", action="append", default=[], metavar="IP[/LEN][=LABEL]",
                      help="treat these public (or DNAT target) IPs/prefixes as yours, e.g. 203.0.113.7=web-vm")
     src.add_argument("--demo", action="store_true", help="alias for --source demo")
@@ -133,7 +133,8 @@ def build_parser(description):
     data.add_argument("--no-rdns", action="store_true", help="don't reverse-resolve remote IPs automatically")
     data.add_argument("--auto-trace", type=int, default=12, metavar="N",
                       help="background traceroutes to map paths: N at a time, busiest hosts first, one per /24 or /48 "
-                           "per --trace-refresh (default 12, at most 32; 0 = off; always off with --demo or --offline)")
+                           "per --trace-refresh (default 12, at most 32; 0 = off; off with --offline; "
+                           "with --demo it traces the made-up world and sends no probes)")
     data.add_argument("--retrace-active", type=int, default=15, metavar="MINUTES",
                       help="trace a busy host (1 MB or more in the last 10 minutes) again once its route is this old, so busy "
                            "paths stay fresh; also set in the settings panel (default 15; 0 = busy hosts use --trace-refresh)")
