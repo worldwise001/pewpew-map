@@ -1900,6 +1900,16 @@ function traceFailure(status, body) {
 // modes (a test keeps it clear of every colour in modes.js). One place to tune it.
 const SELECTED_ROUTE_COLOR = '#ff00bb';
 const routeInk = (selected, base) => (selected ? SELECTED_ROUTE_COLOR : base);
+// The hop count estimated from the TTL of a host's packets, in words: an estimate (the way back can differ from the way out), so "about".
+const hopsAbout = (est) => (est == null ? '' : `about ${est} hop${est === 1 ? '' : 's'}`);
+// The highest hop number that answered in a trace's hops (0 when none did).
+const traceLastTtl = (hops) => Math.max(0, ...(hops || []).filter((h) => h && h.ip && h.ttl != null).map((h) => +h.ttl));
+// A note when the hop count a trace reached is further than `gap` from the estimate, else ''. Only a note: the estimate is for the way back, and
+// routers that stay silent make a trace look shorter. (The same rule as hopest.trace_suspect.)
+function traceSuspect(lastTtl, est, gap = 4) {
+  if (est == null || !lastTtl || Math.abs(lastTtl - est) <= gap) return '';
+  return `the trace reached hop ${lastTtl}, but the packets from this host suggest ${hopsAbout(est)} away`;
+}
 // How a hop was found: 'tcp' when the TCP-SYN retry answered it (the usual UDP probes are the default, so they get no mark), as a short tag and
 // a sentence for its tooltip; '' for UDP or an older trace that did not record it.
 const hopMethodTag = (h) => (h && h.method === 'tcp' ? 'tcp' : '');
@@ -1973,4 +1983,4 @@ function traceRestore(S, snap) {
   for (const k of ['globe', 'gz', 'spin', 'showInfra', 'paused']) S[k] = snap[k];
   S.rot = snap.rot.slice(); Object.assign(S.zt, snap.zt);   // in place: other code holds S.zt
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+if (typeof module !== 'undefined') Object.assign(module.exports, { hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

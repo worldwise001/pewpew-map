@@ -1665,3 +1665,22 @@ test('fog from the hop estimate: hops between the last answer and the estimate a
   assert.ok(fogSpan({ tail: true, lastTtl: 5, est: 5000 }).frac <= 1);   // never more than all of it
   assert.equal(fogSpan({ n: 2 }).frac, 1);   // a middle gap ignores the estimate
 });
+
+test('hop count words and the suspect note: about N hops; a note only when the trace is far from the estimate', () => {
+  const { hopsAbout, traceLastTtl, traceSuspect } = require('../../pewpew/static/lib.js');
+  assert.equal(hopsAbout(7), 'about 7 hops');
+  assert.equal(hopsAbout(1), 'about 1 hop');
+  assert.equal(hopsAbout(0), 'about 0 hops');
+  assert.equal(hopsAbout(null), '');
+  assert.equal(hopsAbout(undefined), '');
+  assert.equal(traceLastTtl([{ ip: 'a', ttl: 3 }, { ip: '', ttl: 9 }, { ip: 'b', ttl: 7 }, { ttl: 12 }]), 7);   // silent hops do not count
+  assert.equal(traceLastTtl([]), 0);
+  assert.equal(traceLastTtl(null), 0);
+  assert.equal(traceSuspect(10, 12), '');
+  assert.equal(traceSuspect(10, 14), '');   // four apart is still fine
+  assert.match(traceSuspect(10, 15), /reached hop 10, but the packets from this host suggest about 15 hops away/);
+  assert.match(traceSuspect(30, 8), /hop 30/);
+  assert.equal(traceSuspect(0, 8), '');   // nothing answered: no comparison
+  assert.equal(traceSuspect(10, null), '');
+  assert.equal(traceSuspect(10, 18, 10), '');   // a wider gap
+});

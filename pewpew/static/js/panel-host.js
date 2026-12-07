@@ -10,6 +10,7 @@ function renderHost(d, sel) {
   const cl = g.cloud || {};
   const rt = S.routes.get(d.ip), lastHop = lastHopOf(rt);   // a saved route may have no hops at all (a trace nothing answered)
   const hh = S.hosts.get(d.ip);
+  if (hh && d.hop_est != null) hh.hop_est = d.hop_est;   // the live estimate: the fog of its route uses it
   const geoTxt = [g.city, g.country || g.cc].filter(Boolean).join(', ');
   const loc = d.node_only && rtr ? [rtr.city, rtr.cc].filter(Boolean).join(', ') || 'on the path, city unknown'
     : hh?.pop ? `${hh.pop.city} (${hh.pop.code})`
@@ -61,7 +62,7 @@ function renderHost(d, sel) {
       ${macChange(d.macs) ? `<dt>MAC changed</dt><dd>${esc(macChange(d.macs))}</dd>` : ''}
       ${d.node_only ? '' : `<dt>first seen</dt><dd>${ago(d.first)}</dd><dt>last seen</dt><dd>${ago(d.last)}</dd>`}</dl>
     ${networkSection(d)}
-    ${isRemote(d) ? traceSection(d.ip) : ''}
+    ${isRemote(d) ? traceSection(d.ip, d.hop_est ?? null) : ''}
     ${rt && !routeHops(rt).length ? '<div class="note">no traceroute answers yet</div>' : ''}
     ${trafficHtml}` }, ...(sel.dev === 'self' ? [{ html: healthSection() }, { html: routesOutHtml() }] : []), ...(rtr ? routerSections(d.ip, sel.dests) : []), { html: packetsHtml }] }, esc);
   $('#panel-body').classList.toggle('pinned', !d.node_only);

@@ -216,13 +216,16 @@ function exchangesOnPath(t) {
   return `<h3>Exchanges on this path</h3><div>${[...seen.values()].sort((a, b) => (a.via === 'lan' ? 0 : 1) - (b.via === 'lan' ? 0 : 1)).map(chip).join(' ')}</div>
     <div class="note">Crossed = a hop's address is on the exchange's peering network. Likely = the two networks meeting there are both members; they may peer elsewhere.</div>`;
 }
-function traceSection(ip) {
+function traceSection(ip, est = null) {   // est: the hop count estimated from the TTL of the host's packets (hop_est), if any
   if (!S.caps.trace) return '';
   const t = S.traces.get(ip);
   let html = '<div class="sect"><h3>Path</h3><div class="actions">';
   html += t && t.status === 'running' ? '<button disabled>tracing…</button>' : `<button data-act="trace">${t ? 'Re-trace' : 'Trace route'}</button>`;
   if (t && t.started) html += `<span class="note">${t.cached ? 'saved' : 'ran'} ${ago(t.started)}${t.history && t.history.length > 1 ? ` · ${t.history.length} runs stored` : ''}</span>`;
   html += '</div>';
+  const suspect = t && t.hops ? traceSuspect(traceLastTtl(t.hops), est) : '';
+  if (est != null) html += `<div class="note" title="from the TTL of the packets it sent us, assuming it started at 64, 128 or 255; the way back can differ from the way out">${esc(hopsAbout(est))} away (an estimate from the TTL of its packets)</div>`;
+  if (suspect) html += `<div class="note guess">${esc(suspect)}; only a note: routers that never answer make a trace look shorter</div>`;
   if (t && t.hops && t.hops.length) {
     html += '<table class="hops">' + t.hops.map((h) => {
       const g = h.geo || {};
@@ -236,7 +239,7 @@ function traceSection(ip) {
           : `<br><span class="tag ix guess"${at} title="both networks are members of this exchange, ${x.km} km from this hop; the path may not use it">likely via ${esc(x.name)}</span>`;
       }).join('');
       const goAttrs = h.ip ? ` data-node="${esc(h.ip)}"${g.lat != null ? ` data-ll="${g.lon},${g.lat}"` : ''} title="open this address as a node, and centre the map on it"` : '';
-      return `<tr class="${h.as_change ? 'asb' : ''}${h.ip ? ' go' : ''}"${goAttrs}><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
+      return `<tr class="${h.as_change ? 'asb' : ''}${h.ip ? ' go' : ''}"${goAttrs}><td class="ttl">${h.ttl}</td><td>${h.ip ? `<span class="ip">${esc(h.ip)}</span>${hopMethodTag(h) ? ` <span class="tag" title="${esc(hopMethodTip(h))}">${esc(hopMethodTag(h))}</span>` : ''}${h.name ? `<br><span class="note">${esc(h.name)}</span>` : ''}` : '<span class="note">* no reply</span>'}</td>` +
         `<td>${as}${where ? `<br><span class="note" title="${esc((h.place?.how || []).join('; '))}">${esc(where)}</span>${hopSourceBadge(h) ? ` <span class="tag ${hopSourceBadge(h).cls}" title="${esc(hopSourceBadge(h).title)}">${hopSourceBadge(h).text}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
       '<div class="note">Click a hop to open it as a node and centre the map on it. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
