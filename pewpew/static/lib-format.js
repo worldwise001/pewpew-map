@@ -1,4 +1,4 @@
-/* pewpew helpers: sizes, rates and short texts (marker sizes by zoom, packet and bit rates, "3 min ago", percentages). */
+/* pewpew helpers: sizes, rates and short texts (marker sizes by zoom, packet and bit rates, "3 min ago", percentages), and useLoaded for code that runs on fetched data. */
 'use strict';
 
 // Marker size divisor for zoom k: markers grow gently (√k) up to 40×, then stay the same size on screen.
@@ -69,4 +69,10 @@ function pctText(part, total) {
 // A share as text: <0.1% for a sliver, one decimal under 10%, whole percent above.
 const shareText = (pct) => (pct > 0 && pct < 0.1 ? '<0.1%' : pct < 10 ? pct.toFixed(1) + '%' : Math.round(pct) + '%');
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { dotPx, hitPx, winSize, zs, dataAge, agoShort, builtAgo, ttlText, RATE_TAU, rateOf, sumRates, rateText, destPkts, pctText, shareText });
+// Run `use` on what a load (a promise) brings. Only a failed load calls `failed`. An error thrown by `use` is a fault in the page, not
+// missing data: it is logged with its own message, never passed to `failed`.
+function useLoaded(load, use, failed = () => {}, what = 'loaded data', log = console.error) {
+  return load.then((v) => { try { use(v); } catch (e) { log(`${what}: ${e && e.message ? e.message : e}`, e); } }, failed);
+}
+
+if (typeof module !== 'undefined') Object.assign(module.exports, { dotPx, hitPx, winSize, zs, dataAge, agoShort, builtAgo, ttlText, RATE_TAU, rateOf, sumRates, rateText, destPkts, pctText, shareText, useLoaded });

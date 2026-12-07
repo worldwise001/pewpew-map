@@ -56,18 +56,18 @@ function useGlobeWorld(w) {
   globeLand = topojson.feature(w, w.objects.countries);
   globeBorders = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
 }
-vendored('world/countries-110m.json')
-  .then((w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); }).catch(() => { console.warn('world map failed to load'); window.vendorMissing?.(); });
-vendored('world/countries-50m.json')
-  .then((w) => { world50 = w; useGlobeWorld(w); resize(); }).catch(() => {});
+// useLoaded (lib-format.js): only a failed download shows the "missing map data" page; an error in the code below is logged as itself.
+useLoaded(vendored('world/countries-110m.json'), (w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); },
+  () => { console.warn('world map failed to load'); window.vendorMissing?.(); }, 'world map (110m)');
+useLoaded(vendored('world/countries-50m.json'), (w) => { world50 = w; useGlobeWorld(w); resize(); }, undefined, 'world map (50m)');
 // Lakes: the country polygons include their lakes as land (the Great Lakes are only a border line), so the
 // Natural Earth lakes are drawn over the land in the sea colour. 110m at once, 50m when it arrives.
 function useLakes(fc) {
   lakesGeo = { type: 'FeatureCollection', features: fc.features.map((f) => unflipFeature(f, d3.geoArea)) };   // GeoJSON winds the other way round
   resize();
 }
-vendored('lakes/ne_110m_lakes.geojson').then((fc) => { if (!lakesGeo) useLakes(fc); }).catch(() => {});
-vendored('lakes/ne_50m_lakes.geojson').then(useLakes).catch(() => {});
+useLoaded(vendored('lakes/ne_110m_lakes.geojson'), (fc) => { if (!lakesGeo) useLakes(fc); }, undefined, 'lakes (110m)');
+useLoaded(vendored('lakes/ne_50m_lakes.geojson'), useLakes, undefined, 'lakes (50m)');
 // 10m: per-country bounding circles let the globe skip every country that is out of view.
 function load10() {
   if (world10Started) return;

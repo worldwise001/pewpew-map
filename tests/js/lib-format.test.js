@@ -2,7 +2,7 @@
 // Tests for the helpers in pewpew/static/lib-format.js (run with: node --test tests/js, no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { zs, dataAge, stretchFacts, ttlText, RATE_TAU, rateOf, sumRates, rateText } = require('../../pewpew/static/lib.js');
+const { zs, dataAge, stretchFacts, ttlText, RATE_TAU, rateOf, sumRates, rateText, useLoaded } = require('../../pewpew/static/lib.js');
 
 test('zs: sqrt growth up to 40x, then linear (constant on-screen size)', () => {
   assert.equal(zs(1), 1);
@@ -95,4 +95,17 @@ test('pctText: sensible rounding, <0.1%, and a dash with no packets', () => {
   assert.equal(HL.pctText(99, 1000), '9.9%');
   assert.equal(HL.pctText(123, 1000), '12%');
   assert.equal(HL.pctText(1000, 1000), '100%');
+});
+
+test('useLoaded: a failed load calls failed; an error in the code that uses the data is logged as itself and never calls failed', async () => {
+  const seen = [], logs = [];
+  const failed = () => seen.push('failed'), log = (msg, e) => logs.push([msg, e instanceof Error]);
+  await useLoaded(Promise.resolve(7), (v) => seen.push(v), failed, 'map', log);
+  assert.deepEqual([seen, logs], [[7], []]);
+  await useLoaded(Promise.reject(new Error('404')), (v) => seen.push(v), failed, 'map', log);
+  assert.deepEqual([seen, logs], [[7, 'failed'], []]);
+  await useLoaded(Promise.resolve(1), () => { throw new ReferenceError('cablesGeo is not defined'); }, failed, 'world map (110m)', log);
+  assert.deepEqual(seen, [7, 'failed'], 'a runtime error is not a failed load');
+  assert.deepEqual(logs, [['world map (110m): cablesGeo is not defined', true]]);
+  await useLoaded(Promise.reject(new Error('offline')), () => {});   // no failed handler: a failed optional download stays quiet
 });
