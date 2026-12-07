@@ -176,7 +176,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     l.dests.add(dest);
   };
   // A hop is the ISP's when its ASN is, when it is unannounced (no ASN, not on an exchange), or when its network name is of the
-  // same family as the ISP's names (the ISP's AS name, and the names of its own announced hops: EXAMPLE-ICN21 ~ Bell Canada).
+  // same family as the ISP's names (the ISP's AS name, and the names of its own announced hops: ACME-ICN21 ~ Acme Canada).
   const STOP = new Set(['canada', 'communications', 'network', 'networks', 'internet', 'telecom', 'telecommunications', 'limited', 'services', 'global', 'group', 'company', 'systems', 'america', 'american']);
   const toks = (s) => (String(s || '').toLowerCase().match(/[a-z]{4,}/g) || []).filter((t) => !STOP.has(t));
   const fam = new Set(names.flatMap(toks));

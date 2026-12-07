@@ -49,7 +49,7 @@ function geoConfNote(conf) {
     : conf === 'medium' ? 'GeoIP, corroborated by other databases or same-network hops; no hostname evidence' : '';
 }
 // The badge under a hop's place, saying what decided it: {text, title, cls} or null when it needs none. A place a site rule
-// chose (Bell's interconnect metros: the path and the ping, not a lookup) is labelled as that, not as GeoIP, although its
+// chose (a network's interconnect metros: the path and the ping, not a lookup) is labelled as that, not as GeoIP, although its
 // record started as a GeoIP one.
 const PROBABLE_NOTE = 'unannounced address: probable metro area, not a precise location';
 const hopProbable = (h) => !!(h && h.place && h.place.value && h.place.value.probable);

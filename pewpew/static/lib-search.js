@@ -24,7 +24,7 @@ function parseIpQuery(q) {
   }
   const full = ipToBig(t);
   if (full) return { kind: 'exact', ip: full };
-  if (/^\d{1,3}(\.\d{0,3}){1,3}$/.test(t) && t.includes('.')) return { kind: 'prefix', text: t };   // "203.0." or "64.2"
+  if (/^\d{1,3}(\.\d{0,3}){1,3}$/.test(t) && t.includes('.')) return { kind: 'prefix', text: t };   // "203.0." or "203.1"
   if (/^[0-9a-f]{0,4}(:[0-9a-f]{0,4}){1,7}:?$/.test(t) && t.includes(':') && !/^:{3,}/.test(t)) return { kind: 'prefix', text: t };   // "2606:4700:"
   return null;
 }

@@ -47,7 +47,7 @@ class PathMixin:
     def _draw_placed(self, out, home):
         """Make each hop's geo say where pewpath placed it, and draw the path from that. A hop pewpath put "at the best
         prior hop" (a network's listed sites are all out of ping range) keeps its GeoIP record, and the path was drawn
-        from the record: the line then went to the registry address (Bell's hops to Ottawa) the placement had rejected.
+        from the record: the line then went to the registry address (an ISP's hops, to its registrant's city) the placement had rejected.
         Moving only the hops whose placement and record disagree leaves every other trace as pewpath returned it."""
         last_city = {}
         moved = False

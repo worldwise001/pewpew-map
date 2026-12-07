@@ -4,7 +4,7 @@ Two kinds only, both high signal; everything ordinary (a generic unplaced host, 
 already resolves) is left out:
 
 * **name**: a hyperspecific reverse-DNS name that carries a location- or site-looking token (a glued airport or CLLI
-  style code like `fra1` or `sttlwa01`, a city glued to a role like `ashburnbk`, `site-12`) which pewpath's rules and
+  style code like `fra1` or `sttlwa01`, a city glued to a role like `ashburnxx`, `site-12`) which pewpath's rules and
   hints do not place. Ranked by the traffic of the hosts whose saved routes pass through it.
 * **entity**: a network (ASN) with a real share of the traffic or many hosts that pewpath's tables do not know (no
   provider, cloud, exchange, edge/anycast or network type), shown with its share and how long it has been seen.
@@ -72,7 +72,7 @@ CODE_RE = re.compile(r"^([a-z]{3,8})\d{1,3}$")
 
 def site_tokens(name, hints=None):
     """Location- or site-looking tokens in the host part of a reverse-DNS name (not its registered domain):
-    `fra1`-style code+number, a city name with a role glued on (`ashburnbk`), `site-12`. [] for an ordinary name.
+    `fra1`-style code+number, a city name with a role glued on (`ashburnxx`), `site-12`. [] for an ordinary name.
     A code pewpath already knows (an airport code, say) is not a token: if such a name stays unplaced the cause is not a
     missing rule (a ping or a country contradicted it)."""
     labels = name.lower().split(".")
