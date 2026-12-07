@@ -24,7 +24,7 @@ function showHop(key) {
       { note: [...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · ') },
       ...[...new Map(rs.filter((r) => geoSrcOf(r)).map((r) => [geoSrcOf(r).name + '|' + geoSrcOf(r).kind, r])).values()].map((r) => ({ html: geoSourceHtml(r, kmBetween, esc, sectionOpen(sectMemory, 'geoip')) })),   // one line per source the routers here were placed by
       hopDotNote(rs) ? { note: hopDotNote(rs) + '.', cls: 'guess' } : null,
-      { h: `Routes through here (${routeRows([...d.dests], S.routes, S.hosts).length})`, html: routeChooserHtml([...d.dests]) }] }, esc);
+      { h: `Routes (${routeRows([...d.dests], S.routes, S.hosts).length})`, html: routeChooserHtml([...d.dests]) }] }, esc);
 }
 // The hosts whose saved traceroutes pass through one router.
 function destsThrough(ip) {
@@ -68,11 +68,11 @@ function routerSections(ip, dests) {
     .sort((a, b) => ((b.t?.in || 0) + (b.t?.out || 0)) - ((a.t?.in || 0) + (a.t?.out || 0)));
   const tot = rows.reduce((a, x) => [a[0] + (x.t?.in || 0), a[1] + (x.t?.out || 0)], [0, 0]);
   return [
-    { h: `Traffic through here (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it', 'ports'], rows: rows.map((x) => ({
+    { h: `Traffic (${rows.length} host${rows.length === 1 ? '' : 's'})`, table: { head: ['host', 'from it', 'to it', 'ports'], rows: rows.map((x) => ({
       cls: 'go', attrs: ` data-node="${esc(x.ip)}"`,
       cells: [`${x.h?.act > 0.05 ? '<span class="in">●</span> ' : ''}${esc(x.h ? label(x.h) : x.ip)}`, x.t ? fmtB(x.t.in) : traffic ? '–' : '…', x.t ? fmtB(x.t.out) : traffic ? '–' : '…',
         portChips(x.t?.ports, esc, (p) => PORTS[p] || '', 3) + (x.t?.apps?.length ? ` ${appChips(x.t.apps, esc, 2)}` : '')] })) } },
-    peers.length ? { h: `Routing peers seen in traceroutes (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
+    peers.length ? { h: `Adjacent routers (${peers.length})`, table: { head: ['', 'router', 'network', 'routes'], rows: peers.slice(0, 30).map((e) => ({
       cls: 'go', attrs: ` data-node="${esc(e.hop.ip)}"`,
       cells: [e.dir === 'before' ? 'from' : 'to', `${esc(e.hop.name || e.hop.ip)}${e.hop.name ? `<div class="ip">${esc(e.hop.ip)}</div>` : ''}`,
         `${e.hop.asn ? `AS${esc(e.hop.asn)} ` : ''}${esc(e.hop.as_name || '')}`, String(e.n)] })) } } : null,

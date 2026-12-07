@@ -102,12 +102,12 @@ function asnSection(asn) {
       <dt>policy</dt><dd>${esc(p.policy || '?')}${p.ratio ? ' · ' + esc(p.ratio) : ''}</dd>
       <dt>traffic</dt><dd>${esc(p.traffic || '?')}</dd><dt>prefixes</dt><dd>v4 ${esc(p.prefixes4 ?? '?')} · v6 ${esc(p.prefixes6 ?? '?')}</dd>
       ${p.website ? `<dt>web</dt><dd>${esc(p.website)}</dd>` : ''}</dl>`;
-    if (p.ixs.length) html += `<h3>Exchanges (${p.ixs.length})</h3>` + bars(p.ixs.map((x) => [x.name, x.speed]), (n) => (n >= 1000 ? n / 1000 + 'G' : n + 'M'));
+    if (p.ixs.length) html += `<h3>IXPs (${p.ixs.length})</h3>` + bars(p.ixs.map((x) => [x.name, x.speed]), (n) => (n >= 1000 ? n / 1000 + 'G' : n + 'M'));
     if (p.facilities.length) html += `<h3>Facilities (${p.facilities.length})</h3><div class="note">${p.facilities.map(esc).join(' · ')}</div>`;
   } else if (p) html += '<div class="note">not in PeeringDB</div>';
   const n = a.neighbours;
   if (n) {
-    html += `<h3>BGP neighbours (${n.total}: ${n.left} upstream-side, ${n.right} downstream-side)</h3>`;
+    html += `<h3>BGP neighbours (${n.total})</h3><div class="note">${n.left} upstream-side, ${n.right} downstream-side</div>`;
     html += bars(n.top.map((x) => [x.asn, x.power || 0, x]), (v) => 'power ' + v, 'asnrow', (r) => r[0],
       (r) => `${r[2].type === 'left' ? '↑' : r[2].type === 'right' ? '↓' : '·'} AS${r[0]} ${r[2].name || ''}`);
   }
@@ -139,7 +139,7 @@ function exchangesOnPath(t) {
   for (const h of t.hops) for (const x of hopIxs(h)) if (!seen.has(x.name) || x.via === 'lan') seen.set(x.name, x);
   if (!seen.size) return '';
   const chip = (x) => `<span class="tag ix${x.via === 'lan' ? '' : ' guess'}"${x.i !== undefined ? ` data-ix="${x.i}"` : ''}>${esc(x.name)}${x.via === 'lan' ? '' : ' (likely)'}</span>`;
-  return `<h3>Exchanges on this path</h3><div>${[...seen.values()].sort((a, b) => (a.via === 'lan' ? 0 : 1) - (b.via === 'lan' ? 0 : 1)).map(chip).join(' ')}</div>
+  return `<h3>IXPs on path</h3><div>${[...seen.values()].sort((a, b) => (a.via === 'lan' ? 0 : 1) - (b.via === 'lan' ? 0 : 1)).map(chip).join(' ')}</div>
     <div class="note">Crossed = a hop's address is on the exchange's peering network. Likely = the two networks meeting there are both members; they may peer elsewhere.</div>`;
 }
 function traceSection(ip, est = null) {   // est: the hop count estimated from the TTL of the host's packets (hop_est), if any
