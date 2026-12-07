@@ -1,12 +1,15 @@
-"""Backfill: location data from IPinfo for the addresses already sitting in the saved traceroutes and host list.
+"""Backfill: location data from IPinfo for every public address the server has already seen.
 
-New hosts and hops are looked up as they are met (ipinfo.IpinfoApi). Older routes would only improve when a fresh
-trace happened to meet the same routers again, so this sweeps what is already saved: every public hop and destination
-without a fresh answer (one covering cached prefix counts as an answer) is asked for, in this order: routes with
-traffic now or lots of it first; then hops with no city or whose sources disagree; then the rest. It is one slow worker
-held to a share of the month's budget (--ipinfo-backfill-share) and of each day's pace, so live lookups keep the
-rest, and it waits whenever the API is backing off or paused. Answers go back into the saved routes' hop locations
-in small batches, so the map and the chooser pick up better positions without a flood of changes.
+New hosts and hops are looked up as they are met (ipinfo.IpinfoApi). Older addresses would only improve when
+something happened to meet them again, so this sweeps what is already saved: the traffic history, the host list, the
+hops and destinations of saved traceroutes, connection names and the lookup caches. Every public address without a
+fresh answer (one covering cached prefix counts as an answer) is asked for, in this order: seen within the history
+window with the most traffic; hops and destinations of routes with traffic now or lots of it; places that say little
+(no city, country-sized, sources disagree); then the rest, most recently seen first. An address last seen before the
+keep limit is dropped. It is one slow worker held to a share of the month's budget (--ipinfo-backfill-share) and of
+each day's pace, so live lookups keep the rest, and it waits whenever the API is backing off or paused. Answers go
+back into the saved routes' hop locations in small batches, so the map and the chooser pick up better positions
+without a flood of changes.
 
 Only counts are logged, never addresses.
 """
@@ -28,7 +31,8 @@ GAP = 1.0                 # seconds between requests
 FLUSH_EVERY = 60
 FLUSH_MAX = 200           # saved traces rewritten per flush
 AFFECTED_MAX = 20000
-TRACE_KEEP = 30 * 86400
+TRACE_KEEP = 30 * 86400   # an address last seen longer ago than this is not asked about
+WINDOW = 7 * 86400        # the history window: traffic seen within it ranks first
 
 
 def hop_gap(geo):
@@ -44,9 +48,10 @@ def hop_gap(geo):
 
 class Backfill:
     def __init__(self, store, api, geo, usage=None, share=SHARE, clock=time.time, log=None, sweep_every=SWEEP_EVERY,
-                 first=FIRST, gap=GAP, flush_every=FLUSH_EVERY, flush_max=FLUSH_MAX):
+                 first=FIRST, gap=GAP, flush_every=FLUSH_EVERY, flush_max=FLUSH_MAX, window=WINDOW, keep=TRACE_KEEP):
         """usage: callable -> {ip: (active now, bytes)} for the hosts seen on the wire (None: no traffic information)."""
         self.store, self.api, self.geo, self.usage = store, api, geo, usage or (lambda: {})
+        self.window, self.keep = window, keep
         self.share, self.clock = max(0.0, min(float(share), 1.0)), clock
         self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
         self.sweep_every, self.first, self.gap, self.flush_every, self.flush_max = sweep_every, first, gap, flush_every, flush_max
@@ -64,21 +69,43 @@ class Backfill:
 
     # ---- what needs asking
     def plan(self):
-        """(counts, addresses to ask for in priority order) from the saved traces and the host list."""
-        usage, want, total = self.usage(), {}, set()
+        """(counts, addresses to ask for in priority order): every public address the server has seen, from the traffic
+        history, the host list, saved traceroutes (hops and destinations), connection names and the lookup caches.
+        Order: (0) seen within the history window, most traffic first; (1) hops and destinations of routes with traffic
+        now or lots of it; (2) places that say little (no city, country-sized, sources disagree); (3) the rest, the
+        most recently seen first. An address last seen before the keep limit is dropped."""
+        now = self.clock()
+        usage, info, total = self.usage(), {}, set()
+        horizon = now - self.keep
 
-        def note(ip, dest, geo):
-            if not ipinfo.eligible(ip) or self.api.skip(ip):
+        def see(ip, last=None, nbytes=0, dest=None, geo=None, hop=False):
+            if not ipinfo.eligible(ip) or self.api.skip(ip) or (last is not None and last < horizon):
                 return
             total.add(ip)
-            active, nbytes = usage.get(dest, (False, 0))
-            tier = 0 if active or nbytes >= BUSY_BYTES else (1 if hop_gap(geo) else 2)
-            key = (tier, -nbytes)
-            if ip not in want or key < want[ip]:
-                want[ip] = key
+            e = info.setdefault(ip, {"last": 0, "bytes": 0, "gap": True, "route": 0, "hist": False})
+            e["last"] = max(e["last"], last or 0)
+            if nbytes:
+                e["hist"] = True
+                e["bytes"] = max(e["bytes"], nbytes)
+            if geo is not None or hop:
+                e["gap"] = e["gap"] and hop_gap(geo)
+            active, db = usage.get(dest or ip, (False, 0))
+            if dest is not None and (active or db >= BUSY_BYTES):
+                e["route"] = max(e["route"], db)
+            if ip in usage and (usage[ip][0] or usage[ip][1] >= BUSY_BYTES):
+                e["bytes"] = max(e["bytes"], usage[ip][1])
+                e["hist"] = True
+                e["last"] = max(e["last"], now)
 
+        for ip, (bucket, nbytes) in self.store.hit_addresses().items():
+            see(ip, bucket, nbytes)
+        for ip, meta, updated in self.store.all_meta():
+            see(ip, updated, geo=(meta or {}).get("geo") or {})
+        for ip, last in self.store.pair_addresses():
+            see(ip, last)
+        for key, fetched in self.store.cache_addresses():
+            see(key, fetched)
         seen = set()
-        horizon = self.clock() - TRACE_KEEP
         for _id, dest, started, status, raw in self.store.trace_rows():   # newest first: one route per destination
             if dest in seen or status != "done" or started < horizon:
                 continue
@@ -89,14 +116,25 @@ class Backfill:
                 continue
             if not isinstance(hops, list):
                 continue
-            note(dest, dest, None)
+            see(dest, started, dest=dest)
             for h in hops:
                 if isinstance(h, dict) and h.get("ip"):
-                    note(h["ip"], dest, h.get("geo"))
-        for ip, meta in self.store.all_meta():
-            note(ip, ip, (meta or {}).get("geo"))
+                    see(h["ip"], started, dest=dest, geo=h.get("geo"), hop=True)
+        recent = now - self.window
+        keys = {}
+        for ip in total:
+            e = info[ip]
+            if e["hist"] and e["last"] >= recent:
+                tier, score = 0, e["bytes"]
+            elif e["route"]:
+                tier, score = 1, e["route"]
+            elif e["gap"]:
+                tier, score = 2, 0
+            else:
+                tier, score = 3, 0
+            keys[ip] = (tier, -score, -e["last"], ip)
         covered = sum(1 for ip in total if self.api.cached(ip) is not None)
-        ask = sorted((ip for ip in total if self.api.cached(ip) is None), key=lambda ip: (want[ip], ip))
+        ask = sorted((ip for ip in total if self.api.cached(ip) is None), key=keys.get)
         return {"total": len(total), "covered": covered, "ask": len(ask)}, ask
 
     def sweep(self):

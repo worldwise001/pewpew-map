@@ -1856,7 +1856,8 @@ def main():
                     return {ip: (getattr(h, "last", 0) >= now - 600, h.bytes_in + h.bytes_out)
                             for ip, h in state.hosts.items() if h.kind == "remote"}
             share = args.ipinfo_backfill_share
-            backfill = ipbackfill.Backfill(store, geo.api, geo, usage=usage, share=share / 100 if share > 1 else share)
+            backfill = ipbackfill.Backfill(store, geo.api, geo, usage=usage, share=share / 100 if share > 1 else share,
+                                         window=args.retention)
             landed.append(backfill.note)
             backfill.start()
         Handler.ipinfo = geo.api

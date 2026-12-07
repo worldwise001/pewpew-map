@@ -133,6 +133,68 @@ class BackfillTest(unittest.TestCase):
         self.assertNotIn("93.184", " ".join(self.logs))
         self.assertNotIn(SENTINEL, " ".join(self.logs))
 
+    # ---- every address ever seen, not only hops
+    def hit(self, src, dst, nbytes, age=60):
+        self.store.add_hits([(int(self.clock() - age) // 60 * 60, src, dst, "web", "tcp", "tls", 0, "out", 443, 10, nbytes)])
+
+    def test_the_union_of_every_place_an_address_was_seen(self):
+        self.hit("192.168.1.10", "93.184.230.1", 5000)                                 # traffic history, either end
+        self.hit("93.184.230.2", "192.168.1.10", 10)
+        self.store.upsert_meta([{"ip": "93.184.230.3", "kind": "remote", "geo": CITY}])         # host list
+        self.store.upsert_pair_names([("93.184.230.4", "93.184.230.5", "x.example", "sni", self.clock())])   # connection names
+        self.store.put("rdns", "93.184.230.6", {"name": "h.example"})                  # lookup caches (and a non-address key)
+        self.store.put("rdap", "AS64500", {"x": 1})
+        self.trace(D1, [hop("93.184.230.7")])
+        counts, ask = self.bf.plan()
+        for ip in ("93.184.230.1", "93.184.230.2", "93.184.230.3", "93.184.230.4", "93.184.230.5", "93.184.230.6", "93.184.230.7", D1):
+            self.assertIn(ip, ask)
+        for ip in ("192.168.1.10", "AS64500"):
+            self.assertNotIn(ip, ask)
+        self.assertEqual(counts["total"], len(ask))
+
+    def test_priority_traffic_history_then_busy_routes_then_gaps_then_the_rest_newest_first(self):
+        self.usage = {D1: (True, 5_000_000)}
+        self.hit("192.168.1.10", "93.184.231.1", 9000)
+        self.hit("192.168.1.10", "93.184.231.2", 100)
+        self.trace(D1, [hop("93.184.231.3", CITY)])                                        # a busy route's hop
+        self.store.upsert_meta([{"ip": "93.184.231.4", "kind": "remote", "geo": {"lat": 1, "lon": 2}}])   # no city: a gap
+        self.store.upsert_meta([{"ip": "93.184.231.5", "kind": "remote", "geo": CITY}])
+        self.store.put("rdns", "93.184.231.6", {"name": "a"})                              # nothing known of its place: a gap
+        ask = self.bf.plan()[1]
+        pos = {ip: ask.index(ip) for ip in ask}
+        self.assertLess(pos["93.184.231.1"], pos["93.184.231.2"])                          # more traffic first
+        self.assertLess(pos["93.184.231.2"], pos["93.184.231.3"])    # history before the busy route's hop
+        self.assertLess(pos["93.184.231.3"], pos["93.184.231.4"])                          # busy route before a gap
+        self.assertLess(pos["93.184.231.4"], pos["93.184.231.5"])                          # a gap before a good place
+
+    def test_the_rest_goes_most_recently_seen_first_and_old_traffic_loses_its_rank(self):
+        self.store.upsert_meta([{"ip": "93.184.232.1", "kind": "remote", "geo": CITY}])
+        self.store.upsert_meta([{"ip": "93.184.232.2", "kind": "remote", "geo": CITY}])
+        self.store.db.execute("UPDATE host_meta SET updated = ? WHERE ip = '93.184.232.1'", (self.clock() - 20 * 86400,))
+        self.hit("192.168.1.10", "93.184.232.3", 1_000_000, age=9 * 86400)                  # outside the 7 day window
+        self.hit("192.168.1.10", "93.184.232.4", 10)                                       # inside it, hardly any traffic
+        ask = self.bf.plan()[1]
+        self.assertLess(ask.index("93.184.232.2"), ask.index("93.184.232.1"))              # newer before older
+        self.assertEqual(ask[0], "93.184.232.4")                                           # recent traffic first, however little
+        self.assertGreater(ask.index("93.184.232.3"), ask.index("93.184.232.4"))           # a million bytes long ago does not rank
+
+    def test_an_address_last_seen_before_the_keep_limit_is_dropped(self):
+        self.store.upsert_meta([{"ip": "93.184.233.1", "kind": "remote", "geo": CITY}])
+        self.store.db.execute("UPDATE host_meta SET updated = ?", (self.clock() - 31 * 86400,))
+        self.hit("192.168.1.10", "93.184.233.2", 5, age=1000)
+        _, ask = self.bf.plan()
+        self.assertNotIn("93.184.233.1", ask)
+        self.assertIn("93.184.233.2", ask)
+
+    def test_an_address_in_several_places_counts_once_and_cached_ones_are_covered(self):
+        self.hit("192.168.1.10", "93.184.234.1", 50)
+        self.store.upsert_meta([{"ip": "93.184.234.1", "kind": "remote", "geo": CITY}])
+        self.store.put("rdns", "93.184.234.1", {"name": "a"})
+        self.store.put("rdns", "93.184.234.2", {"name": "b"})
+        self.cache.put("93.184.234.2", {"loc": "1.0,2.0", "country": "XL", "network": "93.184.234.0/25"})   # covers .1 too
+        counts, ask = self.bf.plan()
+        self.assertEqual((counts["total"], counts["covered"], counts["ask"], ask), (2, 2, 0, []))
+
     # ---- asking, within the share
     def test_asks_in_order_and_counts(self):
         self.routes()

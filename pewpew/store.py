@@ -143,11 +143,30 @@ class Store:
         """Rewrite the hops of saved traces: rows are [(id, hops list)]. Used to refresh the location data a hop carries."""
         self._batch("UPDATE traces SET hops = ? WHERE id = ?", [(json.dumps(h), i) for i, h in rows])
 
-    def all_meta(self):
-        """[(ip, meta dict)] for every host_meta row."""
+    def hit_addresses(self):
+        """{ip: (last bucket, bytes)} for every address in the traffic history, either end of a flow."""
         with self.lock:
-            rows = self.db.execute("SELECT ip, meta FROM host_meta").fetchall()
-        return [(ip, json.loads(m)) for ip, m in rows]
+            rows = self.db.execute(
+                "SELECT ip, MAX(b), SUM(n) FROM (SELECT src AS ip, bucket AS b, bytes AS n FROM hits "
+                "UNION ALL SELECT dst, bucket, bytes FROM hits) GROUP BY ip").fetchall()
+        return {ip: (b, n) for ip, b, n in rows}
+
+    def pair_addresses(self):
+        """[(ip, last)] for both ends of every connection that has a name (SNI / DNS)."""
+        with self.lock:
+            rows = self.db.execute("SELECT a, last FROM pair_names UNION SELECT b, last FROM pair_names").fetchall()
+        return rows
+
+    def cache_addresses(self):
+        """[(key, fetched)] for lookup-cache keys (rDNS, ASN, RDAP ...): the caller keeps the ones that are addresses."""
+        with self.lock:
+            return self.db.execute("SELECT key, fetched FROM cache WHERE kind IN ('rdns', 'ipasn', 'rdap', 'rdap2', 'ping', 'shodan')").fetchall()
+
+    def all_meta(self):
+        """[(ip, meta dict, updated)] for every host_meta row."""
+        with self.lock:
+            rows = self.db.execute("SELECT ip, meta, updated FROM host_meta").fetchall()
+        return [(ip, json.loads(m), u) for ip, m, u in rows]
 
     def trace_history(self, ip, limit=10):
         with self.lock:
