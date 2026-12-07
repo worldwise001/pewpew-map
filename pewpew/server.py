@@ -1705,9 +1705,11 @@ def main():
     data = ap.add_argument_group("data & lookups")
     data.add_argument("--mmdb", action="append", default=[], metavar="PATH",
                       help="GeoLite2-City / GeoLite2-ASN .mmdb (repeatable; also auto-detected)")
-    data.add_argument("--ipinfo-vote-only", action="store_true",
-                      help="an IPinfo .mmdb is one more vote like the others; by default it goes first and sets the place "
-                           "while the other City databases vote on it")
+    data.add_argument("--geo-order", choices=("fresh", "file", "api"), default="fresh",
+                      help="which location source sets a host's place: fresh (default) ranks them by age, a live IPinfo answer "
+                           "first and the City files by build date; file keeps the order of --mmdb and makes the API one more "
+                           "vote; api puts the API first")
+    data.add_argument("--ipinfo-vote-only", action="store_true", help="the same as --geo-order file")
     data.add_argument("--no-ipinfo", action="store_true",
                       help="don't use the IPinfo API even when the token is in the environment")
     data.add_argument("--ipinfo-token-env", default="IPINFO_TOKEN", metavar="NAME",
@@ -1793,9 +1795,9 @@ def main():
         self_ips, gw = {"192.168.1.23"}, "192.168.1.1"
     else:
         self_ips, gw = local_addrs(args.iface)
-    city, asn = find_dbs(args.mmdb, ROOT, ipinfo_first=not args.ipinfo_vote_only)
+    city, asn = find_dbs(args.mmdb, ROOT)
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
-    geo = Geo(city, asn, hints=HINTS)
+    geo = Geo(city, asn, hints=HINTS, order="file" if args.ipinfo_vote_only else args.geo_order)
     for e in HINTS.errors:
         print(f"hints: {e}", file=sys.stderr)
     args.db = resolve_db(args.db, args.source)

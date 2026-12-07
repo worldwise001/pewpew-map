@@ -171,14 +171,14 @@ class MMDBTest(unittest.TestCase):
         c, _ = find_dbs([], here=self.dir.name)
         self.assertEqual(sorted(os.path.basename(d.path) for d in c), ["ipinfo_extra.mmdb", "ipinfo_location.mmdb"])
 
-    def test_ipinfo_sets_the_fix_and_geolite_votes_unless_told_otherwise(self):
+    def test_at_equal_age_an_ipinfo_file_sets_the_place_and_geolite_votes(self):
         mm = build_mmdb(self.path("GeoLite2-City.mmdb"), [("203.0.113.0/24", city(50.0, 8.0, "XL", "Exampleland", "Oldtown", 100))])
         ip = self.ipinfo("ipinfo_location.mmdb", self.FLAT)
         c, _ = find_dbs([mm, ip], here=self.dir.name)
-        g = Geo(c).lookup("203.0.113.5")
-        self.assertEqual((g["city"], g["radius"], len(g["geo_votes"])), ("Springfield", 25, 2))   # IPinfo first, GeoLite2 votes
-        c, _ = find_dbs([mm, ip], here=self.dir.name, ipinfo_first=False)
-        self.assertEqual(Geo(c).lookup("203.0.113.5")["city"], "Oldtown")
+        g = Geo(c, clock=lambda: 1_700_000_000 + 86400).lookup("203.0.113.5")      # both files built 1700000000
+        self.assertEqual((g["city"], g["radius"], len(g["geo_votes"])), ("Springfield", 25, 2))
+        c, _ = find_dbs([mm, ip], here=self.dir.name)
+        self.assertEqual(Geo(c, order="file", clock=lambda: 1_700_000_000 + 86400).lookup("203.0.113.5")["city"], "Oldtown")
 
     def test_is_anycast(self):
         self.assertEqual(is_anycast("104.16.132.229"), "cloudflare")

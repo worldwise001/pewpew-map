@@ -49,7 +49,7 @@ def encode(v):
     raise TypeError(type(v))
 
 
-def build_mmdb(path, entries, record_size=28, ip_version=6, db_type="GeoLite2-City", pointer_dedupe=True):
+def build_mmdb(path, entries, record_size=28, ip_version=6, db_type="GeoLite2-City", pointer_dedupe=True, build_epoch=1700000000):
     """entries: [(cidr, record_dict)]. Writes a valid .mmdb file."""
     bits_total = 128 if ip_version == 6 else 32
     data, offsets, records = b"", {}, []
@@ -96,7 +96,7 @@ def build_mmdb(path, entries, record_size=28, ip_version=6, db_type="GeoLite2-Ci
             tree += lv.to_bytes(4, "big") + rv.to_bytes(4, "big")
     meta = {"node_count": count, "record_size": record_size, "ip_version": ip_version, "database_type": db_type,
             "binary_format_major_version": 2, "binary_format_minor_version": 0, "languages": ["en"],
-            "description": {"en": "pewpew test db"}, "build_epoch": 1700000000}
+            "description": {"en": "pewpew test db"}, "build_epoch": build_epoch}
     with open(path, "wb") as fh:
         fh.write(tree + b"\0" * 16 + data + META_MARKER + encode(meta))
     return path

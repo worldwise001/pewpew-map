@@ -332,15 +332,17 @@ class GeoWithApiTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.cache = IpinfoCache(":memory:")
+        self.clock = Clock()
+        self.cache = IpinfoCache(":memory:", clock=self.clock)
 
-    def geo(self, db=None, answer=None):
-        g = Geo(db)
-        g.api = IpinfoApi(self.cache, SENTINEL, fetch=Fetch(answer or FLAT), log=lambda m: None, on_result=g.forget)
+    def geo(self, db=None, answer=None, order="fresh"):
+        g = Geo(db, clock=self.clock, order=order)
+        g.api = IpinfoApi(self.cache, SENTINEL, fetch=Fetch(answer or FLAT), clock=self.clock, log=lambda m: None, on_result=g.forget)
         return g
 
-    def local(self, lat, lon, cty):
-        return MMDB(build_mmdb(os.path.join(self.tmp.name, "c.mmdb"), [("93.184.216.0/24", city(lat, lon, "XL", "Exampleland", cty, 20))]))
+    def local(self, lat, lon, cty, age_days=10):
+        return MMDB(build_mmdb(os.path.join(self.tmp.name, "c.mmdb"), [("93.184.216.0/24", city(lat, lon, "XL", "Exampleland", cty, 20))],
+                               build_epoch=int(DEC1 - age_days * 86400)))
 
     def test_with_no_local_city_the_api_sets_the_place_and_is_named(self):
         g = self.geo()
@@ -349,24 +351,56 @@ class GeoWithApiTest(unittest.TestCase):
         g.api.work_one()                                     # the answer lands and clears the cached placement
         r = g.lookup(PUBLIC)
         self.assertEqual((r["lat"], r["lon"], r["city"], r["cc"], r["loc_src"]), (50.25, 8.5, "Springfield", "XL", "ipinfo"))
-        self.assertEqual(r["geo_votes"][0]["db"], "ipinfo api")
-        self.assertIn("ipinfo api (1 cached)", g.describe())
+        self.assertEqual((r["geo_votes"][0]["db"], r["geo_votes"][0]["label"]), ("ipinfo api", "IPinfo (live, today)"))
+        self.assertEqual(r["geo_fix"], "IPinfo (live, today)")
+        self.assertIn("ipinfo api (1 cached), live", g.describe())
 
-    def test_a_local_city_is_not_overridden_only_voted_on(self):
+    def test_a_fresh_live_answer_outranks_a_fresh_file_which_still_votes(self):
         g = self.geo(self.local(50.3, 8.6, "Town"))          # ~10 km from the API's answer: agrees
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["loc_src"], r["radius"]), ("Springfield", "ipinfo", ""))
+        self.assertEqual([v["db"] for v in r["geo_votes"]], ["ipinfo api", "c.mmdb"])
+
+    def test_order_file_keeps_the_files_first_and_the_api_a_vote(self):
+        g = self.geo(self.local(50.3, 8.6, "Town"), order="file")
         g.lookup(PUBLIC)
         g.api.work_one()
         r = g.lookup(PUBLIC)
         self.assertEqual((r["city"], r.get("loc_src"), r["radius"]), ("Town", None, 20))
         self.assertEqual([v["db"] for v in r["geo_votes"]], ["c.mmdb", "ipinfo api"])
+        g = self.geo(self.local(50.3, 8.6, "Town"), order="api")
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        self.assertEqual(g.lookup(PUBLIC)["city"], "Springfield")
 
-    def test_a_far_vote_makes_the_place_imprecise_but_does_not_move_it(self):
-        g = self.geo(self.local(40.7, -74.0, "Elsewhere"))   # an ocean from the API's answer
+    def test_a_far_fresh_vote_makes_the_place_imprecise_but_the_live_answer_still_sets_it(self):
+        g = self.geo(self.local(40.7, -74.0, "Elsewhere"))   # an ocean from the API's answer, both fresh
         g.lookup(PUBLIC)
         g.api.work_one()
         r = g.lookup(PUBLIC)
-        self.assertEqual(r["city"], "Elsewhere")
+        self.assertEqual(r["city"], "Springfield")
         self.assertGreaterEqual(r["radius"], 500)
+
+    def test_a_stale_file_that_disagrees_loses(self):
+        g = self.geo(self.local(40.7, -74.0, "Elsewhere", age_days=800))
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r["radius"]), ("Springfield", ""))   # it did not make the place imprecise
+        self.assertEqual([v["db"] for v in r["geo_votes"]], ["ipinfo api", "c.mmdb"])   # but it is still listed
+        self.assertEqual(r["geo_votes"][1]["weight"], 0.05)
+
+    def test_an_expired_answer_is_not_a_vote_and_the_file_sets_the_place(self):
+        g = self.geo(self.local(50.3, 8.6, "Town"))
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        self.clock.t += 31 * 86400
+        g.clear_cache()
+        r = g.lookup(PUBLIC)                                 # the answer is past its TTL: asked again, the file speaks
+        self.assertEqual(r["city"], "Town")
+        self.assertEqual(len(g.api.q), 1)
 
     def test_anycast_and_unlocated_answers_change_nothing(self):
         g = self.geo()

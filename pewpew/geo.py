@@ -11,6 +11,7 @@ import mmap
 import os
 import struct
 import threading
+import time
 
 import pewpath
 from pewpath.geohint import distance_km
@@ -129,6 +130,17 @@ class MMDB:
         self.db_type = self.meta.get("database_type", "")
         self._v4_start = None
         self._kind, self._flavour = None, "maxmind"
+
+    @property
+    def built(self):
+        """When the file was built: build_epoch from its metadata, else the file's modification time, else None."""
+        b = self.meta.get("build_epoch")
+        if isinstance(b, int) and b > 0:
+            return b
+        try:
+            return int(os.path.getmtime(self.path))
+        except OSError:
+            return None
 
     @property
     def kind(self):
@@ -298,12 +310,11 @@ class MMDB:
         return None, off  # 12 container / 13 end marker: not used in GeoLite2
 
 
-def find_dbs(explicit=(), here=".", ipinfo_first=True):
+def find_dbs(explicit=(), here="."):
     """Locate City and ASN databases: ([City MMDB, ...], ASN MMDB or None). explicit: paths from --mmdb or
     PEWPEW_MMDB (any order, any type). Every City database found is kept, in that order: Geo looks an
     address up in each and uses their agreement as a confidence signal. None is bundled; you supply them.
-    The first City database that knows an address sets its place and the rest only vote, so IPinfo's (a paid,
-    more precise source) go first unless `ipinfo_first` is False; the order within each make is as given."""
+    Which one sets an address's place is decided per lookup by Geo, from each file's build date."""
     dirs = [here, os.environ.get("PEWPEW_GEOIP_DIR", ""), "/usr/local/share/GeoIP",
             "/opt/homebrew/share/GeoIP", "/usr/share/GeoIP", "/var/lib/GeoIP"]
     paths = [p for p in explicit if p]
@@ -332,12 +343,68 @@ def find_dbs(explicit=(), here=".", ipinfo_first=True):
                 asn = db
         elif db.kind == "city":
             cities.append(db)
-    if ipinfo_first:
-        cities.sort(key=lambda d: d.flavour != "ipinfo")   # stable: the given order is kept within each make
     return cities, asn
 
 
 AGREE_KM = 300   # City databases whose fixes are this close agree
+
+# ---- which source to believe first
+FRESH_DAYS, STALE_DAYS = 30, 365   # a database under 30 days old counts in full, one over a year only breaks ties
+STALE_W = 0.5                      # a source lighter than this does not widen the uncertainty when it disagrees
+ORDERS = ("fresh", "file", "api")
+
+
+def source_weight(kind, age_s, ttl=None):
+    """How much to believe a source, from its age. A live API answer (kind "api", ttl = how long answers are trusted)
+    counts 2.0 when new and 1.1 at its TTL, above any database; past its TTL it falls under a new database (0.9
+    and fading). A database (kind "mmdb") counts 1.0 up to 30 days old, then fades linearly to 0.1 at a year and
+    holds 0.05 after, so an old file ranks last but still votes. An unknown age is 0.25."""
+    if age_s is None:
+        return 0.25
+    age_s = max(0.0, age_s)
+    if kind == "api":
+        ttl = ttl or 30 * 86400
+        if age_s <= ttl:
+            return 2.0 - 0.9 * age_s / ttl
+        return max(0.05, 0.9 * ttl / age_s)
+    days = age_s / 86400
+    if days <= FRESH_DAYS:
+        return 1.0
+    if days < STALE_DAYS:
+        return 1.0 - 0.9 * (days - FRESH_DAYS) / (STALE_DAYS - FRESH_DAYS)
+    return 0.05
+
+
+def rank_sources(cands, order="fresh"):
+    """cands, best first. Each is a dict with "kind" ("api" | "mmdb"), "weight", "i" (the position it was given in) and
+    optionally "ipinfo" (an IPinfo file). order: "fresh" by weight (a tie: an IPinfo file, then the given order);
+    "file" the files in the given order, the API last (one more vote); "api" the API first, then the files in order."""
+    if order == "file":
+        return sorted(cands, key=lambda c: (c["kind"] == "api", c["i"]))
+    if order == "api":
+        return sorted(cands, key=lambda c: (c["kind"] != "api", c["i"]))
+    return sorted(cands, key=lambda c: (-round(c["weight"], 3), not c.get("ipinfo"), c["i"]))
+
+
+def age_text(sec):
+    """A short age: "today", "9 days", "5 months", "2 years"."""
+    if sec is None:
+        return "age unknown"
+    d = max(0, sec) / 86400
+    if d < 1:
+        return "today"
+    if d < 60:
+        return f"{int(d)} day{'s' if int(d) != 1 else ''}"
+    if d < 730:
+        return f"{int(d / 30.4)} months"
+    return f"{int(d / 365.25)} years"
+
+
+def source_label(kind, name, age_s):
+    """"IPinfo (live, 2 days)" or "GeoLite2-City (built 14 months ago)": what the panel says about a vote."""
+    if kind == "api":
+        return f"IPinfo (live, {age_text(age_s)})"
+    return f"{name} (built {age_text(age_s)} ago)" if age_s is not None and age_s >= 86400 else f"{name} (built {age_text(age_s)})"
 
 
 def vote_spread_km(votes):
@@ -350,9 +417,10 @@ class Geo:
 
     city: one City MMDB, a list of them (each is consulted; see lookup), or None."""
 
-    def __init__(self, city=None, asn=None, cloud=None, hints=None):
+    def __init__(self, city=None, asn=None, cloud=None, hints=None, order="fresh", clock=time.time):
         self.cities = [city] if isinstance(city, MMDB) or (city is not None and not isinstance(city, (list, tuple))) else list(city or [])
         self.city, self.asn = (self.cities[0] if self.cities else None), asn
+        self.order, self.clock = order if order in ORDERS else "fresh", clock
         self.api = None                  # ipinfo.IpinfoApi: an extra vote per public address; it places a host only if no database names a city
         self.cloud = cloud               # cloud.CloudRanges: published provider ranges -> region
         self.hints = hints or pewpath.hints.default()   # pewpath.Hints: its prefix corrections have highest priority
@@ -372,9 +440,22 @@ class Geo:
         return bool(self.cities or self.asn)
 
     def describe(self):
-        parts = [f"{db.db_type} ({db.path})" for db in (*self.cities, self.asn) if db]
+        """Every source with its age and role: the City files by build date (the freshest sets the place, the others
+        vote), the ASN file, and the live API."""
+        now, parts = self.clock(), []
+        fresh = rank_sources([{"kind": "mmdb", "i": i, "ipinfo": db.flavour == "ipinfo",
+                               "weight": source_weight("mmdb", now - db.built if db.built else None)}
+                              for i, db in enumerate(self.cities)], self.order)
+        first = fresh[0]["i"] if fresh and self.order != "api" else None
+        for i, db in enumerate(self.cities):
+            age = now - db.built if db.built else None
+            built = time.strftime("%Y-%m-%d", time.gmtime(db.built)) if db.built else "unknown"
+            role = "sets the place" if i == first else "vote"
+            parts.append(f"{db.db_type} ({db.path}; built {built}, {age_text(age)}{' ago' if age and age >= 86400 else ''}; {role})")
+        if self.asn:
+            parts.append(f"{self.asn.db_type} ({self.asn.path})")
         if self.api:
-            parts.append(self.api.describe())
+            parts.append(f"{self.api.describe()}, live{', one vote' if self.order == 'file' else ', ranks above files while fresh'}")
         return ", ".join(parts) or "none"
 
     def lookup(self, ip):
@@ -383,29 +464,51 @@ class Geo:
                 return self.cache[ip]
         g = {}
         try:
-            votes = []
-            for db in self.cities:   # the first database that knows the address sets the fix; the rest vote
+            now = self.clock()
+            cands = []
+            for i, db in enumerate(self.cities):
                 try:
                     r = db.get(ip) or {}
                 except (ValueError, IndexError, struct.error, RecursionError):
                     continue   # one corrupt database must not hide the others
                 loc = r.get("location") or {}
                 c = r.get("country") or r.get("registered_country") or {}
-                city = (r.get("city") or {}).get("names", {}).get("en")
-                if "latitude" in loc:
-                    votes.append({"db": os.path.basename(db.path), "lat": loc["latitude"], "lon": loc["longitude"],
-                                  "radius": loc.get("accuracy_radius", ""), "cc": c.get("iso_code", ""), "city": city or ""})
-                if "latitude" in loc and "lat" not in g:
-                    g.update(lat=loc["latitude"], lon=loc["longitude"], radius=loc.get("accuracy_radius", ""))
-                if c and "cc" not in g:
-                    g.update(cc=c.get("iso_code", ""), country=(c.get("names") or {}).get("en", ""))
-                if city and "city" not in g:
-                    g["city"] = city
+                age = now - db.built if db.built else None
+                cands.append({"kind": "mmdb", "i": i, "ipinfo": db.flavour == "ipinfo", "src": os.path.basename(db.path),
+                              "label": source_label("mmdb", os.path.splitext(os.path.basename(db.path))[0], age), "age": age,
+                              "weight": source_weight("mmdb", age), "lat": loc.get("latitude"), "lon": loc.get("longitude"),
+                              "radius": loc.get("accuracy_radius", ""), "c": c, "city": (r.get("city") or {}).get("names", {}).get("en")})
+            if self.api:
+                ans = self.api.answer(ip)   # a cached answer now; otherwise it is asked for, and the host placed again
+                loc = ((ans or {}).get("rec") or {}).get("location")
+                if loc:
+                    rec = ans["rec"]
+                    age = now - ans["fetched"]
+                    cands.append({"kind": "api", "i": len(self.cities), "src": "ipinfo api", "label": source_label("api", "", age),
+                                  "age": age, "weight": source_weight("api", age, self.api.ttl), "lat": loc["latitude"],
+                                  "lon": loc["longitude"], "radius": loc.get("accuracy_radius", ""), "c": rec.get("country") or {},
+                                  "city": (rec.get("city") or {}).get("names", {}).get("en")})
+            votes = []
+            for c in rank_sources(cands, self.order):
+                cc = c["c"]
+                if c["lat"] is not None:
+                    votes.append({"db": c["src"], "lat": c["lat"], "lon": c["lon"], "radius": c["radius"], "cc": cc.get("iso_code", ""),
+                                  "city": c["city"] or "", "label": c["label"], "kind": c["kind"], "age_days": round(c["age"] / 86400, 1)
+                                  if c["age"] is not None else None, "weight": round(c["weight"], 3)})
+                    if "lat" not in g:
+                        g.update(lat=c["lat"], lon=c["lon"], radius=c["radius"], geo_fix=c["label"])
+                        if c["kind"] == "api":
+                            g["loc_src"] = "ipinfo"
+                if cc and "cc" not in g:
+                    g.update(cc=cc.get("iso_code", ""), country=(cc.get("names") or {}).get("en", ""))
+                if c["city"] and "city" not in g:
+                    g["city"] = c["city"]
             if votes:
                 g["geo_votes"] = votes
-                spread = vote_spread_km(votes)
+                counted = [v for v in votes if v["weight"] >= STALE_W] or votes   # a stale source that disagrees loses
+                spread = vote_spread_km(counted)
                 if spread > AGREE_KM:
-                    # the databases disagree: do not draw it as precise (a radius of 500 km or more is "country-level")
+                    # the sources disagree: do not draw it as precise (a radius of 500 km or more is "country-level")
                     g["radius"] = max(int(spread), g.get("radius") or 0)
             if self.asn:
                 r = self.asn.get(ip) or {}
@@ -416,24 +519,6 @@ class Geo:
         hint = self.hint_ranges.lookup(ip) if self.hint_ranges else None
         cl = self.cloud.lookup(ip) if self.cloud else None
         prov = is_anycast(ip)
-        if self.api:
-            rec = self.api.fill(ip) or {}   # a cached answer now; otherwise it is asked for, and the host placed again
-            loc = rec.get("location")
-            if loc and not (hint or cl or prov):   # one more vote; a hint, a provider range or anycast knows better
-                city = (rec.get("city") or {}).get("names", {}).get("en", "")
-                c = rec.get("country") or {}
-                vote = {"db": "ipinfo api", "lat": loc["latitude"], "lon": loc["longitude"],
-                        "radius": loc.get("accuracy_radius", ""), "cc": c.get("iso_code", ""), "city": city}
-                if not g.get("city"):          # no local database names a city: this sets the place
-                    g.update(lat=vote["lat"], lon=vote["lon"], radius=vote["radius"], loc_src="ipinfo")
-                    if city:
-                        g["city"] = city
-                    if c.get("iso_code"):
-                        g.update(cc=c["iso_code"], country=(c.get("names") or {}).get("en", ""))
-                g["geo_votes"] = [*g.get("geo_votes", []), vote]
-                spread = vote_spread_km(g["geo_votes"])
-                if spread > AGREE_KM:         # the sources disagree: not drawn as precise
-                    g["radius"] = max(int(spread), g.get("radius") or 0)
         if hint:
             p = hint["place"]
             g.pop("geo_votes", None)   # a hints rule, not the databases, chose this place

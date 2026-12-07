@@ -261,16 +261,21 @@ class IpinfoApi:
         """None when no fresh answer covers the address; else the covering answer {"neg", "rec", ...}."""
         return self.cache.get(ip, self.ttl)
 
-    def fill(self, ip):
-        """The location record for `ip` from the cache (None when there is none, or the answer had no location); an
-        address with no fresh answer is queued."""
+    def answer(self, ip):
+        """The fresh covering answer {"rec", "fetched", ...} (its rec is {} when the answer had no location), or None
+        when there is none: the address is then queued."""
         ans = self.cached(ip)
         if ans is None:
             self.misses += 1
             self.request(ip)
             return None
         self.hits += 1
-        return ans["rec"] or None
+        return ans
+
+    def fill(self, ip):
+        """The location record for `ip` from the cache, or None."""
+        ans = self.answer(ip)
+        return (ans["rec"] or None) if ans else None
 
     def request(self, ip):
         if self.disabled or not eligible(ip) or self.skip(ip):
