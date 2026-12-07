@@ -35,7 +35,7 @@ pip install .
 
 Once the package is installed, `python3 server.py` and `python3 -m pewpew` in a checkout do the same as the `pewpew-map` command. To edit the code, use `pip install -e .` or `uv sync`.
 
-At startup pewpew prints `pewpath: <version> (<folder>)`, which says which copy of pewpath is running, useful when you work against a local checkout. If that copy is the published one (in `site-packages`) and a `pewpath` checkout sits next to this one, pewpath-map also prints a WARNING on stderr, suggesting `uv run --with-editable ../pewpath` to test your local changes.
+At startup pewpew prints `pewpath: <version> (<folder>)`, which says which copy of pewpath is running, useful when you work against a local checkout. If that copy is the published one (in `site-packages`) and a `pewpath` checkout sits next to this one, pewpew also prints a WARNING on stderr, suggesting `uv run --with-editable ../pewpath` to test your local changes.
 
 ## Start it
 
