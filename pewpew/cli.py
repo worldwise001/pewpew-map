@@ -95,7 +95,7 @@ def build_parser(description):
                            "token pewpew asks IPinfo about the public addresses of hosts and hop routers it places; the token "
                            "itself is never taken as an option")
     data.add_argument("--ipinfo-monthly-limit", type=int, default=150000, metavar="N",
-                      help="the plan's requests per month (default 150000); pewpew stops at 95% and spreads the rest over the month")
+                      help="the plan's requests per month (default 150000); pewpew stops at 95%% and spreads the rest over the month")
     data.add_argument("--no-ipinfo-backfill", action="store_true",
                       help="don't look up the addresses already in the saved traceroutes and host list (only new ones)")
     data.add_argument("--ipinfo-backfill-share", type=float, default=30, metavar="PERCENT",
