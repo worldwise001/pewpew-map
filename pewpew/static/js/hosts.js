@@ -53,7 +53,7 @@ function applyPlacement(h) {
   h.unknown = h.unplaced || ((h.anycast || h.edge) && !h.pop);   // an edge or anycast box has no place of its own: unknown, like an unplaced host
   h.coarse = v ? v.coarse : true;  // hollow dot = a guess
   const base = h.pop ? [h.pop.lon, h.pop.lat]
-    : h.anycast || h.edge ? [S.home[0] + 2.5, S.home[1] + 1.5]
+    : h.anycast || h.edge ? UNLOCATED   // no place of its own: never a real-looking coordinate (it used to sit beside home), so any drawer that forgets to skip it is caught by isDrawable
     : v && v.at ? v.at
     : g.lat != null ? [g.lon, g.lat] : UNLOCATED;
   if (!isDrawable(base) && !h.pop) h.unknown = true;   // whatever the verdict said, the placeholder is never a place
