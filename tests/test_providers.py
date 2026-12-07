@@ -5,11 +5,12 @@ import unittest
 import urllib.request
 from unittest import mock
 
-from pewpew import providers, refresh, server
+from pewpew import server
 from pewpew import state as state_mod
 from pewpew.api import web
 from pewpew.geoip.geo import Geo
 from pewpew.lookup import lookups
+from pewpew.reference import providers, refresh
 from pewpew.store import Store
 
 NETFAC = [

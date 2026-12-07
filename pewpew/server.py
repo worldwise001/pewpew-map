@@ -21,7 +21,6 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import infra, mikrotik, pops, providers, refresh
 from .api import about as about_mod
 from .api import frontend
 from .api.hosts import HostRoutes
@@ -38,6 +37,7 @@ from .lookup.lookups import Lookups
 from .packets import demo, netaddr, ownlookups, procs
 from .packets import health as health_mod
 from .packets.capture import COLLECTOR_UDP_PORTS, SOURCES, default_iface, local_addrs
+from .reference import infra, mikrotik, pops, providers, refresh
 from .state import State, broadcaster
 from .store import Store
 from .trace import autotrace, replace_saved, sanity

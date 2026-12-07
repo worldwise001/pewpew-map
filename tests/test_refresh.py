@@ -1,7 +1,7 @@
 import unittest
 import unittest.mock
 
-from pewpew import refresh
+from pewpew.reference import refresh
 
 
 def S(name, ttl, fetch, build, **kw):

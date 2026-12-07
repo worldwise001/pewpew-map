@@ -9,11 +9,12 @@ from unittest import mock
 
 from pewpath import datasets
 
-from pewpew import providers, refresh, server
+from pewpew import server
 from pewpew import state as state_mod
 from pewpew.api import web
 from pewpew.geoip.geo import Geo
 from pewpew.lookup import lookups, probable
+from pewpew.reference import providers, refresh
 from pewpew.store import Store
 
 FAC = [{"id": 1, "name": "Frankfurt DC", "city": "Frankfurt", "country": "DE", "latitude": 50.1, "longitude": 8.7}]

@@ -1,7 +1,7 @@
 """Routes that look things up or describe the program: the About page's facts, the on-demand lookups (address, ASN, Shodan),
 the provider list, and the suggestions to send back. A mixin of server.Handler."""
-from .. import providers
 from ..lookup import probable, suggest
+from ..reference import providers
 from .places import place_evidence
 
 

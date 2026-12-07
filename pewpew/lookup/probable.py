@@ -23,7 +23,7 @@ import pewpath
 from pewpath import cloud as pp_cloud
 from pewpath import datasets
 
-from .. import providers, refresh
+from ..reference import providers, refresh
 from . import badges, lookups
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"

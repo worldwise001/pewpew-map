@@ -25,8 +25,8 @@ import time
 import urllib.error
 import urllib.request
 
+from ..lookup import lookups
 from . import refresh
-from .lookup import lookups
 
 UA = "pewpew (+https://github.com/worldwise001/pewpew-map)"
 MIN_IX_NETS = 25

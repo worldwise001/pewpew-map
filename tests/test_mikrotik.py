@@ -1,7 +1,7 @@
 import unittest
 from unittest import mock
 
-from pewpew import mikrotik
+from pewpew.reference import mikrotik
 
 
 def snap(host, ident, macs, hosts=(), neighbors=(), arp=(), leases=()):
