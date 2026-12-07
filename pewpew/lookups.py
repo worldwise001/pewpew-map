@@ -704,11 +704,13 @@ class Lookups:
         with self.lock:
             return set(self.running) | {ip for ip, at in self.ended.items() if now - at < grace}
 
-    def _hop_line(self, t, line, namers=None):
+    def _hop_line(self, t, line, namers=None, method="udp", into=None):
+        """One line of traceroute output as a hop, added to `into` (default: the trace's hops). `method` is the probe that
+        produced it (udp, or tcp for the fallback): it is kept on the hop, so a saved trace says how each hop was found."""
         m = HOP_RE.match(line)
         if not m:
             return
-        hop = {"ttl": int(m.group(1)), "ip": "", "rtt": None, "geo": None, "name": "", "private": False}
+        hop = {"ttl": int(m.group(1)), "ip": "", "rtt": None, "geo": None, "name": "", "private": False, "method": method}
         r = REPLY_RE.search(m.group(2))
         a = valid_ip(r.group(1)) if r else None
         if a is not None:
@@ -720,7 +722,7 @@ class Lookups:
             if namers is not None:
                 namers.append(th)
         with self.lock:
-            t["hops"].append(hop)
+            (t["hops"] if into is None else into).append(hop)
 
     def _hop_name(self, hop):
         name = self.rdns_cached(hop["ip"])

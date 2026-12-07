@@ -140,6 +140,7 @@ class LookupsTest(unittest.TestCase):
         self.assertTrue(t["hops"][0]["private"])
         self.assertEqual((t["hops"][2]["ip"], t["hops"][2]["rtt"]), ("4.69.140.1", 9.8))
         self.assertEqual(t["hops"][1]["ip"], "")
+        self.assertEqual({h["method"] for h in t["hops"]}, {"udp"})   # how each hop was found travels with it
 
     def _fake_traceroute(self):
         path = os.path.join(self.tmp.name, "traceroute")
