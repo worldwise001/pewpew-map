@@ -28,6 +28,7 @@ function select(sel) {
   $('#panel-body').innerHTML = '<div class="empty">loading…</div>';
   if (sel.type === 'host') loadExtras(sel.ip);
   if (sel.type === 'routes') { renderRoutes(sel); panelTimer = setInterval(() => { if (!S.paused) renderRoutes(sel); }, 5000); return; }
+  if (sel.type === 'route') { renderRoute(sel); panelTimer = setInterval(() => { if (!S.paused) renderRoute(sel); }, 5000); return; }
   if (sel.type === 'segment') { renderSegment(sel); panelTimer = setInterval(() => { if (!S.paused) renderSegment(sel); }, 5000); return; }
   if (sel.type === 'asn') { renderAsn(sel); panelTimer = setInterval(() => { if (!S.paused) renderAsn(sel); }, 5000); return; }
   if (sel.type === 'place') { renderPlace(sel); panelTimer = setInterval(() => { if (!S.paused) renderPlace(sel); }, 1000); return; }
@@ -228,7 +229,14 @@ function traceSection(ip, est = null) {   // est: the hop count estimated from t
   const suspect = t && t.hops ? traceSuspect(traceLastTtl(t.hops), est) : '';
   if (est != null) html += `<div class="note" title="from the TTL of the packets it sent us, assuming it started at 64, 128 or 255; the way back can differ from the way out">${esc(hopsAbout(est))} away (an estimate from the TTL of its packets)</div>`;
   if (suspect) html += `<div class="note guess">${esc(suspect)}; only a note: routers that never answer make a trace look shorter</div>`;
-  if (t && t.hops && t.hops.length) {
+  if (t && t.hops && t.hops.length) html += hopTableHtml(t);
+  else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
+  return html + '</div>';
+}
+// The hop-by-hop table of a trace {hops}: every hop in ttl order with its network, place, source and reply time (also the route pane's).
+function hopTableHtml(t) {
+  let html = '';
+  {
     html += '<table class="hops">' + t.hops.map((h) => {
       const g = h.geo || {};
       const where = hopWhere(h);
@@ -245,6 +253,6 @@ function traceSection(ip, est = null) {   // est: the hop count estimated from t
         `<td>${as}${where ? `<br><span class="note" title="${esc((h.place?.how || []).join('; '))}">${esc(where)}</span>${hopSourceBadge(h) ? ` <span class="tag ${hopSourceBadge(h).cls}" title="${esc(hopSourceBadge(h).title)}">${hopSourceBadge(h).text}</span>` : ''}` : ''}${rel}${ix}</td><td class="rtt">${h.rtt != null ? h.rtt.toFixed(1) + ' ms' : ''}</td></tr>`;
     }).join('') + '</table>' + exchangesOnPath(t) +
       '<div class="note">Click a hop to open it as a node and centre the map on it. Router locations marked <i>GeoIP guess</i> are often the owner’s registered address or out of date; those are drawn hollow and dim.</div>';
-  } else if (t && t.status === 'error') html += `<div class="note">${esc(t.error)}</div>`;
-  return html + '</div>';
+  }
+  return html;
 }
