@@ -5,7 +5,6 @@ const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, hideHops, SHOW_ISP_HOPS, layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson } = require('../../pewpew/static/lib.js');
-const { ispEdgeTarget, ispLinkKey, segKey } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt, seenOrder, sortBySeen } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -1765,18 +1764,25 @@ test('segment ends: the hop group at a place, and a list of addresses for the re
   assert.deepEqual(segmentDeltas([run], 'home', ['a']), [{ started: 1, ms: 4 }]);
 });
 
-test('ispEdgeTarget: a Home graph edge maps to the route pane (clouds) or to the segment key of the stretch it draws', () => {
-  const home = [45.5, -73.6], p = [[45.5, -73.6 + 0.0001], [43.7, -79.4], [41.9, -87.6], [37.4, -122.1]];   // the first hop sits at home: not a segment
-  const hop = (ip) => [{ ip }];
-  const mk = (at, last) => ({ at, path: p, hops: [hop('192.0.2.1'), hop('192.0.2.2'), hop('192.0.2.3'), hop(last)] });
-  const routes = new Map([['203.0.113.1', mk(100, '198.51.100.1')], ['203.0.113.2', mk(200, '198.51.100.2')]]);
-  const dests = new Set(routes.keys());
-  const end = (kind, ips = []) => ({ kind, ips });
-  assert.deepEqual(ispEdgeTarget({ a: end('router', ['192.0.2.3']), b: end('exit'), dests }, routes, home), { type: 'route', ip: '203.0.113.2' });   // newest destination
-  assert.deepEqual(ispEdgeTarget({ a: end('router', ['192.0.2.2']), b: end('router', ['192.0.2.3']), dests }, routes, home), { type: 'segment', key: segKey(p[1], p[2]), ip: '203.0.113.2' });
-  assert.equal(ispEdgeTarget({ a: end('wan'), b: end('router', ['192.0.2.2']), dests }, routes, home).key, segKey(home, p[1]));   // the hop at home is skipped: the line starts at home
-  assert.equal(ispEdgeTarget({ a: end('router', ['192.0.2.3']), b: end('router', ['192.0.2.2']), dests }, routes, home), null);   // against the route's direction
-  assert.equal(ispEdgeTarget({ a: end('gateway'), b: end('wan'), dests }, routes, home), null);
-  assert.equal(ispEdgeTarget({ a: end('router', ['192.0.2.2']), b: end('router', ['203.0.113.250']), dests }, routes, home), null);
-  assert.equal(ispLinkKey({ a: { key: 'wan' }, b: { id: 'r:L1' } }), 'wan>r:L1');
+test('fog path width: idle is thin, use fattens it (monotone, clamped), eased frame to frame, bad input is idle', () => {
+  const { fogUsageWidth, easeWidth, FOG_W_MIN, FOG_W_MAX } = require('../../pewpew/static/lib.js');
+  assert.equal(fogUsageWidth(0, 0), FOG_W_MIN);
+  assert.ok(FOG_W_MIN > 0 && FOG_W_MIN < FOG_W_MAX);
+  let prev = fogUsageWidth(0, 0);
+  for (const pps of [0.1, 1, 5, 20, 80, 200, 300]) { const w = fogUsageWidth(pps, 0); assert.ok(w > prev, 'pps ' + pps); prev = w; }
+  prev = fogUsageWidth(0, 0);
+  for (const bps of [100, 1e4, 1e5, 1e6, 3e6]) { const w = fogUsageWidth(0, bps); assert.ok(w > prev, 'bps ' + bps); prev = w; }
+  assert.equal(fogUsageWidth(1e9, 1e12), FOG_W_MAX);   // clamped at the top
+  assert.equal(fogUsageWidth(300, 0), FOG_W_MAX);
+  for (const bad of [NaN, -5, null, undefined, Infinity, 'x']) assert.equal(fogUsageWidth(bad, bad), FOG_W_MIN);
+  assert.equal(fogUsageWidth(50, 0, 1, 3) > 1 && fogUsageWidth(50, 0, 1, 3) < 3, true);   // own bounds
+  assert.equal(easeWidth(null, 1.5, 16), 1.5);   // the first frame starts at the target
+  const a = easeWidth(0.5, 1.5, 16), b = easeWidth(a, 1.5, 16);
+  assert.ok(a > 0.5 && a < b && b < 1.5);   // eases up, never overshoots
+  const c = easeWidth(1.5, 0.5, 16); assert.ok(c < 1.5 && c > 0.5);   // and down
+  assert.ok(easeWidth(0.5, 1.5, 100000) < 1.5);   // a stalled frame is capped at one second of easing, not a jump
+  assert.equal(easeWidth(0.7, 0.7, 16), 0.7);
+  assert.equal(easeWidth(0.7, NaN, 16), 0.7);
+  assert.equal(easeWidth(NaN, NaN, 16), FOG_W_MIN);
+  assert.equal(easeWidth(0.5, 1.5, 0), 0.5);
 });

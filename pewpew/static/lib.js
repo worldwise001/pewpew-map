@@ -2253,4 +2253,20 @@ function fogVisibleCells(lon, lat, radius, out = []) {
   return out;
 }
 if (typeof module !== 'undefined') Object.assign(module.exports, { FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells });
+// Fog path width by use. An idle hidden-hop gap is thin, a busy one fat: `fogUsageWidth` turns the smoothed packet and byte rates over
+// the path (sumRates: already averaged over RATE_TAU, so no flicker) into a multiplier for the fog band's widths, FOG_W_MIN idle up
+// to FOG_W_MAX, on a log scale so a trickle shows and a flood does not swamp the map; `easeWidth` moves the drawn width toward it a
+// little each frame, so it eases up and down. The fade at both ends and the thick middle (fogDensity) are drawn per piece as before.
+const FOG_W_MIN = 0.45, FOG_W_MAX = 1.9, FOG_W_FULL_PPS = 300, FOG_W_FULL_BPS = 3e6, FOG_W_EASE_MS = 900;
+function fogUsageWidth(pps, bps, min = FOG_W_MIN, max = FOG_W_MAX) {
+  const n = (x, full) => { x = +x; return x > 0 && Number.isFinite(x) ? Math.min(1, Math.log1p(x) / Math.log1p(full)) : 0; };
+  return min + (max - min) * Math.max(n(pps, FOG_W_FULL_PPS), n(bps, FOG_W_FULL_BPS));
+}
+function easeWidth(cur, target, dtMs, tauMs = FOG_W_EASE_MS) {
+  if (!Number.isFinite(target)) return Number.isFinite(cur) ? cur : FOG_W_MIN;
+  if (!Number.isFinite(cur)) return target;
+  const a = 1 - Math.exp(-Math.max(0, Math.min(+dtMs || 0, 1000)) / tauMs);
+  return cur + (target - cur) * a;
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth });
 if (typeof module !== 'undefined') Object.assign(module.exports, { ispEdgeTarget, ispLinkKey });
