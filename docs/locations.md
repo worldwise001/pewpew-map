@@ -84,6 +84,20 @@ pewpew uses only that physical bound. Real paths come within about 70% of it, so
 
 When several GeoIP databases place an address more than 300 km apart, pewpew treats the place as country-level and does not draw the host; it is listed under `◌ N unknown`. The tooltip says how many databases agreed.
 
+## Where a place came from, in the API
+
+Every place the server sends carries the source that gave it. This holds for the `geo` of a host (in the feed, in `/api/host`) and of a traceroute hop (in `/api/trace` and `/api/routes`). The panels' "location source" line reads these fields.
+
+| Field | Meaning |
+|---|---|
+| `geo_src_name` | the source that gave the place: `IPinfo API`, `IPinfo database`, or a database's type such as `GeoLite2-City`. When a rule decided instead of a database: `hints file`, `cloud provider range`, `CDN range`, `anycast range`, `country centre`, `hostname rule`, `network's one site`, `registry address`. For a hop that pewpath moved, pewpath's own words, such as `hint: Hurricane Electric site code` |
+| `geo_src_kind` | `live` (an IPinfo answer fetched within the last hour), `cached-live` (an older cached IPinfo answer), `file` (a database) or `rule` (not from a source, so it has no age) |
+| `geo_src_age` | seconds since the API fetch, or since the file's build date. `null` for a rule or an unknown age |
+| `geo_fix` | the same source as a label, such as `IPinfo (live, 2 days)` or `GeoLite2-City (built 14 months ago)` |
+| `geo_votes` | one entry per source that knew the address: `source`, `kind`, `age` (seconds), `lat`, `lon`, `city`, `radius`, `cc`, `label`, `weight`, `db` (the file name) and `chosen` (true for the vote that set the place) |
+
+No vote is `chosen` when a rule overrode the databases, and a host placed by a rule normally has no votes. The fields hold only values derived from the databases and API answers already used: no raw responses and no token. How the sources are ranked: [Which source sets the place](geoip.md#which-source-sets-the-place). An old saved trace keeps its old hop `geo` until it is traced again.
+
 ## Hints file
 
 [hints.json](https://github.com/worldwise001/pewpath/blob/main/pewpath/hints.json) holds general, public facts:
