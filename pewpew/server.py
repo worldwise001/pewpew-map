@@ -41,6 +41,7 @@ from . import (
     cloud,
     frontend,
     infra,
+    ipbackfill,
     ipinfo,
     macs,
     mikrotik,
@@ -1718,6 +1719,10 @@ def main():
                            "itself is never taken as an option")
     data.add_argument("--ipinfo-monthly-limit", type=int, default=150000, metavar="N",
                       help="the plan's requests per month (default 150000); pewpew stops at 95% and spreads the rest over the month")
+    data.add_argument("--no-ipinfo-backfill", action="store_true",
+                      help="don't look up the addresses already in the saved traceroutes and host list (only new ones)")
+    data.add_argument("--ipinfo-backfill-share", type=float, default=30, metavar="PERCENT",
+                      help="the part of the monthly IPinfo budget (and of each day's pace) the backfill may use (default 30)")
     data.add_argument("--ipinfo-ttl", type=parse_duration, default=parse_duration("30d"), metavar="DUR",
                       help="how long an IPinfo answer is trusted before it is asked again (default 30d)")
     data.add_argument("--db", default=os.environ.get("PEWPEW_DB"),
@@ -1840,9 +1845,20 @@ def main():
             pops_ = Handler.pops
             return ip in state.self_ips or ip == state.gateway or (pops_ is not None and ip == pops_.wan_ip())
         cache = ipinfo.IpinfoCache(ipinfo.default_cache_path(args.db))
+        landed = []   # called with each address an answer arrives for
         geo.api = ipinfo.IpinfoApi(cache, token, monthly_limit=args.ipinfo_monthly_limit, ttl=args.ipinfo_ttl,
-                                   skip=own_address, on_result=state.regeo_ip)
+                                   skip=own_address, on_result=lambda ip: [f(ip) for f in (state.regeo_ip, *landed)])
         geo.api.start()
+        if not args.no_ipinfo_backfill:
+            def usage():
+                now = time.time()
+                with state.lock:
+                    return {ip: (getattr(h, "last", 0) >= now - 600, h.bytes_in + h.bytes_out)
+                            for ip, h in state.hosts.items() if h.kind == "remote"}
+            share = args.ipinfo_backfill_share
+            backfill = ipbackfill.Backfill(store, geo.api, geo, usage=usage, share=share / 100 if share > 1 else share)
+            landed.append(backfill.note)
+            backfill.start()
         Handler.ipinfo = geo.api
         print("ipinfo api: on, sends public IPs of hosts and hop routers to ipinfo.io")
         print(geo.api.summary())

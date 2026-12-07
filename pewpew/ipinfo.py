@@ -195,10 +195,12 @@ class IpinfoCache:
             r = self.db.execute("SELECT n FROM used WHERE period = ?", (period,)).fetchone()
         return r[0] if r else 0
 
-    def spend(self, limit):
+    def spend(self, limit, share=None):
         """Count one request if the month's budget allows it: "ok", "day" (today's share is spent: wait for tomorrow) or
         "month" (95% of the limit is spent). The share for today is what is left under the ceiling divided by the days
-        left in the month, today included, rounded up."""
+        left in the month, today included, rounded up. `share` (0..1) marks a background backfill request: it is held
+        to that part of the month's ceiling and of today's pace, counted apart, and answers "bf-day" / "bf-month"
+        when only its own part is used up, so live lookups keep the rest."""
         t = self._tm()
         ceiling = int(limit * SOFT)
         days_left = calendar.monthrange(t.tm_year, t.tm_mon)[1] - t.tm_mday + 1
@@ -208,12 +210,24 @@ class IpinfoCache:
             today = (self.db.execute("SELECT n FROM used WHERE period = ?", (day,)).fetchone() or (0,))[0]
             if used >= ceiling:
                 return "month"
-            if today >= math.ceil((ceiling - (used - today)) / days_left):
+            pace = math.ceil((ceiling - (used - today)) / days_left)
+            if today >= pace:
                 return "day"
-            for p in (month, day):
+            periods = [month, day]
+            if share is not None:
+                bf_month, bf_day = "bf-month:" + month, "bf-day:" + day
+                m = (self.db.execute("SELECT n FROM used WHERE period = ?", (bf_month,)).fetchone() or (0,))[0]
+                d = (self.db.execute("SELECT n FROM used WHERE period = ?", (bf_day,)).fetchone() or (0,))[0]
+                if m >= int(ceiling * share):
+                    return "bf-month"
+                if d >= math.ceil(pace * share):
+                    return "bf-day"
+                periods += [bf_month, bf_day]
+            for p in periods:
                 self.db.execute("INSERT INTO used (period, n) VALUES (?, 1) ON CONFLICT(period) DO UPDATE SET n = n + 1", (p,))
             old = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - 40 * 86400))   # day rows are only needed for pacing
             self.db.execute("DELETE FROM used WHERE length(period) = 10 AND period < ?", (old,))
+            self.db.execute("DELETE FROM used WHERE period LIKE 'bf-day:%' AND substr(period, 8) < ?", (old,))
         return "ok"
 
     def next_month(self):
@@ -249,6 +263,7 @@ class IpinfoApi:
         self.disabled = ""            # why it stopped for good, e.g. the token was refused
         self.sent = self.hits = self.misses = 0
         self.step = None
+        self.backfill = None          # ipbackfill.Backfill, for its counters in status()
 
     def __repr__(self):
         return "IpinfoApi(...)"      # nothing here may show the token
@@ -308,7 +323,12 @@ class IpinfoApi:
                 self.q.append((ip, tries if done is False else done))   # the back: newer addresses go first
         return done is True
 
-    def _ask(self, ip, tries):
+    def ask_backfill(self, ip, share):
+        """One request for the backfill, held to `share` of the budget: True (done), False (wait: backoff or a pause),
+        "bf-day" / "bf-month" (the backfill's own part of today / the month is used up) or a try count after a failure."""
+        return self._ask(ip, 0, share)
+
+    def _ask(self, ip, tries, share=None):
         """True: finished with this address. Otherwise it goes back in the queue: a number is its new try count."""
         if self.disabled:
             return True
@@ -316,7 +336,9 @@ class IpinfoApi:
             return False
         if self.cached(ip) is not None:
             return True
-        verdict = self.cache.spend(self.monthly_limit)
+        verdict = self.cache.spend(self.monthly_limit, share)
+        if verdict.startswith("bf-"):
+            return verdict            # only the backfill's own part is used up: live lookups are not held
         if verdict != "ok":
             self.blocked_until = self.cache.next_month() if verdict == "month" else self.cache.next_day()
             self.log(f"ipinfo api: {'monthly budget (95% of ' + str(self.monthly_limit) + ')' if verdict == 'month' else 'budget for today'} "
@@ -374,7 +396,8 @@ class IpinfoApi:
         return {"month": self.cache.month(), "used": used, "limit": limit, "ceiling": int(limit * SOFT),
                 "today": self.cache.used(self.cache.today()), "cached": self.cache.count(), "queued": len(self.q),
                 "hit_rate": round(self.hits / asked, 3) if asked else None, "sent": self.sent,
-                "paused_until": until if until > self.clock() else None, "off": self.disabled or None}
+                "paused_until": until if until > self.clock() else None, "off": self.disabled or None,
+                "backfill": self.backfill.status() if self.backfill else None}
 
     def summary(self):
         s = self.status()

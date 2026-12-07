@@ -139,6 +139,16 @@ class Store:
                 ") x ON x.ip = t.ip AND x.m = t.started", (since,)).fetchall()
         return [(r[0], r[1], json.loads(r[2])) for r in rows]
 
+    def update_trace_hops(self, rows):
+        """Rewrite the hops of saved traces: rows are [(id, hops list)]. Used to refresh the location data a hop carries."""
+        self._batch("UPDATE traces SET hops = ? WHERE id = ?", [(json.dumps(h), i) for i, h in rows])
+
+    def all_meta(self):
+        """[(ip, meta dict)] for every host_meta row."""
+        with self.lock:
+            rows = self.db.execute("SELECT ip, meta FROM host_meta").fetchall()
+        return [(ip, json.loads(m)) for ip, m in rows]
+
     def trace_history(self, ip, limit=10):
         with self.lock:
             rows = self.db.execute(
