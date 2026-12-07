@@ -1598,6 +1598,20 @@ function healthRows(classes, windows) {
 function healthSpark(series) {
   return (series || []).map(([t, total, e, w]) => ({ t, e: total ? (e / total) * 100 : 0, w: total ? (w / total) * 100 : 0 }));
 }
+// The colours of errors and warnings, shared by the bars, their legend and (in style.css, .hl-err / .hl-warn) the table.
+const HEALTH_COLORS = { err: '#f87171', warn: '#fbbf24' };
+// The minute of the series under x pixels of a chart w wide on the fixed axis (lib.js timeX), or null. series: [[minute start s, total, errors, warnings]].
+function sparkAt(series, now, w, x, span = WINDOW_MS) {
+  const T = now - span + (x / w) * span;
+  const s = (series || []).find(([t]) => t * 1000 <= T && T < t * 1000 + 60000);
+  return s ? { t: s[0], total: s[1], errors: s[2], warnings: s[3] } : null;
+}
+// The tooltip of one bar: the minute, then each share and its packet count. timeText(seconds) formats the minute.
+function sparkTip(m, timeText) {
+  if (!m) return '';
+  if (!m.total) return `${timeText(m.t)}: no packets`;
+  return `${timeText(m.t)}: errors ${pctText(m.errors, m.total)} (${m.errors.toLocaleString('en-US')}), warnings ${pctText(m.warnings, m.total)} (${m.warnings.toLocaleString('en-US')}) of ${m.total.toLocaleString('en-US')} packets`;
+}
 // The Health section as HTML: the chip, the windows, the classes, what cannot be measured, the worst remote hosts. data: the /api/health
 // body (null while loading); label(ip) names a host for its chip; esc escapes. open: whether the <details> is open.
 function healthHtml(data, esc, label = (ip) => ip, open = true) {
@@ -1625,7 +1639,8 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
   return `<details class="health" data-sect="health"${open ? ' open' : ''}>${head(healthChip(w['1h']), tone)}${sub}
     <table class="hops hl-tbl"><tr><th></th>${head3}</tr>
     <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${flows}${rows}</table>
-    ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last ${WINDOW_MS / 60000} minutes"></canvas>${top}</details>`;
+    ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last ${WINDOW_MS / 60000} minutes"></canvas>
+    <div class="hl-legend"><span><i style="background:${HEALTH_COLORS.err}"></i>errors</span><span><i style="background:${HEALTH_COLORS.warn}"></i>warnings</span><span class="note">share of packets that minute; errors at the bottom, warnings stacked on top; hover a bar</span></div>${top}</details>`;
 }
 if (typeof module !== 'undefined') module.exports = { layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
@@ -1768,7 +1783,7 @@ function talkerRows(peers, peersOut, sort = 'total', n = 8) {
 }
 // The two numbers of a row as text, with the same byte formatter as the rest of the view.
 const talkerText = (row, fmtB) => ({ up: '\u2191 ' + fmtB(row.out), down: '\u2193 ' + fmtB(row.in) });
-if (typeof module !== 'undefined') Object.assign(module.exports, { protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:

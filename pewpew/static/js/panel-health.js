@@ -26,8 +26,16 @@ function drawHealthSpark() {
   const pts = healthSpark(healthData.self.series).filter((p) => (p.t + 60) * 1000 > now - WINDOW_MS), max = Math.max(5, ...pts.map((p) => p.e + p.w));
   for (const p of pts) {
     const { x, width } = barSpan(p.t * 1000, 60000, now, w), he = (p.e / max) * (h - 8), hw = (p.w / max) * (h - 8), bw = Math.max(1, width - 0.5);
-    g.fillStyle = '#fbbf24'; g.fillRect(x, h - 3 - he - hw, bw, hw);
-    g.fillStyle = '#f87171'; g.fillRect(x, h - 3 - he, bw, he);
+    g.fillStyle = HEALTH_COLORS.warn; g.fillRect(x, h - 3 - he - hw, bw, hw);
+    g.fillStyle = HEALTH_COLORS.err; g.fillRect(x, h - 3 - he, bw, he);
   }
   g.fillStyle = '#7d8ba3'; g.font = '10px -apple-system, sans-serif'; g.fillText('errors + warnings, per minute, last ' + WINDOW_MS / 60000 + ' min, peak ' + pctText(max, 100), 6, 12);
 }
+// Hover a bar: its minute and its shares as the canvas's own tooltip.
+document.addEventListener('mousemove', (e) => {
+  const c = e.target.closest ? e.target.closest('#health-spark') : null;
+  if (!c || !healthData) return;
+  const r = c.getBoundingClientRect(), m = sparkAt(healthData.self.series, Date.now(), r.width, e.clientX - r.left);
+  const tip = sparkTip(m, (t) => new Date(t * 1000).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }));
+  if (c.title !== tip) c.title = tip || 'errors (red) and warnings (amber), per minute';
+});

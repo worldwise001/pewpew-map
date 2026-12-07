@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, HEALTH_COLORS, sparkAt, sparkTip, healthHtml, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -221,4 +221,29 @@ test('protoBreakdown: other is small, colours are stable', () => {
   assert.equal(protoColor('TLS'), protoColor('TLS')); assert.equal(protoColor('tcp/8443'), protoColor('tcp/8443'));
   assert.notEqual(protoColor('tcp/8443'), protoColor('udp/51820'));
   assert.deepEqual(protoBreakdown([], []), []);
+});
+
+test('sparkAt: the minute under the pointer on the fixed axis', () => {
+  const now = 100 * 60000 + 30000, w = 900, series = [[98 * 60, 600, 6, 30], [99 * 60, 0, 0, 0], [100 * 60, 120, 0, 12]];
+  assert.equal(sparkAt(series, now, w, 900).t, 100 * 60);                 // the right edge is now: the current minute
+  assert.equal(sparkAt(series, now, w, 900 - 60 - 30).t, 99 * 60);        // one minute and a half before: the minute before
+  assert.equal(sparkAt(series, now, w, 900 - 150).t, 98 * 60);
+  assert.equal(sparkAt(series, now, w, 0), null);                         // before the first minute we have
+  assert.equal(sparkAt([], now, w, 10), null);
+});
+
+test('sparkTip: minute, error and warning shares with their counts', () => {
+  const timeText = (t) => 'T' + t;
+  assert.equal(sparkTip({ t: 5880, total: 600, errors: 6, warnings: 30 }, timeText), 'T5880: errors 1.0% (6), warnings 5.0% (30) of 600 packets');
+  assert.equal(sparkTip({ t: 5940, total: 0, errors: 0, warnings: 0 }, timeText), 'T5940: no packets');
+  assert.equal(sparkTip(null, timeText), '');
+});
+
+test('the Health legend names both colours and the axis, from the shared constants', () => {
+  const data = { self: { windows: { '5m': { total: 10, errors: 0, warnings: 0, flows: 0 }, '1h': { total: 10, errors: 0, warnings: 0, flows: 0 }, all: { total: 10, errors: 0, warnings: 0 } }, series: [] }, classes: [], top: [] };
+  const html = healthHtml(data, (x) => String(x));
+  assert.match(html, new RegExp(`background:${HEALTH_COLORS.err}"></i>errors`));
+  assert.match(html, new RegExp(`background:${HEALTH_COLORS.warn}"></i>warnings`));
+  assert.match(html, /share of packets that minute/);
+  assert.notEqual(HEALTH_COLORS.err, HEALTH_COLORS.warn);
 });
