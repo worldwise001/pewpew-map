@@ -1,0 +1,20 @@
+/* pewpew: the page itself (colours, the map canvas, buttons and selects, the embed and transparent modes). */
+
+:root {
+  --bg: #04060c; --panel: rgba(10, 15, 28, .92); --line: #1c2a44; --fg: #d7e3f4; --dim: #7d8ba3;
+  --acc: #38bdf8; --mono: ui-monospace, "SF Mono", Menlo, monospace;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; background: var(--bg); color: var(--fg); overflow: hidden;
+  font: 13px/1.4 -apple-system, BlinkMacSystemFont, "Inter", sans-serif; }
+canvas#map { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: grab; }
+canvas#map.hot { cursor: pointer; }
+button { font: inherit; color: var(--fg); background: #101a2e; border: 1px solid var(--line);
+  border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+button:hover { border-color: #2e4670; }
+
+select { font: inherit; color: var(--fg); background: #101a2e; border: 1px solid var(--line); border-radius: 6px; padding: 3px 6px; }
+body.embed #bar, body.embed #hint { display: none; }
+body.embed #legend { bottom: 6px; left: 6px; transform: scale(.9); transform-origin: bottom left; }
+body.embed #panel { top: 8px; bottom: 8px; }
+body.transparent, body.transparent canvas#map { background: transparent; }

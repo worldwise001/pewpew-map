@@ -29,6 +29,15 @@ test('every lib-*.js file is loaded by index.html, and lib.js (the Node loader) 
   assert.ok(!listed.has('lib.js'), 'lib.js is the loader for Node: the page loads the lib-*.js files');
 });
 
+test('every stylesheet a page links exists, and every css/*.css file is linked by index.html, in the same order as hits.html', () => {
+  const sheets = (page) => [...fs.readFileSync(path.join(STATIC, page), 'utf8').matchAll(/<link rel="stylesheet" href="([^"]+)"/g)].map((m) => m[1]).filter((s) => !/^(https?:)?\/\//.test(s));
+  const main = sheets('index.html'), hits = sheets('hits.html');
+  for (const s of [...main, ...hits]) assert.ok(fs.existsSync(path.join(STATIC, s)), `${s} is linked but missing`);
+  const shared = (list) => list.filter((s) => s.startsWith('css/'));
+  assert.deepEqual(shared(main).slice().sort(), fs.readdirSync(path.join(STATIC, 'css')).filter((n) => n.endsWith('.css')).map((n) => 'css/' + n).sort());
+  assert.deepEqual(shared(hits), shared(main), 'the order of the css/ files decides which rule wins: both pages load them alike');
+});
+
 // Names defined at the top level of a file (column 0): function, class, const, let, var (comma lists of a single const/let/var line are read too).
 function topLevelNames(src) {
   const names = [];

@@ -1,0 +1,30 @@
+/* pewpew: the Settings panel and its About tab. */
+
+#settings { position: fixed; top: 46px; right: 12px; z-index: 30; width: 400px; max-width: calc(100vw - 24px); max-height: calc(100vh - 62px); overflow-y: auto;
+  padding: 10px 12px; background: rgba(10,16,28,.96); border: 1px solid #2a3a55; border-radius: 8px; box-shadow: 0 8px 24px rgba(0,0,0,.5); }
+#settings[hidden] { display: none; }
+#settings .stop { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 6px; }
+#settings .stabs { display: flex; gap: 4px; margin-bottom: 4px; border-bottom: 1px solid var(--line); }
+#settings .stabs button { border: 0; border-radius: 6px 6px 0 0; background: transparent; color: var(--dim); }
+#settings .stabs button.on { color: #fff; background: #12305a; }
+#settings h4 { margin: 12px 0 4px; font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .6px; color: var(--dim); }
+#settings .srow { padding: 5px 0; border-bottom: 1px solid #14213a; }
+#settings .shead { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+#settings .shead > .seg { flex: 0 1 auto; }
+#settings .shead button.tog { text-align: left; flex: 0 1 auto; }
+#settings .sel { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex: 1; }
+#settings .sdesc { color: var(--dim); font-size: 11px; margin-top: 3px; }
+#settings .sstate:empty { display: none; }
+#settings .sstate { color: var(--dim); font-size: 11px; }
+#settings kbd, .skeys kbd { font: 11px var(--mono); color: var(--fg); background: #101a2e; border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; white-space: nowrap; }
+#settings .srow:has(.shead > [hidden]) { display: none; }   /* a count button with nothing to count (queue idle, no unplaced hosts) */
+.skeys { width: 100%; border-collapse: collapse; } .skeys td { padding: 4px 6px 4px 0; border-bottom: 1px solid #14213a; vertical-align: top; } .skeys td:first-child { white-space: nowrap; }
+
+/* settings: About tab (js/about.js) */
+#settings .ahead { margin: 4px 0 8px; } .abig { font-size: 20px; font-weight: 700; } .asmall { font-size: 12px; margin-top: 2px; } .adim { color: var(--dim); }
+#settings .asec { margin-top: 8px; } #settings .anotices > div { padding: 2px 0; font-size: 12px; }
+#settings a { color: var(--acc); } #settings a.btn { color: var(--fg); text-decoration: none; }
+#settings .adiag { width: 100%; margin-top: 6px; font: 11px var(--mono); color: var(--fg); background: #101a2e; border: 1px solid var(--line); border-radius: 6px; }
+
+#spage-about .akofi { display: inline-block; background: #72a4f2; color: #fff; font-weight: 700; text-decoration: none; padding: 7px 16px; border-radius: 8px; margin-bottom: 10px; }
+#spage-about .akofi:hover { filter: brightness(1.08); }
