@@ -170,7 +170,7 @@ class PresenterKeepsUpTest(unittest.TestCase):
             lk._hop_line(t, " 2  9.9.9.2  2.0 ms", None, "tcp", new)
             lk._hop_line(t, " 3  193.0.0.1  3.0 ms", None, "tcp", new)
             with lk.lock:
-                t["hops"][:] = tcptrace.combine(new, t["hops"])
+                t["hops"][:] = tcptrace.combine(new, t["hops"], t["ip"])
             time.sleep(0.6)
             self.assertIs(t["hops"][0], kept)
             self.assertEqual([h.get("ready") for h in t["hops"]], [True, True, True])
@@ -178,6 +178,35 @@ class PresenterKeepsUpTest(unittest.TestCase):
             th.join(5)
         time.sleep(0.2)
         self.assertEqual(sorted(pinged), ["193.0.0.1", "9.9.9.1", "9.9.9.2"])   # each hop pinged once, the kept one not again
+
+    def test_a_retry_that_reaches_sooner_drops_the_rows_past_the_destination(self):
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        lk = Lookups(Geo(None, None), Store(os.path.join(tmp.name, "q.sqlite")), offline=False, shodan=False)
+        lk._fresh_geo = lambda hops: None
+        lk._ping_once = lambda ip, v, count=3, timeout=12: None
+        for name, val in [("REVEAL_GAP", 0.0), ("MAX_LAG", 0.1), ("PING_SPACE", 0.0), ("PINGS", 1)]:
+            p = mock.patch.object(customtrace, name, val)
+            p.start()
+            self.addCleanup(p.stop)
+        t = lk.running[DST] = {"ip": DST, "status": "running", "hops": [], "started": time.time(), "finished": None, "error": "", "custom": True}
+        th = threading.Thread(target=customtrace.present, args=(lk, t, 4), daemon=True)
+        th.start()
+        for n in range(1, 31):
+            lk._hop_line(t, f" {n}  *")
+        time.sleep(0.4)
+        self.assertEqual(len(lk.custom_trace(DST)["hops"]), 30)
+        new = []
+        lk._hop_line(t, f" 1  {DST}  3.0 ms", None, "tcp", new)
+        lk._hop_line(t, " 2  *", None, "tcp", new)   # printed after the destination answered: not part of the path
+        self.assertEqual(len(new), 1)
+        with lk.lock:
+            t["hops"][:] = tcptrace.combine(new, t["hops"], DST)
+        time.sleep(0.3)
+        lk._finish(t, "done")
+        th.join(5)
+        self.assertFalse(th.is_alive())
+        self.assertEqual([h["ip"] for h in lk.custom_trace(DST)["hops"]], [DST])
 
 
 if __name__ == "__main__":

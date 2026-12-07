@@ -13,6 +13,8 @@ import threading
 import time
 import unicodedata
 
+from . import tcptrace
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS traces (
     id        INTEGER PRIMARY KEY,
@@ -129,7 +131,7 @@ class Store:
         with self.lock:
             cur = self.db.execute(
                 "INSERT INTO traces (ip, started, finished, status, hops) VALUES (?, ?, ?, ?, ?)",
-                (t["ip"], t["started"], t.get("finished"), t["status"], json.dumps(t["hops"])))
+                (t["ip"], t["started"], t.get("finished"), t["status"], json.dumps(tcptrace.upto(t["hops"], t["ip"]))))
             return cur.lastrowid
 
     def last_trace(self, ip):
@@ -140,7 +142,7 @@ class Store:
         if not row:
             return None
         return {"id": row[0], "ip": row[1], "started": row[2], "finished": row[3], "status": row[4],
-                "hops": json.loads(row[5]), "cached": True, "note": row[6]}
+                "hops": tcptrace.upto(json.loads(row[5]), row[1]), "cached": True, "note": row[6]}
 
     def trace_rows(self):
         """Every saved trace, newest first: [(id, ip, started, status, hops as saved)]. For the sanity check."""
@@ -279,18 +281,18 @@ class Store:
                 "SELECT t.ip, t.started, t.hops FROM traces t JOIN ("
                 "  SELECT ip, MAX(started) AS m FROM traces WHERE status = 'done' AND started >= ? GROUP BY ip"
                 ") x ON x.ip = t.ip AND x.m = t.started", (since,)).fetchall()
-        return [(r[0], r[1], json.loads(r[2])) for r in rows]
+        return [(r[0], r[1], tcptrace.upto(json.loads(r[2]), r[0])) for r in rows]
 
     def min_rtts(self):
         """{ip: least reply time in ms} over every stored run, where a hop's time is the least of its own and every later
         hop's in that run (a router cannot be farther than a later hop that answers sooner). A bound on distance from
         wherever the traces ran, tighter than any single run's slow replies."""
         with self.lock:
-            rows = self.db.execute("SELECT hops FROM traces WHERE status = 'done'").fetchall()
+            rows = self.db.execute("SELECT ip, hops FROM traces WHERE status = 'done'").fetchall()
         best = {}
-        for (raw,) in rows:
+        for dest, raw in rows:
             try:
-                hops = json.loads(raw)
+                hops = tcptrace.upto(json.loads(raw), dest)
             except ValueError:
                 continue
             soonest = None
@@ -338,7 +340,7 @@ class Store:
             rows = self.db.execute(
                 "SELECT id, started, status, hops FROM traces WHERE ip = ? ORDER BY started DESC LIMIT ?",
                 (ip, limit)).fetchall()
-        return [{"id": r[0], "started": r[1], "status": r[2], "hop_count": len(json.loads(r[3]))} for r in rows]
+        return [{"id": r[0], "started": r[1], "status": r[2], "hop_count": len(tcptrace.upto(json.loads(r[3]), ip))} for r in rows]
 
     def trace_runs(self, ip, limit=10):
         """The stored runs of one address, newest first, each with the few fields a comparison needs per hop (ttl, ip, rtt, method,
@@ -350,7 +352,7 @@ class Store:
         out = []
         for rid, started, status, hops in rows:
             try:
-                hs = json.loads(hops)
+                hs = tcptrace.upto(json.loads(hops), ip)
             except ValueError:
                 hs = []
             out.append({"id": rid, "started": started, "status": status,

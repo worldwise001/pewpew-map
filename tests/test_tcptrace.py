@@ -48,7 +48,7 @@ class CombineTest(unittest.TestCase):
     def test_tcp_hops_win_but_udp_answers_fill_where_tcp_was_silent(self):
         old = [hop(1, "9.9.9.1"), hop(2, "9.9.9.2"), hop(3), hop(4)]
         new = [hop(1, "9.9.9.1", "tcp"), hop(2, "", "tcp"), hop(3, "9.9.9.3", "tcp"), hop(4, DST, "tcp")]
-        out = tt.combine(new, old)
+        out = tt.combine(new, old, DST)
         self.assertEqual([h["ip"] for h in out], ["9.9.9.1", "9.9.9.2", "9.9.9.3", DST])
         self.assertEqual([h["method"] for h in out], ["udp", "udp", "tcp", "tcp"])
         self.assertIs(out[0], old[0])   # the same object: what the page already showed
@@ -56,14 +56,27 @@ class CombineTest(unittest.TestCase):
     def test_a_different_router_at_the_same_ttl_is_the_tcp_one(self):
         old = [hop(1, "9.9.9.1"), hop(2, "9.9.9.2")]
         new = [hop(1, "9.9.9.1", "tcp"), hop(2, "9.9.9.77", "tcp"), hop(3, DST, "tcp")]
-        out = tt.combine(new, old)
+        out = tt.combine(new, old, DST)
         self.assertEqual([h["ip"] for h in out], ["9.9.9.1", "9.9.9.77", DST])
 
     def test_hops_only_the_old_run_has_are_kept_in_order(self):
         old = [hop(1, "9.9.9.1"), hop(2), hop(3, "9.9.9.3")]
         new = [hop(1, "9.9.9.1", "tcp"), hop(2, "9.9.9.2", "tcp")]
-        out = tt.combine(new, old)
+        out = tt.combine(new, old, DST)
         self.assertEqual([h["ttl"] for h in out], [1, 2, 3])
+
+    def test_nothing_is_listed_past_the_destination(self):
+        old = [hop(1, "192.0.2.1"), hop(2, "192.0.2.2")] + [hop(n) for n in range(3, 31)]   # UDP ran to the limit
+        new = [hop(1, "192.0.2.1", "tcp"), hop(2, "", "tcp"), hop(3, "198.51.100.1", "tcp"), hop(4, "203.0.113.9", "tcp")]
+        out = tt.combine(new, old, "203.0.113.9")
+        self.assertEqual([h["ttl"] for h in out], [1, 2, 3, 4])
+        self.assertEqual(out[-1]["ip"], "203.0.113.9")
+
+    def test_upto_leaves_a_trace_that_did_not_reach_alone(self):
+        hops = [hop(1, "192.0.2.1"), hop(2), hop(3, "198.51.100.1"), hop(4)]
+        self.assertEqual(tt.upto(hops, "203.0.113.9"), hops)          # another address answering is not the destination
+        self.assertEqual(tt.upto(hops, "198.51.100.1"), hops[:3])
+        self.assertEqual(tt.upto([hop(1, "2001:db8:0:0::9"), hop(2)], "2001:db8::9"), [hop(1, "2001:db8:0:0::9")])
 
 
 class ArgsTest(unittest.TestCase):

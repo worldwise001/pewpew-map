@@ -23,6 +23,8 @@ import time
 import pewpath
 from pewpath import geohint
 
+from . import tcptrace
+
 DAY = 86400
 KEEP = 30 * DAY                     # traces older than this go (store.TRACE_KEEP is the same floor)
 PLACEHOLDER = (-128.0, -52.0)       # where the map parks a host it cannot place (js/modes.js UNLOCATED)
@@ -96,6 +98,7 @@ class Sanity:
                 hops = json.loads(raw)
                 if not isinstance(hops, list) or not all(isinstance(h, dict) for h in hops):
                     raise ValueError("hops")
+                hops = tcptrace.upto(hops, ip)
             except ValueError:
                 delete[tid] = "unreadable"
                 c["unreadable"] += 1

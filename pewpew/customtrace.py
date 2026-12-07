@@ -198,11 +198,12 @@ def present(lk, t, version, sleep=time.sleep):
     try:
         while True:
             with lk.lock:
-                n, over, cancel = len(t["hops"]), t["status"] != "running", t.get("cancel")
+                hops, over, cancel = list(t["hops"]), t["status"] != "running", t.get("cancel")
+            n = len(hops)
             if cancel:
                 return
             for j in range(min(len(objs), n)):   # a TCP retry replaced some hops (in place): they get their lookups, and are shown again
-                cur = t["hops"][j]
+                cur = hops[j]
                 if cur is not objs[j]:
                     objs[j] = cur
                     with lk.lock:
@@ -211,8 +212,10 @@ def present(lk, t, version, sleep=time.sleep):
                     preps[j].start()
                     seen[j] = time.time()
                     i = min(i, j)
+            del preps[n:], objs[n:], seen[n:]   # the retry reached the destination sooner: the rows past it are gone
+            i = min(i, n)
             while len(preps) < n:   # each hop's lookups start as soon as it answers, side by side
-                hop = t["hops"][len(preps)]
+                hop = hops[len(preps)]
                 with lk.lock:
                     hop["pings"] = []
                 th = threading.Thread(target=_prep, args=(lk, hop), daemon=True)
@@ -220,7 +223,7 @@ def present(lk, t, version, sleep=time.sleep):
                 preps.append(th)
                 objs.append(hop)
                 seen.append(time.time())
-            if i < n and t["hops"][i].get("ready"):   # kept from before a retry: already shown and pinged
+            if i < n and hops[i].get("ready"):   # kept from before a retry: already shown and pinged
                 i += 1
                 continue
             if i < n:
@@ -229,7 +232,7 @@ def present(lk, t, version, sleep=time.sleep):
                 if wait > 0:
                     sleep(min(wait, 0.25))
                     continue   # looks again: the run may have been cancelled meanwhile
-                hop = t["hops"][i]
+                hop = hops[i]
                 prev = time.time()
                 with lk.lock:
                     hop["ready"] = True

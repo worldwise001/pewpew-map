@@ -26,6 +26,16 @@ def reached(hops, ip):
     return any(h.get("ip") and _same(h["ip"], ip) for h in hops)
 
 
+def upto(hops, ip):
+    """The hops up to and including the first one that is the destination (all of them when none is). Nothing past it is part of
+    the path: a run of silent rows there only means that run did not hear the destination answer."""
+    for i, h in enumerate(hops):
+        a = h.get("ip") if isinstance(h, dict) else None
+        if a and (a == ip or _same(a, ip)):
+            return hops[:i + 1]
+    return hops
+
+
 def last_ttl(hops):
     """The highest ttl that answered (0 when none did)."""
     return max((h["ttl"] for h in hops if h.get("ip")), default=0)
@@ -50,10 +60,10 @@ def further(new, old, ip):
     return last_ttl(new) > last_ttl(old)
 
 
-def combine(new, old):
+def combine(new, old, ip):
     """The hops of a TCP run that replaces a UDP one: every TCP hop, except where TCP got no answer at a ttl that UDP did, which
     keeps its UDP answer (each hop says which method found it). A hop both found at that ttl stays the UDP one, the object the
-    page may already have shown. The list is as long as the longer of the two."""
+    page may already have shown. The list is as long as the longer of the two, but ends at the destination (upto)."""
     by_old = {h["ttl"]: h for h in old}
     out = []
     for h in new:
@@ -64,7 +74,7 @@ def combine(new, old):
             out.append(h)
     seen = {h["ttl"] for h in new}
     out += [h for h in old if h["ttl"] not in seen]
-    return sorted(out, key=lambda h: h["ttl"])
+    return upto(sorted(out, key=lambda h: h["ttl"]), ip)
 
 
 def args(version, port, platform=None):

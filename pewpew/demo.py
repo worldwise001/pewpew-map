@@ -317,7 +317,7 @@ def run_trace(w, ip, rng, probe=None):
             cand = [hop_dict(w, ttl, hip, rtt, "tcp") for ttl, hip, rtt in w.trace(ip, rng, "tcp")]
             tried.append({"method": "tcp", "port": port, "reached": tcptrace.reached(cand, ip), "last_ttl": tcptrace.last_ttl(cand)})
             if tcptrace.further(cand, hops, ip):
-                hops = tcptrace.combine(cand, hops)
+                hops = tcptrace.combine(cand, hops, ip)
                 tried[-1]["kept"] = True
                 break
     mark_boundaries(hops)
@@ -369,7 +369,7 @@ class DemoLookups(Lookups):
                 t.setdefault("tried", []).append({"method": "tcp", "port": port, "reached": tcptrace.reached(cand, t["ip"]),
                                                   "last_ttl": tcptrace.last_ttl(cand)})
                 if tcptrace.further(cand, t["hops"], t["ip"]):
-                    t["hops"][:] = tcptrace.combine(cand, t["hops"])
+                    t["hops"][:] = tcptrace.combine(cand, t["hops"], t["ip"])
                     t["method"], t["tcp_port"] = "tcp", port
                     return
 

@@ -23,6 +23,8 @@ import time
 
 import pewpath
 
+from . import tcptrace
+
 LOGIC = 1            # bump when pewpew's own placement of a trace changes
 BATCH = 40           # saved traces per transaction
 PAUSE = 0.05         # seconds between batches, so the capture and the server keep their share
@@ -113,7 +115,7 @@ class Replacer:
         before = self.store.hop_place_cities()
         for start in range(0, len(rows), self.batch):
             batch = []
-            for tid, _ip, _started, _status, raw in rows[start:start + self.batch]:
+            for tid, ip, _started, _status, raw in rows[start:start + self.batch]:
                 try:
                     hops = json.loads(raw)
                 except ValueError:
@@ -124,7 +126,7 @@ class Replacer:
                 for h in hops:
                     if isinstance(h, dict) and h.get("ip") and not h.get("name") and names.get(h["ip"]):
                         h["name"], named = names[h["ip"]], True
-                placed = copy.deepcopy(hops)
+                placed = copy.deepcopy(tcptrace.upto(hops, ip))
                 try:
                     self.lookups._replace(placed, origin)
                 except Exception as e:   # one trace the library cannot place keeps its old rows

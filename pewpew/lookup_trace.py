@@ -248,7 +248,7 @@ class TraceMixin:
                 t.setdefault("tried", []).append({"method": "tcp", "port": port, "reached": tcptrace.reached(cand, t["ip"]),
                                                   "last_ttl": tcptrace.last_ttl(cand)})
                 if tcptrace.further(cand, t["hops"], t["ip"]):
-                    t["hops"][:] = tcptrace.combine(cand, t["hops"])   # in place: whoever shows the hops keeps its list
+                    t["hops"][:] = tcptrace.combine(cand, t["hops"], t["ip"])   # in place: whoever shows the hops keeps its list
                     t["method"], t["tcp_port"] = "tcp", port
                     return
 
@@ -317,6 +317,8 @@ class TraceMixin:
         m = HOP_RE.match(line)
         if not m:
             return
+        if tcptrace.reached(t["hops"] if into is None else into, t["ip"]):
+            return   # the destination has answered: whatever the tool still prints is not part of the path
         hop = {"ttl": int(m.group(1)), "ip": "", "rtt": None, "geo": None, "name": "", "private": False, "method": method}
         r = REPLY_RE.search(m.group(2))
         a = valid_ip(r.group(1)) if r else None
