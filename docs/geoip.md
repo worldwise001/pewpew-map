@@ -112,7 +112,11 @@ When several sources know an address, pewpew gives each a weight from its age, s
 
 The best-ranked source that has a fix sets the place, and the city and country in rank order. Every other source is a vote. At equal weight an IPinfo file beats the others, then the order of `--mmdb`.
 
-**Agreement.** Sources within 300 km of each other agree and keep the radius. A source that disagrees by more than 300 km makes the place imprecise (the radius grows to at least the spread), but only if its weight is at least 0.5. So a stale file that disagrees with a fresh source loses and does not blur the place. If every source is stale, pewpew compares them among themselves.
+**Agreement.** Sources within 300 km of each other agree and keep the radius. What happens when they disagree depends on who won:
+
+- **A fresh IPinfo answer won.** Older files that disagree do not widen the radius. The place keeps IPinfo's own radius, or 25 km when the answer has none and names a city, or 100 km when it has no city. The disagreement stays visible: the votes list every source, and the host record's `geo_disagree_km` holds the largest distance between any two sources' fixes whenever they are more than 300 km apart.
+- **Two files disagree and there is no fresh API answer, or the winning API answer is stale** (past its TTL, so it weighs under a fresh file). A source that disagrees by more than 300 km makes the place imprecise (the radius grows to at least the spread), but only if its weight is at least 0.5. A stale file that disagrees with a fresh source loses and does not blur the place. If every source is stale, pewpew compares them among themselves.
+- **No API answer.** That means no token, an answer still pending, an answer with no location, a 429 pause or a used-up monthly budget. The files decide exactly as before, and the host is placed again as soon as the answer arrives.
 
 Hints, provider ranges and CDN or anycast ranges still override all of this.
 
