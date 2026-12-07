@@ -128,7 +128,7 @@ test('placeQuery: asks the server for a city or a keyword, not for every address
   assert.equal(q('via:ix'), 'via=ix');
 });
 
-const { cityQuery, searchCities, citiesFirst, parseSearch } = require('../../pewpew/static/lib.js');
+const { cityQuery, searchCities, parseSearch } = require('../../pewpew/static/lib.js');
 const TORONTO = [-79.38, 43.65], LONDON = [-0.13, 51.51], LONDON_ON = [-81.25, 42.98];
 
 test('cityQuery: names only; keywords, addresses, AS numbers and short text keep their old search', () => {
@@ -147,9 +147,13 @@ test('searchCities: observed and listed cities merge; whole names first, then th
   assert.deepEqual(searchCities('nowhere', [{ city: 'Nowhere', ll: null }], []), []);
 });
 
-test('citiesFirst: cities lead unless something else is named exactly what was typed and no city is', () => {
-  const host = (name) => [{ kind: 'host', rows: [{ e: { names: [name] } }] }];
-  assert.ok(citiesFirst([{ exact: true }], host('toronto'), 'toronto'));
-  assert.ok(citiesFirst([{ exact: false }], host('toronto-gw.example.com'), 'toron'));
-  assert.ok(!citiesFirst([{ exact: false }], host('ash'), 'ash'));
+test('searchCities: an airport code finds its city, only as a whole code, and three cities at most', () => {
+  const known = [{ city: 'Ashburn', cc: 'US', ll: [-77.49, 39.04], iata: 'IAD', icao: 'KIAD' }, { city: 'Iadville', cc: 'US', ll: [-90, 35] }];
+  const seen = [{ city: 'Ashburn', cc: 'US', ll: [-77.49, 39.04] }, { city: 'Iadville', cc: 'US', ll: [-90, 35] }, { city: 'Iadville', cc: 'US', ll: [-90, 35] }];
+  assert.deepEqual(searchCities('iad', seen, known).map((c) => [c.city, c.code, c.n]), [['Ashburn', 'IAD', 1], ['Iadville', '', 2]]);
+  assert.deepEqual(searchCities('KIAD', seen, known).map((c) => [c.city, c.code]), [['Ashburn', 'KIAD']]);
+  assert.deepEqual(searchCities('kia', [], known), []);                          // part of a code is not a code
+  assert.deepEqual(searchCities('IAD', [], known)[0].n, 0);                      // listed with nothing seen there
+  const many = ['Sana', 'Sandy', 'Sanger', 'Santos'].map((city, i) => ({ city, ll: [i * 10, 0] }));
+  assert.equal(searchCities('san', [], many).length, 3);
 });

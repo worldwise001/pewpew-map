@@ -160,9 +160,9 @@ The box in the top bar searches what the page already knows: hosts, saved routes
 - **IP address.** An exact address, a prefix such as `203.0.`, or a CIDR range, for IPv4 and IPv6.
 - **ASN.** `AS6939`, `6939`, or part of an organisation or network name such as `hurricane`.
 - **Route.** A destination, or a hop address or ASN that appears on saved routes.
-- **City.** The whole name or its start, accents aside, of at least three letters: `toronto`.
+- **City.** The whole name or its start, accents aside, of at least three letters: `toronto`. Or its airport's whole IATA or ICAO code: `YYZ`, `CYYZ`.
 
-A matching city is listed first, so `Enter` opens it. Cities of the same name are told apart by country, an exact name before a longer one and then the busiest. The one exception: when no city is named exactly what you typed but a host, network or route is, that comes first.
+Matching cities are always listed first, three at most, so `Enter` opens the top one: an airport code's city (shown as `YYZ · Toronto, ON, CA`), then an exact name, then the busiest. A city where nothing has been seen opens too, with what is known about it.
 
 Results are grouped as Cities, Hosts, Networks / ASNs and Routes, 8 to a group, with a clickable `+N more`. Each row shows the label, address, ASN and network, and when it was last seen or its traffic.
 

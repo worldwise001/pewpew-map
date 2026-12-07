@@ -35,7 +35,7 @@ function cityMatches(parsed) {
     if (g.city) seen.push({ city: g.city, cc: g.cc, ll: h.ll });
   }
   for (const d of S.hopDots.values()) for (const r of d.routers.values()) if (r.city && !r.dest) seen.push({ city: r.city, cc: r.cc, ll: d.ll });
-  return searchCities(parsed.text, seen, S.cities.map((c) => ({ city: c[0], cc: c[5], ll: [c[1], c[2]] })));
+  return searchCities(parsed.text, seen, S.cities.map((c) => ({ city: c[0], cc: c[5], ll: [c[1], c[2]], iata: c[3], icao: c[4] })));
 }
 function pickCity(c) {
   searchBox.list.hidden = true; searchBox.input.blur();
@@ -45,7 +45,7 @@ function renderCityRows(list, cities) {
   if (!cities.length) return;
   list.append(el('h4', null, `Cities (${cities.length})`));
   for (const c of cities) {
-    const region = regionOf(c.city, c.cc, c.ll), row = el('div', 'row'), main = el('div', 'main', placeText(c.city, c.cc, region));
+    const region = regionOf(c.city, c.cc, c.ll), row = el('div', 'row'), main = el('div', 'main', (c.code ? c.code + ' · ' : '') + placeText(c.city, c.cc, region));
     row.title = placeFull(c.city, c.cc, region);
     main.append(el('div', 'sub', c.n ? `${c.n} host${c.n === 1 ? '' : 's'} and routers here` : 'nothing seen here'));
     row.append(main);
@@ -112,9 +112,9 @@ function renderSearch() {
   const parsed = parseSearch(q);
   askPlaces(parsed);
   const groups = parsed.text && !parsed.keywords ? searchGroups(buildSearchEntries(), parsed.text, 1e9) : [];
-  const places = searchBox.places, cities = cityMatches(parsed), first = citiesFirst(cities, groups, parsed.text);
+  const places = searchBox.places, cities = cityMatches(parsed);
   if (!groups.length && !places.length && !cities.length) list.append(el('div', 'none', 'no match'));
-  if (first) renderCityRows(list, cities);
+  renderCityRows(list, cities);   // a city is always the first entry, so Enter takes it
   for (const g of groups) {
     const open = searchBox.open.has(g.kind), rows = open ? g.rows : g.rows.slice(0, SEARCH_CAP);
     list.append(el('h4', null, `${SEARCH_TITLES[g.kind]} (${g.total})`));
@@ -133,7 +133,6 @@ function renderSearch() {
       list.append(more);
     }
   }
-  if (!first) renderCityRows(list, cities);
   if (places.length) {
     list.append(el('h4', null, `Places (${places.length})`));
     for (const p of places) {
