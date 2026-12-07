@@ -51,6 +51,8 @@ For a mirror port on MikroTik, see [mikrotik.md](mikrotik.md).
 | `--ipinfo-token-env NAME` | the environment variable that holds the IPinfo token (default `IPINFO_TOKEN`). The token is never a flag |
 | `--ipinfo-monthly-limit N` | the IPinfo plan's requests a month (default 150000). pewpew stops at 95% and spreads the rest over the month |
 | `--ipinfo-ttl DUR` | how long an IPinfo answer is trusted before it is asked again (default `30d`) |
+| `--no-ipinfo-backfill` | don't look up the addresses already in the saved traceroutes and host list, only new ones (see [IPinfo API](geoip.md#ipinfo-api-on-with-a-token)) |
+| `--ipinfo-backfill-share PERCENT` | the part of the month's IPinfo budget, and of each day's pace, the backfill may use (default 30) |
 | `--hints PATH` | extra location hints in the [pewpath hints format](https://github.com/worldwise001/pewpath/blob/main/docs/hints-format.md) (repeatable; see [your own hints](locations.md#your-own-hints)) |
 | `--ping-hosts` | opt in to one ping per remote host per day, to rule out places a ping time makes impossible. Never with `--demo` or `--offline` (see [privacy](privacy.md#active-ping-opt-in)) |
 

@@ -118,6 +118,8 @@ On whenever an IPinfo token is in the environment, off otherwise. `--no-ipinfo` 
 - Answers live in their own file, `ipinfo-cache.sqlite`, beside the main database. History pruning and the sanity check never touch it. Each whole response is stored, "no location" answers too, for 30 days by default (`--ipinfo-ttl`).
 - `--ipinfo-monthly-limit N` (default 150000) bounds the requests a month. pewpew stops at 95% and spreads the rest over the month. A 429 pauses all requests until the next UTC month.
 
+A background backfill also sends the public addresses already in your saved traceroutes and host list, within its own share of the budget (`--ipinfo-backfill-share`, 30% by default). `--no-ipinfo-backfill` leaves it out, so only new addresses are sent.
+
 Details and the untested parts: [GeoIP databases](geoip.md#ipinfo-api-on-with-a-token).
 
 ### Shodan
