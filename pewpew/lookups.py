@@ -269,12 +269,13 @@ class Lookups:
             t = t or self.custom_done.get(ip)
             if t is None:
                 return {"status": "none", "hops": []}
-            home = [origin[1], origin[0]] if origin else None
             hops = [dict(h) for h in t["hops"]]
             meta = {k: v for k, v in t.items() if k != "hops"}
-        self._fresh_geo(hops)
-        out = self.place_path(hops, home)
-        return {**meta, "hops": out["hops"] if out else hops, "custom": True}
+        placed = self._replace(hops, origin)   # on the copies; the same placement the saved routes get
+        chain = self.hop_chain(hops)
+        route = (dict(placed["path"], full=self.full_path(hops), chain=chain) if placed["path"]
+                 else {"path": [], "hops": [], "tail": len(hops), "full": [], "chain": chain})
+        return {**meta, "hops": hops, "route": route, "custom": True}
 
     def cancel_custom(self, ip):
         """Stop a running custom trace; False when none is running for this address."""

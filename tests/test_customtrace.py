@@ -135,6 +135,7 @@ class CustomRunTest(unittest.TestCase):
         self.assertNotIn("203.0.113.7", self.lk.running)
         d = self.lk.custom_trace("203.0.113.7")
         self.assertEqual((d["status"], d["custom"], [h["ttl"] for h in d["hops"]]), ("done", True, [1, 2, 3]))
+        self.assertEqual(set(d["route"]), {"path", "hops", "tail", "full", "chain"})   # what the page draws, as a saved route
         self.assertEqual(self.lk.trace("203.0.113.7")["status"], "none")   # the map's trace endpoint never sees it
 
     def test_an_ordinary_trace_is_still_saved_and_never_reads_as_custom(self):
