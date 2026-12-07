@@ -10,7 +10,7 @@ const read = (f) => fs.readFileSync(path.join(STATIC, f), 'utf8');
 // stand-ins for the renderer's constants: any colour will do, each distinct
 const any = new Proxy({}, { get: (_, k) => `#${String(k).length}abcde` });
 const modes = Object.fromEntries(['app', 'cast'].map((m) => [m, { classes: new Proxy({}, { get: () => ['#123456', 'x'] }) }]));
-const sections = mapKeySections({ pink: '#ff00bb', modes, kind: any, isp: any, health: any });
+const sections = mapKeySections({ pink: '#ffaaee', modes, kind: any, isp: any, health: any });
 const items = sections.flatMap((s) => s.groups.flatMap((g) => g.items));
 
 test('every colour copied from the renderer is still in the file that draws it', () => {

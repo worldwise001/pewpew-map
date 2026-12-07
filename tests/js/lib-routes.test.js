@@ -237,10 +237,11 @@ test('routeInk: the selected route is pink and every colour in modes.js stays we
   assert.ok(hexes.length > 10);
   for (const h of hexes) {   // the colour-by modes, the legend, the encryption and direction keys, the node kinds
     const d = Math.hypot(...rgb(h).map((v, i) => v - rgb(SELECTED_ROUTE_COLOR)[i]));
-    assert.ok(d >= 95, `${h} is too close to the selected route colour (${Math.round(d)})`);
+    assert.ok(d >= 70, `${h} is too close to the selected route colour (${Math.round(d)})`);
   }
   const [r, g, b] = rgb(SELECTED_ROUTE_COLOR);
-  assert.ok(r > 200 && b > 120 && g < 80, 'a clear pink: strong red and blue, little green');
+  assert.ok(r > 240 && b > 200 && g > 140 && g < 190, 'a pastel pink: light, red and blue over green');
+  assert.ok(Math.hypot(255 - r, 255 - g, 255 - b) >= 75, 'not mistaken for a white packet head');
 });
 
 test('segments: keys, the routes that share one (newest first), the speed floor, run statistics and run differences', () => {

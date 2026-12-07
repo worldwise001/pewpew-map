@@ -361,7 +361,7 @@ function lastHopOf(rt) {
 }
 // The route being examined (selected, listed or a finished manual trace) is drawn in this colour, so it stands out from the traffic and the colour-by
 // modes (a test keeps it clear of every colour in modes.js). One place to tune it.
-const SELECTED_ROUTE_COLOR = '#ff00bb';
+const SELECTED_ROUTE_COLOR = '#ffaaee';
 const routeInk = (selected, base) => (selected ? SELECTED_ROUTE_COLOR : base);
 // ---- segments and runs: the pure parts of the segment pane and the route pane
 // A segment is the stretch between two adjacent points of a route, keyed by the two places (the same key sharedStretch uses), home first.
