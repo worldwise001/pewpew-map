@@ -1,5 +1,4 @@
-/* pewpew — pure helpers shared by the page (a classic script loaded before js/*.js) and the Node tests
-   (tests/js/, `node --test`). No DOM, no d3: anything environment-specific is passed in. */
+/* pewpew helpers: the side panes (pane history, the pane header, the summary rows of a host or hop, badges and chips, the ASN pane, the Suggestions pane, which views show the legend). */
 'use strict';
 
 // Back button: every view the panel shows is remembered as a function that reopens it. Opening a view
