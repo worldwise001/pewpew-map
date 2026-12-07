@@ -1,12 +1,14 @@
 'use strict';
-// view-trace.js: the Trace tool. A magnifying-glass button opens a view of its own on the globe (or the flat map): type a host name or
-// an IP address, press Run, and the traceroute is drawn hop by hop with the saved routes' styling (hops as nodes, fog where hops did
-// not reply) while a panel on the left lists the hops as they arrive and sums the trace up. It is not the live traffic scene: no hosts,
-// links or packets are drawn. The server (POST /api/trace, customtrace.py) resolves names, accepts public addresses only and keeps the
+// view-trace.js: the Trace tool. A magnifying-glass button opens a fresh globe of its own: type a host name or an IP address, press Run,
+// and the traceroute is drawn hop by hop with the saved routes' styling (hops as nodes, fog where hops did not reply) while a panel beside
+// the globe (above it on a narrow screen) lists the hops as they arrive and sums the trace up. The globe is clean: land, home and this
+// trace only, no hosts, links, packets, selected route or cable layer, and it turns and zooms by itself to keep the whole path in view. The
+// view that was open (mode, turn, zoom, selection) is saved on opening and put back exactly on closing; the live data keeps arriving
+// meanwhile, it is just not drawn. The state lives in TR and the saved copy, never in the live view's own variables beyond that. The server (POST /api/trace, customtrace.py) resolves names, accepts public addresses only and keeps the
 // run in memory, so it never reaches the map's routes or the saved traces; the recent list here is memory only too. Clicking a hop opens
 // the ordinary hop panel (its dot is registered in S.hopDots while this view is open). The pure parts are in lib.js (traceTarget,
 // traceRows, traceSummary, traceHistoryAdd).
-const TR = { pulses: [], pingSeen: new Map(), on: false, prev: null, text: '', meta: null, trace: null, busy: false, err: '', hist: [], timer: null, sig: '', fitted: 0, added: new Map(), gen: -1, run: 0 };
+const TR = { pulses: [], pingSeen: new Map(), on: false, prev: null, text: '', meta: null, trace: null, busy: false, err: '', hist: [], timer: null, sig: '', fitted: 0, added: new Map(), gen: -1, run: 0, snap: null, cam: 0, vp: null, vpAt: 0 };
 const trEl = (id) => document.getElementById(id);
 
 function buildTraceBar() {
@@ -44,7 +46,7 @@ async function runTrace(text) {
   const t = traceTarget(text);
   TR.err = ''; TR.text = text;
   if (!t.ok) { TR.err = t.why || 'type a host name or an IP address'; showTraceMsg(); return; }
-  setBusy(true); clearTimeout(TR.timer); TR.pulses = []; TR.pingSeen.clear(); TR.trace = null; TR.meta = null; TR.sig = ''; TR.fitted = 0; clearTraceDots(); renderTraceBody();
+  setBusy(true); clearTimeout(TR.timer); TR.pulses = []; TR.pingSeen.clear(); TR.trace = null; TR.meta = null; TR.sig = ''; TR.fitted = 0; clearTraceDots(); traceCam(traceHomeRot(), 1); renderTraceBody();
   const run = ++TR.run, fail = (status, body) => { TR.err = traceFailure(status, body); setBusy(false); TR.sig = ''; showTraceMsg(); renderTraceBody(); };
   let r, d = null;
   try {
@@ -151,21 +153,27 @@ function renderTraceHist() {
     `${esc(e.target)}<span class="note"> ${e.name ? esc(e.ip) + ' · ' : ''}${e.hops} hops${e.rtt != null ? ' · ' + esc(e.rtt.toFixed(0)) + ' ms' : ''}${e.reached ? '' : ' · not reached'} · ${esc(ago(e.at / 1000))}</span></button>`).join('') : '';
 }
 
-// Bring the path into view: turn the globe to its middle and zoom to how far it spreads (once at the first two places, again when it ends).
-function fitTrace() {
-  const rt = traceRoute(), pts = rt ? [S.home, ...(rt.full || rt.path).filter(isDrawable)] : [];
-  if (pts.length < 2 || TR.fitted >= pts.length || !S.globe) return;
-  TR.fitted = pts.length;
-  const c = d3.geoCentroid({ type: 'MultiPoint', coordinates: pts }), spread = Math.max(...pts.map((p) => d3.geoDistance(c, p)));
-  const gz = spread < 0.12 ? 2.4 : spread < 0.35 ? 1.7 : spread < 0.9 ? 1.25 : 1;
-  const from = S.rot.slice(), to = [-c[0], Math.max(-70, Math.min(70, -c[1]))], dl = ((to[0] - from[0] + 540) % 360) - 180, g0 = S.gz, t0 = performance.now();
+// The camera: turn and zoom to where a path fits, smoothly. A newer move replaces an older one that is still going (its token is stale), so
+// moves never fight; the user's own drag or zoom simply continues from wherever the globe is.
+const traceHomeRot = () => (S.home ? [-S.home[0], Math.max(-70, Math.min(70, -S.home[1]))] : [0, -20]);
+function traceCam(rot, gz, ms = 800) {
+  const id = ++TR.cam, from = S.rot.slice(), g0 = S.gz, t0 = performance.now();
   const step = (now) => {
-    const t = Math.min(1, (now - t0) / 700), e = t * (2 - t);
-    S.rot[0] = from[0] + dl * e; S.rot[1] = from[1] + (to[1] - from[1]) * e; S.gz = g0 + (gz - g0) * e;
+    if (id !== TR.cam || !TR.on) return;
+    const t = Math.min(1, (now - t0) / ms), e = t * t * (3 - 2 * t), r = lerpRot(from, rot, e);
+    S.rot[0] = r[0]; S.rot[1] = r[1]; S.gz = g0 + (gz - g0) * e;
     S.zt.globe = d3.zoomIdentity.scale(S.gz); cv.__zoom = S.zt.globe; S.lastInteract = now;
-    if (t < 1 && TR.on) requestAnimationFrame(step);
+    if (t < 1) requestAnimationFrame(step);
   };
   requestAnimationFrame(step);
+}
+// Keep the whole path in view: home to the last hop shown, again each time a hop is added.
+function fitTrace() {
+  const rt = traceRoute(), pts = rt ? [S.home, ...(rt.full || rt.path).filter(isDrawable)] : [];
+  if (pts.length < 2 || TR.fitted >= pts.length) return;
+  TR.fitted = pts.length;
+  const f = traceFit(pts);
+  if (f) traceCam(f.rot, f.gz);
 }
 
 // ------------------------------------------------------------------ drawing
@@ -176,20 +184,21 @@ function traceFog(rt, pts) {
   const map = routeFog(pts, rt, TR.meta ? TR.meta.ip : '', reached ? last.rtt : null);
   rt._fog = { sig, map }; return map;
 }
-function drawTraceView(now) {
-  const z = S.zt[S.globe ? 'globe' : 'flat'], k = S.globe ? 1 : z.k;
-  if (S.globe) { setupOrtho(); ctx.drawImage(globeBaseLayer(), 0, 0, W, H); }
-  else {
-    ctx.setTransform(DPR * z.k, 0, 0, DPR * z.k, DPR * z.x, DPR * z.y);
-    ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.sphere);
-    ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#0f1c33'; ctx.stroke(flatPaths.grat);
-    if (flatPaths.land) {
-      ctx.fillStyle = '#122039'; ctx.fill(flatPaths.land);
-      if (flatPaths.lakes) { ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.lakes); }
-      ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(flatPaths.borders);
-    }
-    ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
+// Where the globe sits: in the area the panels leave free, easing to a new place when a panel opens, grows or the window changes.
+function traceLayout(now) {
+  if (!TR.vp || now - TR.vpAt > 150) {
+    const bar = trEl('tracebar').getBoundingClientRect(), hop = $('#panel'), lg = $('#legend').getBoundingClientRect(), low = W < 760 && lg.height ? lg.top - 6 : H;   // on a narrow screen the legend takes the bottom
+    const want = traceViewport(W, Math.min(H, low), bar, hop.hidden ? 0 : hop.getBoundingClientRect().left);
+    TR.want = want; TR.vpAt = now; if (!TR.vp) TR.vp = { ...want };
   }
+  const v = TR.vp, w = TR.want, f = 0.2;
+  for (const k of ['cx', 'cy', 'r']) v[k] += Math.abs(w[k] - v[k]) < 0.5 ? w[k] - v[k] : (w[k] - v[k]) * f;
+  return v;
+}
+function drawTraceView(now) {
+  const k = 1, v = traceLayout(now);
+  setupOrtho(); ortho.scale(v.r * S.gz).translate([v.cx, v.cy]);
+  ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
   if (S.hopDots.size && TR.gen !== S.routesGen && traceRoute()) applyTrace();   // loadRoutes rebuilt the dots
   const rt = traceRoute();
   const homeP = pt(S.home);
@@ -216,11 +225,11 @@ function drawTraceView(now) {
 // A click on a hop's dot opens the ordinary hop panel; anything else goes on to the page's own click handling.
 cv.addEventListener('click', (e) => {
   const rt = TR.on && traceRoute(); if (!rt) return;
-  const z = S.zt[S.globe ? 'globe' : 'flat'], x = e.clientX, y = e.clientY;
+  const x = e.clientX, y = e.clientY;
   let best = null, bd = 11;
   for (const ll of rt.path) {
     const p = pt(ll); if (!p) continue;
-    const sx = S.globe ? p[0] : p[0] * z.k + z.x, sy = S.globe ? p[1] : p[1] * z.k + z.y, d = Math.hypot(sx - x, sy - y);
+    const d = Math.hypot(p[0] - x, p[1] - y);
     if (d < bd) { bd = d; best = ll; }
   }
   if (!best) return;
@@ -239,24 +248,39 @@ function syncTraceBar() {
 addEventListener('resize', () => { if (TR.on) placeTraceBar(); });
 function openTrace() {
   if (!TR.on) {
-    TR.prev = S.view;
+    TR.snap = traceSave(S); TR.prev = S.view;
     if (!$('#settings').hidden) setSettings(false);
     select(null);
-    TR.internal = true; if (S.view !== 'global') switchView('global'); TR.internal = false;
-    TR.on = true;
+    TR.internal = true; if (S.view !== 'global') { switchView('global'); save('view', TR.prev); } TR.internal = false;   // not a choice the user made: not kept
+    traceEnter(S, S.home);
+    S.zt.globe = d3.zoomIdentity; cv.__zoom = S.zt.globe;
+    S.proj.length = 0; S.flashes.length = 0;
+    TR.on = true; TR.vp = null; TR.cam++;
     trEl('tracebar').hidden = false; placeTraceBar(); syncTraceBar();
     renderTraceBody(); renderTraceHist(); showTraceMsg();
     if (TR.busy && TR.meta) pollTrace(TR.run);
   }
   trEl('tr-q').focus(); trEl('tr-q').select();
 }
+// Closing puts the live view back as it was: mode, turn, zoom, layers, spin and pause, and the selection when the view is the same one.
+// (keepView: the user chose another view, so that one is shown instead and the old selection is not.)
 function closeTrace(keepView) {
   if (!TR.on) return;
-  TR.on = false; cancelTrace(); TR.run++; clearTimeout(TR.timer); setBusy(false);   // a run left behind would hold one of the two slots
+  TR.on = false; TR.cam++; cancelTrace(); TR.run++; clearTimeout(TR.timer); setBusy(false);   // a run left behind would hold one of the two slots
   clearTraceDots();
+  TR.pulses = []; TR.pingSeen.clear();
   select(null);
   trEl('tracebar').hidden = true;
-  if (!keepView && TR.prev && TR.prev !== S.view) { TR.internal = true; switchView(TR.prev); TR.internal = false; }
+  const snap = TR.snap; TR.snap = null;
+  if (snap) {
+    traceRestore(S, snap);
+    S.proj.length = 0; S.flashes.length = 0;   // what flew while the tool was open is not shown late
+    if (!keepView) {
+      TR.internal = true; if (snap.view !== S.view) switchView(snap.view); else applyZoom(); TR.internal = false;
+      save('view', snap.view);
+      if (snap.sel) { if (snap.sel.type === 'handoffs') showHandoffs(); else select(snap.sel); }
+    }
+  }
   syncTraceBar(); syncSettings();
   if (!keepView) $('#trace').focus();   // back where the tool was opened from
 }

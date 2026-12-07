@@ -1,4 +1,5 @@
-/* The Trace tool (js/view-trace.js): a panel on the left, over the globe. The hop panel opens on the right as usual. */
+/* The Trace tool (js/view-trace.js): a panel on the left with the globe in the free area beside it (across the top on a narrow screen, where
+   the globe takes the rest below). The hop panel opens on the right as usual. */
 .seg #trace { border-left: 1px solid var(--line); margin-left: 4px; }   /* a gap and a rule between the three views and the tool */
 .seg #trace[aria-pressed="true"] { background: #12305a; color: #fff; box-shadow: inset 0 0 0 1px var(--acc); }
 #tracebar { position: fixed; top: var(--tr-top, 64px); left: 12px; width: min(480px, calc(100vw - 24px)); max-height: calc(100vh - var(--tr-top, 64px) - 52px); z-index: 4;
@@ -18,3 +19,4 @@
 button.trh { display: block; width: 100%; text-align: left; margin: 3px 0; font-family: var(--mono); font-size: 12px; }
 #tracebar .ping { font-size: 11px; color: #5eead4; }
 .trhops tr.pingrow td { padding-top: 0; border-top: 0; }
+@media (max-width: 759px) { #tracebar { right: 12px; width: auto; max-height: 42vh; } }   /* keep in step with traceViewport's narrow limit */
