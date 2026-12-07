@@ -20,7 +20,7 @@ const SETTINGS = [
   { id: 'trunkList', sec: 'Layers', kind: 'action', label: 'Busy route list', desc: 'List shared mid-path sections.', noKey: true },
   { id: 'bundles', sec: 'Layers', kind: 'action', label: 'Route bundles', desc: 'Routers per network and city across saved traceroutes; your ISP\'s egress first.', noKey: true },
   { id: 'mm_numbers', sec: 'This machine', kind: 'toggle', label: 'Numbers', desc: 'Current packets/s, in, out, flows, active hosts.', default: true, store: null, noKey: true },
-  { id: 'mm_charts', sec: 'This machine', kind: 'toggle', label: 'Charts', desc: 'Throughput and packet-rate charts, last hour.', default: true, store: null, noKey: true },
+  { id: 'mm_charts', sec: 'This machine', kind: 'toggle', label: 'Charts', desc: 'Throughput and packet-rate charts, last 15 minutes.', default: true, store: null, noKey: true },
   { id: 'mm_health', sec: 'This machine', kind: 'toggle', label: 'Health', desc: 'Error and warning share of packets and of connections, over 5 min / 1 h / since start.', default: true, store: null, noKey: true },
   { id: 'mm_talkers', sec: 'This machine', kind: 'toggle', label: 'Top talkers', desc: 'Remote hosts by bytes.', default: true, store: null, noKey: true },
   { id: 'mm_apps', sec: 'This machine', kind: 'toggle', label: 'Top applications', desc: 'Local processes behind the busiest peers (needs --apps).', default: true, store: null, noKey: true },

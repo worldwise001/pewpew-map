@@ -55,7 +55,7 @@ Each map label ends with a short tag, and the tooltip spells it out:
 | `≈country` | country only: not drawn; listed under unknown locations (press `u`) |
 | `≈ping` | the GeoIP place is ruled out by a ping time from home, so the host is unplaced |
 
-A traceroute hop (◆) says in its tooltip how pewpew placed it.
+A traceroute hop (a small dot) says in its tooltip how pewpew placed it.
 
 The host and hop panels also have a `GeoIP` section that names the database or IPinfo answer that gave the place, with its age, and lists how every source voted: [Which source sets the place](geoip.md#which-source-sets-the-place).
 
