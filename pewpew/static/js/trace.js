@@ -31,8 +31,7 @@ function drawTrace(now, k) {
   const pts = tracePoints(tr);
   ctx.lineWidth = 2 / k;
   for (let i = 1; i < pts.length; i++) {
-    const asn = pts[i].hop?.asn;
-    ctx.strokeStyle = asn ? hashHue(asn) : '#e2e8f0';
+    ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink
     const st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);   // a hop that is only a GeoIP guess draws dim
     ctx.globalAlpha = st.alpha; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]); ctx.globalAlpha = 1;
   }
@@ -40,7 +39,7 @@ function drawTrace(now, k) {
   for (const p of pts) {
     if (!p.hop) continue;
     const s = pt(p.ll); if (!s) continue;
-    const col = p.hop.asn ? hashHue(p.hop.asn) : '#e2e8f0';
+    const col = SELECTED_ROUTE_COLOR;
     ctx.beginPath(); ctx.arc(s[0], s[1], 3 / zs(k), 0, 7);
     if (hopIsGuess(p.hop)) { ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k; ctx.stroke(); }   // hollow = GeoIP guess
     else { ctx.fillStyle = col; ctx.fill(); }

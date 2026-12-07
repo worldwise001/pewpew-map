@@ -1858,6 +1858,10 @@ function traceFailure(status, body) {
   if (status === 403) return 'the server refused the request';
   return `the server answered ${status}`;
 }
+// The route being examined (selected, listed or a finished manual trace) is drawn in this colour, so it stands out from the traffic and the colour-by
+// modes (a test keeps it clear of every colour in modes.js). One place to tune it.
+const SELECTED_ROUTE_COLOR = '#ff00bb';
+const routeInk = (selected, base) => (selected ? SELECTED_ROUTE_COLOR : base);
 // Pings to one hop, as the server collects them ([ms or null per echo request, in order]): how many were sent and answered, the fastest, the
 // average and the share lost.
 function pingSummary(pings) {
@@ -1875,4 +1879,4 @@ function pingText(pings, total = 4) {
   const each = p.map((x) => (x == null ? '-' : f(x))).join(' \u00b7 ');
   return p.length >= total ? `${each} ms\nmin ${f(s.min)} \u00b7 avg ${f(s.avg)} \u00b7 loss ${s.loss}%` : each + ' ms';
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+if (typeof module !== 'undefined') Object.assign(module.exports, { SELECTED_ROUTE_COLOR, routeInk, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

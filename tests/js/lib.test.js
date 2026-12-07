@@ -1528,3 +1528,18 @@ test('pingSummary and pingText: min, average and loss; each reply as it comes; n
   assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8', pings: [5] }])[0].pings, [5]);
   assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8' }])[0].pings, []);
 });
+
+test('routeInk: the selected route is pink and every colour in modes.js stays well clear of it', () => {
+  const { SELECTED_ROUTE_COLOR, routeInk } = require('../../pewpew/static/lib.js');
+  assert.equal(routeInk(true, '#5eead4'), SELECTED_ROUTE_COLOR);
+  assert.equal(routeInk(false, '#5eead4'), '#5eead4');
+  const src = require('fs').readFileSync(require('path').join(__dirname, '../../pewpew/static/js/modes.js'), 'utf8').split('const PORTS')[0];
+  const hexes = [...new Set(src.match(/#[0-9a-fA-F]{6}/g))], rgb = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16));
+  assert.ok(hexes.length > 10);
+  for (const h of hexes) {   // the colour-by modes, the legend, the encryption and direction keys, the node kinds
+    const d = Math.hypot(...rgb(h).map((v, i) => v - rgb(SELECTED_ROUTE_COLOR)[i]));
+    assert.ok(d >= 95, `${h} is too close to the selected route colour (${Math.round(d)})`);
+  }
+  const [r, g, b] = rgb(SELECTED_ROUTE_COLOR);
+  assert.ok(r > 200 && b > 120 && g < 80, 'a clear pink: strong red and blue, little green');
+});

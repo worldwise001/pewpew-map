@@ -59,7 +59,7 @@ function drawSavedRoutes(k) {
   }
   for (const [set, w, a] of [[S.litRoutes, 1.6, 0.6], [S.hotRoutes, 2.2, 0.9]]) {   // a chosen branch, then the route under the pointer
     if (!set.size) continue;
-    ctx.lineWidth = w / k; ctx.globalAlpha = a;
+    ctx.lineWidth = w / k; ctx.globalAlpha = a; ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink (fog keeps its own colours)
     const drawn = new Set();
     for (const ip of set) {
       const v = S.routes.get(ip); if (!v) continue;

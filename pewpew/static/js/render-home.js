@@ -124,9 +124,9 @@ function drawProjectiles(now, sk) {
   let w = 0;
   for (let i = 0; i < S.proj.length; i++) {
     const p = S.proj[i];
-    const t = (now - p.t0) / p.dur;
+    const t = (now - p.t0) / p.dur, ink = routeInk(!!p.tip && selHas(p.tip), p.color);   // a packet on the route being examined is pink
     if (t >= 1) {
-      if (S.flashes.length < 400 && p.fade !== 'out') S.flashes.push({ p, t0: now, color: p.err === 2 ? '#ef4444' : p.color, big: p.err === 2 });
+      if (S.flashes.length < 400 && p.fade !== 'out') S.flashes.push({ p, t0: now, color: p.err === 2 ? '#ef4444' : ink, big: p.err === 2 });
       continue;
     }
     S.proj[w++] = p;
@@ -146,7 +146,7 @@ function drawProjectiles(now, sk) {
     for (let j = 1; j < ts.length; j++) {
       const cur = projPos(p, ts[j]), f = tail ? (ts[j] - t0) / tail : 1;
       if (prev[2] && cur[2]) {
-        ctx.strokeStyle = alpha(p.color, (0.15 + 0.7 * f) * fa); ctx.lineWidth = (p.size * (0.3 + 0.7 * f)) / sk;
+        ctx.strokeStyle = alpha(ink, (0.15 + 0.7 * f) * fa); ctx.lineWidth = (p.size * (0.3 + 0.7 * f)) / sk;
         ctx.beginPath(); ctx.moveTo(prev[0], prev[1]); ctx.lineTo(cur[0], cur[1]); ctx.stroke();
       }
       prev = cur;
@@ -154,7 +154,7 @@ function drawProjectiles(now, sk) {
     ctx.setLineDash([]);
     if (prev[3] !== undefined && prev[3] !== (p.seg || 0) && S.flashes.length < 400) {
       p.seg = prev[3];
-      if (p.path) S.flashes.push({ at: p.path.pts[prev[3]], t0: now, color: p.color, hop: true, p });
+      if (p.path) S.flashes.push({ at: p.path.pts[prev[3]], t0: now, color: ink, hop: true, p });
       else if (p.nodes) S.flashes.push({ node: p.nodes[prev[3]], t0: now, color: p.color, hop: true, p });
     }
     if (prev[2] && fa > 0.05) {

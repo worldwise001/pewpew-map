@@ -196,13 +196,14 @@ function drawTraceView(now) {
   if (homeP) { ctx.beginPath(); ctx.arc(homeP[0], homeP[1], 4 / zs(k), 0, 7); ctx.fillStyle = KIND_COLOR.self; ctx.fill(); }
   if (rt) {
     const pts = [S.home, ...(rt.full || rt.path).filter(isDrawable)], fog = pts.length > 2 ? traceFog(rt, pts) : new Map();
-    ctx.lineCap = 'round'; ctx.strokeStyle = '#5eead4'; ctx.lineWidth = 1.8 / k; ctx.globalAlpha = 0.8;
+    const fin = !!(TR.trace && TR.trace.status && TR.trace.status !== 'running'), ink = routeInk(fin, '#5eead4');   // a finished path is the route being examined: pink
+    ctx.lineCap = 'round'; ctx.strokeStyle = ink; ctx.lineWidth = 1.8 / k; ctx.globalAlpha = 0.8;
     for (let i = 1; i < pts.length; i++) { if (fog.has(i)) drawFog(pts[i - 1], pts[i], k, now, 2.5, fog.get(i)); else strokeArc(pts[i - 1], pts[i], 14); }
-    ctx.globalAlpha = 1; ctx.strokeStyle = '#5eead4'; ctx.setLineDash([]);
+    ctx.globalAlpha = 1; ctx.strokeStyle = ink; ctx.setLineDash([]);
     ctx.font = `${10 / k}px -apple-system, sans-serif`; ctx.textBaseline = 'middle';
     rt.path.forEach((ll, i) => {
       const s = pt(ll), grp = ((rt.hops || [])[i] || []).filter((h) => h && h.ip); if (!s) return;
-      const h0 = grp[0] || {}, col = h0.asn ? hashHue(h0.asn) : '#e2e8f0', ttls = grp.map((h) => +h.ttl).filter(Number.isFinite);
+      const h0 = grp[0] || {}, col = fin ? ink : h0.asn ? hashHue(h0.asn) : '#e2e8f0', ttls = grp.map((h) => +h.ttl).filter(Number.isFinite);
       ctx.beginPath(); ctx.arc(s[0], s[1], 4 / zs(k), 0, 7);
       if (hopIsGuess(h0)) { ctx.strokeStyle = col; ctx.lineWidth = 1.4 / k; ctx.stroke(); } else { ctx.fillStyle = col; ctx.fill(); }
       ctx.fillStyle = '#e2e8f0'; ctx.fillText(ttls.length ? (Math.min(...ttls) === Math.max(...ttls) ? String(ttls[0]) : `${Math.min(...ttls)}–${Math.max(...ttls)}`) : '', s[0] + 7 / k, s[1] - 7 / k);

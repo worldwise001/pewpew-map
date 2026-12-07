@@ -87,10 +87,10 @@ function spawn(e, hs, hd, ds, dd, gw, now) {
       const route = viaCables(known || [S.home, target.ll]);
       if (route.length > 2) {  // bounce through the traceroute hops / along undersea cables (reversed for inbound)
         const P = makePath(rs ? route.slice().reverse() : route);
-        S.proj.push({ v: 'g', path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0, fade, fogT });
+        S.proj.push({ v: 'g', tip: target.ip, path: P, a, b, t0, dur: Math.max(1200, Math.min(4200, 900 + P.total * 900 + P.pts.length * 90)), color, size, err: e.err, seg: 0, fade, fogT });
       } else {
         const dist = d3.geoDistance(a, b);
-        S.proj.push({ v: 'g', a, b, t0, dur: Math.max(700, Math.min(2000, 600 + dist * 700)), color, size, err: e.err });
+        S.proj.push({ v: 'g', tip: target.ip, a, b, t0, dur: Math.max(700, Math.min(2000, 600 + dist * 700)), color, size, err: e.err });
       }
     } else {
       const nodes = homePath(ds, dd, gw, isRemote(hs) ? hs : isRemote(hd) ? hd : null);

@@ -26,7 +26,7 @@ function drawLinksAndDots(now, k) {
     const isSel = S.sel && (S.sel.type === 'flow' ? S.sel.a === l.a && S.sel.b === l.b : selHas(l.a) || selHas(l.b));
     const a = selOn ? (isSel ? 0.75 : 0.03) : Math.min(0.45, 0.08 + l.act * 0.12) * freshness(l.last, now);   // a path outlives its traffic by about 3.5 minutes
     if (a < 0.015 && !isSel) continue;
-    ctx.strokeStyle = alpha(linkColor(l), a); ctx.lineWidth = (isSel ? 1.6 : 0.8) / k;
+    ctx.strokeStyle = alpha(routeInk(!!isSel, linkColor(l)), a); ctx.lineWidth = (isSel ? 1.6 : 0.8) / k;
     const route = viaCables(routeFor(r) || [S.home, r.ll]);
     if (route.length > 2) for (let i = 1; i < route.length; i++) strokeArc(route[i - 1], route[i], 4);
     else strokeArc(S.home, r.ll, S.globe ? 24 : 16);
@@ -66,7 +66,7 @@ function drawHopDots(k) {
     const px = dotPx(k, 3 + Math.min(4, winSize(through) * 0.6)), s = px / k, point = px < 2.2;   // routers and hops stay readable, and grow as traffic passes through
     const sel = S.sel?.type === 'hop' && S.sel.key === d.key;
     const r = [...d.routers.values()][0];
-    const col = r?.asn ? hashHue(r.asn) : '#cbd5e1', guess = hopDotIsGuess([...d.routers.values()]);
+    const col = routeInk(sel, r?.asn ? hashHue(r.asn) : '#cbd5e1'), guess = hopDotIsGuess([...d.routers.values()]);
     ctx.fillStyle = col; ctx.strokeStyle = col; ctx.lineWidth = 1.2 / k;
     ctx.globalAlpha = sel ? 1 : guess ? 0.8 : 0.95;   // zoomed out a dot is a point; a hollow ring only shows once it is big enough
     ctx.beginPath(); ctx.arc(p[0], p[1], s, 0, 7);
