@@ -144,6 +144,25 @@ function spotNetworksHtml(sel, hs, rts) {
       (rows.length > SPOT_GROUP_ROWS ? `<div class="chips"><span class="chip" data-netall="${esc(x.key)}">${all ? 'show fewer' : `show all ${rows.length}`}</span></div>` : '');
   }).join('') : '<div class="note">none known</div>');
 }
+const SPOT_CITIES = 4;   // adjacent cities, and network pairs under each, before "show all"
+// The cities one step away on saved routes, and which networks carry each step.
+function spotNeighboursHtml(sel, want) {
+  const cities = cityNeighbours(want, S.routes), all = !!sel.allCities;
+  const who = (x) => (x ? asnLinkHtml(x.asn, String(x.name).split(' - ').pop(), esc, hashHue) : '<span class="note">no ASN</span>');
+  const row = (l) => `<tr><td>${who(l.near)} → ${who(l.far)}<div>${l.near && l.far ? `<span class="tag" title="${+l.near.asn === +l.far.asn ? 'one network on both sides' : 'the traffic changes network between the two cities'}">${+l.near.asn === +l.far.asn ? 'backbone' : 'handoff'}</span>` : ''}` +
+    `${l.missing ? ' <span class="tag guess" title="hops between the two never answered or have no place">via missing hops</span>' : ''}${l.guess ? ' <span class="tag geo-guess" title="a hop here is placed by guess">guess</span>' : ''}</div></td><td class="num">${l.n}</td></tr>`;
+  const one = (c) => `<div class="netgroup">${placeLink(c.city, c.cc, c.ll)} <span class="note">${c.n} route${c.n === 1 ? '' : 's'}</span></div>` +
+    `<table class="hops">${(all ? c.links : c.links.slice(0, SPOT_CITIES)).map(row).join('')}</table>${!all && c.links.length > SPOT_CITIES ? `<div class="note">+${c.links.length - SPOT_CITIES} more</div>` : ''}`;
+  const more = cities.length > SPOT_CITIES || cities.some((c) => c.links.length > SPOT_CITIES);
+  return `<h3>Adjacent cities (${cities.length})</h3>` + (cities.length
+    ? (all ? cities : cities.slice(0, SPOT_CITIES)).map(one).join('') + (more ? `<div class="chips"><span class="chip" data-allcities="1">${all ? 'show fewer' : `show all ${cities.length}`}</span></div>` : '')
+    : '<div class="note">no saved route goes from here to another city</div>');
+}
+$('#panel-body').addEventListener('click', (e) => {
+  if (!e.target.closest('[data-allcities]') || !S.sel || S.sel.type !== 'place') return;
+  S.sel.allCities = !S.sel.allCities;
+  renderPlace(S.sel);
+});
 // Internet exchanges PeeringDB lists in the city, from the overlay data the server already holds (nothing is asked for on a click).
 function spotExchangesHtml(want) {
   const ixs = cityExchanges(want, S.infra && S.infra.ixps);
@@ -182,6 +201,7 @@ function renderPlace(sel) {
     ${spotFactsHtml(want, at, hs)}
     ${want ? cityRoutesHtml(sel, want, hs.map((h) => h.ip)) : ''}
     ${spotNetworksHtml(sel, hs, rts)}
+    ${want ? spotNeighboursHtml(sel, want) : ''}
     ${want ? spotExchangesHtml(want) : ''}`;
   $('#panel').scrollTop = scroll;
 }

@@ -290,6 +290,41 @@ function typicalOf(values) {
   const v = values.filter((x) => typeof x === 'number' && Number.isFinite(x)).sort((a, b) => a - b), n = v.length;
   return n ? { median: n % 2 ? v[(n - 1) / 2] : (v[n / 2 - 1] + v[n / 2]) / 2, n } : null;
 }
+// The other cities next to one on saved routes: for each time a route enters or leaves it, the placed hop on each side. A network
+// pair is [the one on this side, the one on the far side]. missing: hops between the two never answered or have no place, so they
+// are not directly connected. guess: one of the two hops is placed by guess. Returns the cities, most routes first:
+// [{city, cc, ll, n, links: [{near: {asn, name} | null, far, n, missing, guess}]}], n counting routes.
+// (The seen links of the map cannot say this: they name one network per edge.)
+function cityNeighbours(want, routes) {
+  const cities = [], net = (h) => (h.asn ? { asn: h.asn, name: h.as_name || '' } : null);
+  for (const [dest, v] of routes) {
+    const placed = [];
+    let holes = false;
+    (v.hops || []).forEach((group, i) => {
+      const hops = (group || []).filter((h) => h && h.ip && !h.private), at = hops.find((h) => h.city), ll = (v.path || [])[i];
+      if (!at || !isDrawable(ll)) { if ((group || []).some((h) => h && !h.private)) holes = true; return; }
+      placed.push({ hops, city: at.city, cc: at.cc, ll, here: atPlace(want, { city: at.city, cc: at.cc, ll }), holes });
+      holes = false;
+    });
+    for (let i = 1; i < placed.length; i++) {
+      const a = placed[i - 1], b = placed[i];
+      if (a.here === b.here) continue;
+      const out = a.here, near = out ? a.hops[a.hops.length - 1] : b.hops[0], far = out ? b.hops[0] : a.hops[a.hops.length - 1], other = out ? b : a;
+      const before = a.hops[a.hops.length - 1].ttl, after = b.hops[0].ttl, missing = b.holes || (before != null && after != null && after - before > 1);
+      let c = cities.find((x) => atPlace({ city: x.city, cc: x.cc, ll: x.ll }, { city: other.city, cc: other.cc, ll: other.ll }));
+      if (!c) cities.push(c = { city: other.city, cc: other.cc, ll: other.ll, dests: new Set(), links: new Map() });
+      c.dests.add(dest);
+      const key = `${near.asn || ''}>${far.asn || ''}>${missing ? 1 : 0}`;
+      let l = c.links.get(key);
+      if (!l) c.links.set(key, l = { near: net(near), far: net(far), missing, guess: false, dests: new Set() });
+      l.dests.add(dest);
+      if (placeGuess(near) || placeGuess(far)) l.guess = true;
+    }
+  }
+  return cities.map(({ dests, links, ...c }) => ({ ...c, n: dests.size,
+    links: [...links.values()].map(({ dests: d, ...l }) => ({ ...l, n: d.size })).sort((a, b) => a.missing - b.missing || b.n - a.n) }))
+    .sort((a, b) => b.n - a.n || (a.city < b.city ? -1 : 1));
+}
 const placeGuess = (r) => r.geo_conf === 'low' || hopProbable(r);
 // The airports of a city in the city list ([name, lon, lat, iata, icao, cc]), in list order, at most `max`: [{iata, icao}].
 function cityAirports(want, cities, max = 3) {
@@ -355,4 +390,4 @@ function asnGather(t, hosts, routes) {
 const LEGEND_VIEWS = { global: true, home: true, machine: false };
 const legendShown = (view, traceOn) => !traceOn && LEGEND_VIEWS[view] === true;
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });
+if (typeof module !== 'undefined') Object.assign(module.exports, { topRoutes, cityNeighbours, typicalOf, nameHasIp, shortHost, sharedHostFacts, createPanelNav, orderBadges, panelHtml, paneHeaderParts, paneHeaderHtml, nodeRoles, latencyText, portChips, appName, appChips, sectionOpen, setSectionOpen, protoBadges, nodeSummary, SUGGEST_MAX_BODY, suggestKey, suggestIssue, suggestUrl, asnTarget, asnLinkHtml, asnGather, placeLinkHtml, atPlace, placeMembers, placeRoutes, groupByAsn, cityAirports, cityExchanges, LEGEND_VIEWS, legendShown });

@@ -142,3 +142,20 @@ test('typicalOf: the median of the hosts that have a value', () => {
   assert.deepEqual(typicalOf([4, 10]), { median: 7, n: 2 });
   assert.equal(typicalOf([null, undefined]), null);
 });
+
+test('cityNeighbours: the cities one step away, with the network on each side and gaps marked', () => {
+  const { cityNeighbours } = require('../../pewpew/static/lib.js');
+  const hop = (ttl, city, ll, asn, over) => ({ ip: `192.0.2.${ttl}`, ttl, city, cc: 'CA', asn, as_name: 'Example ' + asn, ...over, ll });
+  const route = (...hops) => ({ hops: hops.map((h) => [h]), path: hops.map((h) => h.ll) });
+  const T = [-79.38, 43.65], O = [-75.7, 45.42], M = [-73.57, 45.5];
+  const routes = new Map([
+    ['a', route(hop(1, 'Ottawa', O, 64500), hop(2, 'Toronto', T, 64501), hop(3, 'Toronto', T, 64501), hop(4, 'Montreal', M, 64501))],
+    ['b', route(hop(1, 'Ottawa', O, 64500), hop(2, 'Toronto', T, 64501))],
+    ['c', route(hop(1, 'Toronto', T, 64501), hop(4, 'Montreal', M, 64502, { geo_conf: 'low' }))],
+  ]);
+  const got = cityNeighbours({ city: 'Toronto', cc: 'CA', ll: T }, routes);
+  assert.deepEqual(got.map((c) => [c.city, c.n]), [['Montreal', 2], ['Ottawa', 2]]);
+  assert.deepEqual(got[1].links.map((l) => [l.near.asn, l.far.asn, l.n, l.missing, l.guess]), [[64501, 64500, 2, false, false]]);
+  assert.deepEqual(got[0].links.map((l) => [l.near.asn, l.far.asn, l.missing, l.guess]), [[64501, 64501, false, false], [64501, 64502, true, true]]);
+  assert.deepEqual(cityNeighbours({ city: 'Halifax', ll: [-63.57, 44.65] }, routes), []);
+});

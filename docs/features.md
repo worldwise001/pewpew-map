@@ -223,9 +223,10 @@ The panel for a spot with several nodes, or for a city, is titled with the city.
 - **Networks observed here.** One group per ASN, the one with the most nodes first: the ASN link, its name, how many hosts and routers it has here, and how many of those were placed by guess. A node with no known ASN is in a last "No ASN" group, counted apart in the heading, a router there with its address block's name where known. A group shows 4 rows until you press "show all".
   - A host row is its name (a long one cut in the middle, whole on hover), its address unless the name spells it, and when it was last seen; then how it was placed, `guess`, its ports with the 🔒 / ❗ / ❓ marks and its likely app. What all the hosts of a group share is said once under the group's name instead. A ● marks a host with traffic now.
   - A router row is tagged `router` and has its name, address, hop number and when it was last traced, and `guess` when its place is one.
+- **Adjacent cities.** The cities one step away on saved routes, in either direction, most routes first. Under each, the networks on that step as `this city's → that city's`, tagged `backbone` when they are one network and `handoff` when the traffic changes network, with how many routes use it. `via missing hops` marks a step over hops that never answered or have no place, and `guess` one with a hop placed by guess. 4 cities show until you press "show all".
 - **Internet exchanges** in the city, from PeeringDB, most member networks first. A row opens the exchange. None of this looks anything up when you click.
 
-Click a row to open that node. Within a group rows keep their order while the panel is open, and newcomers go last; a group moves only when it outgrows another. A spot that is not a city has no airport, routes or exchanges.
+Click a row to open that node. Within a group rows keep their order while the panel is open, and newcomers go last; a group moves only when it outgrows another. A spot that is not a city has no airport, routes, adjacent cities or exchanges.
 
 ### Place names
 
