@@ -1910,6 +1910,67 @@ function traceFailure(status, body) {
 // modes (a test keeps it clear of every colour in modes.js). One place to tune it.
 const SELECTED_ROUTE_COLOR = '#ff00bb';
 const routeInk = (selected, base) => (selected ? SELECTED_ROUTE_COLOR : base);
+// ---- segments and runs: the pure parts of the segment pane and the route pane
+// A segment is the stretch between two adjacent points of a route, keyed by the two places (the same key sharedStretch uses), home first.
+const segKey = (a, b) => llKey(a) + '>' + llKey(b);
+// The segments of a route drawn through pts (home first): [{i, key, a, b}], i being the index of b. A pair at one place, or with an
+// undrawable end, is not a segment (nothing is drawn there).
+function routeSegs(pts) {
+  const out = [];
+  for (let i = 1; i < (pts || []).length; i++) {
+    const a = pts[i - 1], b = pts[i];
+    if (!isDrawable(a) || !isDrawable(b) || llKey(a) === llKey(b)) continue;
+    out.push({ i, key: segKey(a, b), a, b });
+  }
+  return out;
+}
+// The routes that contain a segment: lists is [{ip, pts, at}] (pts as routeSegs takes them, at: when it was traced); newest first, then by address.
+function segmentRoutes(lists, key) {
+  return (lists || []).filter((r) => routeSegs(r.pts).some((s) => s.key === key)).sort((x, y) => (y.at || 0) - (x.at || 0) || (x.ip < y.ip ? -1 : 1));
+}
+// Can two places this far apart answer this fast? The least round trip is the distance through fibre (FIBRE_KM_PER_RTT_MS km per ms of round
+// trip). verdict: 'unknown' without a delta, 'implausible' when the delta falls more than `slack` ms short of that, else 'ok'. A single reply
+// time is noisy (a router answers when it gets to it), so this is a flag for a person to look at, not a verdict.
+function segmentFloor(km, deltaMs, slack = 1) {
+  const floorMs = km > 0 ? km / FIBRE_KM_PER_RTT_MS : 0;
+  const verdict = deltaMs == null ? 'unknown' : deltaMs + slack < floorMs ? 'implausible' : 'ok';
+  return { km, floorMs, deltaMs: deltaMs == null ? null : deltaMs, verdict };
+}
+// min, median and max of a list of numbers ({n: 0} when empty).
+function runStats(vals) {
+  const v = (vals || []).filter((x) => Number.isFinite(x)).sort((a, b) => a - b);
+  if (!v.length) return { n: 0, min: null, median: null, max: null };
+  const m = v.length >> 1;
+  return { n: v.length, min: v[0], median: v.length % 2 ? v[m] : (v[m - 1] + v[m]) / 2, max: v[v.length - 1] };
+}
+// The least reply time of an address in one stored run ({hops: [{ttl, ip, rtt}]}), or null; 'home' is 0.
+const runRtt = (run, ip) => {
+  if (ip === 'home') return 0;
+  const r = ((run && run.hops) || []).filter((h) => h.ip === ip && h.rtt != null).map((h) => +h.rtt);
+  return r.length ? Math.min(...r) : null;
+};
+// The round-trip difference between two addresses of a route, run by run, newest first: [{started, ms}] for the runs where both replied
+// (ipA 'home' for the first segment). A negative difference happens: replies to the far hop can come back by a faster way.
+function segmentDeltas(runs, ipA, ipB) {
+  const out = [];
+  for (const run of runs || []) {
+    const a = runRtt(run, ipA), b = runRtt(run, ipB);
+    if (a != null && b != null) out.push({ started: run.started, ms: b - a });
+  }
+  return out;
+}
+// What changed between two runs of one route: the hops at a ttl that answered from another address, appeared or went silent:
+// [{ttl, from, to}] ('' for no answer), by ttl; `same` counts the hops that did not change.
+function runDiff(older, newer) {
+  const at = (run) => { const m = new Map(); for (const h of (run && run.hops) || []) if (h.ttl != null) m.set(+h.ttl, h.ip || ''); return m; };
+  const x = at(older), y = at(newer), ttls = [...new Set([...x.keys(), ...y.keys()])].sort((p, q) => p - q), changed = [];
+  let same = 0;
+  for (const t of ttls) {
+    const from = x.get(t) || '', to = y.get(t) || '';
+    if (from === to) same++; else changed.push({ ttl: t, from, to });
+  }
+  return { changed, same };
+}
 // The hop count estimated from the TTL of a host's packets, in words: an estimate (the way back can differ from the way out), so "about".
 const hopsAbout = (est) => (est == null ? '' : `about ${est} hop${est === 1 ? '' : 's'}`);
 // The highest hop number that answered in a trace's hops (0 when none did).
@@ -1993,4 +2054,4 @@ function traceRestore(S, snap) {
   for (const k of ['globe', 'gz', 'spin', 'showInfra', 'paused']) S[k] = snap[k];
   S.rot = snap.rot.slice(); Object.assign(S.zt, snap.zt);   // in place: other code holds S.zt
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+if (typeof module !== 'undefined') Object.assign(module.exports, { segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, segmentDeltas, runDiff, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

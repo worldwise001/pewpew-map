@@ -1703,3 +1703,47 @@ test('probable places: an unannounced address shows "probably <city> area", neve
   assert.equal(hopWhere({ geo: { city: 'Paris', cc: 'FR' } }), 'Paris, FR');
   assert.notEqual(hopDotNote([h, ann]), PROBABLE_NOTE);
 });
+
+test('segments: keys, the routes that share one (newest first), the speed floor, run statistics and run differences', () => {
+  const { segKey, routeSegs, segmentRoutes, segmentFloor, runStats, runRtt, segmentDeltas, runDiff, FIBRE_KM_PER_RTT_MS } = require('../../pewpew/static/lib.js');
+  const H = [-5, 5], A = [10, 10], B = [20, 20], C = [30, 30];
+  assert.equal(segKey(A, B), '10.0,10.0>20.0,20.0');
+  assert.equal(segKey([10.04, 10.04], B), segKey(A, B));   // the same place to a tenth of a degree
+  assert.deepEqual(routeSegs([H, A, B]).map((s) => [s.i, s.key]), [[1, segKey(H, A)], [2, segKey(A, B)]]);
+  assert.deepEqual(routeSegs([H, A, A, B]).map((s) => s.i), [1, 3]);   // a hop in the same place is no segment
+  assert.deepEqual(routeSegs([H, UNLOCATED, B]), []);   // nothing drawn to a placeholder
+  assert.deepEqual(routeSegs([]), []);
+  assert.deepEqual(routeSegs(null), []);
+  const lists = [{ ip: 'x', pts: [H, A, B], at: 100 }, { ip: 'y', pts: [H, A, B, C], at: 300 }, { ip: 'z', pts: [H, B, C], at: 200 }, { ip: 'w', pts: [H, A, B], at: 300 }];
+  assert.deepEqual(segmentRoutes(lists, segKey(A, B)).map((r) => r.ip), ['w', 'y', 'x']);   // newest first, a tie by address
+  assert.deepEqual(segmentRoutes(lists, segKey(B, C)).map((r) => r.ip), ['y', 'z']);
+  assert.deepEqual(segmentRoutes(lists, 'nope'), []);
+  assert.deepEqual(segmentRoutes(null, 'k'), []);
+  const f = segmentFloor(1000, 12);   // 1000 km needs 10 ms through fibre
+  assert.equal(f.floorMs, 1000 / FIBRE_KM_PER_RTT_MS);
+  assert.equal(f.verdict, 'ok');
+  assert.equal(segmentFloor(1000, 8.9).verdict, 'implausible');   // more than the 1 ms slack short
+  assert.equal(segmentFloor(1000, 9.5).verdict, 'ok');   // within the slack
+  assert.equal(segmentFloor(1000, -3).verdict, 'implausible');
+  assert.equal(segmentFloor(1000, null).verdict, 'unknown');
+  assert.deepEqual([segmentFloor(0, 0).floorMs, segmentFloor(0, 0).verdict], [0, 'ok']);   // the same place
+  assert.deepEqual(runStats([5, 1, 9]), { n: 3, min: 1, median: 5, max: 9 });
+  assert.deepEqual(runStats([4, 2]), { n: 2, min: 2, median: 3, max: 4 });
+  assert.deepEqual(runStats([]), { n: 0, min: null, median: null, max: null });
+  assert.deepEqual(runStats([NaN, 7, null]), { n: 1, min: 7, median: 7, max: 7 });
+  const runs = [{ started: 3, hops: [{ ttl: 1, ip: 'a', rtt: 2 }, { ttl: 2, ip: 'b', rtt: 10 }, { ttl: 3, ip: 'b', rtt: 8 }] },
+    { started: 2, hops: [{ ttl: 1, ip: 'a', rtt: 3 }, { ttl: 2 }] },
+    { started: 1, hops: [{ ttl: 1, ip: 'a', rtt: 2.5 }, { ttl: 2, ip: 'b', rtt: 12 }] }];
+  assert.equal(runRtt(runs[0], 'b'), 8);   // the least of its replies
+  assert.equal(runRtt(runs[1], 'b'), null);
+  assert.equal(runRtt(runs[0], 'home'), 0);
+  assert.deepEqual(segmentDeltas(runs, 'a', 'b'), [{ started: 3, ms: 6 }, { started: 1, ms: 9.5 }]);   // the run where b was silent is skipped
+  assert.deepEqual(segmentDeltas(runs, 'home', 'a').map((d) => d.ms), [2, 3, 2.5]);
+  assert.deepEqual(segmentDeltas(null, 'a', 'b'), []);
+  const d = runDiff({ hops: [{ ttl: 1, ip: 'a' }, { ttl: 2, ip: 'b' }, { ttl: 3 }] }, { hops: [{ ttl: 1, ip: 'a' }, { ttl: 2, ip: 'c' }, { ttl: 3, ip: 'd' }, { ttl: 4, ip: 'e' }] });
+  assert.deepEqual(d.changed, [{ ttl: 2, from: 'b', to: 'c' }, { ttl: 3, from: '', to: 'd' }, { ttl: 4, from: '', to: 'e' }]);
+  assert.equal(d.same, 1);
+  assert.deepEqual(runDiff({ hops: [{ ttl: 1, ip: 'a' }] }, { hops: [{ ttl: 1, ip: 'a' }] }), { changed: [], same: 1 });
+  assert.deepEqual(runDiff({ hops: [{ ttl: 2, ip: 'a' }] }, { hops: [{ ttl: 2 }] }).changed, [{ ttl: 2, from: 'a', to: '' }]);   // went silent
+  assert.deepEqual(runDiff(null, null), { changed: [], same: 0 });
+});
