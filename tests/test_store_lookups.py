@@ -188,6 +188,35 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(got["place"]["how"][0][:13], "name: Toronto")
         self.assertEqual(hop["geo"]["city"], "Fort Lauderdale")   # the live hop is not changed by reading it
 
+    def test_served_hops_carry_todays_fix_not_the_one_saved_with_the_trace(self):
+        # saved when GeoLite2 put this router in Canada at country level; the databases and IPinfo now say Montreal
+        old = {"lat": 56.0, "lon": -96.0, "radius": 1000, "cc": "CA", "country": "Canada"}
+        new = {"lat": 45.50, "lon": -73.57, "radius": 25, "cc": "CA", "city": "Montreal", "geo_src_name": "IPinfo"}
+        hop = {"ttl": 9, "ip": "93.184.216.7", "name": "", "rtt": 8.0, "private": False, "geo": old, "geo_src": "geoip"}
+        gone = {"ttl": 10, "ip": "93.184.216.8", "name": "", "rtt": 20.0, "private": False,
+                "geo": {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}, "geo_src": "geoip"}
+        self.store.save_trace({"ip": "198.51.100.78", "started": time.time(), "finished": time.time(), "status": "done",
+                               "hops": [hop, gone]})
+        answers = {"93.184.216.7": new}
+        with mock.patch.object(self.lk.geo, "lookup", side_effect=lambda ip: answers.get(ip, {})) as look:
+            hops = self.lk.trace("198.51.100.78")["hops"]
+            self.assertEqual((hops[0]["geo"]["city"], hops[0]["geo"]["radius"]), ("Montreal", 25))
+            self.assertEqual(hops[1]["geo"]["city"], "Toronto")        # nothing found now: what was saved stays
+            look.assert_any_call("93.184.216.7")
+            self.assertAlmostEqual(self.lk.routes()["198.51.100.78"]["path"][0][1], 45.5, places=1)
+        self.assertEqual(new["city"], "Montreal")                    # the shared answer is not written to
+        self.assertEqual(self.store.last_trace("198.51.100.78")["hops"][0]["geo"]["lat"], 56.0)   # reading rewrites nothing
+
+    def test_a_running_trace_hop_is_refreshed_on_copies(self):
+        hop = {"ttl": 3, "ip": "93.184.216.9", "name": "", "geo": {"lat": 56.0, "lon": -96.0, "radius": 1000, "cc": "CA"}}
+        new = {"lat": 45.50, "lon": -73.57, "radius": 25, "cc": "CA", "city": "Montreal"}
+        self.lk.running["198.51.100.79"] = {"ip": "198.51.100.79", "status": "running", "hops": [hop]}
+        self.addCleanup(self.lk.running.pop, "198.51.100.79", None)
+        with mock.patch.object(self.lk.geo, "lookup", return_value=new):
+            got = self.lk.trace("198.51.100.79")["hops"][0]
+        self.assertEqual(got["geo"]["city"], "Montreal")
+        self.assertEqual(hop["geo"]["radius"], 1000)                 # the tracer's own hop is untouched
+
     def test_saved_hops_are_placed_again_with_current_rules(self):
         # saved by older rules: a strong name (tor2) left on a precise GeoIP fix for HE's registered address
         hop = {"ttl": 8, "ip": "216.66.24.130", "name": "hundredgige0-0-0-7.core3.tor2.he.net", "rtt": 7.1, "private": False,

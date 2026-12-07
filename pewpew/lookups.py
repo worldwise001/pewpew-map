@@ -245,7 +245,9 @@ class Lookups:
             t = self.running.get(ip)
             if t:   # still running: place what has answered so far, on copies (the tracer is still writing the hops)
                 home = [origin[1], origin[0]] if origin else None
-                return {**t, "hops": pewpath.place_path(t["hops"], home=home, hints=self.hints)["hops"]}
+                hops = [dict(h) for h in t["hops"]]
+                self._fresh_geo(hops)
+                return {**t, "hops": pewpath.place_path(hops, home=home, hints=self.hints)["hops"]}
         t = self.store.last_trace(ip)
         if t:
             self._replace(t["hops"], origin)
@@ -380,11 +382,26 @@ class Lookups:
         except Exception as e:
             t["bgp_error"] = str(e)
 
+    def _fresh_geo(self, hops):
+        """Give every public hop the location the databases and IPinfo give it now, not the one saved with the trace: a hop
+        saved under an older GeoLite2 fix would otherwise show that fix while its own host pane (a fresh lookup) shows
+        today's. Cached answers are cheap; an address with no IPinfo answer yet is queued for one and shows the files'
+        fix until the answer lands (the next read places it). A lookup that finds nothing keeps what was saved.
+        Replaces each hop's geo with a copy, so the shared cache entry is never written to."""
+        for h in hops:
+            if h.get("ip") and not h.get("private"):
+                a = valid_ip(h["ip"])
+                if a is not None and a.is_global:
+                    g = self.geo.lookup(h["ip"])
+                    if g:
+                        h["geo"] = dict(g)
+
     def _replace(self, hops, origin=None):
         """Place saved hops again with today's rules: pewpath.place_path judges every hop from its record, name and
         exchange (a backbone router named tor2 saved in Florida moves; a place an older run rejected is looked at
         again), then drops what the round-trip times rule out, and with `origin` (where the trace ran from) a hop
         too far from it for its reply time. Updates `hops` in place; returns {"hops", "path"}."""
+        self._fresh_geo(hops)
         out = pewpath.place_path(hops, home=[origin[1], origin[0]] if origin else None, hints=self.hints)
         for h, c in zip(hops, out["hops"], strict=True):
             h.clear()
