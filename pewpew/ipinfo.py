@@ -27,7 +27,7 @@ import time
 import urllib.error
 import urllib.request
 
-from .geo import ipinfo_city
+from .mmdb import ipinfo_city
 
 URL = "https://ipinfo.io/{ip}/json"
 TTL = 30 * 86400
