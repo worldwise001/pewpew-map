@@ -314,7 +314,7 @@ Two side panes show one stretch of a route, and one whole route, in detail. Back
 
 ### Segment pane
 
-Click a stretch of a route line on the globe or the flat map (the tooltip says "click for this segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, tagged `segment`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn pink and the other routes dim. The sections are:
+Click a stretch of a route line on the globe or the flat map (the tooltip says "click for this segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn pink and the other routes dim. The sections are:
 
 - **Endpoints.** Each end opens its hop.
 - **RTT & distance.** The reply-time difference across the segment, with the minimum, median and maximum over the stored runs, and the distance against the speed-of-light floor.
