@@ -97,7 +97,7 @@ Cables, cable details, IXPs, facilities, provider datacenters, exchange LANs and
 - It sends one request at a time, after a random delay at start-up, and backs off exponentially after an error.
 - It stores the raw answers in the SQLite DB with their fetch time, so a restart rebuilds them without asking again.
 - `/api/info` lists each source's age and status, never a payload.
-- Nothing runs with `--offline`. With `--demo`, only cables, IXPs and facilities are fetched, and `--cable-details` never runs.
+- Nothing runs with `--offline`. With `--demo`, only reference data that says nothing about the demo's traffic is fetched (cables, IXPs, cloud ranges), and `--cable-details` never runs. Demo addresses are never looked up anywhere: the demo's own world answers (see [the demo](demo.md)).
 
 ### Cable data
 

@@ -19,7 +19,7 @@ A force-directed graph of LAN devices.
 - Multicast and broadcast packets fan out to every member, not to a group address.
 - Labels show hostnames, not MAC vendors. Hostnames come from DHCP leases, mDNS, MNDP/LLDP and reverse DNS.
 - LAN devices, switches, the router and `WAN` can be dragged. The node is held while you drag, the layout warms up gently, and the node stays where you drop it, even when the graph is rebuilt. Double-click a dropped node to release it: the router and `WAN` go back to their places, and a LAN node floats again. A press without movement is still a click, and dragging empty space still pans. The ISP-side nodes (below) are not draggable. Dragging `WAN` carries the tree with it.
-- Out of the house, the graph continues through the routers seen on your saved traceroutes. It appears once saved routes exist (`--auto-trace`), so the demo shows none.
+- Out of the house, the graph continues through the routers seen on your saved traceroutes. It appears once saved routes exist (`--auto-trace`). The demo starts with saved routes for all its destinations, so it shows them at once.
   - **WAN.** A synthetic `WAN` node sits above the router, so the router has one link out. The router links only to `WAN`, and everything beyond hangs off it. It is drawn as a home glyph in a dashed ring, labelled `WAN · <public address>` when the address is known, such as `WAN · 203.0.113.7`. Its tooltip gives that address, the ISP's name and ASN, and "from your public IP (a guess behind CGNAT/VPN)", and says it is not a router. Click it to open the Home panel, scrolled to "Where traffic leaves it", with the ISP sections. The address comes from the machine's own host detail (`wan_ip`, from the server's CDN trace) and is shown only in your own browser. It also seeds the ISP guess. The router and `WAN` are pinned, a fixed distance apart, so the pair keeps the layout steady across rebuilds. Dragging the router carries `WAN` with it unless you placed `WAN` by hand. The link between them is a solid sky-blue line at full opacity, so it stands out from the dim hop links; its width follows traffic. Packets pass through `WAN`.
   - **Your ISP's stretch.** The ISP's stretch is drawn in layers, one per step, in TTL order.
     - A step of 2 to 8 routers shows each router as its own small node in a row, centred on the trunk: the name in white when known, the address in grey. Links join the routers each route actually passed, and each cloud hangs off the router where it leaves.
@@ -245,7 +245,7 @@ It shows where each network carried your traffic between cities, as far as your 
 - **What an edge is.** When two consecutive routers of one network sit in different places on a traceroute, pewpew draws a thin, faint dashed line between those places, coloured by network, as a backdrop under everything else. An edge used by more routes is a little thicker and brighter.
 - **What is skipped.** Edges inside one place, private hops, and hops with no known network or place.
 - **Edges are inferred, not fibre paths.** A traceroute shows where routers are, not the cable between them, and a router's GeoIP place can be wrong. The line is a great circle between the two places.
-- **It needs traceroutes.** They come from background traces (`--auto-trace`), which never run with `--demo`, so the demo map shows no edges.
+- **It needs traceroutes.** They come from background traces (`--auto-trace`). The demo has saved routes from the start, and its tracer runs against the made-up world, so the demo map shows edges.
 
 Click an edge to centre the map on it and open its panel. The panel shows the network and its AS number, the midpoint's coordinates, the two ends and the routes that use the edge. Click an end to open that place. "More detail" lists the routers at each end and the routing peers: the networks and routers seen just before and after the edge. Click a router for the traffic through it.
 
@@ -290,7 +290,7 @@ Saved routes (the `r` key, on by default) can be hovered and clicked on the glob
 
 ### Your ISP and where traffic leaves it
 
-The Home panel, the panel of your own machine, shows how your routes leave your ISP. It has three parts and needs saved traceroutes (`--auto-trace`), so the demo shows nothing.
+The Home panel, the panel of your own machine, shows how your routes leave your ISP. It has three parts and needs saved traceroutes (`--auto-trace`). The demo has them from the start.
 
 - **Your ISP.** Its ASN and name, and how pewpew found it. In order: an ASN you set (`correct…` asks for one, saved in the browser; leave it empty for automatic), then the ASN of this machine's public IP, then the network of the first public router on most saved routes. All of these are guesses, and wrong behind a VPN, CGNAT or hidden hops.
 - **Inside it.** A tree, in path order, of your ISP's own routers, grouped by network and city like [route bundles](#route-bundles), with destination and packet counts. Click a branch to light its routes on the map and open the route chooser. The arrow folds a branch.
@@ -341,7 +341,7 @@ The Route bundles action (settings page, Layers) lists the routers of each netwo
 - **Your ISP first.** The network of the first public router that most routes cross is taken as yours, and its bundles lead the list, marked "your ISP". The rest follow by how close to home they sit.
 - **Columns.** Routers in the bundle, the hop range they appear at, their round-trip range, and how many destinations' routes cross them.
 - **Click a row** to fly to the bundle and open its routers.
-- **Limits.** Routers with no network, and private addresses, are left out. A router with no place shows as "unplaced". It needs saved traces (`--auto-trace`), so the demo shows nothing.
+- **Limits.** Routers with no network, and private addresses, are left out. A router with no place shows as "unplaced". It needs saved traces (`--auto-trace`), which the demo has from the start.
 
 ## Busy routes
 
@@ -352,7 +352,7 @@ A busy route (a trunk, in networking terms) is the shared middle of many paths: 
 - **What counts.** Each saved route counts once per pair. The route's first placed point is never part of a trunk, nor is an edge whose near end is under 4 hops out, nor the edge into the last placed point when only 3 or fewer hops follow it (that is the destination's own site). Several hosts in one network count as one network.
 - **Networks.** One pair can carry several networks; the line takes the colour of the busiest one and the list shows up to two.
 - **The list.** One row per pair: networks, from → to place, km, saved paths through it (and how many destination networks), and the median hop number where the pair was crossed with its range. Click a row to fly to the pair and open its busiest network's edge panel. "show all edges" lowers the bar from 3 networks to 2.
-- **Same limits as the seen links.** Inferred from traceroutes, not fibre; it needs saved traces (`--auto-trace`), so the demo shows nothing.
+- **Same limits as the seen links.** Inferred from traceroutes, not fibre; it needs saved traces (`--auto-trace`), which the demo has from the start.
 
 ## Suggestions
 
