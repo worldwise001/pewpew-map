@@ -1775,10 +1775,6 @@ def load_hints(paths):
         sys.exit(f"pewpew: bad --hints file ({type(e).__name__}: {e}); it must use the same schema as hints.json")
 
 
-def fine_asns(hints):
-    """Networks whose addresses are sold in blocks as small as a /32: a path found for one address says little about
-    its /24 neighbours. Datacenter providers (own datacenters, or a hosting provider by ASN)."""
-    hosting = {a for a, prov in hints.provider_asns.items() if hints.provider_kinds.get(prov) == "hosting"}
 def pewpath_info():
     """Which pewpath this process imported, for /api/info: its hints decide where routers are placed, and a published
     release in place of a checkout silently ignores newer hints."""
@@ -1786,6 +1782,10 @@ def pewpath_info():
     return {"version": getattr(pewpath, "__version__", "?"), "path": where, "published": "site-packages" in where}
 
 
+def fine_asns(hints):
+    """Networks whose addresses are sold in blocks as small as a /32: a path found for one address says little about
+    its /24 neighbours. Datacenter providers (own datacenters, or a hosting provider by ASN)."""
+    hosting = {a for a, prov in hints.provider_asns.items() if hints.provider_kinds.get(prov) == "hosting"}
     return set(getattr(hints, "own_datacenter_asns", ())) | hosting
 
 
@@ -1966,11 +1966,11 @@ def main():
 
     info = {"source": args.source, "mode": args.source, "iface": args.iface, "geo": bool(city), "asn_db": bool(asn),
             "retention": args.retention,
+            "pewpath": pewpath_info(),
             "excluding": sorted(args.exclude_udp),
             "watch": [{"net": str(n), "label": lab} for n, lab in watch]}
     poller = mikrotik.from_env_and_args(args.mikrotik, args.mikrotik_insecure, args.mikrotik_every)
     if poller:
-            "pewpath": pewpath_info(),
         poller.on_update = state.apply_topology
         threading.Thread(target=poller.run, daemon=True).start()
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
