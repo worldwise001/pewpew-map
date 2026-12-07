@@ -72,10 +72,7 @@ function linkColor(l) {
   if (S.mode === 'health' && l.errAct > 0.3) return l.errAct > 1.3 ? '#ef4444' : '#facc15';
   return l.e ? colorOf(l.e) : '#64748b';
 }
-function remoteDotColor(h) {
-  if (S.mode === 'dir' && h.inb) return '#f43f5e';
-  return h.geo && h.geo.lat != null ? '#f43f5e' : '#94a3b8';
-}
+const REMOTE_DOT = '#f43f5e';   // every remote host: what differs between them is size, fill and place
 
 // The globe's static layers (sphere, graticule, land, borders, cable/IXP overlay) only change when the
 // view does. Projecting them through d3 every frame allocated ~50 MB/s, so they are drawn once into an
@@ -122,7 +119,6 @@ function drawGlobe(now) {
   ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
   if (S.fogStyle === 'war') fowGlobe(now);
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
-  drawHubs(1);
   drawInfraHighlight(1, d3.geoPath(ortho, ctx));
   drawBackbone(1);
   drawTrunks(1);
@@ -142,7 +138,6 @@ function drawFlat(now, k) {
   if (S.fogStyle === 'war') fowFlat(now);   // the fog is only the surface: cables, hubs, routes and packets are all drawn after it
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
-  drawHubs(k);
   drawInfraHighlight(k, null);
   drawBackbone(k);
   drawTrunks(k);

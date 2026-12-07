@@ -205,7 +205,6 @@ pewpew hides hosts it can place only by country. A host with no known place at a
 ## Map display
 
 - **Fade idle dots.** Dots that haven't been hit recently fade out. Toggle it with the Fade idle setting, or press `d`.
-- **Hub cities.** Faint rings mark the big interconnection and cloud hubs (Ashburn, Frankfurt, Singapore, …), so you can tell at a glance that a dot sits near one.
 - **Many hosts, one place.** Hosts at the same spot share one dot labelled `+N`. Click it to open the stacked spot panel (below).
 - **Lit city labels.** A city that traffic is passing through now (a host that was hit recently, or a router on a path to one) is labelled brightly with its airport code in front, such as `KORD Chicago`: the ICAO code where there is one, else the IATA code. Lit cities always get a label; quiet ones are labelled only where there is room. This applies to the flat map and the globe.
 

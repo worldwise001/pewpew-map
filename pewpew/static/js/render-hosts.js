@@ -52,7 +52,7 @@ function drawLinksAndDots(now, k) {
     const p = pt(h.ll); if (!p) continue;
     const r = (1.6 + Math.max(Math.min(4, h.act * 0.9), winSize(c.length > 1 ? c.reduce((a, x) => a + (x.win || 0), 0) : h.win))) / sk;
     const dim = selOn && !selHas(h.ip) && !(S.sel.type === 'host' && S.sel.peers?.has(h.ip));
-    const col = remoteDotColor(h), f = selHas(h.ip) ? 1 : freshness(h.seen, now);
+    const col = REMOTE_DOT, f = selHas(h.ip) ? 1 : freshness(h.seen, now);
     ctx.fillStyle = alpha(col, (dim ? 0.25 : 0.9) * f);
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
     if (h.coarse) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1 / k; ctx.stroke(); } else ctx.fill();  // hollow = location is a guess
@@ -61,9 +61,8 @@ function drawLinksAndDots(now, k) {
   }
   const hp = pt(S.home);
   if (hp) {
-    const pulse = 4 + 3 * Math.sin(now / 300);
     ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5 / sk, 0, 7); ctx.fill();
-    ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], (6 + pulse) / sk, 0, 7); ctx.stroke();
+    ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], 10 / sk, 0, 7); ctx.stroke();
     if (S.hoverKey === 'home') hoverRing(hp[0], hp[1], 3.5 / sk, k);
     if (S.sel?.dev === 'self') ringAt(hp[0], hp[1], 3.5 / sk, k);
   }
