@@ -48,7 +48,7 @@ function renderRoute(sel) {
     ${suspect ? `<div class="note guess">${esc(suspect)}; only a note: routers that never answer make a trace look shorter</div>` : ''}
     <h3>Hops</h3>${hops.length ? hopTableHtml(t) : '<div class="note">no trace yet</div>'}
     ${segRows ? `<h3>Segments (${segs.length})</h3><div class="note">click one for its own pane</div><table class="hops">${segRows}</table>` : ''}
-    <h3>Stored runs${runs ? ` (${runs.length})` : ''}</h3>${runs ? (runs.length ? `<table class="hops"><tr><th>run</th><th>hops</th><th>changed from the run before</th></tr>${runRows}</table>` : '<div class="note">no stored run</div>') : '<div class="note">loading…</div>'}
+    <h3>Trace history${runs ? ` (${runs.length})` : ''}</h3>${runs ? (runs.length ? `<table class="hops"><tr><th>when</th><th>hops</th><th>changes</th></tr>${runRows}</table>` : '<div class="note">no stored run</div>') : '<div class="note">loading…</div>'}
     <h3>Destination traffic</h3>${traffic}`;
   $('#panel').scrollTop = scroll;
 }
