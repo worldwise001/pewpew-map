@@ -218,6 +218,7 @@ body.embed #panel-body.pinned { min-height: calc(100vh - 92px); }   /* embedded:
 #q-results .side { color: var(--dim); font-size: 11px; white-space: nowrap; text-align: right; }
 #q-results .more { padding: 2px 12px; color: var(--acc); font-size: 11px; cursor: pointer; }
 #q-results .none { padding: 8px 12px; color: var(--dim); }
+#q-results .hint { font-size: 11px; line-height: 1.5; }
 body.embed #search { display: none; }
 
 /* packet health (panel-health.js) */

@@ -3,7 +3,26 @@
 // Matching and ranking are pure and live in lib.js (searchGroups); this file builds the entries from what the page
 // already knows (hosts, saved routes and their hops), draws the dropdown with DOM nodes (no innerHTML), and opens
 // the result with the existing panels.
-const searchBox = { input: $('#q'), list: $('#q-results'), entries: [], builtAt: 0, builtKey: '', groups: [], flat: [], active: -1, open: new Set() };
+const searchBox = { input: $('#q'), list: $('#q-results'), entries: [], builtAt: 0, builtKey: '', groups: [], flat: [], active: -1, open: new Set(), places: [], placesKey: null, placesTimer: 0 };
+searchBox.input.placeholder = 'Search DNS name, IP, route, ASN, city   /';
+const SEARCH_HINT = 'Keywords: via:name  via:asn (site rule)  via:geoip  via:ix  via:edge  via:anycast  via:unplaced  probable  \u00b7 e.g. \u201cprobable toronto\u201d, \u201cvia:name cork\u201d';
+
+// Places: hops by where the rules put them (the server's hop_places table). Asked for a city, or a via:/probable keyword; the
+// answer is kept per query so typing on does not flash it away, and an old answer never replaces a newer query's.
+function askPlaces(parsed) {
+  const key = placeQuery(parsed);
+  if (key === searchBox.placesKey) return;
+  searchBox.placesKey = key;
+  clearTimeout(searchBox.placesTimer);
+  if (key === null) { searchBox.places = []; return; }
+  searchBox.placesTimer = setTimeout(() => {
+    api('/api/search/places?' + key).then((r) => { if (searchBox.placesKey === key) { searchBox.places = (r && r.places) || []; renderSearch(); } }).catch(() => {});
+  }, 150);
+}
+function pickPlace(p) {
+  searchBox.list.hidden = true; searchBox.input.blur();
+  openRoutes('place:' + p.city + ':' + p.cc, p.dests, `Routes through ${p.city}${p.cc ? ', ' + p.cc : ''} (${p.hops} hop${p.hops === 1 ? '' : 's'}${p.probable ? ', ' + p.probable + ' probable' : ''})`);
+}
 
 function buildSearchEntries() {
   const key = [S.routesGen, S.routes.size, S.hosts.size].join('|');
@@ -57,9 +76,13 @@ function el(tag, cls, text) { const n = document.createElement(tag); if (cls) n.
 function renderSearch() {
   const q = searchBox.input.value.trim(), list = searchBox.list;
   list.replaceChildren(); searchBox.flat = [];
-  if (!q || document.activeElement !== searchBox.input) { list.hidden = true; return; }
-  const groups = searchGroups(buildSearchEntries(), q, 1e9);
-  if (!groups.length) list.append(el('div', 'none', 'no match'));
+  if (document.activeElement !== searchBox.input) { list.hidden = true; return; }
+  if (!q) { list.append(el('div', 'none hint', SEARCH_HINT)); list.hidden = false; return; }
+  const parsed = parseSearch(q);
+  askPlaces(parsed);
+  const groups = parsed.text && !parsed.keywords ? searchGroups(buildSearchEntries(), parsed.text, 1e9) : [];
+  const places = searchBox.places;
+  if (!groups.length && !places.length) list.append(el('div', 'none', 'no match'));
   for (const g of groups) {
     const open = searchBox.open.has(g.kind), rows = open ? g.rows : g.rows.slice(0, SEARCH_CAP);
     list.append(el('h4', null, `${SEARCH_TITLES[g.kind]} (${g.total})`));
@@ -76,6 +99,17 @@ function renderSearch() {
       const more = el('div', 'more', `+${g.total - rows.length} more`);
       more.addEventListener('mousedown', (ev) => { ev.preventDefault(); searchBox.open.add(g.kind); renderSearch(); });
       list.append(more);
+    }
+  }
+  if (places.length) {
+    list.append(el('h4', null, `Places (${places.length})`));
+    for (const p of places) {
+      const row = el('div', 'row'), main = el('div', 'main', p.city + (p.cc ? ', ' + p.cc : ''));
+      main.append(el('div', 'sub', `${p.hops} hop${p.hops === 1 ? '' : 's'} on ${p.routes} route${p.routes === 1 ? '' : 's'}`));
+      row.append(main, el('div', 'side', p.probable ? `${p.probable} probable` : ''));
+      row.setAttribute('role', 'option');
+      row.addEventListener('mousedown', (ev) => { ev.preventDefault(); pickPlace(p); });
+      searchBox.flat.push({ place: p, row }); list.append(row);
     }
   }
   setSearchActive(searchBox.flat.length ? Math.min(Math.max(searchBox.active, 0), searchBox.flat.length - 1) : -1);
@@ -109,7 +143,7 @@ function pickSearch(e) {
   if (e.kind === 'host') { selectIp(e.ip); showAt(e.ip); return; }
   if (e.kind === 'asn') { openAsn(e.asn); if (S.view === 'home') showAt(null, e.asn); return; }   // its own pane: hosts, routes, routers, cities
   if (e.via) { openRoutes('via:' + e.ip, [...e.dests], 'Routes through ' + e.ip + (e.names[0] ? ' (' + e.names[0] + ')' : '')); showAt(null, e.asn); return; }
-  openNode(e.ip); showAt(e.ip);   // a destination's saved route: its page and trace, as a click in the route chooser does
+  openRoute(e.ip); showAt(e.ip);   // a destination's saved route: its own pane (hops, segments, runs), as a click in the route chooser does
 }
 
 searchBox.input.addEventListener('input', () => { searchBox.open.clear(); searchBox.active = 0; renderSearch(); });
@@ -118,6 +152,6 @@ searchBox.input.addEventListener('blur', () => { searchBox.list.hidden = true; }
 searchBox.input.addEventListener('keydown', (ev) => {
   const n = searchBox.flat.length;
   if (ev.key === 'ArrowDown' || ev.key === 'ArrowUp') { ev.preventDefault(); if (n) setSearchActive((searchBox.active + (ev.key === 'ArrowDown' ? 1 : n - 1)) % n); }
-  else if (ev.key === 'Enter') { ev.preventDefault(); if (searchBox.flat[searchBox.active]) pickSearch(searchBox.flat[searchBox.active].e); }
+  else if (ev.key === 'Enter') { ev.preventDefault(); const x = searchBox.flat[searchBox.active]; if (x) { if (x.place) pickPlace(x.place); else pickSearch(x.e); } }
   else if (ev.key === 'Escape') { ev.preventDefault(); searchBox.input.value = ''; searchBox.list.hidden = true; searchBox.input.blur(); }
 });

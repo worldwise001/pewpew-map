@@ -45,7 +45,7 @@ const SETTINGS = [
   { id: 'settings', sec: 'Panels', kind: 'action', label: 'Settings', desc: 'Open or close this page.' },
   { id: 'close', sec: 'Panels', kind: 'action', label: 'Close', desc: 'Close the settings page, else the detail panel.' },
   { id: 'back', sec: 'Panels', kind: 'action', label: 'Back', desc: 'Back one step in the detail panel.' },
-  { id: 'search', sec: 'Panels', kind: 'action', label: 'Search', desc: 'Focus the search box (Esc clears it).' },
+  { id: 'search', sec: 'Panels', kind: 'action', label: 'Search', desc: 'Focus the search box (Esc clears it). Text matches names, addresses, networks and cities; keywords via:name, via:asn, via:geoip, via:ix, via:edge, via:anycast, via:unplaced and probable list hops by how they were placed.' },
 ];
 const SETTING_SECTIONS = ['View', 'Layers', 'Motion', 'Filters', 'This machine', 'Data', 'Panels'];
 
