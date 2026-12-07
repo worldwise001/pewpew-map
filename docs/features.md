@@ -98,12 +98,14 @@ The magnifying-glass button in the top bar, the `e` key, or the Trace a host or 
 
 - **Run one.** Type a host name or an IP address and press Run. A pasted URL or `host:port` is cut down to its host. A name is resolved on the server, and the first address is used and shown.
 - **What you see.** The traceroute is drawn hop by hop in the style of saved routes: a node per hop with its TTL, fog where hops did not answer, hollow dots for GeoIP guesses. A left panel holds the live hop table (TTL, router, network, place with its source, round-trip time, `no reply` rows) and a summary: hops answered of the total, the last reply's round trip, whether the target replied, the countries and networks crossed in order, and where the trace went blind.
-- **Controls.** Cancel stops a run and Run again repeats it. A Recent list keeps up to 8 targets, one per target, in memory only, and it is gone on reload.
+- **Pacing.** The server looks each hop up (name, network, owner, a fresh GeoIP fix) as it answers, and the page reveals it only after that: one hop every 0.7 seconds, and never more than 4 seconds after it was found. A hop therefore never appears unplaced and then moves. The run reads as running until every hop is shown and pinged.
+- **Pings.** After a hop is revealed, its address is pinged 4 times, 1 second apart. Each reply is listed under the hop, then the minimum, average and loss, or `no reply`, and the hop pulses on the globe on each reply. Hops with a private or non-global address, and silent hops, are never pinged. Hops with no place are listed but not drawn or pulsed.
+- **Controls.** Cancel stops the run and its pings, and Run again repeats it. A Recent list keeps up to 8 targets, one per target, in memory only, and it is gone on reload.
 - **Hops.** Click a hop's dot or its row for the ordinary hop panel on the right. `Esc` once that panel is closed, or the close button, returns to the view you came from.
-- **Limits.** Only public addresses are traced. A private, loopback, link-local, multicast, CGNAT, reserved or documentation target is refused with a message that says which. Two traces run at once, one starts per 2 seconds, and 30 an hour.
+- **Limits.** Only public addresses are traced. A private, loopback, link-local, multicast, CGNAT, reserved or documentation target is refused with a message that says which. Two traces run at once, one starts per 2 seconds, and 30 an hour. Pings are capped at 6 echo requests at once across all custom traces and 160 per trace.
 - **Where the data lives.** A custom trace is kept in memory only (the last 16 finished runs). It is never written to the traces table, so it cannot reach the map's routes, the automatic trace queue, the hosts list or the statistics. Hops are placed like saved routes, with the same pewpath placement and per-hop GeoIP lookups.
 
-`POST /api/trace` with `{"target": "..."}` starts one, and `{"cancel": "<ip>"}` stops a run. It needs the `X-Pewpew` header and a same-origin `Origin`. `GET /api/trace/custom?ip=` reads a run.
+`POST /api/trace` with `{"target": "..."}` starts one, and `{"cancel": "<ip>"}` stops a run. It needs the `X-Pewpew` header and a same-origin `Origin`. `GET /api/trace/custom?ip=` reads a run, and the page polls it twice a second.
 
 ## Settings page and top bar
 

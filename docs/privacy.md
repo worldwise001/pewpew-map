@@ -164,7 +164,7 @@ pewpew runs a traceroute when you click a host. It also traces in the background
 - one per /24 (IPv6 /48) per refresh interval (`--trace-refresh`, an hour by default), or one per address for datacenter providers, who sell small blocks to different customers
 - with a pause between starts (1.5 s, 0.5 s during the burst)
 
-The Trace tool ([features](features.md#trace-tool)) runs a traceroute to an address or name that you type, which can be any public host, not only one you already talk to. A name is resolved by the server. Only public addresses are accepted, at most 2 run at once, one starts per 2 seconds and 30 an hour. The run and its hops stay in memory (the last 16) and never reach the SQLite file, the automatic queue or the statistics.
+The Trace tool ([features](features.md#trace-tool)) runs a traceroute to an address or name that you type, which can be any public host, not only one you already talk to. A name is resolved by the server. Only public addresses are accepted, at most 2 run at once, one starts per 2 seconds and 30 an hour. After each hop is revealed, the server pings that hop's address 4 times, 1 second apart, but only for hops of the trace you started, and without `--ping-hosts`, because you started them. Private and non-global hops and silent hops are not pinged. At most 6 echo requests run at once across all custom traces, and 160 per trace. The run and its hops stay in memory (the last 16) and never reach the SQLite file, the automatic queue or the statistics.
 
 `--auto-trace 0` turns the background part off. The Traceroute queue action in the settings page (Data) shows the queue.
 
