@@ -1350,3 +1350,16 @@ test('healthHtml: loading, demo label, not-measurable line, host chips, escaping
   assert.doesNotMatch(bad, /demo data/);
   assert.match(HL.healthHtml(data, hEsc, (ip) => ip, false), /<details class="health" data-sect="health">/);
 });
+
+test('healthRows / healthHtml: notes follow the real classes, and connections affected is shown', () => {
+  const classes = [{ id: 'capture_gap', label: 'Capture gaps', level: 'info', note: 'n', measurable: true },
+    { id: 'retransmission', label: 'TCP retransmission', level: 'warning', note: 'n', measurable: true }];
+  const win = (flows, bad) => ({ total: 1000, errors: 0, warnings: 10, classes: { capture_gap: 500, retransmission: 10 }, flows, flows_bad: bad });
+  const windows = { '5m': win(40, 1), '1h': win(400, 12), all: win(4000, 100) };
+  assert.deepEqual(HL.healthRows(classes, windows).seen.map((c) => c.id), ['retransmission', 'capture_gap']);   // fewer packets, but the warning first
+  const html = HL.healthHtml({ feed: 'tshark', synthetic: false, classes, self: { windows, series: [] }, top: [] }, hEsc);
+  assert.match(html, /connections affected<\/td><td class="num" title="1 of 40 connections">2\.5%<\/td><td class="num" title="12 of 400 connections">3\.0%<\/td><td class="num" title="100 of 4,000 connections">2\.5%/);
+  assert.match(html, /<tr class="hl-info"><td title="n">Capture gaps <span class="note">not counted above<\/span>/);
+  const none = HL.healthHtml({ feed: 'flow', classes, self: { windows: { '5m': { total: 1, errors: 0, warnings: 0, classes: {} }, '1h': { total: 1, errors: 0, warnings: 0, classes: {} }, all: { total: 1, errors: 0, warnings: 0, classes: {} } }, series: [] }, top: [] }, hEsc);
+  assert.doesNotMatch(none, /connections affected/);                  // a server without flow counts shows no such row
+});

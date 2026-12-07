@@ -1573,7 +1573,8 @@ function healthRows(classes, windows) {
     const row = { ...c, counts: Object.fromEntries(HEALTH_WINDOWS.map(([w]) => [w, count(c, w)])) };
     (row.counts.all > 0 || row.counts['1h'] > 0 ? seen : quiet).push(row);
   }
-  seen.sort((a, b) => b.counts['1h'] - a.counts['1h'] || b.counts.all - a.counts.all);
+  const info = (c) => c.level === 'info' ? 1 : 0;   // notes (capture gaps, routine resets) come after the real errors and warnings
+  seen.sort((a, b) => info(a) - info(b) || b.counts['1h'] - a.counts['1h'] || b.counts.all - a.counts.all);
   return { seen, quiet, blind };
 }
 // The last hour as per-minute shares for the sparkline: [{t, e, w}] in percent (0 for a minute with no packets).
@@ -1594,7 +1595,9 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     return `<td class="num hl-${cls}" title="${esc(n.toLocaleString('en-US'))} of ${esc(t.toLocaleString('en-US'))} packets">${esc(pctText(n, t))}</td>`;
   };
   const total = (lvl) => HEALTH_WINDOWS.map(([k]) => cell(lvl, k)).join('');
-  const rows = seen.map((r) => `<tr><td title="${esc(r.note)}">${esc(r.label)} <span class="note">${r.level}</span></td>` +
+  const flows = w['1h'].flows != null ? `<tr class="hl-total"><td title="connections first seen in the window, and how many of them had their first error or warning in it">connections affected</td>${
+    HEALTH_WINDOWS.map(([k]) => `<td class="num" title="${esc((w[k].flows_bad || 0).toLocaleString('en-US'))} of ${esc((w[k].flows || 0).toLocaleString('en-US'))} connections">${esc(pctText(w[k].flows_bad || 0, w[k].flows || 0))}</td>`).join('')}</tr>` : '';
+  const rows = seen.map((r) => `<tr class="${r.level === 'info' ? 'hl-info' : ''}"><td title="${esc(r.note)}">${esc(r.label)} <span class="note">${r.level === 'info' ? 'not counted above' : r.level}</span></td>` +
     HEALTH_WINDOWS.map(([k]) => `<td class="num" title="${esc(r.counts[k].toLocaleString('en-US'))} packets">${esc(pctText(r.counts[k], w[k].total))}</td>`).join('') + '</tr>').join('');
   const sub = [data.synthetic ? '<div class="note guess">demo data: these packets are made up</div>' : '',
     `<div class="note">${esc(w.all.total.toLocaleString('en-US'))} packets since start, of this machine only; a share is of those packets</div>`].join('');
@@ -1604,7 +1607,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     `<span class="chip" data-node="${esc(t.ip)}" title="${esc(t.errors.toLocaleString('en-US'))} error packets of ${esc(t.packets.toLocaleString('en-US'))}">${esc(label(t.ip))} · ${esc(pctText(t.errors, t.packets))}</span>`).join('')}</div>` : '';
   return `<details class="health" data-sect="health"${open ? ' open' : ''}>${head(healthChip(w['1h']), tone)}${sub}
     <table class="hops hl-tbl"><tr><th></th>${head3}</tr>
-    <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${rows}</table>
+    <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${flows}${rows}</table>
     ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last hour"></canvas>${top}</details>`;
 }
 if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,

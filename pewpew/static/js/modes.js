@@ -17,8 +17,8 @@ const MODES = {
     enc: ['#34d399', 'encrypted'], plain: ['#f97316', 'plaintext'], ctl: ['#94a3b8', 'control (ICMP/ARP)'],
     unk: ['#a78bfa', 'unknown'] } },
   health: { label: 'errors', key: (e) => ['ok', 'warn', 'err'][e.err] || 'ok', classes: {
-    ok: ['#38bdf8', 'ok'], warn: ['#facc15', 'warning (retransmit, TTL exceeded)'],
-    err: ['#ef4444', 'error (RST, unreachable, DNS fail)'] } },
+    ok: ['#38bdf8', 'ok'], warn: ['#facc15', 'warning (retransmit, zero window, name not found, TTL exceeded)'],
+    err: ['#ef4444', 'error (reset that kills or is refused, unreachable, DNS fail)'] } },
   cast: { label: 'cast', key: (e) => e.cast || 'u', classes: {
     u: ['#38bdf8', 'unicast'], m: ['#c084fc', 'multicast (fan-out to group)'], b: ['#f59e0b', 'broadcast (fan-out to all)'] } },
   dir: { label: 'direction', key: (e) => e.dir, classes: {

@@ -207,3 +207,4 @@ body.embed #search { display: none; }
 .hl-tbl td, .hl-tbl th { font-size: 11px; } .hl-tbl td.num { text-align: right; white-space: nowrap; } .hl-tbl th { text-align: right; }
 .hl-tbl tr.hl-total td:first-child { font-weight: 600; }
 .health h4 { margin: 8px 0 4px; font-size: 11px; color: var(--dim); font-weight: 600; }
+.hl-tbl tr.hl-info td { color: #7d8ba3; }
