@@ -41,10 +41,10 @@ function renderHost(d, sel) {
       <dt>received</dt><dd><span class="in">↓</span> ${fmtB(d.bytes_in)}</dd><dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd></dl>
     <h3>Direction (packets)</h3>${stack(d.dirs, DIR_KEYS, (n) => n.toLocaleString())}
     <h3>Encryption (bytes)</h3>${stack(d.enc, ENC_KEYS)}
-    ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
+    ${d.errs.length ? `<h3>Errors</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
     <h3>Protocols</h3>${bars((d.protos || []).slice(0, 10), (n) => n.toLocaleString())}
     <h3>Ports</h3>${bars(d.ports, (n) => n.toLocaleString(), '', (r) => r[0], portLab)}
-    <h3>Talking to <span class="empty">(click to jump)</span></h3>
+    <h3>Conversations <span class="empty">(click to jump)</span></h3>
     ${bars(d.peers, fmtB, 'peer', (r) => r[0], (r) => { const l = label(S.hosts.get(r[0])); return l === r[0] ? r[0] : `${l}  (${r[0]})`; })}
 `;
   const packetsHtml = d.node_only ? '' : `<div class="pk-last"><h3>Recent packets</h3>${pktTable(d.recent, sel.ips || [d.ip])}</div>`;   // always the last thing in the panel
@@ -74,7 +74,7 @@ function renderFlow(d) {
   const la = label(d.a), lb = label(d.b);
   $('#panel-body').innerHTML = `
     <h2>${esc(la)} ⇄ ${esc(lb)}</h2><div class="sub">${esc(d.a.ip)} ⇄ ${esc(d.b.ip)}</div>
-    ${d.names && d.names.length ? `<h3>Connection for</h3><dl class="kv">${d.names.map(([n, how]) =>
+    ${d.names && d.names.length ? `<h3>Hostnames</h3><dl class="kv">${d.names.map(([n, how]) =>
       `<dt>${how === 'sni' ? 'TLS/HTTP name' : 'DNS lookup'}</dt><dd>${esc(n)}</dd>`).join('')}</dl>` : ''}
     <h3>Endpoints <span class="empty">(click to jump)</span></h3>
     <div class="chips"><span class="chip" data-node="${esc(d.a.ip)}">${esc(la)}</span><span class="chip" data-node="${esc(d.b.ip)}">${esc(lb)}</span></div>
@@ -82,7 +82,7 @@ function renderFlow(d) {
       <dt>${esc(la).slice(0, 14)} →</dt><dd>${fmtB(d.ab)}</dd><dt>← ${esc(lb).slice(0, 14)}</dt><dd>${fmtB(d.ba)}</dd>
       <dt>packets</dt><dd>${d.pkts.toLocaleString()}</dd><dt>active</dt><dd>${ago(d.first)} → ${ago(d.last)}</dd></dl>
     <h3>Encryption</h3>${stack(d.enc, ENC_KEYS)}
-    ${d.errs.length ? `<h3>Errors & warnings</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
+    ${d.errs.length ? `<h3>Errors</h3>${bars(d.errs, (n) => n.toLocaleString())}` : ''}
     <h3>Protocols</h3>${bars((d.protos || []).slice(0, 10), (n) => n.toLocaleString())}
     <h3>Recent packets</h3>${pktTable(d.recent, null)}`;
 }
