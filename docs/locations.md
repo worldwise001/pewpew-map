@@ -24,7 +24,7 @@ GeoIP databases and the IPinfo API are weighed against each other separately. Wh
 Three cases follow from pewpath's rules:
 
 - **Provider networks.** AWS, Google, Microsoft, Meta, Cloudflare and a few others answer from inside their own datacenters, so a traceroute ends at the best hop before them. When GeoIP knows only the country, pewpew draws the host at that hop, tagged `trace`, at low confidence.
-- **Edge networks.** The hints list some networks as edge networks by ASN. These hosts have no place of their own, so pewpew does not draw them: they are listed under `◌ N unknown`. The badge reads `edge?` until a ping confirms it. A reply slower than 40 ms is too slow for a nearby PoP, so the host then loses the `edge` tag.
+- **Edge networks.** The hints list some networks as edge networks by ASN. These hosts have no place of their own, so pewpew does not draw them: they are listed under unknown locations (press `u`). The badge reads `edge?` until a ping confirms it. A reply slower than 40 ms is too slow for a nearby PoP, so the host then loses the `edge` tag.
 
 - **Kansas guesses.** GeoIP databases drop a block they cannot place on Kansas City or the middle of the US. pewpew never draws a big provider's host or router there on GeoIP alone. The host is unplaced, or goes to its traceroute's last placed hop.
 
@@ -34,8 +34,7 @@ When pewpew has no ping for a host, it uses the round trip its traceroute measur
 
 When no source places a host better than its country, pewpew does not draw it, because a dot at the country's centre would claim a place nobody knows.
 
-- The header shows `◌ N unknown`. Click it, or press `u`, for the list of hosts with an unknown place: unplaced hosts, and edge or anycast boxes with no PoP known. They are never drawn and never pinged.
-- Click it, or press `u`, to show those hosts as hollow dots at their country's centre.
+- Press `u`, or use the Unplaced hosts action in the settings page (View), for the list of hosts with an unknown place: unplaced hosts, and edge or anycast boxes with no PoP known. They are never drawn and never pinged.
 
 ## Seeing how a dot was placed
 
@@ -53,7 +52,7 @@ Each map label ends with a short tag, and the tooltip spells it out:
 | `RDAP` | the registrant's postal address (rough; hollow dot) |
 | `ASN` | the network has a single known site (from a hints file) |
 | `GeoIP` | the MaxMind database, with its accuracy radius in the tooltip |
-| `≈country` | country only: not drawn; listed under `◌ N unknown` |
+| `≈country` | country only: not drawn; listed under unknown locations (press `u`) |
 | `≈ping` | the GeoIP place is ruled out by a ping time from home, so the host is unplaced |
 
 A traceroute hop (◆) says in its tooltip how pewpew placed it.
@@ -82,7 +81,7 @@ A reply cannot beat light in fibre, so round-trip times reject places and never 
 
 pewpew uses only that physical bound. Real paths come within about 70% of it, so a stricter factor would drop correct hops.
 
-When several GeoIP databases place an address more than 300 km apart, pewpew treats the place as country-level and does not draw the host; it is listed under `◌ N unknown`. The tooltip says how many databases agreed.
+When several GeoIP databases place an address more than 300 km apart, pewpew treats the place as country-level and does not draw the host; it is listed under unknown locations (press `u`). The tooltip says how many databases agreed.
 
 ## Where a place came from, in the API
 

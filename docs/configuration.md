@@ -1,6 +1,6 @@
 # Configuration
 
-Reference for flags, environment variables, keys and URL parameters. To get pewpew running first, see [Running pewpew](usage.md).
+Reference for flags, environment variables, keys and URL parameters. Keys have their own page: [Keyboard shortcuts](keyboard-shortcuts.md). To get pewpew running first, see [Running pewpew](usage.md).
 
 `pewpew-map --help` lists every flag. From a checkout, `python3 server.py` takes the same arguments.
 
@@ -141,27 +141,7 @@ You can give several City databases, for example GeoLite2 and a second provider'
 
 ## Keys
 
-| Key | Action |
-|---|---|
-| `1` / `2` (or `h` / `g`) | home / internet view |
-| `3` (or `f`) | globe ↔ flat |
-| `c` | colour mode |
-| `i` | inbound only |
-| `d` | fade idle dots |
-| `/` | focus the search box (`esc` clears it) |
-| `u` | list hosts with an unknown place |
-| `n` | cables, IXPs and facilities overlay |
-| `b` | seen links overlay (thin faint lines between places on saved traceroutes) |
-| `t` | busy routes overlay (the busiest shared middle sections) |
-| `r` | follow traceroute paths |
-| `a` | auto-rotate the globe |
-| `l` | locate me (browser geolocation) |
-| `space` | pause |
-| `backspace` | back to the previous panel |
-| `esc` | close the panel |
-| `0` | reset zoom |
-
-Click legend chips to hide categories.
+The full list is on its own page: [Keyboard shortcuts](keyboard-shortcuts.md). Click legend chips to hide categories.
 
 ## Home location
 

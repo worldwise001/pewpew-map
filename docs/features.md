@@ -1,6 +1,6 @@
 # Features
 
-An overview of what pewpew shows and how to drive it. The full key list is in [Configuration](configuration.md#keys).
+An overview of what pewpew shows and how to drive it. The full key list is on the [Keyboard shortcuts](keyboard-shortcuts.md) page.
 
 ## Views
 
@@ -44,7 +44,7 @@ A force-directed graph of LAN devices.
 
 ### Hits page
 
-`/hits` shows what was hit over a window from 15 minutes to 7 days.
+`/hits` shows what was hit over a window from 15 minutes to 7 days. Open it from the Hits page link in the settings page (Data).
 
 - Group by host, ASN, country, device, service or pair.
 - Filter by direction.
@@ -78,6 +78,26 @@ To move between panels:
 - Click a hop row in a traceroute to centre the map on that place and open its panel.
 - Click `details ›` next to a router to open the router.
 - Press `Backspace` to go back, and `Esc` to close.
+
+## Settings page and top bar
+
+**The top bar** is one row at every width, and holds, left to right:
+
+- the brand and two icon buttons for the Home (LAN) and Internet (globe) views, whose tooltips show their keys;
+- a laptop icon that centres the map on this computer and opens its panel;
+- the search box ([Search](#search));
+- the stats: packets per second, bits per second and hosts;
+- the live status, the pause button and the gear.
+
+When the window narrows, the search box shrinks first. The hosts stat, then the other stats, then the button labels, then the brand drop out in turn, and below 880 px the bar wraps with the search on its own row. Pause stays on the bar because it is an action for while you watch, not a display option.
+
+**The settings page** opens with the gear or the `,` key, and closes with the same or `Esc`. It has three tabs:
+
+- **Settings.** Sections View, Layers, Motion, Filters and Data. Each setting shows its description and its key. A key press updates the open page in place. `Reset to defaults` puts every setting back. The browser remembers the settings, including spin and route lines. Data also holds the re-trace and refresh intervals, the Hits page link and the traceroute queue. The unplaced-hosts list and the other panels that used to have their own header buttons are actions here too.
+- **Shortcuts.** Every key, from the same table ([Keyboard shortcuts](keyboard-shortcuts.md)).
+- **About.** The pewpew-map version, with the git commit and a "modified" flag for a source checkout; the pewpath version and whether it is the published package or a local checkout; the capture source and interface; the history window; whether `--apps` is on; uptime; the GeoIP files by build date; whether the IPinfo API is on, with its monthly usage counts; the reference data and when it was refreshed; licences and notices; links to both GitHub repositories and the docs; and the line that pewpew is experimental and written almost entirely by an AI (Claude) under human direction. A `Copy diagnostics` button puts a block of text on the clipboard for a bug report. It holds no address, token, path or home place.
+
+The About tab reads `GET /api/about` (`pewpew/about.py`): the versions, git state, capture source, GeoIP files, IPinfo usage counts, flags and uptime. Facts that never change are read once at start. A server that is older than the page still shows the tab, without the version, source and uptime parts.
 
 ## Likely app
 
@@ -150,11 +170,11 @@ GeoIP often knows only the country, which puts US addresses on one dot in Kansas
 - traceroutes
 - a shared [hints.json](https://github.com/worldwise001/pewpath/blob/main/pewpath/hints.json), shipped in pewpath
 
-pewpew hides hosts it can place only by country. A host with no known place at all is never drawn, not even at a parking spot on the map, and nothing that depends on a place (its dot, its saved route, its highlight in the Home panel) is drawn for it. It is listed under `◌ N unknown` instead. Every dot says how pewpew placed it: the label ends with a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …) and the tooltip gives the evidence. Details: [How hosts are placed](locations.md).
+pewpew hides hosts it can place only by country. A host with no known place at all is never drawn, not even at a parking spot on the map, and nothing that depends on a place (its dot, its saved route, its highlight in the Home panel) is drawn for it. It is listed under unknown locations instead (press `u`). Every dot says how pewpew placed it: the label ends with a short tag (`PoP`, `cloud`, `rDNS`, `trace`, `GeoIP`, …) and the tooltip gives the evidence. Details: [How hosts are placed](locations.md).
 
 ## Map display
 
-- **Fade idle dots.** Dots that haven't been hit recently fade out. Toggle `◐ Fade idle` / `● Keep bright`, or press `d`.
+- **Fade idle dots.** Dots that haven't been hit recently fade out. Toggle it with the Fade idle setting, or press `d`.
 - **Hub cities.** Faint rings mark the big interconnection and cloud hubs (Ashburn, Frankfurt, Singapore, …), so you can tell at a glance that a dot sits near one.
 - **Many hosts, one place.** Hosts at the same spot share one dot labelled `+N`. Click it to open the stacked spot panel (below).
 - **Lit city labels.** A city that traffic is passing through now (a host that was hit recently, or a router on a path to one) is labelled brightly with its airport code in front, such as `KORD Chicago`: the ICAO code where there is one, else the IATA code. Lit cities always get a label; quiet ones are labelled only where there is room. This applies to the flat map and the globe.
@@ -189,7 +209,7 @@ With the overlay on, a shot that crosses an ocean follows the most plausible sub
 
 ## Seen links
 
-Off by default. Turn it on with `⌁ Seen links` or `b`. pewpew remembers the choice, and `?backbone=1` in the URL forces it on.
+Off by default. Turn it on with the Seen links setting or `b`. pewpew remembers the choice, and `?backbone=1` in the URL forces it on.
 
 It shows where each network carried your traffic between cities, as far as your saved traceroutes can tell.
 
@@ -259,7 +279,7 @@ Limits:
 
 ## Route bundles
 
-`☰ Route bundles` (in the settings panel) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.
+The Route bundles action (settings page, Layers) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.
 
 - **Your ISP first.** The network of the first public router that most routes cross is taken as yours, and its bundles lead the list, marked "your ISP". The rest follow by how close to home they sit.
 - **Columns.** Routers in the bundle, the hop range they appear at, their round-trip range, and how many destinations' routes cross them.
@@ -268,7 +288,7 @@ Limits:
 
 ## Busy routes
 
-Off by default. Turn it on with `▬ Busy routes` or `t`; `?trunks=1` forces it on. `☰ Busy route list` (both buttons are in the settings panel) opens the list.
+Off by default. Turn it on with the Busy routes setting or `t`; `?trunks=1` forces it on. The Busy route list action (settings page, Layers) opens the list.
 
 A busy route (a trunk, in networking terms) is the shared middle of many paths: a pair of places that saved traceroutes to **3 or more different destination networks** cross, away from both ends of the path. Busy routes are drawn over the seen links (which stay as they are), solid, thicker and brighter than any seen link, and the busiest are the thickest. Turn either layer on independently.
 

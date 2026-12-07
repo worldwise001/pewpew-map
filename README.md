@@ -66,6 +66,7 @@ Guides, to get something done:
 Reference, to look something up:
 
 - [Configuration](https://github.com/worldwise001/pewpew-map/blob/main/docs/configuration.md): flags, environment variables, keys, home location
+- [Keyboard shortcuts](https://github.com/worldwise001/pewpew-map/blob/main/docs/keyboard-shortcuts.md): every key, and the settings page they drive
 - [Provider datacenters](https://github.com/worldwise001/pewpew-map/blob/main/docs/providers.md): the provider facility list, `/api/providers`, and the facts and badges shown for an address
 
 Background, to understand what you see:

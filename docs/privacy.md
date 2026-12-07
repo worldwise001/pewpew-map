@@ -164,7 +164,7 @@ pewpew runs a traceroute when you click a host. It also traces in the background
 - one per /24 (IPv6 /48) per refresh interval (`--trace-refresh`, an hour by default), or one per address for datacenter providers, who sell small blocks to different customers
 - with a pause between starts (1.5 s, 0.5 s during the burst)
 
-`--auto-trace 0` turns the background part off. The `↯` button in the header shows the queue.
+`--auto-trace 0` turns the background part off. The Traceroute queue action in the settings page (Data) shows the queue.
 
 pewpew leaves its own probes, and the replies from hop routers, out of the map and totals.
 
