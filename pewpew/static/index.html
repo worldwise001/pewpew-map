@@ -5,6 +5,7 @@
 <title>pewpew — live network map</title>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <link rel="stylesheet" href="style.css">
+<link rel="stylesheet" href="view-trace.css">
 <link rel="icon" href="data:,">
 <script src="/vendor/d3.min.js"></script>
 <script src="/vendor/topojson-client.min.js"></script>
@@ -33,15 +34,13 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
     <button data-view="global" aria-label="Internet (globe)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18c-3-3-3-15 0-18z"/></svg></button>
   </div>
   <div id="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search DNS name, IP, route, ASN   /" aria-label="Search hosts, networks and routes" aria-controls="q-results"><div id="q-results" role="listbox" hidden></div></div>
-  <div class="live">
-    <span id="mode" class="pill">connecting…</span>
+  <div class="right">
     <div class="stats">
       <span><b id="st-pps">0</b> pkt/s</span>
       <span><b id="st-bps">0 b</b>/s</span>
       <span><b id="st-hosts">0</b> hosts</span>
     </div>
-  </div>
-  <div class="right">
+    <span id="mode" class="pill">connecting…</span>
     <button id="pause" data-tip-id="paused" aria-label="Pause">❚❚</button>
     <button id="gear" class="tog" data-tip-id="settings" aria-label="Settings" aria-expanded="false">⚙</button>
   </div>
@@ -94,6 +93,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
 <script src="js/keys.js"></script>
 <script src="js/about.js"></script>
 <script src="js/view-machine.js"></script>
+<script src="js/view-trace.js"></script>
 <script src="js/tips.js"></script>
 <script src="js/routes.js"></script>
 <script src="js/boot.js"></script>
