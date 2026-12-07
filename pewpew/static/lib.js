@@ -1761,4 +1761,13 @@ function traceSummary(hops, target) {
 function traceHistoryAdd(list, entry, cap = 8) {
   return [entry, ...(list || []).filter((e) => e.target !== entry.target)].slice(0, cap);
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+// Why a Trace start failed, in words: status 0/null when nothing came back (network failure or timeout); `body` is the parsed JSON or null.
+function traceFailure(status, body) {
+  if (!status) return 'the server did not answer';
+  if (status === 404 || status === 405 || status === 501) return 'this server is older than the page: restart pewpew-map';
+  if (body && typeof body.error === 'string' && body.error) return body.error;
+  if (status === 429) return 'too many traces started; try again shortly';
+  if (status === 403) return 'the server refused the request';
+  return `the server answered ${status}`;
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

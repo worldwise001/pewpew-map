@@ -1469,3 +1469,17 @@ test('ispLayers: many clouds wrap onto a few rows instead of fanning out sideway
     }
   }
 });
+
+test('traceFailure: an old server, no answer, and the server\'s own reason are told apart', () => {
+  const { traceFailure } = require('../../pewpew/static/lib.js');
+  assert.equal(traceFailure(0, null), 'the server did not answer');
+  assert.equal(traceFailure(null, null), 'the server did not answer');
+  for (const st of [404, 405, 501]) assert.match(traceFailure(st, null), /older than the page: restart pewpew-map/);
+  assert.match(traceFailure(404, { error: 'not found' }), /restart pewpew-map/);   // an old server's own 404 is still an old server
+  assert.equal(traceFailure(400, { error: '192.168.1.1 is a private address: only public addresses can be traced here' }), '192.168.1.1 is a private address: only public addresses can be traced here');
+  assert.equal(traceFailure(429, { error: 'too many traces started; try again in 2 s' }), 'too many traces started; try again in 2 s');
+  assert.equal(traceFailure(429, null), 'too many traces started; try again shortly');
+  assert.equal(traceFailure(400, { error: 'x.example does not resolve' }), 'x.example does not resolve');
+  assert.equal(traceFailure(500, null), 'the server answered 500');
+  assert.equal(traceFailure(403, {}), 'the server refused the request');
+});

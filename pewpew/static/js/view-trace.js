@@ -45,15 +45,16 @@ async function runTrace(text) {
   TR.err = ''; TR.text = text;
   if (!t.ok) { TR.err = t.why || 'type a host name or an IP address'; showTraceMsg(); return; }
   setBusy(true); clearTimeout(TR.timer); TR.trace = null; TR.meta = null; TR.sig = ''; TR.fitted = 0; clearTraceDots(); renderTraceBody();
-  const run = ++TR.run;
+  const run = ++TR.run, fail = (status, body) => { TR.err = traceFailure(status, body); setBusy(false); TR.sig = ''; showTraceMsg(); renderTraceBody(); };
+  let r, d = null;
   try {
-    const r = await fetch('/api/trace', { method: 'POST', headers: { 'X-Pewpew': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ target: t.host }) });
-    const d = await r.json();
-    if (run !== TR.run) return;
-    if (!r.ok || d.error) { TR.err = d.error || 'the trace could not start'; setBusy(false); showTraceMsg(); return; }
-    TR.meta = { ...d, typed: t.host, at: Date.now() };
-    showTraceMsg(); pollTrace(run);
-  } catch { if (run === TR.run) { TR.err = 'the server did not answer'; setBusy(false); showTraceMsg(); } }
+    r = await fetch('/api/trace', { method: 'POST', headers: { 'X-Pewpew': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ target: t.host }), signal: AbortSignal.timeout(20000) });
+  } catch { if (run === TR.run) fail(0, null); return; }
+  try { d = await r.json(); } catch { /* an older server answers in HTML */ }
+  if (run !== TR.run) return;
+  if (!r.ok || !d || d.error) { fail(r.status, d); return; }
+  TR.meta = { ...d, typed: t.host, at: Date.now() };
+  showTraceMsg(); pollTrace(run);
 }
 async function pollTrace(run) {
   if (run !== TR.run || !TR.on) { if (run === TR.run) setBusy(false); return; }
