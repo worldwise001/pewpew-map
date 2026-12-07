@@ -42,6 +42,7 @@ from . import (
     cloud,
     customtrace,
     frontend,
+    hopest,
     infra,
     ipbackfill,
     ipinfo,
@@ -88,6 +89,7 @@ FIELDS = [
     "dns.flags.response", "dns.flags.rcode", "dns.qry.name", "dns.a", "dns.aaaa",
     "tls.handshake.extensions_server_name", "http.host", "dhcp.option.hostname",
     "tcp.flags.fin", "tcp.len",
+    "ip.ttl", "ipv6.hlim",
 ]
 F = {name: i for i, name in enumerate(FIELDS)}
 
@@ -309,6 +311,7 @@ class Host:
         "rate",
         "recent",
         "shodan_name",
+        "ttls",
         "vendor",
     )
 
@@ -328,6 +331,7 @@ class Host:
         self.label = ""
         self.hostname, self.hn_prio = "", 0
         self.shodan_name = ""   # a name that came from Shodan (opt-in), shown only while nothing better exists
+        self.ttls = None   # TTLs of the packets that came from this remote host, the last few (hopest.py); made on the first one
         self.first = self.last = ts
         self.recent = collections.deque(maxlen=100)
         self.rate = collections.deque(maxlen=120)
@@ -349,6 +353,11 @@ class Host:
                 "names": list(self.names)[-3:], "geo": self.geo, "asn": asn,
                 **({"name_src": "shodan"} if self.shodan_name and self.names and next(reversed(self.names)) == self.shodan_name else {})}
 
+    def hop_est(self):
+        """About how many hops away this host is, from the TTLs it arrived with (None until enough packets): an estimate, since the
+        way back can differ from the way out."""
+        return hopest.estimate(self.ttls)
+
     def port_states(self, limit=10):
         """[[port, packets, state], ...] busiest first. state: "plain" when any of its traffic was in the clear (that is
         the one to notice), "enc" when all of it was encrypted, else "unk" (unrecognised, or only control traffic)."""
@@ -365,6 +374,9 @@ class Host:
                  ports=self.port_states(10), peers=(top := self.peers.most_common(15)), peers_out={ip: self.peers_out[ip] for ip, _ in top},
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
                  errs=self.errs.most_common(8), dirs=dict(self.dirs), macs=macs.history(self))
+        est = self.hop_est()
+        if est is not None:
+            d["hop_est"] = est
         if self.apps:   # absent, not empty, while --apps is off or nothing matched
             d["apps"] = procs.ranked(self.apps)
         return d
@@ -833,6 +845,10 @@ class State:
                     if r.get("syn") and not r.get("ack") and (f is None or not f["ab" if dst == key[0] else "ba"]):
                         d = "scan"   # packet: unanswered inbound SYN (so far)
             r["dir"] = d
+            if not ls and ld and r.get("ttl"):   # from a remote host to this side: its TTL has been through every router on the way
+                if hs.ttls is None:
+                    hs.ttls = collections.deque(maxlen=hopest.KEEP)
+                hs.ttls.append(r["ttl"])
             cast = cast_of(dst, r.get("dmac", ""))
             if self.attr is not None:
                 self._attribute(r, src, dst, hs, hd, ts)
@@ -981,7 +997,7 @@ class State:
 
     def snapshot(self):
         with self.lock:
-            return {"hosts": [h.meta() for h in self.hosts.values()],
+            return {"hosts": [h.meta() if (e := h.hop_est()) is None else dict(h.meta(), hop_est=e) for h in self.hosts.values()],
                     "flows": [[a, b, self.flow_name(f)] for (a, b), f in self.flows.items()],
                     "self": sorted(self.self_ips), "gateway": self.gateway}
 
@@ -1194,7 +1210,8 @@ def parse_line(line):
          "fin": c[F["tcp.flags.fin"]].split(",")[0] in ("1", "True"), "tlen": _int(c[F["tcp.len"]]),
          "rcode": _int(c[F["dns.flags.rcode"]]) if c[F["dns.flags.response"]].startswith(("1", "True")) else 0,
          "sni": first("tls.handshake.extensions_server_name") or first("http.host"),
-         "dhcp_name": first("dhcp.option.hostname"), "answers": (), "qname": ""}
+         "dhcp_name": first("dhcp.option.hostname"), "answers": (), "qname": "",
+         "ttl": _int(first("ip.ttl") or first("ipv6.hlim"))}
     if c[F["icmp.type"]]:
         r["icmp_type"] = _int(c[F["icmp.type"]])
     elif c[F["icmpv6.type"]]:
