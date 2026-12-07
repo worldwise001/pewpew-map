@@ -68,8 +68,8 @@ function rateText(pps, bps) {
 }
 const mdCell = (s, n = 160) => String(s == null ? '' : s).replace(/\s+/g, ' ').replace(/[|`<>\\]/g, (c) => ({ '|': '\\|', '<': '&lt;', '>': '&gt;', '`': "'", '\\': '/' })[c]).trim().slice(0, n);
 
-// "36 dest · 5,394 pkts": a row's count of destinations and the packets through it, shown before the (long) name.
-const destPkts = (dests, pk) => `${dests} dest \u00b7 ${(pk || 0).toLocaleString('en-US')} pkts`;
+// "36 dest · 5,394 pkts": a row's count of destinations and the packets through it (left out when none), shown before the (long) name.
+const destPkts = (dests, pk) => `${dests} dest${pk ? ` \u00b7 ${pk.toLocaleString('en-US')} pkts` : ''}`;
 // "0.8%", "12%", "<0.1%", "0%"; '–' when there were no packets to take a share of.
 function pctText(part, total) {
   if (!total) return '–';

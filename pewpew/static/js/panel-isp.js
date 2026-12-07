@@ -54,12 +54,16 @@ function handoffTreeHtml(r, kinds) {
     return `<div class="tnode"><span class="ttog" data-tog="h:${esc(k)}">${open ? '▾' : '▸'}</span><span class="note">${esc(destPkts(g.dests.size, g.pk))}</span>&nbsp;&nbsp;` +
       `<span class="tbr" data-handoff="${esc(k)}" title="list the ${g.dests.size} destinations that leave your ISP this way"><b>${esc(k)}</b></span>${rateSpan(g.dests)}</div>` +
       (open ? orgGroups(g.nets).map((grp) => {
-        const pad = grp.length > 1 ? 28 : 14;
+        const pad = grp.length > 1 ? 28 : 14, manyAsn = new Set(grp.map((n) => n.asn)).size > 1;
         const rows = grp.map((n) => {
           const eo = S.treeOpen.has('e:' + n.id), ev = n.ev;
+          // under an organisation header only what differs is named; the whole network name is the row's tooltip
+          const name = n.as_name.split(' - ').pop() || '', city = n.city ? placeLink(n.city, n.cc, null, n.city) : '';
+          const where = [n.ix ? esc(n.ix) : '', city].filter(Boolean), number = `AS${esc(n.asn)}`;
+          const who = grp.length < 2 ? [`${number} ${esc(name)}`, ...where] : [manyAsn || !where.length ? number : '', ...where].filter(Boolean);
           return `<div class="tnode" style="padding-left:${pad}px"><span class="ttog" data-tog="e:${esc(n.id)}" title="${eo ? 'hide' : 'show'} why it is counted as ${esc(k)}">${eo ? '▾' : '▸'}</span><span class="note">${esc(destPkts(n.dests.size, n.pk))}</span>&nbsp;&nbsp;` +
-            `<span class="tbr" data-handoff="${esc(n.id)}">AS${esc(n.asn)} ${esc(n.as_name.split(' - ').pop() || '')}${n.ix ? ' · ' + esc(n.ix) : ''}${n.city ? ' · ' + placeLink(n.city, n.cc, null, n.city) : ''}</span> ` +
-            `<span class="note" title="${esc(ev.why)}">${esc(k)} \u00b7 ${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span>${rateSpan(n.dests)}</div>` +
+            `<span class="tbr" data-handoff="${esc(n.id)}" title="${number} ${esc(name)}">${who.join(' · ')}</span> ` +
+            `<span class="note" title="${esc(ev.why)}">${esc(ev.tag)}${ev.n > 1 ? ` (${ev.n})` : ''}</span>${rateSpan(n.dests)}</div>` +
             (eo ? `<div class="note" style="padding-left:${pad + 28}px">${esc(ev.why)}</div>` : '');
         }).join('');
         if (grp.length < 2) return rows;

@@ -109,3 +109,10 @@ test('useLoaded: a failed load calls failed; an error in the code that uses the 
   assert.deepEqual(logs, [['world map (110m): cablesGeo is not defined', true]]);
   await useLoaded(Promise.reject(new Error('offline')), () => {});   // no failed handler: a failed optional download stays quiet
 });
+
+test('destPkts: no packet count when there are none', () => {
+  const { destPkts } = require('../../pewpew/static/lib.js');
+  assert.equal(destPkts(36, 5394), '36 dest \u00b7 5,394 pkts');
+  assert.equal(destPkts(2, 0), '2 dest');
+  assert.equal(destPkts(2), '2 dest');
+});
