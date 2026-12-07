@@ -59,6 +59,7 @@ function showSwitch(sw) {
   unselect();
   if (!sw) return select(null);
   panelView(() => showSwitch(sw));
+  S.sel = { type: 'switch', key: sw.key };   // ringed on the graph
   const ports = [...S.devices.values()].filter((d) => d.sw === sw && d.kind !== 'switch').sort((a, b) => String(a.port).localeCompare(String(b.port), undefined, { numeric: true }));
   const ups = [...(S.swAdj.get(sw.key) || [])].map((k) => S.devices.get(k));
   $('#panel').hidden = false;

@@ -17,8 +17,21 @@ const clusterOf = (h) => clusters.get(h.bkey);
 // the dot that stands for a cluster: its busiest host
 const clusterLead = (c) => c.reduce((a, b) => (b.act > a.act || selHas(b.ip) ? b : a));
 
+// The rings to draw this frame, [x, y, r]: one per spot, after every dot so none covers it.
+let selRings = [];
+function ringAt(x, y, r, k) {
+  const o = selRings.find((q) => Math.hypot(q[0] - x, q[1] - y) < 6 / k);
+  if (o) o[2] = Math.max(o[2], r); else selRings.push([x, y, r]);
+}
+// Is this address the selected node itself? Not the hosts a selected router or hop only lights up (selHas).
+const selNodeIp = (ip) => (S.sel?.type === 'host' ? (S.sel.ips ? S.sel.ips.includes(ip) : S.sel.ip === ip) : S.sel?.type === 'place' && S.sel.ips.includes(ip));
+// A hop dot is the selected node: picked itself, the router whose host pane is open, or one listed at the selected spot.
+const selHopDot = (d) => (S.sel?.type === 'hop' ? S.sel.key === d.key : S.sel?.type === 'host' ? !S.hosts.has(S.sel.ip) && d.routers.has(S.sel.ip)
+  : S.sel?.type === 'place' && !!S.sel.routers?.some((r) => d.routers.has(r.ip)));
+
 function drawLinksAndDots(now, k) {
   const sk = zs(k), selOn = !!S.sel;
+  selRings = [];
   drawSavedRoutes(k);
   for (const l of S.links.values()) {
     const r = linkVisible(l);
@@ -44,7 +57,7 @@ function drawLinksAndDots(now, k) {
     ctx.beginPath(); ctx.arc(p[0], p[1], r, 0, 7);
     if (h.coarse) { ctx.strokeStyle = ctx.fillStyle; ctx.lineWidth = 1 / k; ctx.stroke(); } else ctx.fill();  // hollow = location is a guess
     if (h.act > 0.3 && !dim) { ctx.fillStyle = alpha(col, Math.min(0.35, h.act * 0.1)); ctx.beginPath(); ctx.arc(p[0], p[1], r * 3, 0, 7); ctx.fill(); }
-    if (selHas(h.ip)) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], r + 4 / k, 0, 7); ctx.stroke(); }
+    if (c.some((x) => selNodeIp(x.ip))) ringAt(p[0], p[1], r, k);
     if (S.hoverKey && S.hoverKey === (c.length > 1 ? 'cluster:' + h.bkey : 'host:' + h.ip)) hoverRing(p[0], p[1], r, k);
   }
   const hp = pt(S.home);
@@ -53,8 +66,12 @@ function drawLinksAndDots(now, k) {
     ctx.fillStyle = '#38bdf8'; ctx.beginPath(); ctx.arc(hp[0], hp[1], 3.5 / sk, 0, 7); ctx.fill();
     ctx.strokeStyle = '#38bdf866'; ctx.lineWidth = 1 / k; ctx.beginPath(); ctx.arc(hp[0], hp[1], (6 + pulse) / sk, 0, 7); ctx.stroke();
     if (S.hoverKey === 'home') hoverRing(hp[0], hp[1], 3.5 / sk, k);
+    if (S.sel?.dev === 'self') ringAt(hp[0], hp[1], 3.5 / sk, k);
   }
   ctx.globalCompositeOperation = 'source-over';
+  const at = S.sel?.type === 'place' && S.sel.at ? pt(S.sel.at) : null;   // a city picked by name
+  if (at) ringAt(at[0], at[1], 3.5 / sk, k);
+  for (const [x, y, r] of selRings) selRing(x, y, r, k);
 }
 function hopDotLabel(d) {
   const r = [...d.routers.values()][0] || {};
@@ -64,6 +81,17 @@ function hopDotLabel(d) {
 function hoverRing(x, y, r, k) {
   ctx.fillStyle = 'rgba(255,255,255,0.16)'; ctx.beginPath(); ctx.arc(x, y, r + 7 / k, 0, 7); ctx.fill();
   ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.8 / k; ctx.beginPath(); ctx.arc(x, y, r + 5 / k, 0, 7); ctx.stroke();
+}
+// The ring on the selected node, the same one everywhere: dashed, in the selected route's pink, turning (still when the system asks for
+// reduced motion). It is drawn by the frame loop that redraws everything anyway: no timer of its own.
+const STILL = matchMedia('(prefers-reduced-motion: reduce)');
+function selRing(x, y, r, k) {
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over'; ctx.globalAlpha = 1;
+  ctx.strokeStyle = SELECTED_ROUTE_COLOR; ctx.lineWidth = 1.8 / k; ctx.setLineDash([4 / k, 3 / k]);
+  ctx.lineDashOffset = STILL.matches ? 0 : -(performance.now() / 60) / k;
+  ctx.beginPath(); ctx.arc(x, y, r + 5 / k, 0, 7); ctx.stroke();
+  ctx.restore();
 }
 function drawHopDots(k) {
   for (const d of S.hopDots.values()) {
@@ -80,8 +108,8 @@ function drawHopDots(k) {
     ctx.save(); ctx.strokeStyle = '#04060ccc'; ctx.lineWidth = 3.2 / k; ctx.stroke(); ctx.restore();   // dark halo: visible over dots and land
     if (guess && !point) { ctx.lineWidth = 1.6 / k; ctx.stroke(); } else ctx.fill();   // hollow dot = only a GeoIP guess
     ctx.globalAlpha = 1;
-    if (sel) { ctx.strokeStyle = '#fff'; ctx.lineWidth = 1.2 / k; ctx.beginPath(); ctx.arc(p[0], p[1], s + 4 / k, 0, 7); ctx.stroke(); }
     if (S.hoverKey === 'hop:' + d.key) hoverRing(p[0], p[1], s, k);
+    if (selHopDot(d)) ringAt(p[0], p[1], s, k);
   }
 }
 function toScreen(p, z) { return z ? [p[0] * z.k + z.x, p[1] * z.k + z.y] : p; }
