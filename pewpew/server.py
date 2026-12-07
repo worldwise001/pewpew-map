@@ -20,7 +20,6 @@ import ipaddress
 import json
 import os
 import queue
-import random
 import re
 import shutil
 import socket
@@ -41,6 +40,7 @@ from . import (
     badges,
     cloud,
     customtrace,
+    demo,
     frontend,
     hopest,
     infra,
@@ -1329,64 +1329,8 @@ def run_tshark(state, args, info):
         time.sleep(3)
 
 
-DEMO_REMOTE = [("142.250.72.14", "www.google.com"), ("140.82.112.4", "github.com"),
-               ("151.101.1.140", "reddit.com"), ("104.16.132.229", "cloudflare.com"),
-               ("13.107.42.14", "outlook.office.com"), ("31.13.71.36", "facebook.com"),
-               ("52.84.150.11", "d1.cloudfront.net"), ("160.79.104.10", "api.anthropic.com"),
-               ("185.199.108.153", "github.io"), ("17.253.144.10", "apple.com"),
-               ("95.101.10.5", "akamai.net"), ("8.8.8.8", None),
-               ("103.102.166.224", "wikipedia.org"), ("210.140.92.183", "pixiv.net"),
-               ("2.16.186.11", "bbc.co.uk"), ("200.147.67.142", "uol.com.br"),
-               ("41.191.232.5", "example.co.za"), ("203.13.161.80", "example.com.au")]
-
-
 def run_demo(state, args, info):
-    me = next((ip for ip in sorted(state.self_ips) if "." in ip), "192.168.1.23")
-    state.self_ips.add(me)
-    gw = state.gateway or "192.168.1.1"
-    state.gateway = gw
-    lan = ["192.168.1.%d" % i for i in (10, 31, 44, 52, 77, 120)]
-    vend = ["Sonos", "Google", "Apple, Inc.", "Raspberry Pi", "Espressif", "Ubiquiti"]
-    base = {"smac": "", "vendor": "", "sni": "", "dhcp_name": "", "answers": (), "qname": ""}
-    while True:
-        x = random.random()
-        ts = time.time()
-        if x < 0.68:
-            ip, name = random.choice(DEMO_REMOTE)
-            proto, port, tr = random.choice([("TLSv1.3", 443, "tcp"), ("TLSv1.3", 443, "tcp"), ("QUIC", 443, "udp"),
-                                             ("HTTP", 80, "tcp"), ("SSH", 22, "tcp"), ("TCP", 8443, "tcp")])
-            out = random.random() < 0.5
-            src, dst = (me, ip) if out else (ip, me)
-            info_s = f"{50000 if out else port} → {port if out else 50000} demo"
-            if random.random() < 0.04:
-                info_s = "[TCP Retransmission] " + info_s
-            r = {**base, "ts": ts, "len": random.randint(60, 1500), "src": src, "dst": dst, "tr": tr,
-                 "smac": "02:00:00:00:00:01" if out else "", "proto": proto, "info": info_s,
-                 "sport": 50000 if out else port, "dport": port if out else 50000,
-                 "sni": (name or "") if out else "", "rst": random.random() < 0.01, "tlen": random.randint(0, 1200),
-                 "fin": random.random() < 0.02}
-        elif x < 0.74 and state.watch:
-            owned = str(next(state.watch[0][0].hosts(), state.watch[0][0].network_address))
-            ip = "%d.%d.%d.%d" % (random.choice([45, 61, 89, 103, 185, 193, 218]), random.randrange(256),
-                                  random.randrange(256), random.randrange(1, 255))
-            port = random.choice([22, 22, 23, 80, 443, 445, 3389, 5900, 8080, 6379])
-            r = {**base, "ts": ts, "len": 60, "src": ip, "dst": owned, "tr": "tcp", "proto": "TCP",
-                 "info": f"{random.randint(1025, 65535)} → {port} [SYN]", "sport": random.randint(1025, 65535),
-                 "dport": port, "syn": True, "ack": False}
-        elif x < 0.78:
-            ip, name = random.choice(DEMO_REMOTE)
-            r = {**base, "ts": ts, "len": 90, "src": gw, "dst": me, "proto": "DNS", "tr": "udp",
-                 "info": f"Standard query response A {name}", "sport": 53, "dport": 53001,
-                 "answers": [ip] if name else (), "qname": name or "", "rcode": 3 if random.random() < 0.05 else 0}
-        else:
-            i = random.randrange(len(lan))
-            dst = random.choice([me, gw, "224.0.0.251", "255.255.255.255", random.choice(lan)])
-            proto = random.choice(["MDNS", "ARP", "SSDP", "UDP"])
-            r = {**base, "ts": ts, "len": random.randint(60, 400), "src": lan[i], "dst": dst,
-                 "smac": "02:00:00:00:01:%02x" % i, "vendor": vend[i], "proto": proto,
-                 "tr": "l2" if proto == "ARP" else "udp", "info": "demo lan chatter", "sport": 5353, "dport": 5353}
-        state.ingest(r)
-        time.sleep(random.expovariate(60))
+    demo.run(state, args, info)
 
 
 SOURCES = {"tshark": run_tshark, "pcap": run_tshark, "demo": run_demo}
@@ -1564,9 +1508,6 @@ class Handler(BaseHTTPRequestHandler):
         st, lk = self.state, self.lookups
         if u.path == "/events":
             return self._sse()
-        if u.path == "/api/search/places":   # hops by where the rules put them, for the search box (read-only, capped)
-            vias = [v for v in q.get("via", "").split(",") if v][:8]
-            return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
         if u.path == "/api/search/places":   # hops by where the rules put them, for the search box (read-only, capped)
             vias = [v for v in q.get("via", "").split(",") if v][:8]
             return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
@@ -1844,6 +1785,8 @@ def main():
     src.add_argument("--watch", action="append", default=[], metavar="IP[/LEN][=LABEL]",
                      help="treat these public (or DNAT target) IPs/prefixes as yours, e.g. 203.0.113.7=web-vm")
     src.add_argument("--demo", action="store_true", help="alias for --source demo")
+    src.add_argument("--demo-seed", type=int, default=7, metavar="N",
+                     help="seed for the demo traffic: the same number gives the same packets in the same order (default 7)")
     src.add_argument("--hints", action="append", default=[], metavar="PATH",
                      help="extra location hints JSON (same schema as hints.json; repeatable)")
     web = ap.add_argument_group("web")
