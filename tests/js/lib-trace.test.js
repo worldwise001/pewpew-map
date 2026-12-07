@@ -229,15 +229,16 @@ test('Trace tool: only its own hop dots answer the pointer, tooltips stay in the
   const p = placeTip(5, 5, 2000, 900, vw, vh); assert.deepEqual([p.left, p.top], [8, 8]);   // bigger than the window: pinned to the corner, never negative
   const esc = (s) => String(s).replace(/</g, '&lt;');
   const tip = traceHopTipHtml([{ ip: '203.0.113.9', name: 'r1.example.net', ttl: 4, asn: 64500, city: 'Chicago', cc: 'US' }, { ip: '203.0.113.10', ttl: 6 }], [-87.6, 41.9], esc);
-  assert.match(tip, /<b>Chicago, US<\/b> · traceroute hop · TTL 4–6/);
-  assert.match(tip, /r1\.example\.net · AS64500/);
+  assert.match(tip, /<b>Chicago, US<\/b> · TTL 4–6/);
+  assert.match(tip, /r1\.example\.net · AS64500 \+1/);
+  assert.doesNotMatch(tip, /click/);
   assert.match(traceHopTipHtml([{ ip: '203.0.113.9' }], [-87.65, 41.88], esc), /<b>41\.9, -87\.7<\/b>/);   // no city: the place as numbers
-  assert.match(traceHopTipHtml([], [1, 2], esc), /traceroute hop/);
+  assert.match(traceHopTipHtml([], [1, 2], esc), /· hop$/);
   assert.match(traceHopTipHtml(null, [1, 2], esc), /<b>2\.0, 1\.0<\/b>/);
 });
 
-test('hoverKey names the node a click opens, clickHint words it', () => {
-  const { hoverKey, clickHint, CLICK_OPEN_HINT } = require('../../pewpew/static/lib.js');
+test('hoverKey names the node a click opens, not a line', () => {
+  const { hoverKey } = require('../../pewpew/static/lib.js');
   assert.equal(hoverKey(null), '');
   assert.equal(hoverKey({ type: 'host', ip: '203.0.113.9' }), 'host:203.0.113.9');
   assert.equal(hoverKey({ type: 'host', ip: '192.0.2.5', dev: 'aa' }), 'n:aa');   // the Home graph's nodes
@@ -247,7 +248,22 @@ test('hoverKey names the node a click opens, clickHint words it', () => {
   assert.equal(hoverKey({ type: 'tracehop', i: 3 }), 'tracehop:3');
   assert.equal(hoverKey({ type: 'route', ip: 'x' }), '');   // a line is not a node
   assert.equal(hoverKey({ type: 'flow' }), '');
-  assert.match(clickHint({ type: 'host' }), new RegExp(CLICK_OPEN_HINT));
-  assert.equal(clickHint({ type: 'cluster' }), '');   // its tooltip already says 'click to list them'
-  assert.equal(clickHint(null), '');
+});
+
+test('tooltips are short: network names, the placement mark, three lines for a hop', () => {
+  const { shortNet, asnShort, placeMark, hopTipHtml, tipHtml } = require('../../pewpew/static/lib.js');
+  assert.equal(shortNet('EXAMPLE - Example Transit Ltd, US'), 'Example Transit');
+  assert.equal(shortNet('Example CDN, Inc.'), 'Example CDN');
+  assert.ok(shortNet('A very long network name that goes on and on').length <= 22);
+  assert.equal(asnShort(64500, 'Example Transit LLC'), 'AS64500 Example Transit');
+  assert.equal(asnShort(null, 'x'), '');
+  assert.equal(placeMark([{ how: ['record placed by ipinfo'], geo_conf: 'medium' }]), '📍 ipinfo ✓');
+  assert.equal(placeMark([{ how: ['GeoIP: x'], geo_conf: 'low' }]), '📍 GeoIP ~guess');
+  assert.equal(placeMark([{ place: { value: { probable: true } }, geo_conf: 'low' }]), '📍 GeoIP ~probable area');
+  assert.equal(placeMark([{}]), '📍 GeoIP');
+  const tip = hopTipHtml([{ ip: '198.51.100.7', asn: 64500, as_name: 'Example Transit', geo_conf: 'medium' }], 'Chicago, US', 'hop', ['1 host'], (x) => x);
+  assert.equal(tip.split('<br>').length, 3);
+  assert.match(tip, /198\.51\.100\.7 · AS64500 Example Transit/);
+  assert.match(tip, /📍 GeoIP ✓ · 1 host/);
+  assert.equal(tipHtml('<b>x</b>', '', null), '<b>x</b>');
 });

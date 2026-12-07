@@ -37,7 +37,7 @@ A force-directed graph of LAN devices.
     - Rows never get closer than a readable minimum, and the layout leaves room for text that does not shrink with the zoom.
     - The view zooms out to fit the whole tree, down to 0.4 for the widest trees, and then you pan and zoom yourself. It keeps fitting until you zoom or pan. Zoomed out, router names in rows are left to hover.
     - A link's width and brightness follow its recent traffic.
-  - **Current rates.** Hover tooltips show the current data and packet rate, such as `now: 94 Kb/s · 36 pkt/s`, for `WAN`, hop steps, clouds, host-to-host links and the links on the way out (which also show the destinations behind them). Click a hop step or a cloud to see `now: …` above its destinations. The route chooser has a "now" column per destination, and the "Where traffic leaves your ISP" rows show a rate per group, per network and per trunk step. Rates are smoothed over about 5 seconds, and an idle node shows nothing. A panel shows the rate as of when it was drawn and does not refresh. The `WAN` click opens the Home host panel, which has no rate line.
+  - **Current rates.** Hover tooltips show the current data and packet rate, such as `⚡ 94 Kb/s · 36 pkt/s`, for `WAN`, hop steps, clouds, host-to-host links and the links on the way out (which also show the destinations behind them). Click a hop step or a cloud to see `now: …` above its destinations. The route chooser has a "now" column per destination, and the "Where traffic leaves your ISP" rows show a rate per group, per network and per trunk step. Rates are smoothed over about 5 seconds, and an idle node shows nothing. A panel shows the rate as of when it was drawn and does not refresh. The `WAN` click opens the Home host panel, which has no rate line.
   - **Using it.** Click a cloud node, `Other` included, to open the route chooser for the destinations behind it. Above the destinations, a "Through your ISP" section shows, for each group of them, the trunk step they last passed, such as `last through Example Net · 17 routers · 192.0.2.1 – 192.0.2.17, step 4 → Other · 11 destinations`, or "no ISP router seen" when none was saved. Hover for a tooltip. The graph refreshes every 15 seconds and when routes load.
 - A device whose MAC has no known vendor shows just the first three octets, such as `a4:83:e7`, under its name, in its tooltip and in the MAC row of its panel. A locally administered MAC (second hex digit of the first octet is 2, 6, a or e: randomised or virtual) gets a lock in front, `🔒 a2:5c:91`, because its prefix does not name a maker. Hover the lock for that explanation. A known vendor shows by name.
 - A device's MAC follows what the packets show. For a local device (this machine, the gateway or a host you own) pewpew reads the source MAC of packets it already sees, with no probing or scanning. A different MAC replaces the current one only after 3 sightings in a row from the same IP, so a single odd packet can't flip it, and the router's MAC never counts as another host's. The vendor comes with the new MAC, and a vendor that arrives late for the same MAC is filled in. When the MAC changes, the device panel gets a "MAC changed" row such as `changed · was 🔒 02:11:22, then a4:83:e7 Acme`, listing up to 3 earlier prefixes, newest first, in the same format. Each host keeps its last 4 MACs. pewpew does not link IPv6 or privacy-rotating addresses by hostname.
@@ -301,11 +301,26 @@ Right after you open the page, with many traces queued, a dismissible note at th
 
 Saved routes (the `r` key, on by default) can be hovered and clicked on the globe and the flat map. Dots, hop dots and infrastructure win over a line under the pointer.
 
-A node you can click (a host or cluster dot, a hop dot, home, a Trace hop, a Home-graph node) shows a white ring with a soft halo while the pointer is on it, the cursor becomes a pointer, and its tooltip ends with `click to open` (or its own `click to ...` line). A city name on the map can be clicked too (it opens the city pane); under the pointer it is white and underlined instead of ringed. A point or city name under the pointer always wins over the lines there, for hover and click, and its hit area is a little larger than a line's. Lines and cables get the pointer and a tooltip but no ring.
+A node you can click (a host or cluster dot, a hop dot, home, a Trace hop, a Home-graph node) shows a white ring with a soft halo while the pointer is on it and the cursor becomes a pointer. A city name on the map can be clicked too (it opens the city pane); under the pointer it is white and underlined instead of ringed. A point or city name under the pointer always wins over the lines there, for hover and click, and its hit area is a little larger than a line's. Lines and cables get the pointer and a tooltip but no ring.
+
+Map, Home and Trace tooltips are about three short lines: what or where, the address and network, then compact facts. The reasoning behind a place is in the panes. A line says `click: segment`, `click: list` or `click: details` where a click does something that is not obvious. The symbols:
+
+| symbol | meaning |
+|---|---|
+| `📍` | how it was placed, followed by the source |
+| `✓` | the place is corroborated or has direct evidence |
+| `~` | a guess, a probable area or an approximate count |
+| `↗` `↙` | outbound, inbound |
+| `⚡` | current rate |
+| `⏱` | how long ago it was traced |
+| `▒` | fog: hops that did not reply |
+| `⇄` `→` | traffic between two hosts, a link on the way out |
+| `↳` | where routes enter a network |
+| `+N` | N more of the same |
 
 The **selected** node (host, hop, spot, home, Home-graph node or switch) has a turning dashed ring in the pink of the selected route, on the globe, the flat map and the Home graph. It stays still when the system asks for reduced motion.
 
-- **Hover** a line to highlight the whole route. The tooltip shows the host, its network, the hop and router counts, inbound or outbound, and when it was traced.
+- **Hover** a line to highlight the whole route. The tooltip shows the host, its network, the hop count, `↗ out` or `↙ in`, and when it was traced.
 - **Click** a stretch of a line to open its [segment pane](#segment-and-route-panes), which lists the destinations routed over it.
 - **Route chooser.** One row per route: destination name and address, network, hops and routers, in or out, and how long ago it was traced and last seen. Every route list sorts the same way: most recently seen first, ties to the destination with more traffic (packets in and out), then by name, and a destination never heard from goes last. That covers this chooser, the destination lists the Home view opens from the ISP panel, and a hop's "Routes through here". The listed routes are drawn pink, and the stretch every one of them has in common brighter. A line above the list says where that stretch starts and ends, such as `Home → Johannesburg · Gateway Communications (AS31713)`: each end is Home or a place with up to two networks there. Under it come the hop numbers the stretch covers (`hops 4–9`), the stretch's length (the sum of the great-circle distances of its segments) and the number of distinct public routers the listed routes show at the stretch's own places. An "in stretch" column gives each route's own hop range there (`hop 4–9`, or one number for a single hop). The numbers are the saved hops' TTLs at the stretch's own places, so they can differ between routes. The header also has a `before:` and an `after:` line. `before:` is the nearest answered hop ahead of the stretch (network, address, city and hop number), or `Home (hops 1-N private or unplaced)` when there is none. `after:` is the nearest answered hop past it, or `destination` when the route ends inside the stretch. Unanswered hops are counted from gaps in the hop numbers and shown as `(via N unanswered hops)`. When the routes differ after the stretch, the header shows the most common one plus `+N others` and `k of n routes`, and the list gets an "after the stretch" column with each route's own next hop. A "now" column gives each destination's current rate. Hover a row to draw its whole route. Click a row to open the host and its trace. A hop dot's panel ends with the same list, titled "Routes through here".
 - **Hosts with no place** are neither drawn nor listed.
@@ -335,7 +350,7 @@ Two side panes show one stretch of a route, and one whole route, in detail. Back
 
 ### Segment pane
 
-Click a stretch of a route line on the globe or the flat map (the tooltip says "click for this segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn pink and the other routes dim. The sections are:
+Click a stretch of a route line on the globe or the flat map (the tooltip says "click: segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn pink and the other routes dim. The sections are:
 
 - **Destination routes**, newest first. Each opens its route pane. Eight are listed; `show all N` lists the rest, up to 50.
 - **Endpoints.** Each end opens its hop.

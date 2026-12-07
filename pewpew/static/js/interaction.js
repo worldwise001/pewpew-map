@@ -79,76 +79,61 @@ cv.addEventListener('mousemove', (e) => {
   if (hot.length !== S.hotRoutes.size || hot.some((ip) => !S.hotRoutes.has(ip))) S.hotRoutes = new Set(hot);
   if (!hit) { tip.style.display = 'none'; return; }
   let html = '';
+  const count = (n, one, many = one + 's') => `${n.toLocaleString()} ${n === 1 ? one : many}`;
   if (hit.type === 'tracehop') html = traceHopTip(hit);
   else if (hit.type === 'route') html = routeTip(hit.ip, hit.group.length, hit.fog, !!hit.seg);
-  else
-  if (hit.type === 'host') {
-    const h = S.hosts.get(hit.ip), dev = hit.dev && S.devices.get(hit.dev);
-    const g = h?.geo, geo = g && (g.city || g.country) ? ' · ' + esc([g.city, g.country].filter(Boolean).join(', ')) : '';
-    const asn = h?.asn ? `<br><span class="ip">AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}</span>` : '';
-    const inb = h?.inb ? `<br><span class="scan">${h.inb.toLocaleString()} inbound packets</span>` : '';
-    const where = h && isRemote(h) ? `<br><span class="ip">📍 ${esc(locTag(h)[1])}</span>` : '';
+  else if (hit.type === 'host') {
+    const h = S.hosts.get(hit.ip), dev = hit.dev && S.devices.get(hit.dev), remote = h && isRemote(h);
+    const g = h?.geo, geo = g && (g.city || g.country) ? ' · ' + esc([g.city, g.cc || g.country].filter(Boolean).join(', ')) : '';
     const dh = dev ? dev.ips.map((ip) => S.hosts.get(ip)).filter(Boolean) : h ? [h] : [];   // a device's addresses: any one may carry the MAC or vendor
-    const mk = h && !isRemote(h) && !dh.some((x) => x.vendor) ? makerNote((dh.find((x) => x.mac) || {}).mac, '') : '';
-    const maker = mk ? `<br><span class="ip">${makerHtml((dh.find((x) => x.mac) || {}).mac, '', esc)}</span>` : '';
-    html = `<b>${esc(dev ? dev.label : label(h))}</b>${geo}<br><span class="ip">${esc(hit.ip)}</span>${asn}${where}${maker}${inb}`;
+    const mac = (dh.find((x) => x.mac) || {}).mac;
+    const maker = h && !remote && !dh.some((x) => x.vendor) && makerNote(mac, '') ? makerHtml(mac, '', esc) : '';
+    const tag = remote ? locTag(h)[0] : '';
+    const facts = [tag ? esc(`📍 ${tag.replace('≈', '')}${h.coarse || tag.startsWith('≈') ? ' ~guess' : ''}`) : '', maker, h?.inb ? `<span class="scan">↙ ${h.inb.toLocaleString()} pkts</span>` : ''];
+    html = tipHtml(`<b>${esc(dev ? dev.label : label(h))}</b>${geo}`, [esc(hit.ip), esc(asnShort(h?.asn?.asn, h?.asn?.name))].filter(Boolean).join(' · '), facts.filter(Boolean).join(' · '));
   } else if (hit.type === 'flow') {
     const l = S.links.get(hit.a + '|' + hit.b);
     const rate = l ? rateText((l.rwP || 0) / RATE_TAU, (l.rwB || 0) * 8 / RATE_TAU) : '';
-    html = `<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>` +
-      (l && l.name ? `<br><span class="ip">for ${esc(l.name)}</span>` : '') + (rate ? `<br><span class="ip">${esc(rate)}</span>` : '');
-  }
-  else if (hit.type === 'isplink') {   // a link on the way out: the traffic of every destination behind it
+    html = tipHtml(`<b>${esc(label(S.hosts.get(hit.a)))}</b> ⇄ <b>${esc(label(S.hosts.get(hit.b)))}</b>`, [l?.name, rate].filter(Boolean).map(esc).join(' · '));
+  } else if (hit.type === 'isplink') {   // a link on the way out: the traffic of every destination behind it
     const l = S.ispLinks[hit.i];
-    if (l) { const r = sumRates(l.dests, S.hosts), t = rateText(r.pps, r.bps); html = `<b>${esc(l.a.label || l.a.name || 'router')}</b> → <b>${esc(l.b.label || 'WAN')}</b><br><span class="ip">${l.dests.size} destination${l.dests.size === 1 ? '' : 's'}${t ? ' · ' + esc(t) : ' · idle'}</span>`; }
-  }
-  else if (hit.type === 'hop') {
+    if (l) { const r = sumRates(l.dests, S.hosts); html = tipHtml(`<b>${esc(l.a.label || l.a.name || 'router')}</b> → <b>${esc(l.b.label || 'WAN')}</b>`, `${count(l.dests.size, 'dest', 'dests')} · ⚡ ${esc(rateText(r.pps, r.bps) || 'idle')}`, 'click: segment'); }
+  } else if (hit.type === 'hop') {
     const d = S.hopDots.get(hit.key);
-    if (d) {
-      const rs = [...d.routers.values()];
-      html = `<b>${esc(hopDotLabel(d))}</b> · traceroute hop<br>` + rs.slice(0, 3).map((r) =>
-        `<span class="ip">${esc(r.name || r.ip)}${r.asn ? ' · AS' + esc(r.asn) : ''}</span>`).join('<br>') +
-        `<br><span class="ip">📍 ${esc([...new Set(rs.map((r) => (r.how || [])[0] || 'GeoIP'))].join(' · '))}</span>` +
-        (hopDotNote(rs) ? `<br><span class="ip guess">${esc(hopDotNote(rs))}</span>` : '') +
-        `<br><span class="ip">on the path to ${d.dests.size} host${d.dests.size === 1 ? '' : 's'}</span>`;
-    }
-  }
-  else if (hit.type === 'cluster') {
+    if (d) html = hopTipHtml([...d.routers.values()], hopDotLabel(d), 'hop', [count(d.dests.size, 'host')], esc);
+  } else if (hit.type === 'cluster') {
     const c = clusters.get(hit.key) || [];
-    html = `<b>${c.length} hosts here</b> · click to list them<br>` +
-      c.slice().sort((a, b) => b.act - a.act).slice(0, 6).map((h) => `<span class="ip">${esc(label(h))}</span>`).join('<br>') +
-      (c.length > 6 ? `<br><span class="ip">…and ${c.length - 6} more</span>` : '');
-  }
-  else if (hit.type === 'ix' || hit.type === 'fac') {
+    html = tipHtml(`<b>${count(c.length, 'host')}</b>`, ...c.slice().sort((a, b) => b.act - a.act).slice(0, 2).map((h) => esc(label(h))), c.length > 2 ? `+${c.length - 2}` : '');
+  } else if (hit.type === 'ix' || hit.type === 'fac') {
     const x = (hit.type === 'ix' ? S.infra.ixps : S.infra.facilities)[hit.i];
-    html = `<b>${esc(x.name)}</b><br><span class="ip">${hit.type === 'ix' ? 'internet exchange' : 'interconnection facility'} · ` +
-      `${esc(x.city)} · ${x.nets.toLocaleString()} networks</span>`;
-  }
-  else if (hit.type === 'landing') {
+    html = tipHtml(`<b>${esc(x.name)}</b>`, `${hit.type === 'ix' ? 'IXP' : 'facility'} · ${esc(x.city)} · ${count(x.nets, 'net')}`);
+  } else if (hit.type === 'landing') {
     const l = S.infra.landings[hit.i];
-    html = `<b>${esc(l.name)}</b><br><span class="ip">cable landing area · ${l.cables.length} cable${l.cables.length === 1 ? '' : 's'} (approximate) · click for the list</span>`;
-  }
-  else if (hit.type === 'backbone') {
+    html = tipHtml(`<b>${esc(l.name)}</b>`, `cable landing · ~${count(l.cables.length, 'cable')}`);
+  } else if (hit.type === 'backbone') {
     const e = S.bbEdges.get(hit.key);
-    if (e) html = `<b>${esc(e.as_name || 'AS' + e.asn)}</b> · seen link<br><span class="ip">AS${esc(e.asn)} · ${e.n} route${e.n === 1 ? '' : 's'} · inferred from traceroutes · click for details</span>`;
-  }
-  else if (hit.type === 'ispnode') {
+    if (e) html = tipHtml(`<b>${esc(shortNet(e.as_name) || 'AS' + e.asn)}</b> · seen link`, `AS${esc(e.asn)} · ${count(e.n, 'route')} · inferred`, 'click: details');
+  } else if (hit.type === 'ispnode') {
     const n = S.ispNodes.find((x) => x.key === hit.id);
-    const rt = `${n?.dests.size} route${n?.dests.size === 1 ? '' : 's'}`;
-    const ttl = n?.ttls?.length ? 'TTL ' + (n.ttls.length > 1 && n.kind !== 'router' ? n.ttls[0] + '–' + n.ttls[n.ttls.length - 1] : n.ttls.join(', ')) : '';
-    if (n?.kind === 'wan') { const isp = ispChoice(); html = `<b>WAN</b>${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br><span class="ip">${isp ? esc((isp.name || '') + ' (AS' + isp.asn + ')') + ' · ' + esc(S.ispAuto && isp === S.ispAuto ? 'from your public IP (a guess behind CGNAT/VPN)' : isp.how) : 'ISP not known yet'} · not a router: your side of the way out · click for where traffic leaves your ISP</span>`; }
-    else if (n?.kind === 'run') html = `<b>${esc(n.label)}</b> · one path through ${esc(n.net || 'your ISP')}<br><span class="ip">${esc(n.sub)} · ${ttl} · ${rt}${n.ips.length ? '<br>' + n.ips.map(esc).join(' → ') : ''}<br>click to show them</span>`;
-    else if (n?.kind === 'more') html = `<b>${esc(n.label)}</b> · routers of step ${n.layer} that did not fit<br><span class="ip">${rt} · click to list them</span>`;
-    else if (n?.other) html = `<b>Other</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">everything that does not go through a named network above, and routes with no usable hop · click to choose one</span>`;
-    else if (n?.kind === 'exit') html = `<b>${esc(n.label)}</b> · ${n.dests.size} destination${n.dests.size === 1 ? '' : 's'}<br><span class="ip">${SHOW_ISP_HOPS ? `entered ${n.entries.slice(0, 3).map((e) => [e.city, e.name || e.ip, e.ttls.length ? 'TTL ' + e.ttls.join(', ') : ''].filter(Boolean).map(esc).join(' · ')).join(' ; ')}${n.entries.length > 3 ? ' ; …' : ''}<br>` : ''}${ttl} · click to choose one</span>`;
-    else if (n) html = `<b>${esc(n.net || n.name || n.ip)}</b>${n.unannounced ? ' <span class="ip">(unannounced)</span>' : ''}${n.ip ? ' · <span class="ip">' + esc(n.ip) + '</span>' : ''}<br>` +
-      `<span class="ip">${esc(n.name)}${n.name ? ' · ' : ''}${n.as_name && !n.unannounced ? esc(n.as_name) + ' · ' : ''}${n.city ? esc(n.city) + ' · ' : ''}${ttl || 'TTL unknown'} · ${rt} · click to choose one</span>`;
-  }
+    if (n) {
+      const r = sumRates(n.dests, S.hosts), rate = '⚡ ' + (rateText(r.pps, r.bps) || 'idle');
+      const ttl = n.ttls?.length ? 'TTL ' + (n.ttls.length > 1 && n.kind !== 'router' ? n.ttls[0] + '–' + n.ttls[n.ttls.length - 1] : n.ttls.join(', ')) : '';
+      const last = (...parts) => [...parts, rate].filter(Boolean).map(esc).join(' · ');
+      if (n.kind === 'wan') {
+        const isp = ispChoice(), guess = isp && S.ispAuto && isp === S.ispAuto;   // from the public IP: a guess behind CGNAT or a VPN
+        html = tipHtml(`<b>WAN</b>${n.ip ? ' · ' + esc(n.ip) : ''}`, isp ? esc(asnShort(isp.asn, isp.name)) + (guess ? ' ~guess' : '') : 'ISP unknown', last(), 'click: ISP exits');
+      } else if (n.kind === 'run') html = tipHtml(`<b>${esc(n.label)}</b> · ${esc(shortNet(n.net) || 'your ISP')}`, n.ips.map(esc).join(' → '), last(ttl, count(n.dests.size, 'route')));
+      else if (n.kind === 'more') html = tipHtml(`<b>${esc(n.label)}</b> · step ${n.layer}`, last(count(n.dests.size, 'route')));
+      else if (n.other) html = tipHtml('<b>Other</b>', 'no named network or saved path', last(count(n.dests.size, 'dest', 'dests')));
+      else if (n.kind === 'exit') {
+        const e = SHOW_ISP_HOPS && n.entries[0];
+        html = tipHtml(`<b>${esc(n.label)}</b>`, e ? ['↳ ' + (e.city || e.name || e.ip), n.entries.length > 1 ? `+${n.entries.length - 1}` : ''].filter(Boolean).map(esc).join(' ') : '', last(ttl, count(n.dests.size, 'dest', 'dests')));
+      } else html = tipHtml(`<b>${esc(n.city || shortNet(n.net) || n.name || n.ip)}</b>`, [n.name || n.ip, n.unannounced ? 'unannounced' : shortNet(n.as_name)].filter(Boolean).map(esc).join(' · '), last(ttl, count(n.dests.size, 'route')));
+    }
+  } else if (hit.type === 'switch') html = `<b>${esc(S.devices.get(hit.dev)?.label || 'switch')}</b> · switch`;
   else if (hit.type === 'city') html = `<b>${esc(hit.name)}</b>`;
-  else if (hit.type === 'home') html = '<b>Home</b> — click for this machine';
-  else if (hit.type === 'internet') html = '<b>Other</b> — traffic whose route never left your ISP’s routers or has no saved path; click to see where traffic leaves your ISP';
-  if (hit.type === 'ispnode' && html) { const n = S.ispNodes.find((x) => x.key === hit.id), r = n && sumRates(n.dests, S.hosts), t = r && rateText(r.pps, r.bps); html += `<br><span class="ip">now: ${t ? esc(t) : 'idle'}</span>`; }
-  if (html) html += clickHint(hit);
+  else if (hit.type === 'home') html = '<b>Home</b> · this machine';
+  else if (hit.type === 'internet') html = tipHtml('<b>Other</b>', 'no named network or saved path', 'click: ISP exits');
   tip.innerHTML = html; tip.style.display = 'block';
   const tw = tip.offsetWidth, th = tip.offsetHeight, tp = placeTip(e.clientX, e.clientY, tw, th, innerWidth, innerHeight);   // inside the window, flipped at an edge
   tip.style.left = tp.left + 'px'; tip.style.top = tp.top + 'px';

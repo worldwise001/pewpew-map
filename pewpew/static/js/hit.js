@@ -68,14 +68,10 @@ function routeHit(wx, wy, tol) {
 function routeTip(ip, n, fog, seg) {
   const v = S.routes.get(ip), h = S.hosts.get(ip);
   if (!v) return '';
-  const routers = new Set();
-  for (const g of v.hops || []) for (const x of g || []) if (x && x.ip && x.ip !== ip) routers.add(x.ip);
-  const inward = !!h && h.inb > (h.outb || 0), asn = h?.asn?.asn ? `AS${esc(h.asn.asn)} ${esc(h.asn.name || '')}` : '';
-  const fogNote = fog ? `<span class="ip">fog: ${esc(fog.how)}</span><br>` : '';
-  return fogNote + `<b>${esc(h ? label(h) : ip)}</b> · route${n > 1 ? ` <span class="ip">(+${n - 1} more share this stretch)</span>` : ''}<br>` +
-    (asn ? `<span class="ip">${asn}</span><br>` : '') +
-    `<span class="ip">${(v.hops || []).length} hops · ${routers.size} router${routers.size === 1 ? '' : 's'} · ${inward ? 'inbound' : 'outbound'}` +
-    `${v.at ? ' · traced ' + esc(agoShort(Date.now() / 1000 - v.at)) : ''}</span>${seg ? '<br><span class="ip">click for this segment</span>' : n > 1 ? '<br><span class="ip">click to list them</span>' : ''}`;
+  const inward = !!h && h.inb > (h.outb || 0);
+  const facts = [`${(v.hops || []).length} hops`, inward ? '\u2199 in' : '\u2197 out', v.at ? '\u23f1 ' + agoShort(Date.now() / 1000 - v.at) : ''].filter(Boolean).join(' \u00b7 ');
+  return tipHtml(`<b>${esc(h ? label(h) : ip)}</b> \u00b7 route${n > 1 ? ` +${n - 1}` : ''}`, esc(asnShort(h?.asn?.asn, h?.asn?.name)), esc(facts),
+    fog ? esc('\u2592 ' + fog.how.split(/[;:(]/)[0].trim()) : '', seg ? 'click: segment' : n > 1 ? 'click: list' : '');
 }
 // A city name on the map: the country code comes from the city list.
 function cityHit(mx, my) {

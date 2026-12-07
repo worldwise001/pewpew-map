@@ -207,17 +207,38 @@ function hoverKey(hit) {
     default: return '';
   }
 }
-// The closing line of a tooltip for a node a click opens: the same wording as 'click for this segment', only for nodes whose tooltip
-// does not already say it.
-const CLICK_OPEN_HINT = 'click to open';
-function clickHint(hit) { return hit && ['host', 'hop', 'tracehop', 'switch', 'city'].includes(hit.type) ? `<br><span class="ip">${CLICK_OPEN_HINT}</span>` : ''; }
-// The tooltip of a traceroute hop dot in the Trace tool: where it is, the routers at it and the TTL (the hop pane's wording).
+// ---- tooltips: about three short lines (what or where, address and network, compact facts). The reasoning is in the panes.
+// A network name boiled down: "EXAMPLE - Example Transit Ltd, US" -> "Example Transit"; at most 22 characters.
+function shortNet(name) {
+  const s = String(name || '').replace(/,\s*[A-Z]{2}$/, '').replace(/^[A-Z0-9_-]+\s+-\s+/, '')
+    .replace(/[\s,]+(LLC|L\.L\.C\.|Inc|Ltd|Limited|Corp|Corporation|GmbH|B\.?V\.?|S\.?A\.?|AG|PLC)\.?(?=$|\s*,)/gi, '').replace(/[\s,.]+$/, '').trim();
+  return s.length > 22 ? s.slice(0, 21) + '\u2026' : s;
+}
+const asnShort = (asn, name) => (asn ? `AS${asn}${shortNet(name) ? ' ' + shortNet(name) : ''}` : '');
+// "\ud83d\udccd GeoIP \u2713": the source as one word, then how sure. \u2713 corroborated or direct evidence, "~guess" a GeoIP guess alone,
+// "~probable area" an unannounced address. No mark when nothing says.
+function placeMark(routers) {
+  const rs = routers.filter(Boolean);
+  if (!rs.length) return '';
+  const src = [...new Set(rs.map((r) => locSource((r.how || r.place?.how || [])[0] || 'GeoIP')))].slice(0, 2).join('/');
+  const mark = rs.every(hopProbable) ? '~probable area' : hopDotIsGuess(rs) ? '~guess' : rs.some((r) => r.geo_conf) ? '\u2713' : '';
+  return `\ud83d\udccd ${src}${mark ? ' ' + mark : ''}`;
+}
+// The tooltip lines: the first bold-titled one as given, the others muted; empty ones left out.
+const tipHtml = (head, ...rest) => head + rest.filter(Boolean).map((r) => `<br><span class="ip">${r}</span>`).join('');
+// A traceroute hop (a hop dot, or a hop of the Trace tool): place, the first router and its network, how it was placed.
+// `facts` are more parts of the last line; `title` is the kind or TTL beside the place.
+function hopTipHtml(routers, where, title, facts, esc) {
+  const r = routers[0], more = routers.length > 1 ? ` +${routers.length - 1}` : '';
+  const who = r ? [r.name || r.ip, asnShort(r.asn, r.as_name)].filter(Boolean).map(esc).join(' \u00b7 ') + more : '';
+  return tipHtml(`<b>${esc(where)}</b>${title ? ' \u00b7 ' + esc(title) : ''}`, who, [placeMark(routers), ...facts].filter(Boolean).map(esc).join(' \u00b7 '));
+}
+// The tooltip of a traceroute hop dot in the Trace tool: where it is, the TTL, the routers at it.
 function traceHopTipHtml(group, ll, esc) {
   const g = (group || []).filter((h) => h && h.ip), first = g[0] || {}, ttls = g.map((h) => +h.ttl).filter(Number.isFinite);
   const where = first.city ? `${first.city}${first.cc ? ', ' + first.cc : ''}` : `${(+ll[1]).toFixed(1)}, ${(+ll[0]).toFixed(1)}`;
-  const ttl = ttls.length ? ` · TTL ${Math.min(...ttls)}${Math.max(...ttls) > Math.min(...ttls) ? '\u2013' + Math.max(...ttls) : ''}` : '';
-  return `<b>${esc(where)}</b> · traceroute hop${esc(ttl)}` + g.slice(0, 3).map((h) => `<br><span class="ip">${esc(h.name || h.ip)}${h.asn ? ' · AS' + esc(h.asn) : ''}</span>`).join('') +
-    '<br><span class="ip">click for this hop</span>';
+  const ttl = ttls.length ? `TTL ${Math.min(...ttls)}${Math.max(...ttls) > Math.min(...ttls) ? '\u2013' + Math.max(...ttls) : ''}` : 'hop';
+  return hopTipHtml(g, where, ttl, [], esc);
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml, hoverKey, clickHint, CLICK_OPEN_HINT });
+if (typeof module !== 'undefined') Object.assign(module.exports, { traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd, traceFailure, hopsAbout, traceLastTtl, traceSuspect, hopMethodTag, hopMethodTip, traceMethodNote, pingSummary, pingText, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, TRACE_LAYERS, liveHitAllowed, placeTip, traceHopTipHtml, hoverKey, shortNet, asnShort, placeMark, tipHtml, hopTipHtml });
