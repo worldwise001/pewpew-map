@@ -1,4 +1,4 @@
-/* pewpew helpers: fog (the hidden-hop gaps of a route and how thick to draw them, and the fog-of-war grid: cells, observing, decay, visible cells). js/fog-of-war.js draws it. */
+/* pewpew helpers: fog (the hidden-hop gaps of a route and how thick to draw them). js/render-routes.js draws it. */
 'use strict';
 
 // {frac: how much of the segment from its start is fog (0..1), conf: how sure (0..1, the fog's strength), how: words for the tooltip}.
@@ -77,79 +77,6 @@ function fogRanges(pts, fog, dist) {
   return out;
 }
 
-// ---- fog of war: a coarse lon/lat grid of "how well known is this place". Pure helpers; js/fog-of-war.js draws it.
-// Cells are FOG_DEG degrees square (72 x 36 = 2592). `clar` is earned by saved routes and re-fogs slowly (hours); `live` is
-// lit by traffic flowing now and fades in about a minute. Nothing here is proportional to the number of routes except
-// fogRouteCells, which the page runs once when its routes change.
-const FOG_DEG = 5, FOG_NX = 360 / FOG_DEG, FOG_NY = 180 / FOG_DEG, FOG_N = FOG_NX * FOG_NY;
-const FOG_TAU_CLEAR = 18 * 3600, FOG_TAU_LIVE = 45;   // seconds: a route observed now is half as clear after about 12 hours
-function fogIndex(lon, lat) {
-  const ix = Math.min(FOG_NX - 1, Math.floor((((lon + 180) % 360) + 360) % 360 / FOG_DEG));
-  const iy = Math.min(FOG_NY - 1, Math.max(0, Math.floor((lat + 90) / FOG_DEG)));
-  return iy * FOG_NX + ix;
-}
-const fogCellLL = (i) => [-180 + ((i % FOG_NX) + 0.5) * FOG_DEG, -90 + (Math.floor(i / FOG_NX) + 0.5) * FOG_DEG];   // the cell's centre
-const fogCellBox = (i) => { const x = -180 + (i % FOG_NX) * FOG_DEG, y = -90 + Math.floor(i / FOG_NX) * FOG_DEG; return [x, y, x + FOG_DEG, y + FOG_DEG]; };
-const fogGrid = () => ({ clar: new Float32Array(FOG_N), live: new Float32Array(FOG_N), v: 0 });   // v: bumped on every change, a cache key
-// The cells under the great circle from a to b ([lon, lat]), in order, pushed onto `out` (consecutive repeats skipped).
-function fogSegCells(a, b, out) {
-  const r = Math.PI / 180, la = a[1] * r, lb = b[1] * r, oa = a[0] * r, ob = b[0] * r;
-  const ax = Math.cos(la) * Math.cos(oa), ay = Math.cos(la) * Math.sin(oa), az = Math.sin(la);
-  const bx = Math.cos(lb) * Math.cos(ob), by = Math.cos(lb) * Math.sin(ob), bz = Math.sin(lb);
-  const d = Math.acos(Math.max(-1, Math.min(1, ax * bx + ay * by + az * bz)));
-  const n = Math.max(1, Math.ceil(d / (FOG_DEG * r * 0.5))), sd = Math.sin(d);
-  for (let i = 0; i <= n; i++) {
-    const t = i / n, ka = sd < 1e-9 ? 1 - t : Math.sin((1 - t) * d) / sd, kb = sd < 1e-9 ? t : Math.sin(t * d) / sd;
-    const x = ka * ax + kb * bx, y = ka * ay + kb * by, z = ka * az + kb * bz;
-    const c = fogIndex(Math.atan2(y, x) / r, Math.asin(Math.max(-1, Math.min(1, z))) / r);
-    if (out[out.length - 1] !== c) out.push(c);
-  }
-  return out;
-}
-// The distinct cells a path of placed points passes through, as an Int16Array (null points are skipped, never bridged).
-function fogRouteCells(pts) {
-  const seen = new Set(); let prev = null;
-  for (const p of pts) {
-    if (!p) { prev = null; continue; }
-    const out = []; if (prev) fogSegCells(prev, p, out); else out.push(fogIndex(p[0], p[1]));
-    for (const c of out) seen.add(c);
-    prev = p;
-  }
-  return Int16Array.from(seen);
-}
-// Mark cells known. level 0..1 (1: seen just now); a cell keeps the clearest it has had. Returns whether anything changed.
-function fogObserve(g, cells, level = 1, live = false) {
-  const arr = live ? g.live : g.clar; let ch = false;
-  for (let i = 0; i < cells.length; i++) { const c = cells[i]; if (level > arr[c] + 1e-3) { arr[c] = level; ch = true; } }
-  if (ch) g.v++;
-  return ch;
-}
-// One pass over the grid: clarity re-fogs over hours, the live glow over a minute. Values under 0.01 snap to 0.
-function fogDecay(g, dt, tauClear = FOG_TAU_CLEAR, tauLive = FOG_TAU_LIVE) {
-  const kc = Math.exp(-dt / tauClear), kl = Math.exp(-dt / tauLive); let ch = false;
-  for (let i = 0; i < FOG_N; i++) {
-    let c = g.clar[i], l = g.live[i];
-    if (c) { c *= kc; if (c < 0.01) c = 0; g.clar[i] = c; ch = true; }
-    if (l) { l *= kl; if (l < 0.01) l = 0; g.live[i] = l; ch = true; }
-  }
-  if (ch) g.v++;
-  return ch;
-}
-const fogAgeLevel = (ageSec, tau = FOG_TAU_CLEAR) => Math.exp(-Math.max(0, ageSec) / tau);   // how clear a route last seen ageSec ago still is
-const fogLevel = (g, i) => Math.max(g.clar[i], g.live[i]);   // 0 unknown .. 1 clear
-// Cells whose centre is within `radius` radians of the point (lon, lat), plus a margin for the cell's own size: what a globe shows.
-let fogVecs = null;
-function fogVisibleCells(lon, lat, radius, out = []) {
-  if (!fogVecs) {
-    fogVecs = new Float32Array(FOG_N * 3);
-    for (let i = 0; i < FOG_N; i++) { const [o, a] = fogCellLL(i), r = Math.PI / 180; fogVecs[i * 3] = Math.cos(a * r) * Math.cos(o * r); fogVecs[i * 3 + 1] = Math.cos(a * r) * Math.sin(o * r); fogVecs[i * 3 + 2] = Math.sin(a * r); }
-  }
-  const r = Math.PI / 180, cx = Math.cos(lat * r) * Math.cos(lon * r), cy = Math.cos(lat * r) * Math.sin(lon * r), cz = Math.sin(lat * r);
-  const lim = Math.cos(Math.min(Math.PI, radius + FOG_DEG * r * 0.75));
-  out.length = 0;
-  for (let i = 0; i < FOG_N; i++) if (fogVecs[i * 3] * cx + fogVecs[i * 3 + 1] * cy + fogVecs[i * 3 + 2] * cz >= lim) out.push(i);
-  return out;
-}
 // Fog path width by use. An idle hidden-hop gap is thin, a busy one fat: `fogUsageWidth` turns the smoothed packet and byte rates over
 // the path (sumRates: already averaged over RATE_TAU, so no flicker) into a multiplier for the fog band's widths, FOG_W_MIN idle up
 // to FOG_W_MAX, on a log scale so a trickle shows and a flood does not swamp the map; `easeWidth` moves the drawn width toward it a
@@ -166,4 +93,4 @@ function easeWidth(cur, target, dtMs, tauMs = FOG_W_EASE_MS) {
   return cur + (target - cur) * a;
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { fogSpan, destRttOf, routeFog, fogDensity, fogAt, fogRanges, FOG_DEG, FOG_NX, FOG_NY, FOG_N, FOG_TAU_CLEAR, FOG_TAU_LIVE, fogIndex, fogCellLL, fogCellBox, fogGrid, fogSegCells, fogRouteCells, fogObserve, fogDecay, fogAgeLevel, fogLevel, fogVisibleCells, FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth });
+if (typeof module !== 'undefined') Object.assign(module.exports, { fogSpan, destRttOf, routeFog, fogDensity, fogAt, fogRanges, FOG_W_MIN, FOG_W_MAX, fogUsageWidth, easeWidth });

@@ -14,6 +14,7 @@ const S = {
   fade: params.has('fade') ? params.get('fade') !== '0' : store('fade', true),
   showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
   showBackbone: params.has('backbone') ? params.get('backbone') !== '0' : store('backbone', false),
+  fogStyle: (params.get('fog') || store('fogstyle', 'path')) === 'none' ? 'none' : 'path',   // fog where hops did not reply; a stored value of a removed style is 'path'
   showTrunks: params.has('trunks') ? params.get('trunks') !== '0' : store('trunks', false),
   bbEdges: new Map(), bbList: [], bbMax: 1, trunks: [], trMax: 1, trunkAll: false,
   hidden: store('hidden2', {}),

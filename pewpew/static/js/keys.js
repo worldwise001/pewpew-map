@@ -10,6 +10,9 @@ function setOwn(v) {
   S.includeOwn = v;
   fetch('/api/own', { method: 'POST', headers: { 'X-Pewpew': '1', 'Content-Type': 'application/json' }, body: JSON.stringify({ include: v }) }).catch(() => {});
 }
+SET_STATE.fogStyle = () => S.fogStyle;
+function setFogStyle(v) { S.fogStyle = v; save('fogstyle', v); }
+$('#fogStyle').addEventListener('change', (e) => setFogStyle(e.target.value));
 // target id -> what to do. Toggles take no argument: they flip the state the page already has.
 const SET_RUN = {
   globe: () => toggleGlobe(), inbound: () => toggleInbound(), fade: () => setFade(!S.fade), infra: () => setInfra(!S.showInfra),
@@ -55,7 +58,7 @@ function resetSettings() {
   if (S.globe !== d.globe) toggleGlobe();
   setMode(d.mode);
   if (S.inboundOnly !== d.inbound) toggleInbound();
-  setInfra(d.infra); setBackbone(d.backbone); setTrunks(d.trunks); setFollow(d.follow); setSpin(d.spin); setFade(d.fade);
+  setInfra(d.infra); setBackbone(d.backbone); setTrunks(d.trunks); setFollow(d.follow); setSpin(d.spin); setFade(d.fade); setFogStyle(d.fogStyle);
   if (S.paused !== d.paused) togglePause();
   if (!!S.includeOwn !== d.own) setOwn(d.own);
   showHiddenClasses();

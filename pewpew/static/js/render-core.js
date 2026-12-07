@@ -117,7 +117,6 @@ function globeBaseLayer() {
 function drawGlobe(now) {
   if (S.gz >= ZOOM10) load10();
   ctx.drawImage(globeBaseLayer(), 0, 0, W, H);
-  if (S.fogStyle === 'war') fowGlobe(now);
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawInfraHighlight(1, d3.geoPath(ortho, ctx));
   drawBackbone(1);
@@ -135,7 +134,6 @@ function drawFlat(now, k) {
     if (flatPaths.lakes) { ctx.fillStyle = '#060b17'; ctx.fill(flatPaths.lakes); }   // water over the land
     ctx.lineWidth = 0.5 / k; ctx.strokeStyle = '#24406b'; ctx.stroke(fine ? flatPaths.borders10 : flatPaths.borders);
   }
-  if (S.fogStyle === 'war') fowFlat(now);   // the fog is only the surface: cables, hubs, routes and packets are all drawn after it
   drawInfra(k, null);
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawInfraHighlight(k, null);

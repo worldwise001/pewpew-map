@@ -35,7 +35,7 @@ function fogWidthOf(key, use, now) {
 }
 // The fog segments of a route drawn through `pts` (see routeFog), cached on the route until its points or its destination's round trip change.
 function fogOf(ip, v, pts) {
-  if (S.fogStyle !== 'path') return NO_FOG;   // fog of war (js/fog-of-war.js) or none: no fog on single paths
+  if (S.fogStyle !== 'path') return NO_FOG;   // Fog style: none
   const rtt = destRttOf(S.hosts.get(ip), v, ip), est = S.hosts.get(ip)?.hop_est ?? null;
   const sig = pts.length + '|' + llKey(pts[pts.length - 1]) + '|' + (rtt == null ? '' : Math.round(rtt)) + '|' + (est ?? ''), c = v._fog;
   if (c && c.sig === sig) return c.map;
