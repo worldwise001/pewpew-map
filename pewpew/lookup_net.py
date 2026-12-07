@@ -11,6 +11,7 @@ import urllib.parse
 import urllib.request
 
 UA = "pewpew-packet-map"
+DAY = 86400
 
 
 def valid_ip(ip):

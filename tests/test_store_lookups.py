@@ -5,7 +5,7 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import lookups
+from pewpew import lookup_trace, lookups
 from pewpew.geo import Geo
 from pewpew.lookups import Lookups, valid_ip
 from pewpew.store import Store
@@ -85,7 +85,7 @@ class LookupsTest(unittest.TestCase):
         off = Lookups(Geo(None, None), self.store, offline=False, shodan=False)
         self.assertIn("error", off.ping("93.184.216.34"))                       # not asked for: no probe
         lk = self.ping_lookups()
-        with mock.patch.object(lookups.subprocess, "run", return_value=ok) as run, \
+        with mock.patch.object(lookup_trace.subprocess, "run", return_value=ok) as run, \
                 mock.patch.object(lookups.shutil, "which", return_value="/sbin/ping"):
             self.assertIn("error", lk.ping("192.168.1.1"))
             self.assertIn("error", lk.ping("nonsense"))
@@ -99,7 +99,7 @@ class LookupsTest(unittest.TestCase):
 
     def test_a_ping_with_no_reply_is_cached_too_and_probes_are_spaced(self):
         lk = self.ping_lookups()
-        with mock.patch.object(lookups.subprocess, "run", return_value=mock.Mock(stdout="100% packet loss")) as run, \
+        with mock.patch.object(lookup_trace.subprocess, "run", return_value=mock.Mock(stdout="100% packet loss")) as run, \
                 mock.patch.object(lookups.shutil, "which", return_value="/sbin/ping"):
             self.assertIsNone(lk.ping("93.184.216.34")["rtt"])
             self.assertEqual(lk.ping("93.184.216.36"), {"pending": True})        # too soon after the last probe
