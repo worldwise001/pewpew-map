@@ -475,7 +475,7 @@ class GeoHintStateTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         geo = mock.Mock()
-        geo.lookup.return_value = {"lat": 43.81, "lon": -79.45, "radius": 100, "city": "Exampleton", "cc": "CA", "geo_fix": "GeoLite2"}
+        geo.lookup.return_value = {"lat": 43.65, "lon": -79.62, "radius": 100, "city": "Exampleton", "cc": "CA", "geo_fix": "GeoLite2"}
         st = state.State(geo, Store(os.path.join(tmp.name, "l.sqlite")), {"192.168.1.10"}, None,
                           {"udp": set(), "tcp_self": set()})
         st.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443))
