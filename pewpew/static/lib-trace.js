@@ -104,14 +104,28 @@ function traceSuspect(lastTtl, est, gap = 4) {
   if (est == null || !lastTtl || Math.abs(lastTtl - est) <= gap) return '';
   return `the trace reached hop ${lastTtl}; received TTL suggests ${hopsAbout(est)}`;
 }
-// How a hop was found: 'tcp' when the TCP-SYN retry answered it (the usual UDP probes are the default, so they get no mark), as a short tag and
-// a sentence for its tooltip; '' for UDP or an older trace that did not record it.
-const hopMethodTag = (h) => (h && h.method === 'tcp' ? 'tcp' : '');
-const hopMethodTip = (h) => (h && h.method === 'tcp' ? 'answered a TCP SYN probe; UDP probes stopped earlier' : '');
-// What the TCP retry of a trace came to, from the trace the server serves ({method, tcp_port, tried: [{port, reached, last_ttl}], hops}): '' when
-// no retry was made, else one sentence.
+// How a hop was found. A Trace tool run sends every method at once, so its hops say which answered ('udp tcp icmp'); a saved trace marks only
+// 'tcp', the TCP-SYN retry (UDP is the default there and gets no mark). A short tag and a sentence for its tooltip, '' for none.
+const PROBE_NAMES = { udp: 'UDP', tcp: 'TCP SYN', icmp: 'ICMP echo' };
+const hopMethodTag = (h) => (h && h.methods ? h.methods.join(' ') : h && h.method === 'tcp' ? 'tcp' : '');
+const hopMethodTip = (h) => (h && h.methods && h.methods.length ? `answered ${h.methods.map((m) => PROBE_NAMES[m] || m).join(', ')} probes`
+  : h && !h.methods && h.method === 'tcp' ? 'answered a TCP SYN probe; UDP probes stopped earlier' : '');
+// Other addresses that answered at the same hop (several routers share the load), one line each.
+const hopAlsoHtml = (h, esc) => ((h && h.also) || []).map((a) => `<div class="ip" title="another router answered at this hop: probes can take different ways (load balancing)">also ${
+  esc(a.name ? `${a.name} ${a.ip}` : a.ip)} · ${esc(a.methods.join(' '))}</div>`).join('');
+// What the probes of a trace came to. A Trace tool run ({probes: [{method, port, reached} | {method, unavailable}]}): which were sent, which
+// reached the target when not all did, which this system cannot send. A saved or background trace ({method, tcp_port, tried}): what the TCP
+// retry did, '' when none was made.
 function traceMethodNote(t) {
   if (!t) return '';
+  if (t.probes) {
+    const list = (m) => { const names = [...new Set(m.map((x) => x.method))].sort((a, b) => 'uti'.indexOf(a[0]) - 'uti'.indexOf(b[0])).map((x) => x.toUpperCase()); return names.length > 1 ? `${names.slice(0, -1).join(', ')} and ${names[names.length - 1]}` : names.join(''); };
+    const off = t.probes.filter((p) => p.unavailable), ran = t.probes.filter((p) => !p.unavailable), got = ran.filter((p) => p.reached);
+    const out = [off.length ? `${list(off)} probes cannot be sent from this system` : 'UDP, TCP and ICMP probes are sent together'];
+    if (ran.some((p) => p.port === 80)) out.push('TCP port 80 tried too');
+    if (got.length && new Set(got.map((p) => p.method)).size < new Set(ran.map((p) => p.method)).size) out.push(`only ${list(got)} reached the target`);
+    return out.join('; ');
+  }
   if (t.method === 'tcp') return `TCP SYN probes (port ${t.tcp_port || 443}) reached further than UDP and supply the later hops`;
   const tried = t.tried || [];
   return tried.length ? `TCP SYN probes (port ${tried.map((x) => x.port).join(', ')}) tried, no further than UDP` : '';
@@ -321,7 +335,7 @@ function hopListHtml(hops, o, esc) {
     const who = h.name ? `<div>${esc(h.name)}</div><div class="ip">${esc(h.ip)}${tags}</div>` : `<div><span class="ip">${esc(h.ip)}</span>${tags}</div>`;
     const place = o.place === 'mark' ? (h.private ? '' : placeMark.html(placeMark(h))) : hopPlaceHtml(h, esc);
     const how = ((h.place && h.place.how) || h.how || []).join('; ');
-    return `<tr${o.attrs ? o.attrs(h) : ''}><td class="ttl">${esc(h.ttl ?? '')}</td><td class="host">${who}${o.extra ? o.extra(h) : ''}</td>` +
+    return `<tr${o.attrs ? o.attrs(h) : ''}><td class="ttl">${esc(h.ttl ?? '')}</td><td class="host">${who}${hopAlsoHtml(h, esc)}${o.extra ? o.extra(h) : ''}</td>` +
       `<td class="where">${place ? `<div title="${esc(how)}">${place}</div>` : ''}${h.rtt != null ? `<div class="rtt">${esc(h.rtt.toFixed(1))} ms</div>` : ''}</td></tr>${o.after ? o.after(h) : ''}`;
   };
   return `<table class="hops hoplist">${hopRuns(hops).map(row).join('')}</table>`;

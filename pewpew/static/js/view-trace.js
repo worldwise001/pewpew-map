@@ -128,7 +128,7 @@ function openTraceHop(ip) {
 
 function renderTraceBody() {
   const rows = traceRows(TR.trace ? TR.trace.hops : []), s = traceSummary(TR.trace ? TR.trace.hops : [], TR.meta && TR.meta.ip);
-  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings, r.method, r.hop.rel, r.hop.owner, r.ix]), traceMethodNote(TR.trace), TR.busy, TR.trace && TR.trace.status, TR.err]);
+  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings, r.method, r.hop.methods, r.hop.also, r.hop.rel, r.hop.owner, r.ix]), traceMethodNote(TR.trace), TR.busy, TR.trace && TR.trace.status, TR.err]);
   if (sig === TR.sig) return;
   TR.sig = sig;
   const dotIps = new Set([...TR.added.keys()].flatMap((k) => [...S.hopDots.get(k).routers.keys()]));
