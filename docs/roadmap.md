@@ -17,4 +17,4 @@ Removed before the first release so the map and panels come first. The code was 
 - [ ] TZSP sniffer stream (`--source tzsp`)
 - [ ] Test both against RouterOS hardware before they return
 
-The last commit with this code is `6a53550`: `pewpew/collectors.py`, `run_flow` and `run_tzsp` in `pewpew/server.py`, `tests/test_collectors.py`.
+The last commit with this code is `9b96910`: `pewpew/collectors.py`, `run_flow` and `run_tzsp` in `pewpew/server.py`, `tests/test_collectors.py`.
