@@ -1335,7 +1335,8 @@ def run_demo(state, args, info):
             r = {**base, "ts": ts, "len": random.randint(60, 1500), "src": src, "dst": dst, "tr": tr,
                  "smac": "02:00:00:00:00:01" if out else "", "proto": proto, "info": info_s,
                  "sport": 50000 if out else port, "dport": port if out else 50000,
-                 "sni": (name or "") if out else "", "rst": random.random() < 0.01}
+                 "sni": (name or "") if out else "", "rst": random.random() < 0.01, "tlen": random.randint(0, 1200),
+                 "fin": random.random() < 0.02}
         elif x < 0.74 and state.watch:
             owned = str(next(state.watch[0][0].hosts(), state.watch[0][0].network_address))
             ip = "%d.%d.%d.%d" % (random.choice([45, 61, 89, 103, 185, 193, 218]), random.randrange(256),
