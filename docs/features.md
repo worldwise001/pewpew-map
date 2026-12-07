@@ -306,6 +306,34 @@ Limits:
 - A route with no usable hop is not listed.
 - A destination with a known network counts as handed off to it, even when its saved trace ends inside your ISP. "Never leaves it" holds only for destinations whose network is unknown.
 
+## Segment and route panes
+
+Two side panes show one stretch of a route, and one whole route, in detail. Back and `Esc` step through them like any panel. Both read `GET /api/runs`, which returns the stored runs of one route, read-only, newest first, at most ten runs with `ttl`, `ip`, round-trip time, method and ASN per hop (no names or places). It is served from a small ten-second cache of at most 200 routes. A bad address is a 400, and an address with no saved trace has no runs.
+
+### Segment pane
+
+Click a stretch of a route line on the globe or the flat map (the tooltip says "click for this segment"), or a chip titled "open this segment" on a "shared stretch" row in a host's panel. The header reads `A → B`, tagged `segment`, with a line such as `N km · ...` (worded as probable when a place is). The chosen segment is drawn pink and the other routes dim. The sections are:
+
+- **Ends.** Each end opens its hop.
+- **Time and distance.** The reply-time difference across the segment, with the minimum, median and maximum over the stored runs, and the distance against the speed-of-light floor.
+- **Networks it crosses**, with links to each ASN.
+- **Routes that share it**, newest first. Each opens its route pane.
+- **Traffic over it**, and **Last seen**.
+
+Chips mark `N routes`, `hops missing` and `faster than light allows`. The last one comes with a note that the time difference is less than light through fibre needs for the distance.
+
+### Route pane
+
+A route line, a "routes through here" list, or a search hit for a destination opens it, in place of the host panel. The header is the destination's name or address, tagged `route`, with a Re-trace button. The sections are:
+
+- **Summary.** Hops, total reply time, networks, countries, `probes: N by udp/tcp`, where the route goes blind and about how many hops.
+- **Hops.** The same table as the host panel.
+- **Segments.** Each opens a segment pane.
+- **Stored runs.** Up to 10, newest first, each marked `changed from the run before`, `same hops` or `oldest stored`.
+- **Destination traffic**, with a link to the host panel.
+
+There is no new shortcut or setting for either pane.
+
 ## Route bundles
 
 The Route bundles action (settings page, Layers) lists the routers of each network in each city, across every saved traceroute, one row per network and city. A dozen routers of one ISP in one city read as one way out.
