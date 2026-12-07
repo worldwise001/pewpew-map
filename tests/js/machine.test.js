@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -61,4 +61,12 @@ test('sparkPoints: scaled into the box, a quiet line stays low, one point sits a
   assert.ok(q[0][1] > 40);
   assert.deepEqual(sparkPoints([], 100, 50), []);
   assert.equal(sparkPoints([3], 100, 50)[0][0], 100);
+});
+
+test('statSnapshot: the one reading behind the top bar and the This machine view', () => {
+  const s = statSnapshot({ pkts: 1000, bytes: 50000 }, { pkts: 1200, bytes: 150000, hosts: 42 }, 2);
+  assert.deepEqual(s, { pkts: 1200, bytes: 150000, hosts: 42, pps: 100, bps: 400000 });
+  // a counter that went backwards (server restarted) is a zero rate, not a negative one
+  const r = statSnapshot({ pkts: 5000, bytes: 9e6 }, { pkts: 10, bytes: 20, hosts: 1 }, 1);
+  assert.equal(r.pps, 0); assert.equal(r.bps, 0);
 });

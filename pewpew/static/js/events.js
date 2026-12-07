@@ -49,10 +49,12 @@ function onBatch(msg) {
   }
   if (lastStats && now - statT > 900) {
     const dt = (now - statT) / 1000;
-    $('#st-pps').textContent = Math.round((msg.stats.pkts - lastStats.pkts) / dt).toLocaleString();
-    $('#st-bps').textContent = fmtBits((msg.stats.bytes - lastStats.bytes) * 8 / dt);
-    $('#st-hosts').textContent = msg.stats.hosts.toLocaleString();
+    const snap = statSnapshot(lastStats, msg.stats, dt);
+    $('#st-pps').textContent = Math.round(snap.pps).toLocaleString();
+    $('#st-bps').textContent = fmtBits(snap.bps);
+    $('#st-hosts').textContent = snap.hosts.toLocaleString();
     lastStats = msg.stats; statT = now;
+    if (typeof onStatTick === 'function') onStatTick(snap);   // the This machine view updates on this same tick
   } else if (!lastStats) { lastStats = msg.stats; statT = now; }
 }
 

@@ -310,6 +310,7 @@ function switchView(v) {
   S.proj.length = 0; S.flashes.length = 0;
   document.querySelectorAll('.seg button').forEach((b) => b.classList.toggle('on', b.dataset.view === v));
   $('#globe').closest('.srow').style.display = v === 'global' ? '' : 'none';
+  if (v === 'machine' && typeof refreshMachine === 'function') setTimeout(refreshMachine, 0);   // draw at once; later draws follow the stats tick
   $('#machine').hidden = v !== 'machine'; document.body.classList.toggle('vmachine', v === 'machine');
   applyZoom(); updateHint();
 }

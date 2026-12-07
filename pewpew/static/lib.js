@@ -1673,7 +1673,12 @@ function sparkPoints(values, w, h, floorMax = 0, pad = 2) {
 }
 // The last hour of this machine's packets per second, from /api/health `self.series` ([minute, total, errors, warnings]).
 const healthPps = (series) => (series || []).map(([, total]) => (total || 0) / 60);
-if (typeof module !== 'undefined') Object.assign(module.exports, { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+// One reading of the live totals (the SSE `stats`: cumulative pkts and bytes, host count) against the previous one, dtSec apart:
+// the packets per second, bits per second and host count shown in the top bar. The This machine view reads the very same snapshot.
+function statSnapshot(prev, stats, dtSec) {
+  return { pkts: stats.pkts, bytes: stats.bytes, hosts: stats.hosts, pps: rateBetween(prev.pkts, stats.pkts, dtSec), bps: rateBetween(prev.bytes, stats.bytes, dtSec) * 8 };
+}
+if (typeof module !== 'undefined') Object.assign(module.exports, { statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:

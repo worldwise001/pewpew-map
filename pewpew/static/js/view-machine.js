@@ -6,11 +6,11 @@
 // block updates its own numbers, and a list is rebuilt only when its content changed, so scroll position and focus stay.
 const MM_BLOCKS = [['numbers', 'Numbers'], ['charts', 'Charts'], ['health', 'Health'], ['talkers', 'Top talkers'], ['apps', 'Top applications'],
   ['protos', 'Protocol split'], ['enc', 'Encrypted vs plain'], ['capture', 'Capture source']];
-const mm = { show: store('mm', {}), detail: null, prev: null, rates: null, ring: [], rs: null, through: null, throughAt: 0, sigs: {}, timer: null, busy: false };
+const mm = { show: store('mm', {}), detail: null, prev: null, rates: null, ring: [], snap: null, through: null, throughAt: 0, sigs: {}, timer: null, busy: false };
 const mmOn = (id) => mm.show[id] !== false;
 const mmEl = (id) => document.getElementById('mm-' + id);
 const mmNode = (tag, cls, text) => { const n = document.createElement(tag); if (cls) n.className = cls; if (text != null) n.textContent = text; return n; };
-const MM_RING_CAP = 360;   // an hour of 10 s samples
+const MM_RING_CAP = 3600;   // an hour of one-second ticks
 
 function setMmBlock(id, on) {
   mm.show[id] = on; save('mm', mm.show);
@@ -26,12 +26,12 @@ function buildMachine() {
   const root = $('#machine');
   const card = (id, title, ...kids) => { const c = mmNode('section', 'mmcard'); c.id = 'mmb-' + id; c.hidden = !mmOn(id); c.append(mmNode('h3', null, title), ...kids); return c; };
   const big = (id, label) => { const d = mmNode('div', 'mmbig'); d.append(mmNode('b', null, '-'), mmNode('span', null, label)); d.firstChild.id = 'mm-' + id; return d; };
-  const nums = mmNode('div', 'mmnums'); nums.append(big('pps', 'packets / s'), big('in', 'in'), big('out', 'out'), big('flows', 'flows (5 min)'), big('talking', 'hosts talking'));
+  const nums = mmNode('div', 'mmnums'); nums.append(big('pps', 'packets / s'), big('bps', 'throughput'), big('in', 'in'), big('out', 'out'), big('hosts', 'hosts'), big('flows', 'flows (5 min)'), big('talking', 'hosts talking'));
   const chart = (id, label) => { const d = mmNode('div', 'mmchart'); d.append(mmNode('div', 'mmcap', label)); const c = mmNode('canvas'); c.id = 'mm-' + id; d.append(c); return d; };
   const list = (id) => { const d = mmNode('div', 'mmlist'); d.id = 'mm-' + id; return d; };
   root.replaceChildren(
     card('numbers', 'Now', nums),
-    card('charts', 'Last hour', chart('spark-bps', 'throughput since this page opened'), chart('spark-pps', 'packets per second, per minute')),
+    card('charts', 'Last hour', chart('spark-bps', 'throughput, last hour (one point per tick)'), chart('spark-pps', 'packets per second, per minute')),
     card('health', 'Health', list('health')),
     card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts by bytes with this machine; click one for its panel'), list('talkers')),
     card('apps', 'Top applications', mmNode('div', 'mmcap', 'the programs on this machine behind the busiest peers (--apps)'), list('apps')),
@@ -85,7 +85,10 @@ const mmSelf = () => (S.info && S.info.self && S.info.self[0]) || (S.devices.get
 function renderMachine() {
   if (S.view !== 'machine') return;
   const d = mm.detail, r = mm.rates;
-  $('#mm-pps').textContent = $('#st-pps').textContent;   // the same per-second figure as the top bar
+  const sn = mm.snap;   // the snapshot the top bar was just drawn from
+  $('#mm-pps').textContent = sn ? Math.round(sn.pps).toLocaleString() : '-';
+  $('#mm-bps').textContent = sn ? fmtBits(sn.bps) + '/s' : '-';
+  $('#mm-hosts').textContent = sn ? sn.hosts.toLocaleString() : '-';
   $('#mm-in').textContent = r ? fmtBits(r.in * 8) + '/s' : '-';
   $('#mm-out').textContent = r ? fmtBits(r.out * 8) + '/s' : '-';
   const win = healthData && healthData.self.windows['5m'];
@@ -120,8 +123,16 @@ function renderMachine() {
   }
 }
 
-async function pollMachine() {
-  if (S.view !== 'machine' || document.hidden || mm.busy) return;
+// One tick drives everything: events.js calls this each time it redraws the top-bar counters (about once a second). The snapshot is
+// appended to the throughput ring, and, while this view shows, this machine's detail is fetched and the whole view drawn from the same
+// snapshot, so the counters here and in the bar always agree and change together. There is no timer of its own.
+function onStatTick(snap) {
+  mm.snap = snap;
+  ringPush(mm.ring, [Date.now(), snap.pps, snap.bps], MM_RING_CAP);
+  if (S.view === 'machine' && !document.hidden) refreshMachine();
+}
+async function refreshMachine() {
+  if (mm.busy) { renderMachine(); return; }
   mm.busy = true;
   try {
     const ip = mmSelf();
@@ -132,25 +143,13 @@ async function pollMachine() {
       if (S.info && S.info.apps && Date.now() - mm.throughAt > 10000 && mmOn('apps')) {
         mm.throughAt = Date.now();
         const ips = topN(d.peers || [], 30).map((p) => p[0]);
-        if (ips.length) api('/api/through?ips=' + ips.map(encodeURIComponent).join(',')).then((t2) => { mm.through = t2; renderMachine(); }).catch(() => {});
+        if (ips.length) api('/api/through?ips=' + ips.map(encodeURIComponent).join(',')).then((t2) => { mm.through = t2; }).catch(() => {});
       }
     }
   } catch { /* the server is restarting */ }
   mm.busy = false;
   renderMachine();
 }
-// The throughput ring: one sample every 10 s from the totals the page already keeps (events.js lastStats), whatever view is showing.
-setInterval(() => {
-  if (!lastStats) return;
-  const now = performance.now(), cur = { t: now, pkts: lastStats.pkts, bytes: lastStats.bytes };
-  if (mm.rs) {
-    const dt = (now - mm.rs.t) / 1000, pps = rateBetween(mm.rs.pkts, cur.pkts, dt), bps = rateBetween(mm.rs.bytes, cur.bytes, dt) * 8;
-    ringPush(mm.ring, [Date.now(), pps, bps], MM_RING_CAP);
-    cur.pps = pps;
-  }
-  mm.rs = cur;
-}, 10000);
-setInterval(pollMachine, 2000);
 // A click on a host or hop opens its panel as everywhere else; a <details> remembers whether it was open, like in the panel.
 $('#machine').addEventListener('click', (e) => {
   const n = e.target.closest('[data-node]');
