@@ -4,7 +4,7 @@
 // summary is built by diagnostics.js from named fields only. Everything is drawn with textContent; nothing here prints an address,
 // a token, a path or the home place.
 const about = { data: null, sources: null, sig: '', timer: null };
-const SUPPORT_URL = 'https://ko-fi.com/worldwise001';
+const SUPPORT_URL = 'https://ko-fi.com/K3K41KESS8';   // a plain link: Ko-fi's own widget script is not loaded (nothing third-party runs on this page)
 const ABOUT_REPO = 'https://github.com/worldwise001/pewpew-map', PEWPATH_REPO = 'https://github.com/worldwise001/pewpath';
 // Licences and notices, from pewpew/static/vendor/README.md and docs/geoip.md. The texts are the files themselves (served from /vendor/LICENSES).
 const ABOUT_NOTICES = [
@@ -37,12 +37,13 @@ function buildAbout() {
   lic.append(ul);
   const links = aSection('Links');
   const ld = aEl('div', 'anotices');
-  for (const [t, h] of [['pewpew-map on GitHub', ABOUT_REPO], ['pewpath on GitHub', PEWPATH_REPO], ['Documentation', ABOUT_REPO + '/tree/main/docs'], ['Support on Ko-fi', SUPPORT_URL]]) { const d = aEl('div'); d.append(aLink(t, h)); ld.append(d); }
+  for (const [t, h] of [['pewpew-map on GitHub', ABOUT_REPO], ['pewpath on GitHub', PEWPATH_REPO], ['Documentation', ABOUT_REPO + '/tree/main/docs']]) { const d = aEl('div'); d.append(aLink(t, h)); ld.append(d); }
   links.append(ld, aEl('div', 'asmall adim', 'Press , for settings, / to search; the Shortcuts tab lists every key.'));
   const copy = aEl('button', null, 'Copy diagnostics'); copy.id = 'a-copy';
   copy.title = 'Versions, data sources, flags and counts as plain text, for a bug report: no addresses, tokens, paths or home place';
   copy.addEventListener('click', copyDiagnostics);
-  pg.append(head, copy, run, data, lic, links);
+  const kofi = aLink('☕ Support me on Ko-fi', SUPPORT_URL); kofi.className = 'akofi';
+  pg.append(kofi, head, copy, run, data, lic, links);
 }
 function renderAbout() {
   const a = about.data;
