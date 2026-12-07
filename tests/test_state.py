@@ -451,6 +451,24 @@ class CaptureGlueTest(unittest.TestCase):
 
 
 class GeoHintStateTest(unittest.TestCase):
+    def test_regeo_ip_takes_only_an_ipinfo_placement(self):
+        from unittest import mock
+        tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        geo = mock.Mock()
+        geo.lookup.return_value = {"cc": "US", "country": "United States"}
+        st = server.State(geo, Store(os.path.join(tmp.name, "r.sqlite")), {"192.168.1.10"}, None,
+                          {"udp": set(), "tcp_self": set()})
+        st.ingest(rec("192.168.1.10", "93.184.216.34", 50000, 443))
+        geo.lookup.return_value = {"lat": 50.0, "lon": 8.0, "radius": 25, "city": "Springfield", "loc_src": "ipinfo"}
+        st.regeo_ip("93.184.216.34")
+        self.assertEqual(st.hosts["93.184.216.34"].geo["city"], "Springfield")
+        self.assertIn("93.184.216.34", st.dirty_meta)
+        geo.lookup.return_value = {"lat": 1.0, "lon": 2.0, "radius": 5, "city": "Elsewhere"}   # not IPinfo: left alone
+        st.regeo_ip("93.184.216.34")
+        self.assertEqual(st.hosts["93.184.216.34"].geo["city"], "Springfield")
+        st.regeo_ip("203.0.113.9")   # an unknown host is no error
+
     def test_ptr_name_moves_coarse_host(self):
         from unittest import mock
         tmp = tempfile.TemporaryDirectory()

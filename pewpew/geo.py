@@ -359,6 +359,10 @@ class Geo:
         self.hint_ranges = cloud_mod.hint_ranges(self.hints) if self.hints.prefixes else None
         self.cache, self.lock = {}, threading.Lock()
 
+    def forget(self, ip):
+        with self.lock:
+            self.cache.pop(ip, None)
+
     def clear_cache(self):
         with self.lock:
             self.cache.clear()

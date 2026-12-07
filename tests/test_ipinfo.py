@@ -170,7 +170,7 @@ class GeoWithApiTest(unittest.TestCase):
 
     def test_gap_filled_from_the_api_and_the_source_is_named(self):
         g = Geo(None)
-        api = IpinfoApi(self.store, "YOUR_TOKEN", fetch=Fetch(), clock=Clock(), log=lambda m: None, on_result=lambda ip: g.cache.pop(ip, None))
+        api = IpinfoApi(self.store, "YOUR_TOKEN", fetch=Fetch(), clock=Clock(), log=lambda m: None, on_result=g.forget)
         g.api = api
         self.assertNotIn("lat", g.lookup(PUBLIC))           # nothing yet: asked for
         self.assertEqual(api.q.qsize(), 1)

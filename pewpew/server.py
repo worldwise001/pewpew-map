@@ -41,6 +41,7 @@ from . import (
     cloud,
     frontend,
     infra,
+    ipinfo,
     macs,
     mikrotik,
     ownlookups,
@@ -577,6 +578,17 @@ class State:
                 if new.get("loc_src") in ("cloud", "cdn") or (old.get("loc_src") in ("cloud", "cdn")) or not old:
                     h.geo = new
                     self.dirty_meta.add(h.ip)
+
+    def regeo_ip(self, ip):
+        """Place one remote host again (the IPinfo API just answered for it); only an IPinfo placement replaces the old one."""
+        self.geo.forget(ip)
+        with self.lock:
+            h = self.hosts.get(ip)
+            if h is not None and h.kind == "remote":
+                new = self.geo.lookup(ip)
+                if new.get("loc_src") == "ipinfo":
+                    h.geo = new
+                    self.dirty_meta.add(ip)
 
     def _apply_topo_names(self, h):
         mac = h.mac or self.topo_names["ip_mac"].get(h.ip, "")
@@ -1692,6 +1704,17 @@ def main():
     data = ap.add_argument_group("data & lookups")
     data.add_argument("--mmdb", action="append", default=[], metavar="PATH",
                       help="GeoLite2-City / GeoLite2-ASN .mmdb (repeatable; also auto-detected)")
+    data.add_argument("--ipinfo-vote-only", action="store_true",
+                      help="an IPinfo .mmdb is one more vote like the others; by default it goes first and sets the place "
+                           "while the other City databases vote on it")
+    data.add_argument("--ipinfo-api", action="store_true",
+                      help="ask the IPinfo API about hosts no database places at city level (public IPs only, cached 30 days; "
+                           "this sends those addresses to ipinfo.io). Needs the token in the environment (see --ipinfo-token-env)")
+    data.add_argument("--ipinfo-token-env", default="IPINFO_TOKEN", metavar="NAME",
+                      help="name of the environment variable that holds the IPinfo API token (default IPINFO_TOKEN; "
+                           "the token itself is never taken as an option)")
+    data.add_argument("--ipinfo-daily-cap", type=int, default=2000, metavar="N",
+                      help="most IPinfo API requests per day (default 2000)")
     data.add_argument("--db", default=os.environ.get("PEWPEW_DB"),
                       help="SQLite path (default: the user data dir; --demo keeps nothing unless you pass this)")
     data.add_argument("--retention", type=parse_duration, default=parse_duration("7d"),
@@ -1767,7 +1790,7 @@ def main():
         self_ips, gw = {"192.168.1.23"}, "192.168.1.1"
     else:
         self_ips, gw = local_addrs(args.iface)
-    city, asn = find_dbs(args.mmdb, ROOT)
+    city, asn = find_dbs(args.mmdb, ROOT, ipinfo_first=not args.ipinfo_vote_only)
     HINTS = load_hints(args.hints)   # packaged hints.json + --hints files; one read-only Hints for the whole process
     geo = Geo(city, asn, hints=HINTS)
     for e in HINTS.errors:
@@ -1806,6 +1829,19 @@ def main():
         poller.on_update = state.apply_topology
         threading.Thread(target=poller.run, daemon=True).start()
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
+    if args.ipinfo_api:
+        token = os.environ.get(args.ipinfo_token_env, "")
+        if args.offline or args.source == "demo":
+            print("ipinfo api: not used with --offline or --demo")
+        elif not token:
+            print(f"ipinfo api: off, no token in ${args.ipinfo_token_env}", file=sys.stderr)
+        else:
+            def own_address(ip):
+                pops_ = Handler.pops
+                return ip in state.self_ips or ip == state.gateway or (pops_ is not None and ip == pops_.wan_ip())
+            geo.api = ipinfo.IpinfoApi(store, token, daily_cap=max(1, args.ipinfo_daily_cap), skip=own_address, on_result=state.regeo_ip)
+            geo.api.start()
+            print(f"ipinfo api: on, sends public IPs of hosts we cannot place to ipinfo.io (at most {geo.api.daily_cap} a day)")
     Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
     Handler.topology = poller
     Handler.frontend = "cdn" if args.cdn else "vendor"
