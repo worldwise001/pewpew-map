@@ -9,7 +9,7 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 - **`hints.json` (shipped in pewpath, not here) holds generic, public facts only:** CDN edge ASNs, naming schemes, single-site networks. Its `prefix` section stays empty (pewpath's tests enforce this). User-specific corrections go in a separate file passed with `--hints`, outside the repo.
 - **Don't bundle third-party datasets.** TeleGeography cable data is CC BY-NC-SA: it is fetched at runtime, cached, and shown with attribution. The same goes for MaxMind databases, cloud IP ranges and PeeringDB.
 - **Screenshots and demos come from `--demo`.** It runs against a made-up world ([docs/demo.md](docs/demo.md)): documentation-range addresses, `example.*` names, home in downtown Toronto, a fake LAN, and lookups, traces and pings answered from that world with no network and no CDN PoP probe, so nothing reveals where it runs. Pin another home by URL if a shot needs one (for example `?lat=37.77&lon=-122.42`, San Francisco). Keep real addresses and names out of the demo world. Check every image for real hostnames, LAN addresses or locations before committing it.
-- **Stdlib plus pewpath on the server.** The only runtime dependency is [pewpath](https://github.com/worldwise001/pewpath) (itself stdlib only); add no others. The frontend is plain JS with d3, topojson and the basemaps vendored in `pewpew/static/vendor/` (jsDelivr only with `--cdn`); there is no build step.
+- **Stdlib plus pewpath on the server.** The only runtime dependency is [pewpath](https://github.com/worldwise001/pewpath) (itself stdlib only); add no others. The frontend is plain JS with d3, topojson and the basemaps in `pewpew/static/vendor/` (jsDelivr only with `--cdn`). Those files are not in git: `scripts/fetch_vendor.py` downloads and verifies them, and wheels carry them. There is no build step.
 - **Commits stay small and focused**: one concern per commit, not a pile of unrelated changes.
 
 ## Layout
@@ -27,7 +27,7 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 | `pewpew/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
 | `pewpew/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
 | `pewpew/store.py` | SQLite cache and the per-minute history rollup |
-| `pewpew/static/` | `js/*.js` (map, globe, LAN graph; one file per area, see docs/static-files.md), `lib.js` (pure helpers), `hits.js` (hits page) |
+| `pewpew/static/` | `js/*.js` (map, globe, LAN graph; one file per area, see docs/static-files.md), `lib-*.js` (pure helpers, one file per area; `lib.js` loads them for Node), `css/*.css`, `hits.js` (hits page) |
 
 Hostname/hop location inference (gazetteer, `hints.json`, `place`, `place_path`, `annotate_shared_ixs`) lives in the separate [pewpath](https://github.com/worldwise001/pewpath) library, which is stateless: pewpew builds one `Hints` at startup (`pewpath.load(--hints files)`) and passes `hints=` explicitly. Fix gazetteer or generic-hint problems in pewpath, not here.
 
@@ -51,7 +51,7 @@ node --test    # frontend unit tests in tests/js (node:test, no dependencies)
 uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/github-actions --metrics=off --error
 ```
 
-Pure frontend helpers live in `pewpew/static/lib.js` (loaded by the page before `js/*.js`) so `tests/js` can `require` them; keep new testable logic there.
+Pure frontend helpers live in `pewpew/static/lib-*.js` (loaded by the page before `js/*.js`); `tests/js` reads them through `pewpew/static/lib.js`. Keep new testable logic in the `lib-*.js` file for its area.
 
 Tests are offline: stub network calls the way `tests/test_infra.py` and `tests/test_pops.py` do. CI enforces a coverage floor; see `pyproject.toml`. Every workflow `uses:` stays pinned to a full commit SHA with a `# vX` comment (Dependabot updates them).
 
