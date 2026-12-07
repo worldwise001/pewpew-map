@@ -6,8 +6,8 @@ from unittest import mock
 
 import pewpath
 
-from pewpew import cloud
-from pewpew.geo import Geo
+from pewpew.geoip import cloud
+from pewpew.geoip.geo import Geo
 
 AWS = {"prefixes": [
     {"ip_prefix": "3.208.0.0/12", "region": "us-east-1", "service": "AMAZON"},

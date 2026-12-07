@@ -24,12 +24,9 @@ import pewpath
 from . import about as about_mod
 from . import (
     autotrace,
-    cloud,
     demo,
     frontend,
     infra,
-    ipbackfill,
-    ipinfo,
     mikrotik,
     netaddr,
     ownlookups,
@@ -50,7 +47,8 @@ from .api_places import PlaceRoutes
 from .api_trace import TraceRoutes
 from .capture import COLLECTOR_UDP_PORTS, SOURCES, default_iface, local_addrs
 from .cli import build_parser, fine_asns, load_hints, pewpath_info, resolve_db, want_apps
-from .geo import Geo, find_dbs
+from .geoip import cloud, ipbackfill, ipinfo
+from .geoip.geo import Geo, find_dbs
 from .lookups import Lookups
 from .state import State, broadcaster
 from .store import Store

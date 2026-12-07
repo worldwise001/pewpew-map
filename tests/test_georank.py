@@ -3,7 +3,7 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pewpew.geo import MMDB, Geo, age_text, provenance_after_placing, rank_sources, rule_source, source_kind, source_label, source_weight
+from pewpew.geoip.geo import MMDB, Geo, age_text, provenance_after_placing, rank_sources, rule_source, source_kind, source_label, source_weight
 from tests.helpers import build_mmdb, city
 
 DAY = 86400

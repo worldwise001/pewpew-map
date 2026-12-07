@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from pewpew import classify, health, state
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.store import Store
 
 BASE = {"smac": "", "vendor": "", "sni": "", "dhcp_name": "", "answers": (), "qname": "", "dmac": "", "ipproto": 0,

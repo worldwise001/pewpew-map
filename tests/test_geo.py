@@ -3,8 +3,8 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pewpew import geo
-from pewpew.geo import MMDB, Geo, find_dbs, is_anycast
+from pewpew.geoip import geo
+from pewpew.geoip.geo import MMDB, Geo, find_dbs, is_anycast
 from tests.helpers import build_mmdb, city
 
 

@@ -13,7 +13,7 @@ import random
 import time
 
 from . import demoworld, tcptrace
-from .geo import Geo
+from .geoip.geo import Geo
 from .lookups import Lookups
 
 ME = "192.168.1.23"

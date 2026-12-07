@@ -3,7 +3,7 @@ import tempfile
 import unittest
 
 from pewpew import classify, state
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.store import Store
 from tests.test_state import rec
 

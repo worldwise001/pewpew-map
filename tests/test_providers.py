@@ -7,7 +7,7 @@ from unittest import mock
 
 from pewpew import lookups, providers, refresh, server, web
 from pewpew import state as state_mod
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.store import Store
 
 NETFAC = [

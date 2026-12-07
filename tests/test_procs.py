@@ -105,7 +105,7 @@ class StateWiring(unittest.TestCase):
 
     def state(self, attr):
         from pewpew import state
-        from pewpew.geo import Geo
+        from pewpew.geoip.geo import Geo
         from pewpew.store import Store
         st = state.State(Geo(None, None), Store(":memory:"), {self.ME}, "192.0.2.1", {"udp": set(), "tcp_self": set()})
         st.attr = attr

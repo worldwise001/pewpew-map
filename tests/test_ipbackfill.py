@@ -4,11 +4,11 @@ import os
 import tempfile
 import unittest
 
-from pewpew import ipbackfill
 from pewpew.autotrace import BUSY_BYTES
-from pewpew.geo import Geo
-from pewpew.ipbackfill import Backfill, hop_gap
-from pewpew.ipinfo import IpinfoApi, IpinfoCache, RateLimited
+from pewpew.geoip import ipbackfill
+from pewpew.geoip.geo import Geo
+from pewpew.geoip.ipbackfill import Backfill, hop_gap
+from pewpew.geoip.ipinfo import IpinfoApi, IpinfoCache, RateLimited
 from pewpew.store import Store
 
 SENTINEL = "SENTINEL-NOT-A-REAL-TOKEN"
@@ -297,7 +297,7 @@ class BackfillTest(unittest.TestCase):
             if len(steps) > 25:
                 raise KeyboardInterrupt
         from unittest import mock
-        with mock.patch("pewpew.ipbackfill.time.sleep", fake_sleep), self.assertRaises(KeyboardInterrupt):
+        with mock.patch("pewpew.geoip.ipbackfill.time.sleep", fake_sleep), self.assertRaises(KeyboardInterrupt):
             self.bf.run()
         self.assertGreaterEqual(self.bf.status()["done"], 1)
         self.assertEqual(self.bf.state in ("running", "idle", "waiting", "waiting for tomorrow"), True)

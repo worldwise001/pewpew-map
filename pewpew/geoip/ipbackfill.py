@@ -19,8 +19,8 @@ import sys
 import threading
 import time
 
+from ..autotrace import BUSY_BYTES
 from . import ipinfo
-from .autotrace import BUSY_BYTES
 from .geo import AGREE_KM, vote_spread_km
 
 SHARE = 0.30

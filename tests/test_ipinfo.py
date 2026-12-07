@@ -4,9 +4,9 @@ import tempfile
 import unittest
 from unittest import mock
 
-from pewpew import ipinfo
-from pewpew.geo import MMDB, Geo
-from pewpew.ipinfo import IpinfoApi, IpinfoCache, RateLimited, Rejected, eligible, parse, stated_network
+from pewpew.geoip import ipinfo
+from pewpew.geoip.geo import MMDB, Geo
+from pewpew.geoip.ipinfo import IpinfoApi, IpinfoCache, RateLimited, Rejected, eligible, parse, stated_network
 from tests.helpers import build_mmdb, city
 
 PUBLIC = "93.184.216.34"     # a real public address that is not anycast (the documentation ranges are not "global")

@@ -9,7 +9,7 @@ from types import SimpleNamespace
 from unittest import mock
 
 from pewpew import lookup_registry, lookups, shodan
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 

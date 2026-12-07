@@ -8,7 +8,7 @@ import time
 import unittest
 
 from pewpew import multitrace
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 

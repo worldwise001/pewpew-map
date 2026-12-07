@@ -11,7 +11,7 @@ from pewpath import datasets
 
 from pewpew import lookups, probable, providers, refresh, server, web
 from pewpew import state as state_mod
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.store import Store
 
 FAC = [{"id": 1, "name": "Frankfurt DC", "city": "Frankfurt", "country": "DE", "latitude": 50.1, "longitude": 8.7}]

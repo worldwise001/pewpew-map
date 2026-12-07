@@ -7,7 +7,7 @@ import time
 import unittest
 
 from pewpew import lookups, replace_saved
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 

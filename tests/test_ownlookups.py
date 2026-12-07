@@ -8,7 +8,7 @@ import time
 import unittest
 
 from pewpew import netaddr, ownlookups, state
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.ownlookups import Registry
 from pewpew.store import Store
 

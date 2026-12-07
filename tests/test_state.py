@@ -7,7 +7,7 @@ import time
 import unittest
 
 from pewpew import api_places, capture, classify, cli, state
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.store import Store
 
 

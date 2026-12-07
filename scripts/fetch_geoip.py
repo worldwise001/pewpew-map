@@ -22,7 +22,7 @@ import zlib
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
-from pewpew import mmdb  # noqa: E402  (the checkout's own reader, whether or not pewpew is installed)
+from pewpew.geoip import mmdb  # noqa: E402  (the checkout's own reader, whether or not pewpew is installed)
 
 URL = "https://download.db-ip.com/free/%s.gz"
 NAME = "dbip-city-lite-%s.mmdb"

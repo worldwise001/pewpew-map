@@ -9,7 +9,7 @@ import urllib.request
 from unittest import mock
 
 from pewpew import customtrace
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 from tests.test_http import HTTPTest

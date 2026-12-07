@@ -4,7 +4,7 @@ import tempfile
 import unittest
 
 from pewpew import customtrace
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 

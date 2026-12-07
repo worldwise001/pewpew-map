@@ -4,7 +4,7 @@ import re
 import unittest
 
 from pewpew import classify, demo, demoworld, hopest, netaddr, state
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.store import Store
 
 N = 40000

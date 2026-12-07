@@ -11,7 +11,7 @@ import urllib.error
 from unittest import mock
 
 from pewpew import about
-from pewpew.geo import MMDB, Geo
+from pewpew.geoip.geo import MMDB, Geo
 from tests.helpers import build_mmdb, city
 
 SCRIPT = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "fetch_geoip.py")

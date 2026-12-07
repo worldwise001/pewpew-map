@@ -6,7 +6,7 @@ import unittest
 from unittest import mock
 
 from pewpew import lookup_registry, lookup_trace, lookups
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups, valid_ip
 from pewpew.store import Store
 

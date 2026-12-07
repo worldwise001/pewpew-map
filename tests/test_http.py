@@ -9,7 +9,7 @@ import urllib.request
 
 from pewpew import cli, server, state, web
 from pewpew import store as store_mod
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 

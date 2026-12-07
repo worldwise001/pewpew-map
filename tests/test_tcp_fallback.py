@@ -8,7 +8,7 @@ import unittest
 from unittest import mock
 
 from pewpew import customtrace, tcptrace
-from pewpew.geo import Geo
+from pewpew.geoip.geo import Geo
 from pewpew.lookups import Lookups
 from pewpew.store import Store
 
