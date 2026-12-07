@@ -4,8 +4,8 @@ import time
 
 import pewpath
 
-from .. import netaddr
 from ..geoip import geo as geo_mod
+from ..packets import netaddr
 from .net import DAY, valid_ip
 
 

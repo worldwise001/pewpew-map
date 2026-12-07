@@ -1,7 +1,7 @@
 import types
 import unittest
 
-from pewpew import macs
+from pewpew.packets import macs
 
 
 def host(mac="", vendor=""):

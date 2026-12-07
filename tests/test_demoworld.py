@@ -3,7 +3,7 @@ import itertools
 import re
 import unittest
 
-from pewpew import demoworld as dw
+from pewpew.packets import demoworld as dw
 
 DOC = [ipaddress.ip_network(n) for n in ("192.0.2.0/24", "198.51.100.0/24", "203.0.113.0/24", "2001:db8::/32")]
 NAME = re.compile(r"(^|\.)example(-[a-z]+)?\.(com|net|org)$")
@@ -122,7 +122,7 @@ class WorldTest(unittest.TestCase):
         self.assertLess(legs.index("Cork"), legs.index("London"))
 
     def test_passive_ttl_matches_the_hop_count(self):
-        from pewpew import hopest
+        from pewpew.packets import hopest
         for d in self.w.dests[:20]:
             est = hopest.hops_from_ttl(self.w.passive_ttl(d.ip, dw.rng_for(1)))
             self.assertLessEqual(abs(est - d.hops), 2, d.name)

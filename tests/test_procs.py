@@ -1,7 +1,7 @@
 import subprocess
 import unittest
 
-from pewpew import procs
+from pewpew.packets import procs
 
 LSOF = """p100
 cGoogle\\x20Chrome

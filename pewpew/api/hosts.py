@@ -1,9 +1,9 @@
 """Routes about one host or flow: the host pane's record (also for an address seen only on a traceroute), a flow, the traffic of
 the hosts behind a router, and the LAN topology. A mixin of server.Handler."""
-from .. import netaddr
 from ..lookup import badges, probable, shodan
 from ..lookup.lookups import valid_ip
 from ..lookup.net import DAY
+from ..packets import netaddr
 
 
 def node_detail(lk, ip):

@@ -2,7 +2,7 @@
 Prometheus metrics and the hits report. A mixin of server.Handler."""
 import collections
 
-from .. import health as health_mod
+from ..packets import health as health_mod
 from ..state import State
 from .web import static_rev
 

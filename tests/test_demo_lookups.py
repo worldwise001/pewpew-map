@@ -2,7 +2,7 @@ import time
 import unittest
 from unittest import mock
 
-from pewpew import demo, demoworld, netaddr
+from pewpew.packets import demo, demoworld, netaddr
 from pewpew.store import Store
 from pewpew.trace import customtrace, tcptrace
 

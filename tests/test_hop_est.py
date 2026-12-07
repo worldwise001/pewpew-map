@@ -2,8 +2,9 @@ import os
 import tempfile
 import unittest
 
-from pewpew import classify, state
+from pewpew import state
 from pewpew.geoip.geo import Geo
+from pewpew.packets import classify
 from pewpew.store import Store
 from tests.test_state import rec
 

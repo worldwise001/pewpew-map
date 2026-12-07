@@ -3,8 +3,9 @@ import os
 import tempfile
 import unittest
 
-from pewpew import classify, health, state
+from pewpew import state
 from pewpew.geoip.geo import Geo
+from pewpew.packets import classify, health
 from pewpew.store import Store
 
 BASE = {"smac": "", "vendor": "", "sni": "", "dhcp_name": "", "answers": (), "qname": "", "dmac": "", "ipproto": 0,

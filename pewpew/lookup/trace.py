@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from .. import netaddr
+from ..packets import netaddr
 from ..trace import customtrace, multitrace, tcptrace
 from .net import DAY, valid_ip
 

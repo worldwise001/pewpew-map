@@ -6,9 +6,10 @@ import tempfile
 import time
 import unittest
 
-from pewpew import capture, classify, cli, state
+from pewpew import cli, state
 from pewpew.api import places as api_places
 from pewpew.geoip.geo import Geo
+from pewpew.packets import capture, classify
 from pewpew.store import Store
 
 

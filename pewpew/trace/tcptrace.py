@@ -7,7 +7,7 @@ No raw sockets of our own and no sudo: the system traceroute does the sending (s
 import ipaddress
 import sys
 
-from .. import netaddr
+from ..packets import netaddr
 
 PORTS = (443, 80)
 RETRY_GAP = 3600     # one fallback per prefix per this many seconds for the automatic traces

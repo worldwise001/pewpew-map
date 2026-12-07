@@ -11,7 +11,7 @@ import threading
 import time
 from collections import deque
 
-from .. import netaddr
+from ..packets import netaddr
 
 MAX_CONCURRENT = 2      # custom traces running at once
 MIN_GAP = 2.0           # seconds between two starts

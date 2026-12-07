@@ -1,7 +1,7 @@
 import ipaddress
 import unittest
 
-from pewpew import classify, netaddr
+from pewpew.packets import classify, netaddr
 from pewpew.trace import customtrace
 
 

@@ -7,9 +7,10 @@ import tempfile
 import time
 import unittest
 
-from pewpew import netaddr, ownlookups, state
+from pewpew import state
 from pewpew.geoip.geo import Geo
-from pewpew.ownlookups import Registry
+from pewpew.packets import netaddr, ownlookups
+from pewpew.packets.ownlookups import Registry
 from pewpew.store import Store
 
 ME, PEER, GW = "192.0.2.10", "198.51.100.7", "192.0.2.1"

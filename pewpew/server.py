@@ -21,8 +21,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import demo, infra, mikrotik, netaddr, ownlookups, pops, procs, providers, refresh
-from . import health as health_mod
+from . import infra, mikrotik, pops, providers, refresh
 from .api import about as about_mod
 from .api import frontend
 from .api.hosts import HostRoutes
@@ -31,12 +30,14 @@ from .api.meta import MetaRoutes
 from .api.places import PlaceRoutes
 from .api.trace import TraceRoutes
 from .api.web import HERE, STATIC, BaseHandler, QuietServer, local_host_names
-from .capture import COLLECTOR_UDP_PORTS, SOURCES, default_iface, local_addrs
 from .cli import build_parser, fine_asns, load_hints, pewpath_info, resolve_db, want_apps
 from .geoip import cloud, ipbackfill, ipinfo
 from .geoip.geo import Geo, find_dbs
 from .lookup import probable, shodan
 from .lookup.lookups import Lookups
+from .packets import demo, netaddr, ownlookups, procs
+from .packets import health as health_mod
+from .packets.capture import COLLECTOR_UDP_PORTS, SOURCES, default_iface, local_addrs
 from .state import State, broadcaster
 from .store import Store
 from .trace import autotrace, replace_saved, sanity

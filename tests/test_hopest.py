@@ -1,6 +1,6 @@
 import unittest
 
-from pewpew import hopest
+from pewpew.packets import hopest
 
 
 class HopsFromTtlTest(unittest.TestCase):

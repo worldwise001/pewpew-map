@@ -6,7 +6,7 @@ import sys
 
 import pewpath
 
-from .capture import SOURCES
+from .packets.capture import SOURCES
 from .store import default_path
 
 

@@ -12,10 +12,10 @@ import bisect
 import random
 import time
 
+from ..geoip.geo import Geo
+from ..lookup.lookups import Lookups
+from ..trace import tcptrace
 from . import demoworld
-from .geoip.geo import Geo
-from .lookup.lookups import Lookups
-from .trace import tcptrace
 
 ME = "192.168.1.23"
 LAN = [("192.168.1.10", "demo-speaker", "Sonos"), ("192.168.1.31", "demo-tv", "Google"), ("192.168.1.44", "demo-phone", "Apple, Inc."),

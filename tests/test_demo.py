@@ -3,8 +3,9 @@ import ipaddress
 import re
 import unittest
 
-from pewpew import classify, demo, demoworld, hopest, netaddr, state
+from pewpew import state
 from pewpew.geoip.geo import Geo
+from pewpew.packets import classify, demo, demoworld, hopest, netaddr
 from pewpew.store import Store
 
 N = 40000
