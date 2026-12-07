@@ -50,9 +50,8 @@ function onBatch(msg) {
   if (lastStats && now - statT > 900) {
     const dt = (now - statT) / 1000;
     const snap = statSnapshot(lastStats, msg.stats, dt);
-    $('#st-pps').textContent = Math.round(snap.pps).toLocaleString();
-    $('#st-bps').textContent = fmtBits(snap.bps);
-    $('#st-hosts').textContent = snap.hosts.toLocaleString();
+    const txt = statText(snap, fmtBits);
+    $('#st-pps').textContent = txt.pps; $('#st-bps').textContent = txt.bps; $('#st-hosts').textContent = txt.hosts;
     lastStats = msg.stats; statT = now;
     if (typeof onStatTick === 'function') onStatTick(snap);   // the This machine view updates on this same tick
   } else if (!lastStats) { lastStats = msg.stats; statT = now; }

@@ -26,7 +26,7 @@ function buildMachine() {
   const root = $('#machine');
   const card = (id, title, ...kids) => { const c = mmNode('section', 'mmcard'); c.id = 'mmb-' + id; c.hidden = !mmOn(id); c.append(mmNode('h3', null, title), ...kids); return c; };
   const big = (id, label) => { const d = mmNode('div', 'mmbig'); d.append(mmNode('b', null, '-'), mmNode('span', null, label)); d.firstChild.id = 'mm-' + id; return d; };
-  const nums = mmNode('div', 'mmnums'); nums.append(big('pps', 'packets / s'), big('bps', 'throughput'), big('in', 'in'), big('out', 'out'), big('hosts', 'hosts'), big('flows', 'flows (5 min)'), big('talking', 'hosts talking'));
+  const nums = mmNode('div', 'mmnums'); nums.append(big('pps', 'pkt/s'), big('bps', 'bit/s'), big('in', 'in'), big('out', 'out'), big('hosts', 'hosts'), big('flows', 'flows (5 min)'), big('talking', 'hosts talking'));
   const chart = (id, label) => { const d = mmNode('div', 'mmchart'); d.append(mmNode('div', 'mmcap', label)); const c = mmNode('canvas'); c.id = 'mm-' + id; d.append(c); return d; };
   const list = (id) => { const d = mmNode('div', 'mmlist'); d.id = 'mm-' + id; return d; };
   root.replaceChildren(
@@ -86,9 +86,8 @@ function renderMachine() {
   if (S.view !== 'machine') return;
   const d = mm.detail, r = mm.rates;
   const sn = mm.snap;   // the snapshot the top bar was just drawn from
-  $('#mm-pps').textContent = sn ? Math.round(sn.pps).toLocaleString() : '-';
-  $('#mm-bps').textContent = sn ? fmtBits(sn.bps) + '/s' : '-';
-  $('#mm-hosts').textContent = sn ? sn.hosts.toLocaleString() : '-';
+  const txt = sn ? statText(sn, fmtBits) : { pps: '-', bps: '-', hosts: '-' };   // the very text the bar shows
+  $('#mm-pps').textContent = txt.pps; $('#mm-bps').textContent = txt.bps; $('#mm-hosts').textContent = txt.hosts;
   $('#mm-in').textContent = r ? fmtBits(r.in * 8) + '/s' : '-';
   $('#mm-out').textContent = r ? fmtBits(r.out * 8) + '/s' : '-';
   const win = healthData && healthData.self.windows['5m'];

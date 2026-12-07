@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -69,4 +69,24 @@ test('statSnapshot: the one reading behind the top bar and the This machine view
   // a counter that went backwards (server restarted) is a zero rate, not a negative one
   const r = statSnapshot({ pkts: 5000, bytes: 9e6 }, { pkts: 10, bytes: 20, hosts: 1 }, 1);
   assert.equal(r.pps, 0); assert.equal(r.bps, 0);
+});
+
+test('headline numbers: the view shows exactly the text of the top bar for the same snapshot', () => {
+  const fmt = (b) => (b >= 1e6 ? (b / 1e6).toFixed(1) + ' Mb' : b >= 1e3 ? (b / 1e3).toFixed(1) + ' Kb' : Math.round(b) + ' b');
+  for (const [prev, cur, dt] of [[{ pkts: 0, bytes: 0 }, { pkts: 1234567, bytes: 98765432, hosts: 1234 }, 1.003], [{ pkts: 10, bytes: 100 }, { pkts: 10, bytes: 100, hosts: 0 }, 1], [{ pkts: 5, bytes: 9 }, { pkts: 96, bytes: 20491, hosts: 242 }, 0.95]]) {
+    const snap = statSnapshot(prev, cur, dt);
+    const bar = statText(snap, fmt);                       // events.js: what #st-pps, #st-bps, #st-hosts get
+    const view = statText(snap, fmt);                      // view-machine.js: what #mm-pps, #mm-bps, #mm-hosts get
+    assert.deepEqual(view, bar);
+    assert.equal(bar.pps, Math.round(snap.pps).toLocaleString());
+    assert.equal(bar.hosts, cur.hosts.toLocaleString());
+  }
+});
+
+test('headline numbers: both pages build them with statText and nothing else', () => {
+  const fs = require('node:fs');
+  const ev = fs.readFileSync(__dirname + '/../../pewpew/static/js/events.js', 'utf8'), vm = fs.readFileSync(__dirname + '/../../pewpew/static/js/view-machine.js', 'utf8');
+  assert.match(ev, /statText\(snap, fmtBits\)/);
+  assert.match(vm, /statText\(sn, fmtBits\)/);
+  assert.doesNotMatch(vm, /#mm-(pps|bps|hosts)'\)\.textContent = (?!txt)/);   // no second formatting path in the view
 });

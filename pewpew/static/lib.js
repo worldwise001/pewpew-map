@@ -1678,7 +1678,9 @@ const healthPps = (series) => (series || []).map(([, total]) => (total || 0) / 6
 function statSnapshot(prev, stats, dtSec) {
   return { pkts: stats.pkts, bytes: stats.bytes, hosts: stats.hosts, pps: rateBetween(prev.pkts, stats.pkts, dtSec), bps: rateBetween(prev.bytes, stats.bytes, dtSec) * 8 };
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+// The text of the three headline figures, built once for both the bar and the This machine view (so rounding, units and grouping match).
+const statText = (snap, fmtBits) => ({ pps: Math.round(snap.pps).toLocaleString(), bps: fmtBits(snap.bps), hosts: snap.hosts.toLocaleString() });
+if (typeof module !== 'undefined') Object.assign(module.exports, { statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
