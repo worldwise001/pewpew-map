@@ -26,7 +26,7 @@ $('#color').value = S.mode;
 $('#globe').classList.toggle('on', S.globe); $('#globe').textContent = S.globe ? '🌐 Globe' : '▭ Flat';
 $('#inbound').classList.toggle('on', S.inboundOnly);
 setFade(S.fade); setInfra(S.showInfra); setBackbone(S.showBackbone); setTrunks(S.showTrunks); loadInfra();
-buildLegend(); resize(); switchView(S.view); connect();
+buildLegend(); pageReady = true; resize(); switchView(S.view); connect();
 loadRoutes(); setInterval(loadRoutes, 20000); loadKept();
 // Active ping (opt-in on the server, --ping-hosts): ask about one busy host with a precise plain-GeoIP place at a time.
 // The server probes each host at most once a day and spaces probes out; this only walks the list.

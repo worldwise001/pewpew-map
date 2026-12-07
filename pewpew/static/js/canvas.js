@@ -8,6 +8,10 @@ const ortho = d3.geoOrthographic().clipAngle(90).precision(0.5);
 let FINE_ASN = new Set();   // datacenter networks: traced address by address, never via a /24 neighbour (from /api/pops)
 let world110 = null, world50 = null, flatPaths = null, lakesGeo = null;
 
+// Map data can arrive before the scripts after this one have run, and resize() needs names they define. Until boot.js has drawn
+// the page once (pageReady), arriving data is only stored: that first resize() picks it up.
+let pageReady = false;
+function mapChanged() { if (pageReady) resize(); }
 function resize() {
   DPR = window.devicePixelRatio || 1;
   W = innerWidth; H = innerHeight;
@@ -57,14 +61,14 @@ function useGlobeWorld(w) {
   globeBorders = topojson.mesh(w, w.objects.countries, (a, b) => a !== b);
 }
 // useLoaded (lib-format.js): only a failed download shows the "missing map data" page; an error in the code below is logged as itself.
-useLoaded(vendored('world/countries-110m.json'), (w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); resize(); },
+useLoaded(vendored('world/countries-110m.json'), (w) => { world110 = w; useWorld(w); if (!globeLand) useGlobeWorld(w); mapChanged(); },
   () => { console.warn('world map failed to load'); window.vendorMissing?.(); }, 'world map (110m)');
-useLoaded(vendored('world/countries-50m.json'), (w) => { world50 = w; useGlobeWorld(w); resize(); }, undefined, 'world map (50m)');
+useLoaded(vendored('world/countries-50m.json'), (w) => { world50 = w; useGlobeWorld(w); mapChanged(); }, undefined, 'world map (50m)');
 // Lakes: the country polygons include their lakes as land (the Great Lakes are only a border line), so the
 // Natural Earth lakes are drawn over the land in the sea colour. 110m at once, 50m when it arrives.
 function useLakes(fc) {
   lakesGeo = { type: 'FeatureCollection', features: fc.features.map((f) => unflipFeature(f, d3.geoArea)) };   // GeoJSON winds the other way round
-  resize();
+  mapChanged();
 }
 useLoaded(vendored('lakes/ne_110m_lakes.geojson'), (fc) => { if (!lakesGeo) useLakes(fc); }, undefined, 'lakes (110m)');
 useLoaded(vendored('lakes/ne_50m_lakes.geojson'), useLakes, undefined, 'lakes (50m)');
