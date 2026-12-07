@@ -207,6 +207,35 @@ class LookupsTest(unittest.TestCase):
         self.assertEqual(new["city"], "Montreal")                    # the shared answer is not written to
         self.assertEqual(self.store.last_trace("198.51.100.78")["hops"][0]["geo"]["lat"], 56.0)   # reading rewrites nothing
 
+    def test_one_trace_pewpath_cannot_place_does_not_stop_the_others(self):
+        import io
+        from contextlib import redirect_stderr
+        real = lookups.pewpath.place_path
+        tor = {"lat": 43.65, "lon": -79.38, "radius": 20, "cc": "CA", "city": "Toronto"}
+        for dst, ttl in (("198.51.100.81", 1), ("198.51.100.82", 2), ("198.51.100.83", 3)):
+            hop = {"ttl": ttl, "ip": "198.51.100.%d" % (ttl + 8), "name": "", "rtt": 5.0, "private": False, "geo": dict(tor), "geo_src": "geoip"}
+            self.store.save_trace({"ip": dst, "started": time.time(), "finished": time.time(), "status": "done", "hops": [hop]})
+
+        def flaky(hops, **kw):
+            if hops and hops[0]["ttl"] == 2:
+                raise IndexError("list index out of range")   # what the report showed, with an address-free message
+            return real(hops, **kw)
+        err = io.StringIO()
+        with mock.patch.object(lookups.pewpath, "place_path", side_effect=flaky), redirect_stderr(err):
+            routes = self.lk.routes()
+            again = self.lk.routes()
+            served = self.lk.trace("198.51.100.82")
+        self.assertEqual(set(routes), {"198.51.100.81", "198.51.100.82", "198.51.100.83"})
+        self.assertEqual(len(routes["198.51.100.81"]["path"]), 1)         # the others are placed as usual
+        self.assertEqual(routes["198.51.100.82"]["path"], [])             # the bad one is served unplaced, with its chain
+        self.assertEqual(len(routes["198.51.100.82"]["chain"]), 1)
+        self.assertEqual(again.keys(), routes.keys())
+        self.assertEqual(served["hops"][0]["geo"]["city"], "Toronto")     # a read of it still answers with the stored hop
+        lines = [x for x in err.getvalue().splitlines() if x]
+        self.assertEqual(len(lines), 1)                                   # rate limited: one line, however many reads
+        self.assertIn("IndexError", lines[0])
+        self.assertNotIn("198.51.100", lines[0])
+
     def test_a_running_trace_hop_is_refreshed_on_copies(self):
         hop = {"ttl": 3, "ip": "93.184.216.9", "name": "", "geo": {"lat": 56.0, "lon": -96.0, "radius": 1000, "cc": "CA"}}
         new = {"lat": 45.50, "lon": -73.57, "radius": 25, "cc": "CA", "city": "Montreal"}

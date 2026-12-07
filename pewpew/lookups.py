@@ -175,6 +175,7 @@ class Lookups:
         self.shodan_auto = shodan_auto and self.shodan_enabled   # background lookups (--shodan-auto); see shodan.AutoShodan
         self.shodan_key = os.environ.get("SHODAN_API_KEY", "").strip() if self.shodan_enabled else ""
         self.lock = threading.Lock()
+        self._warned = {}
         self.running = {}      # ip -> live trace dict
         self.ended = {}        # ip -> when its last trace finished (a short while, for stray replies)
         self.as_names = {}
@@ -247,7 +248,8 @@ class Lookups:
                 home = [origin[1], origin[0]] if origin else None
                 hops = [dict(h) for h in t["hops"]]
                 self._fresh_geo(hops)
-                return {**t, "hops": pewpath.place_path(hops, home=home, hints=self.hints)["hops"]}
+                out = self.place_path(hops, home)
+                return {**t, "hops": out["hops"] if out else hops}
         t = self.store.last_trace(ip)
         if t:
             self._replace(t["hops"], origin)
@@ -382,6 +384,28 @@ class Lookups:
         except Exception as e:
             t["bgp_error"] = str(e)
 
+    def _warn(self, what, e):
+        """One stderr line per minute per kind of failure (the count of the ones skipped since): a bad record read on every
+        poll must not fill the log. The line names the exception type only, never its text or any address."""
+        now = time.time()
+        with self.lock:
+            n, last = self._warned.get(what, (0, 0.0))
+            if now - last < 60:
+                self._warned[what] = (n + 1, last)
+                return
+            self._warned[what] = (0, now)
+        extra = f" (+{n} since the last line)" if n else ""
+        print(f"{what}: {type(e).__name__}{extra}", file=sys.stderr, flush=True)
+
+    def place_path(self, hops, home=None):
+        """pewpath.place_path for one trace, or None when it raises: a record the library cannot place must cost that one
+        trace its re-placement (the stored placement is served), not the whole endpoint."""
+        try:
+            return pewpath.place_path(hops, home=home, hints=self.hints)
+        except Exception as e:
+            self._warn("trace placement failed, serving the stored placement", e)
+            return None
+
     def _fresh_geo(self, hops):
         """Give every public hop the location the databases and IPinfo give it now, not the one saved with the trace: a hop
         saved under an older GeoLite2 fix would otherwise show that fix while its own host pane (a fresh lookup) shows
@@ -402,7 +426,9 @@ class Lookups:
         again), then drops what the round-trip times rule out, and with `origin` (where the trace ran from) a hop
         too far from it for its reply time. Updates `hops` in place; returns {"hops", "path"}."""
         self._fresh_geo(hops)
-        out = pewpath.place_path(hops, home=[origin[1], origin[0]] if origin else None, hints=self.hints)
+        out = self.place_path(hops, [origin[1], origin[0]] if origin else None)
+        if out is None:
+            return {"hops": hops, "path": None}
         for h, c in zip(hops, out["hops"], strict=True):
             h.clear()
             h.update(c)
@@ -414,14 +440,17 @@ class Lookups:
         """{ip: [[lon, lat], ...]} geolocated hop path of the latest trace per IP (for route-following pew pews)."""
         out = {}
         for ip, started, hops in self.store.latest_traces(time.time() - max_age):
-            r = self._replace(hops, origin)["path"]
-            # a trace that placed nothing (every hop timed out or has no place) is still a finished trace: the host
-            # joins home directly, rather than looking as if it had never been traced
-            chain = self.hop_chain(hops)
-            if r:
-                out[ip] = dict(r, at=started, full=self.full_path(hops), chain=chain)
-            else:
-                out[ip] = {"path": [], "hops": [], "tail": len(hops), "at": started, "full": [], "chain": chain}
+            try:
+                r = self._replace(hops, origin)["path"]
+                # a trace that placed nothing (every hop timed out or has no place) is still a finished trace: the host
+                # joins home directly, rather than looking as if it had never been traced
+                chain = self.hop_chain(hops)
+                if r:
+                    out[ip] = dict(r, at=started, full=self.full_path(hops), chain=chain)
+                else:
+                    out[ip] = {"path": [], "hops": [], "tail": len(hops), "at": started, "full": [], "chain": chain}
+            except Exception as e:   # one malformed saved trace is left out; the others are still served
+                self._warn("a saved trace could not be read, left out of the routes", e)
         return out
 
     @staticmethod

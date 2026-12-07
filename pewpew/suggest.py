@@ -209,7 +209,8 @@ def gather(state, lookups, evidence, max_age=7 * 86400):
             asn = h.asn or ({"asn": h.geo.get("asn"), "name": h.geo.get("as_name", "")} if h.geo and h.geo.get("asn") else {})
             hosts.append({"ip": h.ip, "asn": asn.get("asn"), "as_name": asn.get("name"), "bytes": b, "first": h.first})
     for dst, _at, trace in lookups.store.latest_traces(time.time() - max_age):
-        for hop in pewpath.place_path(trace, hints=lookups.hints)["hops"]:
+        placed = lookups.place_path(trace)
+        for hop in placed["hops"] if placed else trace:
             if hop.get("ip") and not hop.get("private") and hop.get("name"):
                 hops.append({"ip": hop["ip"], "name": hop["name"], "asn": hop.get("asn"), "as_name": hop.get("as_name"),
                              "evidence": {"geo": hop.get("geo") or {}, "asn": hop.get("asn"), "name": hop["name"]},

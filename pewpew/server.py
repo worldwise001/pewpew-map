@@ -1203,6 +1203,19 @@ def build_bpf(args):
     return " and ".join(parts)
 
 
+_request_errors = [0, 0.0]
+
+
+def _request_failed(path, e):
+    """One stderr line a minute for failing requests: the endpoint (no query string, so no address) and the exception type."""
+    now = time.time()
+    _request_errors[0] += 1
+    if now - _request_errors[1] >= 60:
+        n, _request_errors[0], _request_errors[1] = _request_errors[0], 0, now
+        print(f"request failed: {urlparse(path).path}: {type(e).__name__}" + (f" ({n} since the last line)" if n > 1 else ""),
+              file=sys.stderr, flush=True)
+
+
 _ingest_errors = [0]
 
 
@@ -1431,6 +1444,18 @@ class Handler(BaseHTTPRequestHandler):
         return out
 
     def do_GET(self):
+        try:
+            self._do_get()
+        except (BrokenPipeError, ConnectionError, TimeoutError):
+            raise   # the client went away: the server's own handling of that stays
+        except Exception as e:   # a bug in one endpoint answers as a JSON error, not a socketserver traceback
+            _request_failed(self.path, e)
+            try:
+                self._json({"error": "internal error"}, 500)
+            except OSError:
+                pass
+
+    def _do_get(self):
         if not self._host_ok() or not self._authorized():
             return
         u = urlparse(self.path)

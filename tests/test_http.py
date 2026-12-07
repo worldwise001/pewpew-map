@@ -60,6 +60,22 @@ class HTTPTest(unittest.TestCase):
                 return e.code, e.headers, e.read()
 
 
+class FailingEndpointTest(HTTPTest):
+    def test_a_bug_in_an_endpoint_is_a_json_500_and_the_server_keeps_answering(self):
+        import io
+        from contextlib import redirect_stderr
+        from unittest import mock
+        err = io.StringIO()
+        with mock.patch.object(server.probable, "annotate_routes", side_effect=IndexError("secret 203.0.113.9")), redirect_stderr(err):
+            code, headers, body = self.get("/api/routes?x=203.0.113.9")
+        self.assertEqual(code, 500)
+        self.assertEqual(headers["Content-Type"], "application/json")
+        self.assertEqual(json.loads(body), {"error": "internal error"})   # no exception text, no traceback
+        self.assertIn("request failed: /api/routes: IndexError", err.getvalue())
+        self.assertNotIn("203.0.113.9", err.getvalue())
+        self.assertEqual(self.get("/api/snapshot")[0], 200)
+
+
 class OpenServerTest(HTTPTest):
     def test_snapshot_and_host(self):
         code, _, body = self.get("/api/snapshot")
