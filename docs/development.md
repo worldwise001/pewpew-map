@@ -15,7 +15,7 @@ uv run python scripts/fetch_vendor.py --check   # verify only; exit 1 if any fil
 
 `--force` downloads every file again. The script uses only the standard library, checks the npm registry's sha512 and the recorded sha256 of each file, reads only the listed tarball members, and runs nothing it downloads. It also writes the licence texts to `vendor/LICENSES/`. Without the files the server prints a WARNING at start that names this command and `--cdn`, and the page says so instead of drawing an empty map. Nothing falls back to the network silently.
 
-To work against a local pewpath checkout instead, run `uv pip install -e ../pewpath` afterwards.
+To work against a local pewpath checkout instead, run `uv pip install -e ../pewpath` afterwards, or start with `uv run --with-editable ../pewpath pewpew-map`. At startup pewpew prints which pewpath it runs and warns when that is the published copy next to a checkout ([Running pewpew](usage.md#start-it)).
 
 ## Run the tests
 

@@ -35,7 +35,7 @@ pip install .
 
 Once the package is installed, `python3 server.py` and `python3 -m pewpew` in a checkout do the same as the `pewpew-map` command. To edit the code, use `pip install -e .` or `uv sync`.
 
-At startup pewpew prints `pewpath: <version> (<folder>)`, which says which copy of pewpath is running, useful when you work against a local checkout.
+At startup pewpew prints `pewpath: <version> (<folder>)`, which says which copy of pewpath is running, useful when you work against a local checkout. If that copy is the published one (in `site-packages`) and a `pewpath` checkout sits next to this one, pewpath-map also prints a WARNING on stderr, suggesting `uv run --with-editable ../pewpath` to test your local changes.
 
 ## Start it
 
@@ -45,6 +45,13 @@ open http://127.0.0.1:8765
 ```
 
 `--demo` uses made-up traffic. Stop it with **Ctrl-C**. `pewpew-map --help` lists every flag.
+
+## When something fails
+
+pewpew keeps serving through a bad record, and logs what happened without naming addresses.
+
+- **A trace pewpath cannot place.** That trace is served with the placement it was saved with, with no new placement. `/api/routes` leaves out a saved trace it cannot read, and the Suggestions list uses the same safeguard. Stderr gets one line a minute for each kind of failure, such as `trace placement failed, serving the stored placement: KeyError`, with a count of the lines skipped since the last one. The line holds only the exception type, never its text or an address.
+- **A failing request.** An error in a `GET` handler answers HTTP 500 with `{"error": "internal error"}`. Stderr gets one line a minute, `request failed: <path>: <ExceptionType>`, with no query string. A client that disconnects is not an error.
 
 ## Traffic sources
 
