@@ -126,14 +126,18 @@ Hints, provider ranges and CDN or anycast ranges still override all of this.
 
 `--ipinfo-vote-only` is the same as `--geo-order file`.
 
-In the map, a host's panel and a hop's panel have a collapsible `GeoIP` section, headed `location source: <name> · live`, `cached` or `built N months ago`. It is a table with one row per source that answered:
+In the map, a host's panel and a hop's panel have a collapsible `GeoIP` section. It is closed by default, and its header has a one-line summary: `3 sources · disagree by 2,113 km` (in a caution colour), `2 sources · agree`, or the name of the single source. Collapsible sections remember whether you opened or closed them, in your browser, across live refreshes, panels and reloads. The backbone link's "More detail" uses the same memory.
 
-- the source, its answer (`live, 2d`, `cached, 3h` or `built 14 months ago`), the place (city, country), latitude and longitude, the radius, and the distance in km from the fix used
-- the row that was used is marked `used` and bold. Rows more than 300 km from it are amber. A line follows: `databases disagree by N km` or `the sources agree`
-- a file over a year old gets an `old database` tag
-- the last line reads `placed by <name>`, with `: the databases above were ignored` when a rule (hostname, hints file, cloud range and so on) placed the host instead
+Inside, a `location source: …` line is followed by a table:
 
-The section is hidden when the server sends no source or no votes. Sources that returned nothing are not listed, because the server sends only the votes that answered.
+- **Source.** A short name such as `GeoLite2 City` or `IPinfo API · live`, with its age or build date under it. A file over a year old gets an `old database` tag.
+- **Place.** City and country, or `no answer` when the source had nothing.
+- **Fix.** Latitude and longitude.
+- **Radius.**
+- **Δ used.** The distance in km from the fix that was used. The row that was used says `used` and is bold. Rows more than 300 km away are amber.
+
+Under the table, a line says `databases disagree by N km` or `the sources agree`, and the last line reads `placed by <name>`, adding `: the databases above were ignored` when a rule (hostname, hints file, cloud range and so on) placed the host instead.
+The section is hidden when the server sends no source or no votes.
 
 ## IPinfo API (on with a token)
 
