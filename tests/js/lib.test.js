@@ -1613,3 +1613,17 @@ test('Trace state: entering gives a clean globe, leaving puts back exactly what 
   traceEnter(S, null); assert.deepEqual(S.rot, [0, -20]);   // no home known: a plain default
   traceEnter(S, [0, 89]); assert.equal(S.rot[1], -70);
 });
+
+test('hopSourceBadge: a place a site rule chose is labelled as that, GeoIP wording stays for GeoIP', () => {
+  const { hopSourceBadge } = require('../../pewpew/static/lib.js');
+  const rule = { geo_conf: 'low', place: { value: { via: 'asn' }, how: ['Example Net sites: nearest of 3 sites to previous hop (Toronto)'] } };
+  const b = hopSourceBadge(rule);
+  assert.equal(b.text, 'site rule');
+  assert.match(b.cls, /\brule\b/);
+  assert.match(b.title, /Example Net sites: nearest of 3 sites/);
+  assert.equal(hopSourceBadge({ geo_conf: 'low', place: { value: { via: 'geoip' } } }).text, 'GeoIP guess');
+  assert.equal(hopSourceBadge({ geo_conf: 'medium', place: { value: { via: 'geoip' } } }).text, 'GeoIP ~');
+  assert.equal(hopSourceBadge({ geo_conf: 'low' }).text, 'GeoIP guess');
+  assert.equal(hopSourceBadge({ geo_conf: 'high', place: { value: { via: 'asn' } } }), null);
+  assert.equal(hopSourceBadge(null), null);
+});
