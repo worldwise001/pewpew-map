@@ -1486,6 +1486,22 @@ test('traceFailure: an old server, no answer, and the server\'s own reason are t
   assert.equal(traceFailure(403, {}), 'the server refused the request');
 });
 
+test('pingSummary and pingText: min, average and loss; each reply as it comes; no reply when all are lost', () => {
+  const { pingSummary, pingText } = require('../../pewpew/static/lib.js');
+  assert.deepEqual(pingSummary([10, null, 20, 30]), { n: 4, got: 3, min: 10, avg: 20, loss: 25 });
+  assert.deepEqual(pingSummary([null, null]), { n: 2, got: 0, min: null, avg: null, loss: 100 });
+  assert.deepEqual(pingSummary([]), { n: 0, got: 0, min: null, avg: null, loss: 0 });
+  assert.deepEqual(pingSummary(undefined), { n: 0, got: 0, min: null, avg: null, loss: 0 });
+  assert.equal(pingText([]), '');
+  assert.equal(pingText([12.34]), '12 ms');   // one reply so far, whole ms from ten up
+  assert.equal(pingText([1.234, null]), '1.2 \u00b7 - ms');
+  assert.equal(pingText([10, 11, null, 13]), '10 \u00b7 11 \u00b7 - \u00b7 13 ms\nmin 10 \u00b7 avg 11 \u00b7 loss 25%');
+  assert.equal(pingText([null, null, null, null]), 'no reply');
+  assert.equal(pingText([null, null]), '- \u00b7 - ms');   // not all in yet: no verdict
+  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8', pings: [5] }])[0].pings, [5]);
+  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8' }])[0].pings, []);
+});
+
 test('layer state: collapsed by default, stable keys, toggle both ways, survives a save and load', () => {
   let st = new Set();
   assert.deepEqual([...layersOpen(st, 577)], []);   // default: every layer collapsed
@@ -1511,22 +1527,6 @@ test('layer state: collapsed by default, stable keys, toggle both ways, survives
   const g = build();
   assert.deepEqual([g.nodes.filter((n) => n.layer === 2 && n.layered).length, g.nodes.filter((n) => n.kind === 'more').length], [2, 1]);   // still expanded, spread capped by one "more" node
   assert.equal(g.nodes.filter((n) => n.layer === 1 && n.layered).length, 0);   // step 1 stays collapsed
-});
-
-test('pingSummary and pingText: min, average and loss; each reply as it comes; no reply when all are lost', () => {
-  const { pingSummary, pingText } = require('../../pewpew/static/lib.js');
-  assert.deepEqual(pingSummary([10, null, 20, 30]), { n: 4, got: 3, min: 10, avg: 20, loss: 25 });
-  assert.deepEqual(pingSummary([null, null]), { n: 2, got: 0, min: null, avg: null, loss: 100 });
-  assert.deepEqual(pingSummary([]), { n: 0, got: 0, min: null, avg: null, loss: 0 });
-  assert.deepEqual(pingSummary(undefined), { n: 0, got: 0, min: null, avg: null, loss: 0 });
-  assert.equal(pingText([]), '');
-  assert.equal(pingText([12.34]), '12 ms');   // one reply so far, whole ms from ten up
-  assert.equal(pingText([1.234, null]), '1.2 \u00b7 - ms');
-  assert.equal(pingText([10, 11, null, 13]), '10 \u00b7 11 \u00b7 - \u00b7 13 ms\nmin 10 \u00b7 avg 11 \u00b7 loss 25%');
-  assert.equal(pingText([null, null, null, null]), 'no reply');
-  assert.equal(pingText([null, null]), '- \u00b7 - ms');   // not all in yet: no verdict
-  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8', pings: [5] }])[0].pings, [5]);
-  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8' }])[0].pings, []);
 });
 
 test('routeInk: the selected route is pink and every colour in modes.js stays well clear of it', () => {
@@ -1683,4 +1683,23 @@ test('hop count words and the suspect note: about N hops; a note only when the t
   assert.equal(traceSuspect(0, 8), '');   // nothing answered: no comparison
   assert.equal(traceSuspect(10, null), '');
   assert.equal(traceSuspect(10, 18, 10), '');   // a wider gap
+});
+
+test('probable places: an unannounced address shows "probably <city> area", never a precise city', () => {
+  const { hopSourceBadge, hopWhere, hopDotNote, PROBABLE_NOTE } = require('../../pewpew/static/lib.js');
+  const h = { geo_conf: 'low', geo: { city: 'Toronto', cc: 'CA' },
+    place: { value: { via: 'asn', probable: true, radius_km: 40 }, how: ['Example Net sites: probable Toronto metro area (unannounced address), not a precise location'] } };
+  assert.equal(hopWhere(h), 'probably Toronto area');
+  const b = hopSourceBadge(h);
+  assert.equal(b.text, 'probable area');
+  assert.match(b.cls, /\bprobable\b/);
+  assert.ok(b.title.startsWith(PROBABLE_NOTE));
+  assert.match(PROBABLE_NOTE, /probable metro area, not a precise location/);
+  assert.equal(hopDotNote([h, h]), PROBABLE_NOTE);
+  // an announced site-rule place and a GeoIP place are unchanged
+  const ann = { geo_conf: 'low', geo: { city: 'Montreal', cc: 'CA' }, place: { value: { via: 'asn', probable: false }, how: ['x'] } };
+  assert.equal(hopWhere(ann), 'Montreal, CA');
+  assert.equal(hopSourceBadge(ann).text, 'site rule');
+  assert.equal(hopWhere({ geo: { city: 'Paris', cc: 'FR' } }), 'Paris, FR');
+  assert.notEqual(hopDotNote([h, ann]), PROBABLE_NOTE);
 });

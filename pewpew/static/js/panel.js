@@ -229,7 +229,7 @@ function traceSection(ip, est = null) {   // est: the hop count estimated from t
   if (t && t.hops && t.hops.length) {
     html += '<table class="hops">' + t.hops.map((h) => {
       const g = h.geo || {};
-      const where = [g.city, g.cc].filter(Boolean).join(', ');
+      const where = hopWhere(h);
       const as = h.asn ? `<span class="asn-link" data-asn="${h.asn}" style="color:${hashHue(h.asn)}">AS${h.asn}</span> ${esc((h.as_name || '').slice(0, 28))}` : h.private ? '<span class="note">private</span>' : h.owner ? `<span class="note">${esc(h.owner)} (unannounced)</span>` : '';
       const rel = h.rel ? `<br><span class="tag rel-${esc(h.rel.replace(' ', '-'))}" title="BGP relationship from the previous network (RIPEstat)">→ ${esc(h.rel)}</span>` : '';
       const ix = hopIxs(h).map((x) => {

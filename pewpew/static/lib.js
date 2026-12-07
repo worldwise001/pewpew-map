@@ -108,10 +108,19 @@ function geoConfNote(conf) {
 // The badge under a hop's place, saying what decided it: {text, title, cls} or null when it needs none. A place a site rule
 // chose (Bell's interconnect metros: the path and the ping, not a lookup) is labelled as that, not as GeoIP, although its
 // record started as a GeoIP one.
+const PROBABLE_NOTE = 'unannounced address: probable metro area, not a precise location';
+const hopProbable = (h) => !!(h && h.place && h.place.value && h.place.value.probable);
+// The place text of a hop: the city, or for an unannounced address only "probably <city> area" (never a precise city).
+function hopWhere(h) {
+  const g = (h && h.geo) || {};
+  if (hopProbable(h) && g.city) return `probably ${g.city} area`;
+  return [g.city, g.cc].filter(Boolean).join(', ');
+}
 function hopSourceBadge(h) {
   const note = geoConfNote(h && h.geo_conf);
   if (!note) return null;
   const how = (h.place && h.place.how) || [];
+  if (hopProbable(h)) return { text: 'probable area', title: `${PROBABLE_NOTE} (${how.join('; ')})`, cls: 'geo-guess rule probable' };
   if (h.place && h.place.value && h.place.value.via === 'asn') {
     return { text: 'site rule', title: how.join('; ') || 'placed by a rule for this network\u2019s sites', cls: 'geo-guess rule' };
   }
@@ -119,6 +128,7 @@ function hopSourceBadge(h) {
 }
 // Note for the dot standing for these routers: the weakest case that holds for all of them ('' if any is high).
 function hopDotNote(routers) {
+  if (routers.length && routers.every(hopProbable)) return PROBABLE_NOTE;
   if (hopDotIsGuess(routers)) return geoConfNote('low');
   return routers.length && routers.every((r) => r.geo_conf === 'low' || r.geo_conf === 'medium') ? geoConfNote('medium') : '';
 }
@@ -1662,7 +1672,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     <div class="hl-legend"><span><i style="background:${HEALTH_COLORS.err}"></i>errors</span><span><i style="background:${HEALTH_COLORS.warn}"></i>warnings</span><span class="note">share of packets that minute; errors at the bottom, warnings stacked on top; hover a bar</span></div>${top}</details>`;
 }
 if (typeof module !== 'undefined') module.exports = { layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
-  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopSourceBadge, hopDotNote, homeQuery,
+  GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopSourceBadge, hopWhere, hopProbable, PROBABLE_NOTE, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
 if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, pctText, healthTone, healthChip, healthRows, healthSpark, healthHtml });
