@@ -155,13 +155,9 @@ async function ensureWan() {
 }
 // Zoom the Home view to take in the whole tree and the LAN beneath it, whenever the tree's shape changes, until the user
 // zooms or pans by hand (then the view is theirs).
-function fitHome(gw, wan) {
-  if (S.homeUserZoom || S.view !== 'home') return;
-  const ts = S.ispNodes.filter((n) => n.tree && n.gx != null);
-  if (!ts.length) return;
-  const x0 = Math.min(wan[0], ...ts.map((n) => wan[0] + n.gx)) - 30, x1 = Math.max(wan[0], ...ts.map((n) => wan[0] + n.gx)) + 150;
-  const y0 = Math.min(...ts.map((n) => wan[1] + n.gy)) - 130, y1 = gw.fy + 240;
-  const k = Math.max(0.4, Math.min(1, W / (x1 - x0), H / (y1 - y0))), cx = (x0 + x1) / 2, cy = (y0 + y1) / 2;
+function fitHome(spots, gw, wan) {
+  if (S.homeUserZoom || S.view !== 'home' || !spots.size) return;
+  const { k, cx, cy } = fitScale(spots, wan, gw.fy + 240, W, H);
   d3.select(cv).transition().duration(500).call(zoom.transform, d3.zoomIdentity.translate(W / 2 - k * cx, H / 2 - k * cy).scale(k));
 }
 function rebuildIspNodes() {
@@ -178,7 +174,11 @@ function rebuildIspNodes() {
   [internetNode.tx, internetNode.ty] = [ax, ay];
   if (internetNode.x == null) [internetNode.x, internetNode.y] = [ax, ay];   // depths 1..maxDepth are routers, then the exits
   const w0 = S.ispByKey.get('wan'), wanAt = w0 && w0.pinned ? [w0.fx, w0.fy] : wanPos(gw);   // a dragged WAN carries the tree with it
-  const spots = ispLayers(g, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W, top: EMBED ? 110 : 140, margin: 40, minGap: slantGap(), right: 120 });
+  // Text keeps its size when the view zooms out, so what the layout must leave room for grows as 1/zoom: lay out, see what zoom
+  // that needs, and lay out again with the gaps and width that zoom implies (a few rounds settle it).
+  const layout = (k) => ispLayers(g, { x: wanAt[0], y: wanAt[1] }, wanAt[0], { w: W / k, top: EMBED ? 130 : 160, margin: 40, minGap: slantGap() / k, right: 120 / k, rowMin: 44 / k });
+  let spots = layout(1);
+  for (let i = 0; i < 3; i++) { const k = fitScale(spots, wanAt, gw.fy + 240, W, H).k; if (k > 0.99) break; spots = layout(k); }
   const near = new Map();   // a new node first appears next to a neighbour that is already placed
   for (const l of g.links) { const o = prev.get(l.a); if (o && !prev.has(l.b)) near.set(l.b, o); }
   S.ispNodes = g.nodes.map((n) => {
@@ -198,7 +198,7 @@ function rebuildIspNodes() {
   S.ispLinks = g.links.filter((l) => byId.has(l.a) && byId.has(l.b)).map((l) => ({ a: byId.get(l.a), b: byId.get(l.b), source: byId.get(l.a), target: byId.get(l.b), isp: true, dests: l.dests, act: 0 }));
   const sig = S.ispNodes.map((n) => n.key).join('|');
   setSimNodes();
-  if (sig !== S.ispSig) { S.ispSig = sig; sim.alpha(Math.max(sim.alpha(), 0.3)); fitHome(gw, wanAt); }
+  if (sig !== S.ispSig) { S.ispSig = sig; sim.alpha(Math.max(sim.alpha(), 0.3)); fitHome(spots, gw, wanAt); }
 }
 setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15000);
 const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };

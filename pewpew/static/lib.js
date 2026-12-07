@@ -314,6 +314,47 @@ function agoShort(sec) {
   if (sec < 172800) return `${Math.round(sec / 3600)}h ago`;
   return `${Math.round(sec / 86400)}d ago`;
 }
+// Which geo source produced a location, from the server's fields (geo_src_name, geo_src_kind 'live' | 'cached-live' | 'file',
+// geo_src_age in seconds, geo_votes [{source, kind, age, lat, lon, city, radius, chosen}]), found on a host, a hop or its geo.
+// null when the server did not say.
+function geoSrcOf(x) {
+  const g = (x && x.geo) || {}, pick = (k) => (x && x[k] != null ? x[k] : g[k]);
+  const name = pick('geo_src_name');
+  return name ? { name: String(name), kind: pick('geo_src_kind') || '', age: pick('geo_src_age'), votes: pick('geo_votes') || [] } : null;
+}
+// How old a database file is, in words: "built 12 days ago", "built 14 months ago", "built 2 years ago".
+function builtAgo(sec) {
+  if (sec == null || !Number.isFinite(sec)) return '';
+  const d = sec / 86400;
+  if (d < 2) return 'built today';
+  if (d < 60) return `built ${Math.round(d)} days ago`;
+  if (d < 730) return `built ${Math.round(d / 30.4)} months ago`;
+  return `built ${Math.round(d / 365)} years ago`;
+}
+// The source line: {text: "IPinfo API \u00b7 live \u00b7 2d ago" | "GeoLite2-City \u00b7 built 14 months ago", tone: 'stale' | 'ok'}; a database file
+// older than a year is stale. An unknown kind is just the name.
+function geoSourceInfo(s) {
+  const when = s.kind === 'file' ? builtAgo(s.age) : s.age != null ? agoShort(s.age) : '';
+  const kind = { live: 'live', 'cached-live': 'cached' }[s.kind] || '';
+  return { text: [s.name, kind, when].filter(Boolean).join(' \u00b7 '), tone: s.kind === 'file' && s.age != null && s.age > 365 * 86400 ? 'stale' : 'ok' };
+}
+// Every source's vote, the chosen one first, then by distance from the chosen fix: [{source, city, km, chosen}]. km(a, b) is great-circle km.
+function geoVoteRows(votes, km) {
+  const chosen = (votes || []).find((v) => v.chosen) || null;
+  return (votes || []).map((v) => ({ source: String(v.source || v.label || v.db || '?'), city: v.city || '', kind: v.kind || '', age: v.age, chosen: v === chosen,
+    km: chosen && v !== chosen && v.lat != null && chosen.lat != null ? Math.round(km([chosen.lon, chosen.lat], [v.lon, v.lat])) : 0 }))
+    .sort((a, b) => (b.chosen - a.chosen) || a.km - b.km);
+}
+// The "location source" line with a list of all votes under it, as html ('' when the server gave no source). All text escaped.
+function geoSourceHtml(x, km, esc) {
+  const s = geoSrcOf(x);
+  if (!s) return '';
+  const info = geoSourceInfo(s), rows = geoVoteRows(s.votes, km);
+  const stale = info.tone === 'stale' ? ' <span class="tag geo-guess" title="a database file this old can be wrong about where networks are now">old database</span>' : '';
+  const list = rows.length > 1 ? `<details class="geo-votes"><summary>${rows.length} sources voted${rows.some((r) => r.km > 300) ? ' (they disagree)' : ''}</summary><table class="tbl">` +
+    rows.map((r) => `<tr><td>${r.chosen ? '\u2713 ' : ''}${esc(r.source)}</td><td>${esc(r.city)}</td><td>${r.chosen ? 'chosen' : esc(r.km + ' km away')}</td></tr>`).join('') + '</table></details>' : '';
+  return `<div class="note geo-src${info.tone === 'stale' ? ' guess' : ''}" title="where the displayed location came from">location source: ${esc(info.text)}${stale}</div>${list}`;
+}
 // A placement sentence boiled down to its source, for a crowded line: "name: New York (hint: Hurricane Electric site code)"
 // is "hint", "name: Frankfurt (IATA code)" is "IATA code", "GeoIP: ..." is "GeoIP", "IX: ..." is "exchange".
 function locSource(how) {
@@ -1118,6 +1159,14 @@ function ispLayers(g, wan, cx, box, dx = 96, dy = 64) {
   ls.forEach((n, i) => out.set(n.id, { x: cx + (i - ls.mid) * lg, y: wan.y - (K + 1) * sy }));
   return out;
 }
+// The zoom that takes in the whole way out (spots: a Map id -> {x, y}) and the LAN below the gateway (lanY: how far below WAN's
+// row the LAN reaches, world units), in a view of w x h: 1 when it fits, down to minK. padX/padTop leave room for names that
+// stick out sideways and upward. Returns {k, cx, cy}: the zoom and the world point to centre.
+function fitScale(spots, wan, lanBottom, w, h, minK = 0.4, padL = 30, padR = 150, padTop = 150) {
+  let x0 = wan[0] - padL, x1 = wan[0] + padR, y0 = wan[1];
+  for (const p of spots.values()) { x0 = Math.min(x0, p.x - padL); x1 = Math.max(x1, p.x + padR); y0 = Math.min(y0, p.y - padTop); }
+  return { k: Math.max(minK, Math.min(1, w / (x1 - x0), h / (lanBottom - y0))), cx: (x0 + x1) / 2, cy: (lanBottom + y0) / 2 };
+}
 // Where the WAN node sits: `dist` away from the gateway gw ({x, y}) towards the outward anchor ({x, y}); the gateway's own
 // spot when they coincide.
 function wanSpot(gw, anchor, dist = 95) {
@@ -1357,7 +1406,7 @@ function searchGroups(entries, q, cap = SEARCH_CAP) {
   }
   return out;
 }
-if (typeof module !== 'undefined') module.exports = { fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });

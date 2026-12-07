@@ -4,8 +4,8 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
-const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -1101,4 +1101,42 @@ test('ispLayers: balanced and symmetric: heavy nodes in the middle, rows centred
   for (let i = 1; i < ys.length; i++) assert.ok(ys[i] < ys[i - 1]);   // strictly upward
   assert.ok(Math.min(...ys) >= 40 - 1e-9 || ys[0] - ys[1] >= 40 - 1e-9);   // fits above the margin, or is at the minimum readable spacing
   assert.ok([...sd.values()].every((p) => p.x === 400));   // a trunk stays on one column
+});
+
+test('fitScale: 1 when the way out fits, shrinking to fit a wide or tall one, never below the minimum, centred on what it covers', () => {
+  const spots = new Map([['a', { x: 350, y: 300 }], ['b', { x: 450, y: 300 }]]);
+  const fit = fitScale(spots, [400, 400], 600, 800, 600);
+  assert.equal(fit.k, 1);
+  assert.equal(fit.cx, (350 - 30 + 450 + 150) / 2);   // names stick out more to the right
+  const wide = new Map([['a', { x: -400, y: 300 }], ['b', { x: 1200, y: 300 }]]);
+  const w = fitScale(wide, [400, 400], 600, 800, 600);
+  assert.ok(w.k < 0.5 && w.k >= 0.4);   // scaled to fit the width, but not below the minimum
+  assert.equal(fitScale(wide, [400, 400], 600, 100, 600).k, 0.4);
+  const tall = new Map([['a', { x: 400, y: -900 }]]);
+  assert.ok(fitScale(tall, [400, 400], 600, 800, 600).k < 0.5);
+  assert.equal(fitScale(wide, [400, 400], 600, 100, 600, 0.25).k, 0.25);
+});
+
+test('geo source line: age in words, stale files, votes with distance from the chosen fix, all text escaped', () => {
+  const D = 86400, km = (a, b) => Math.abs(a[0] - b[0]) * 100;
+  assert.equal(builtAgo(0.5 * D), 'built today'); assert.equal(builtAgo(12 * D), 'built 12 days ago'); assert.equal(builtAgo(427 * D), 'built 14 months ago');
+  assert.equal(builtAgo(3 * 365 * D), 'built 3 years ago'); assert.equal(builtAgo(null), '');
+  assert.deepEqual(geoSourceInfo({ name: 'IPinfo API', kind: 'live', age: 2 * D }), { text: 'IPinfo API \u00b7 live \u00b7 2d ago', tone: 'ok' });
+  assert.equal(geoSourceInfo({ name: 'IPinfo API', kind: 'cached-live', age: 7200 }).text, 'IPinfo API \u00b7 cached \u00b7 2h ago');
+  assert.deepEqual(geoSourceInfo({ name: 'GeoLite2-City', kind: 'file', age: 427 * D }), { text: 'GeoLite2-City \u00b7 built 14 months ago', tone: 'stale' });
+  assert.equal(geoSourceInfo({ name: 'GeoLite2-City', kind: 'file', age: 100 * D }).tone, 'ok');   // under a year is not stale
+  assert.equal(geoSourceInfo({ name: 'mystery' }).text, 'mystery');
+  assert.equal(geoSrcOf({}), null); assert.equal(geoSrcOf(null), null);
+  assert.equal(geoSrcOf({ geo: { geo_src_name: 'X', geo_src_kind: 'file', geo_src_age: 5 } }).name, 'X');   // on the host or on its geo
+  assert.equal(geoSrcOf({ geo_src_name: 'Y', geo: { geo_src_name: 'X' } }).name, 'Y');
+  const votes = [{ source: 'GeoLite2', lon: 10, lat: 0, city: 'Near' }, { source: 'IPinfo', lon: 0, lat: 0, city: 'Home', chosen: true }, { source: 'Other<b>', lon: 40, lat: 0, city: '' }];
+  const rows = geoVoteRows(votes, km);
+  assert.deepEqual(rows.map((r) => [r.source, r.chosen, r.km]), [['IPinfo', true, 0], ['GeoLite2', false, 1000], ['Other<b>', false, 4000]]);
+  const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  assert.equal(geoSourceHtml({}, km, esc), '');   // the server said nothing: no line
+  const html = geoSourceHtml({ geo_src_name: 'GeoLite2-City', geo_src_kind: 'file', geo_src_age: 427 * D, geo_votes: votes }, km, esc);
+  assert.match(html, /location source: GeoLite2-City \u00b7 built 14 months ago/); assert.match(html, /old database/); assert.match(html, /geo-src guess/);
+  assert.match(html, /3 sources voted \(they disagree\)/); assert.match(html, /\u2713 IPinfo/); assert.match(html, /1000 km away/);
+  assert.ok(!html.includes('<b>')); assert.match(html, /Other&lt;b&gt;/);
+  assert.ok(!/old database/.test(geoSourceHtml({ geo_src_name: 'IPinfo API', geo_src_kind: 'live', geo_src_age: 5 }, km, esc)));
 });

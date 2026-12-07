@@ -68,6 +68,7 @@ function drawHomeLabels(z) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'top';
   for (const n of S.ispNodes) {   // a white title (the network, or the address alone) over a grey address; clouds above their leaf, hops beside the trunk
     const x = n.x * z.k + z.x, y = n.y * z.k + z.y, r = (n.r + 3) * z.k;
+    if ((n.layered || n.kind === 'more') && z.k < 0.75) continue;   // zoomed out, the rows are too tight to name every router: hover for it
     const cut = (t) => (t.length > 30 ? t.slice(0, 29) + '…' : t);
     const main = cut(n.label), sub = cut(n.sub || '');
     const draw = (str, px, py, big) => {
