@@ -859,17 +859,7 @@ function ispRoutes(routes, hosts, isp, weightOf = () => 0) {
     if (!net) { net = { id: kind + '#' + next.key, asn: next.h.asn, as_name: next.h.as_name || '', city: next.h.city || '', cc: next.h.cc || '', ix: next.h.ix ? (next.h.ix.name || String(next.h.ix)) : '', ev, dests: new Set(), pk: 0 }; k.nets.set(next.key, net); }
     net.dests.add(dest); net.pk += w;
   }
-  for (const k of handoffs.values()) {   // one entry per organisation, as the cloud nodes of the home graph (the ASNs listed in orgAsns)
-    const by = new Map();
-    for (const net of k.nets.values()) { const o = orgOf(net.asn, net.as_name); if (!by.has(o.key)) by.set(o.key, { o, ns: [] }); by.get(o.key).ns.push(net); }
-    const nets = new Map();
-    for (const [key, { o, ns }] of by) {
-      if (ns.length === 1 && !o.known) { ns[0].orgAsns = [ns[0].asn]; nets.set(ns[0].id, ns[0]); continue; }
-      const top = ns.slice().sort((x, y) => y.pk - x.pk || y.dests.size - x.dests.size)[0], id = k.kind + '#org:' + key;
-      nets.set(id, { ...top, id, as_name: o.label, orgAsns: ns.map((n) => n.asn), dests: new Set(ns.flatMap((n) => [...n.dests])), pk: ns.reduce((a, n) => a + n.pk, 0) });
-    }
-    k.nets = nets;
-  }
+  for (const k of handoffs.values()) for (const net of k.nets.values()) net.org = orgOf(net.asn, net.as_name);   // the panel lists networks of one organisation together
   for (const k of handoffs.values()) k.nets = [...k.nets.values()].sort((a, b) => b.pk - a.pk || b.dests.size - a.dests.size);
   return { trunk: sortTree(trunk), handoffs, outside, inside, direct, exits };
 }
@@ -1073,7 +1063,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     l.dests.forEach((d) => o.dests.add(d));
   }
   const res = { nodes: [...nodes.values()], links: [...out.values()], maxDepth };
-  return group ? groupOrgs(res) : res;
+  return group ? tagOrgs(res) : res;
 }
 // The routers behind a grouped step of the way out, for its panel: one row per address in ips, ordered by the TTL it first answered
 // at, then address: {ip, name, net, city, ttl, dests: [destination, ...]} (dests: the saved routes through that router, sorted).
@@ -1135,38 +1125,18 @@ function orgOf(asn, name = '', provider = '') {
   const w = words(tail).map((x) => x.replace(/\d+$/, '')).filter((x) => x && !LEGAL.has(x));
   return { key: w.join(' ') || String(asn || tail).toLowerCase(), label: tail.replace(/,.*$/, '').trim() || 'AS' + asn, known: false };
 }
-// Fold the cloud (exit) nodes of an ispRouterGraph result into one per organisation: the destinations, routes entered and traffic
-// add up, the node is titled for the organisation and lists its ASNs (asns: [{asn, name, dests}]); a lone unknown network stays
-// as it was. Each merged node keeps only its busiest incoming link. Returns a new graph.
-function groupOrgs(g, providerOf = () => '') {
-  const buckets = new Map();
-  for (const n of g.nodes) {
-    if (n.kind !== 'exit' || n.other) continue;
-    const o = orgOf(n.asn, n.as_name || n.net, providerOf(n));
-    if (!buckets.has(o.key)) buckets.set(o.key, { o, ns: [] });
-    buckets.get(o.key).ns.push(n);
-  }
-  const remap = new Map(), merged = new Map();
-  for (const [key, { o, ns }] of buckets) {
-    const one = (n) => ({ asn: n.asn, name: String(n.as_name || n.net || '').split(' - ').pop().replace(/,.*$/, ''), dests: new Set(n.dests) });
-    if (ns.length === 1 && !o.known) { ns[0].asns = [one(ns[0])]; continue; }
-    const id = 'x:org:' + key, asns = ns.map(one).sort((a, b) => b.dests.size - a.dests.size || a.asn - b.asn), dests = new Set(ns.flatMap((n) => [...n.dests]));
-    const entries = [...new Map(ns.flatMap((n) => n.entries).map((e) => [e.ip || e.name + e.city, e])).values()].sort((x, y) => (x.ttls[0] ?? 99) - (y.ttls[0] ?? 99));
-    const m = { ...ns[0], id, label: o.label, net: o.label, asn: asns.length === 1 ? asns[0].asn : null, asns, dests, entries, pk: ns.reduce((a, n) => a + n.pk, 0), ttls: [...new Set(ns.flatMap((n) => n.ttls))].sort((x, y) => x - y),
-      sub: `${asns.length > 1 ? asns.length + ' ASNs' : 'AS' + asns[0].asn} · ${dests.size} destination${dests.size === 1 ? '' : 's'}` };
-    merged.set(id, m); ns.forEach((n) => remap.set(n.id, id));
-  }
-  if (!remap.size) return g;
-  const nodes = g.nodes.filter((n) => !remap.has(n.id)).concat([...merged.values()]);
-  const best = new Map();
-  for (const l of g.links) {
-    const b = remap.get(l.b) || l.b, k = l.a + '>' + b, c = best.get(k);
-    if (c) l.dests.forEach((d) => c.dests.add(d)); else best.set(k, { a: l.a, b, dests: new Set(l.dests) });
-  }
-  const pick = new Map();
-  for (const l of best.values()) if (merged.has(l.b)) { const c = pick.get(l.b); if (!c || l.dests.size > c.dests.size || (l.dests.size === c.dests.size && l.a < c.a)) pick.set(l.b, l); }
-  const links = [...best.values()].filter((l) => !merged.has(l.b) || pick.get(l.b) === l);
-  return { ...g, nodes, links };
+// Mark each cloud (exit) node of an ispRouterGraph result with its organisation (org: {key, label, known}), which the layout
+// uses to seat networks of one organisation side by side. The nodes themselves stay one per network. Returns the same graph.
+function tagOrgs(g, providerOf = () => '') {
+  for (const n of g.nodes) if (n.kind === 'exit' && !n.other) n.org = orgOf(n.asn, n.as_name || n.net, providerOf(n));
+  return g;
+}
+// The organisations that have two or more cloud nodes, for the cluster label under them: [{key, label, text, ids}], ids the
+// node ids of the cluster; text 'Akamai \u00b7 3 networks'.
+function orgClusters(nodes) {
+  const by = new Map();
+  for (const n of nodes) if (n.kind === 'exit' && n.org) { if (!by.has(n.org.key)) by.set(n.org.key, { key: n.org.key, label: n.org.label, ids: [] }); by.get(n.org.key).ids.push(n.id); }
+  return [...by.values()].filter((c) => c.ids.length > 1).map((c) => ({ ...c, text: `${c.label} \u00b7 ${c.ids.length} networks` }));
 }
 // Put a synthetic WAN node between the gateway and everything beyond it (the first ISP hops, or an exit when no hop was
 // seen), so the router has one link out. g: an ispRouterGraph result; ip: the machine's public address ('' when unknown).
@@ -1286,13 +1256,25 @@ function ispLayers(g, wan, cx, box, dx = 96, dy = 64) {
     ns.forEach((n, i) => pos.set(n.id, i - ns.mid));
     layers.set(L, ns); widest = Math.max(widest, ns.length);
   }
-  const ls = centreOut(leaves);
+  // Clouds of one organisation sit side by side in one cluster (still one node each): clusters take the centre-out order by their
+  // combined weight, a little air between them; inside a cluster the nodes follow the order of the routers they hang from
+  // (so edges do not cross), then their own weight.
+  const par = new Map();
+  for (const l of g.links) if (!par.has(l.b)) par.set(l.b, l.a);
+  const byOrg = new Map();
+  for (const n of leaves) { const k = n.org ? n.org.key : n.id; if (!byOrg.has(k)) byOrg.set(k, []); byOrg.get(k).push(n); }
+  const weight = (n) => (n.pk || 0) + (n.dests ? n.dests.size : 0);
+  const cl = centreOut([...byOrg].map(([key, ns]) => ({ id: key, kind: 'cluster', pk: ns.reduce((a, n) => a + weight(n), 0), ttls: [Math.min(...ns.map((n) => n.ttls?.[0] ?? 99))], ns })));
+  for (const c of cl) c.ns.sort((a, b) => (pos.get(par.get(a.id)) ?? 0) - (pos.get(par.get(b.id)) ?? 0) || rank(a, b));
   const w = (box.w || 800) - 2 * (box.margin || 40);
-  const sx = Math.max(34, Math.min(dx, w / Math.max(1, widest - 1))), lg = Math.max(box.minGap || 34, Math.min(dx, (w - (box.right || 0)) / Math.max(1, ls.length - 1)));
-  const rows = K + (ls.length ? 1 : 0), sy = Math.max(box.rowMin || 40, Math.min(dy, (wan.y - (box.top ?? 60)) / Math.max(1, rows)));
+  const sx = Math.max(34, Math.min(dx, w / Math.max(1, widest - 1))), AIR = 0.5, lg = Math.max(box.minGap || 34, Math.min(dx, (w - (box.right || 0)) / Math.max(1, leaves.length - 1 + AIR * (cl.length - 1))));
+  const rows = K + (leaves.length ? 1 : 0), sy = Math.max(box.rowMin || 40, Math.min(dy, (wan.y - (box.top ?? 60)) / Math.max(1, rows)));
   const out = new Map([['wan', { x: wan.x, y: wan.y }]]);
   for (const [L, ns] of layers) ns.forEach((n) => out.set(n.id, { x: cx + pos.get(n.id) * sx, y: wan.y - L * sy }));
-  ls.forEach((n, i) => out.set(n.id, { x: cx + (i - ls.mid) * lg, y: wan.y - (K + 1) * sy }));
+  const xs = new Map(); let at = 0;
+  cl.forEach((c, ci) => { if (ci) at += AIR; c.x0 = at; c.ns.forEach((n) => { xs.set(n.id, at); at += 1; }); c.x1 = at - 1; });
+  const mid = cl.length ? (cl[cl.mid].x0 + cl[cl.mid].x1) / 2 : 0;   // the heaviest cluster is centred
+  for (const [id, x] of xs) out.set(id, { x: cx + (x - mid) * lg, y: wan.y - (K + 1) * sy });
   return out;
 }
 // The zoom that takes in the whole way out (spots: a Map id -> {x, y}) and the LAN below the gateway (lanY: how far below WAN's
@@ -1612,6 +1594,6 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
 }
 if (typeof module !== 'undefined') module.exports = { seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, groupOrgs, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
+  nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
 if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_WARN_PCT, HEALTH_ERR_PCT, HEALTH_WINDOWS, pctText, healthTone, healthChip, healthRows, healthSpark, healthHtml });

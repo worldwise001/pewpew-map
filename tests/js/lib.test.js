@@ -4,7 +4,7 @@ const test = require('node:test');
 const assert = require('node:assert/strict');
 const { coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
-  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, groupOrgs, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
+  greatCircleMid, backboneEdges, backboneStyle, bundleRoutes, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, routeRows, sharedStretch, routeTree, treeFind, stretchFacts, ttlText, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt } = require('../../pewpew/static/lib.js');
 const { routeHops, lastHopOf, destPkts, networkKind, handoffEvidence, UNLOCATED, isDrawable, isPlaced, routeHostOk, stretchEnds, commonEnd, endText, knownPath, packetPath, routeFog, fogRanges, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, trimToLand, nearLL, voteWhen, geoSpread, GEO_AGREE_KM, shortSource, sectionOpen, setSectionOpen, geoSummary, fogDensity, fogAt, seenOrder, sortBySeen } = require('../../pewpew/static/lib.js');
 
 const isV6 = (ip) => ip.includes(':');
@@ -916,11 +916,11 @@ test('ispRouterGraph: registry netnames of Amazon (AMAZO-4, AMAZON-02, AMAZO-ZIA
   const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
   const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
   const exits = g.nodes.filter((n) => n.kind === 'exit');
-  assert.deepEqual(exits.map((n) => [n.id, n.label, n.dests.size]), [['x:org:amazon', 'Amazon', 4]]);
+  assert.deepEqual(exits.map((n) => [n.id, n.label, n.dests.size]), [['x:AS16509', 'Amazon (AS16509)', 4]]);
   // a destination known by its network name alone is Amazon's too, and an unrelated network is its own cloud
   const dead = { chain: [bell(2, '192.0.2.1')] };
   const g2 = ispRouterGraph(new Map([['203.0.113.95', dead], ['203.0.113.96', dead]]), new Map([['203.0.113.95', { ll: [1, 1], asn: { asn: 1, name: 'AMAZO-4 - Example' } }], ['203.0.113.96', { ll: [1, 1], asn: { asn: 2, name: 'AMAZINGNET' } }]]), 577, () => 0, new Set(), 99, [], true);
-  assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:org:amazon').dests], ['203.0.113.95']);
+  assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS16509').dests], ['203.0.113.95']);
   assert.deepEqual([...g2.nodes.find((n) => n.id === 'x:AS2').dests], ['203.0.113.96']);   // any known network names the leaf; only the unknown go to Other
   assert.ok(!g2.nodes.some((n) => n.id === 'x:other'));
 });
@@ -935,7 +935,7 @@ test('ispRouterGraph: a tail of silent hops after the last ISP router makes no n
   const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true);
   assert.deepEqual(g.nodes.filter((n) => n.kind === 'router').map((n) => n.id).sort(), ['r:L1', 'r:L2']);   // the silent hops are not nodes
   assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS6939'));   // the leaf still hangs off the last answering hop
-  assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:org:amazon'));   // as does the destination known only by its own network
+  assert.ok(g.links.find((l) => l.a === 'r:L2' && l.b === 'x:AS16509'));   // as does the destination known only by its own network
 });
 
 test('ispRouterGraph (layers): steps of 2..cap routers expand into one node per router, larger ones stay one node until toggled, with a "more" node past the cap', () => {
@@ -1006,11 +1006,11 @@ test('ispRouterGraph / ispRoutes: a trace whose answering hops all end inside th
   const routes = new Map([['203.0.113.10', { chain }], ['203.0.113.11', { chain }]]);
   const hosts = new Map([['203.0.113.10', { ll: [1, 1], asn: { asn: 54113, name: 'FASTLY - Fastly, Inc., US' }, hostname: 'cdn.example.test' }], ['203.0.113.11', { ll: [1, 1] }]]);   // the second host's network is unknown
   const g = addWan(ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], true));
-  const fastly = g.nodes.find((n) => n.id === 'x:org:fastly'), other = g.nodes.find((n) => n.id === 'x:other');
-  assert.deepEqual([fastly.label, [...fastly.dests]], ['Fastly', ['203.0.113.10']]);   // a named cloud, not Other
+  const fastly = g.nodes.find((n) => n.id === 'x:AS54113'), other = g.nodes.find((n) => n.id === 'x:other');
+  assert.deepEqual([fastly.label, [...fastly.dests]], ['Fastly (AS54113)', ['203.0.113.10']]);   // a named cloud, not Other
   assert.deepEqual([...other.dests], ['203.0.113.11']);   // only the unknown stays in Other
-  assert.deepEqual(g.links.filter((l) => l.b === 'x:org:fastly' || l.b === 'x:other').map((l) => l.a), ['r:L5', 'r:L5']);   // both leave from the last Bell router
-  assert.deepEqual(ispPaths(g).get('203.0.113.10'), ['wan', 'r:L1', 'r:L2', 'r:L3', 'r:L4', 'r:L5', 'x:org:fastly']);   // through the routers it traversed, in TTL order
+  assert.deepEqual(g.links.filter((l) => l.b === 'x:AS54113' || l.b === 'x:other').map((l) => l.a), ['r:L5', 'r:L5']);   // both leave from the last Bell router
+  assert.deepEqual(ispPaths(g).get('203.0.113.10'), ['wan', 'r:L1', 'r:L2', 'r:L3', 'r:L4', 'r:L5', 'x:AS54113']);   // through the routers it traversed, in TTL order
   // the "where traffic leaves your ISP" classification agrees: the destination counts as handed off to its own network
   const hops = (ip, asn, as_name) => ({ ip, asn, as_name, city: 'Metro', cc: 'XX', ttl: 2, ll: [1, 1] });
   const rr = new Map([['203.0.113.10', { hops: [[hops('192.0.2.1', 577, 'BACOM - Bell Canada, CA')]] }], ['203.0.113.11', { hops: [[hops('192.0.2.1', 577, 'BACOM - Bell Canada, CA')]] }]]);
@@ -1242,42 +1242,6 @@ test('orgOf: provider fact first, then Amazon aliases, well-known ASNs and names
   assert.equal(orgOf(64504, '').key, '64504');
 });
 
-test('ispRouterGraph (group): clouds fold into one node per organisation, listing its ASNs, with one edge each', () => {
-  const bell = (ttl, ip, o = 'EXAMPLE-ICN21') => ({ ttl, ip, owner: o });
-  const via = (asn, name, ip) => ({ chain: [bell(2, '192.0.2.1'), bell(3, '192.0.2.2', 'EXAMPLENET-5'), { ttl: 4, ip, asn, as_name: name }] });
-  const nets = [[20940, 'AKAMAI-ASN1 - Akamai International B.V., NL'], [16625, 'AKAMAI-AS - Akamai Technologies, Inc., US'], [15169, 'GOOGLE - Google LLC, US'], [396982, 'GOOGLE-CLOUD-PLATFORM - Google LLC, US'],
-    [64501, 'FOO-NET - Foo Networks, Inc., US'], [64502, 'FOO-NET-2 - Foo Networks LLC, US'], [6939, 'HURRICANE - Hurricane Electric LLC, US']];
-  const routes = new Map(), hosts = new Map();
-  nets.forEach(([asn, name], i) => { const ip = '203.0.113.' + (10 + i); routes.set(ip, via(asn, name, '198.51.100.' + (10 + i))); hosts.set(ip, { ll: [1, 1] }); });
-  routes.set('203.0.113.30', via(20940, nets[0][1], '198.51.100.40')); hosts.set('203.0.113.30', { ll: [1, 1] });
-  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 8 });
-  const ex = Object.fromEntries(g.nodes.filter((n) => n.kind === 'exit').map((n) => [n.id, n]));
-  assert.deepEqual(Object.keys(ex).sort(), ['x:AS6939', 'x:org:akamai', 'x:org:foo networks', 'x:org:google']);
-  assert.deepEqual([ex['x:org:akamai'].label, ex['x:org:akamai'].sub, ex['x:org:akamai'].dests.size], ['Akamai', '2 ASNs · 3 destinations', 3]);
-  assert.deepEqual(ex['x:org:akamai'].asns.map((a) => [a.asn, a.dests.size]), [[20940, 2], [16625, 1]]);   // busiest ASN first
-  assert.equal(ex['x:org:google'].asns.length, 2);
-  assert.equal(ex['x:org:foo networks'].label, 'Foo Networks');
-  assert.equal(ex['x:AS6939'].asns.length, 1);   // a lone unknown network stays itself
-  for (const id of Object.keys(ex)) assert.equal(g.links.filter((l) => l.b === id).length, 1, id);   // one edge each
-  const single = groupOrgs({ nodes: [{ id: 'x:AS13335', kind: 'exit', asn: 13335, as_name: 'CLOUDFLARENET - Cloudflare, Inc., US', net: 'Cloudflare (AS13335)', dests: new Set(['d']), pk: 0, ttls: [], entries: [] }], links: [{ a: 'wan', b: 'x:AS13335', dests: new Set(['d']) }] });
-  assert.deepEqual([single.nodes[0].id, single.nodes[0].label, single.nodes[0].sub], ['x:org:cloudflare', 'Cloudflare', 'AS13335 · 1 destination']);   // a known org is titled for the org even with one ASN
-});
-
-test('ispRoutes: networks handed off to fold into one entry per organisation, with their ASNs and summed counts', () => {
-  const h = (ip, asn, as_name) => ({ ip, asn, as_name, city: 'Metro', cc: 'XX', ttl: 3, ll: [1, 1] });
-  const bell = (ip) => [h(ip, 577, 'BACOM - Bell Canada, CA')];
-  const rt = (d, hop) => [d, { hops: [bell('192.0.2.1'), [hop]] }];
-  const routes = new Map([rt('203.0.113.1', h('198.51.100.1', 20940, 'AKAMAI-ASN1 - Akamai International B.V., NL')), rt('203.0.113.2', h('198.51.100.2', 16625, 'AKAMAI-AS - Akamai Technologies, Inc., US')),
-    rt('203.0.113.3', h('198.51.100.3', 16625, 'AKAMAI-AS - Akamai Technologies, Inc., US')), rt('203.0.113.4', h('198.51.100.4', 6939, 'HURRICANE - Hurricane Electric LLC, US'))]);
-  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
-  const r = ispRoutes(routes, hosts, 577, (ip) => 1);
-  const nets = [...r.handoffs.values()].flatMap((k) => k.nets);
-  const ak = nets.find((n) => n.as_name === 'Akamai');
-  assert.deepEqual([ak.orgAsns.sort(), [...ak.dests].sort(), ak.pk], [[16625, 20940], ['203.0.113.1', '203.0.113.2', '203.0.113.3'], 3]);
-  const he = nets.find((n) => n.asn === 6939);
-  assert.deepEqual([he.orgAsns, he.as_name], [[6939], 'HURRICANE - Hurricane Electric LLC, US']);   // an unknown lone network is left alone
-});
-
 const HL = require('../../pewpew/static/lib.js');
 const hEsc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -1349,6 +1313,51 @@ test('healthHtml: loading, demo label, not-measurable line, host chips, escaping
   assert.match(bad, /hl-err/);
   assert.doesNotMatch(bad, /demo data/);
   assert.match(HL.healthHtml(data, hEsc, (ip) => ip, false), /<details class="health" data-sect="health">/);
+});
+
+test('ispRouterGraph (group) + ispLayers: one cloud node per network, tagged with its organisation, and an organisation\'s networks sit side by side', () => {
+  const bell = (ttl, ip, o = 'EXAMPLE-ICN21') => ({ ttl, ip, owner: o });
+  const via = (asn, name, ip, mid) => ({ chain: [bell(2, '192.0.2.1'), bell(3, mid, 'EXAMPLENET-5'), { ttl: 4, ip, asn, as_name: name }] });
+  const nets = [[20940, 'AKAMAI-ASN1 - Akamai International B.V., NL'], [15169, 'GOOGLE - Google LLC, US'], [16625, 'AKAMAI-AS - Akamai Technologies, Inc., US'], [396982, 'GOOGLE-CLOUD-PLATFORM - Google LLC, US'],
+    [64501, 'FOO-NET - Foo Networks, Inc., US'], [64502, 'FOO-NET-2 - Foo Networks LLC, US'], [6939, 'HURRICANE - Hurricane Electric LLC, US'], [8075, 'MICROSOFT-CORP - Microsoft Corporation, US']];
+  const routes = new Map(), hosts = new Map();
+  nets.forEach(([asn, name], i) => { const ip = '203.0.113.' + (10 + i); routes.set(ip, via(asn, name, '198.51.100.' + (10 + i), '192.0.2.' + (20 + (i % 3)))); hosts.set(ip, { ll: [1, 1] }); });
+  routes.set('203.0.113.30', via(20940, nets[0][1], '198.51.100.40', '192.0.2.20')); hosts.set('203.0.113.30', { ll: [1, 1] });
+  const g = ispRouterGraph(routes, hosts, 577, () => 0, new Set(), 99, ['BACOM - Bell Canada, CA'], { layers: true, cap: 8 });
+  const ex = g.nodes.filter((n) => n.kind === 'exit');
+  assert.equal(ex.length, nets.length);   // still one node per network, each with its own edge
+  for (const n of ex) assert.equal(g.links.filter((l) => l.b === n.id).length, 1, n.id);
+  assert.deepEqual(ex.find((n) => n.id === 'x:AS20940').dests.size, 2);
+  assert.deepEqual(['x:AS20940', 'x:AS16625', 'x:AS15169', 'x:AS396982', 'x:AS64501', 'x:AS6939'].map((id) => ex.find((n) => n.id === id).org.key), ['akamai', 'akamai', 'google', 'google', 'foo networks', 'hurricane electric']);
+  assert.deepEqual(orgClusters(g.nodes).map((c) => c.text).sort(), ['Akamai \u00b7 2 networks', 'Foo Networks \u00b7 2 networks', 'Google \u00b7 2 networks']);
+  const wan = addWan(g);
+  const sp = ispLayers(wan, { x: 500, y: 700 }, 500, { w: 1000, top: 40, margin: 40, minGap: 34 });
+  const order = ex.map((n) => n.id).sort((a, b) => sp.get(a).x - sp.get(b).x), key = (id) => ex.find((n) => n.id === id).org.key;
+  for (const k of ['akamai', 'google', 'foo networks']) {   // consecutive slots: no other organisation's node between two of a cluster
+    const at = order.map((id, i) => (key(id) === k ? i : -1)).filter((i) => i >= 0);
+    assert.equal(at[at.length - 1] - at[0], at.length - 1, k);
+  }
+  assert.equal(new Set(ex.map((n) => sp.get(n.id).y)).size, 1);   // one row
+  // the heaviest cluster is in the middle, and adding a network of another organisation does not split any cluster
+  const extra = { id: 'x:AS64999', kind: 'exit', pk: 0, dests: new Set(['z']), ttls: [4], org: { key: 'other org', label: 'Other Org', known: false } };
+  const g2 = { ...wan, nodes: [...wan.nodes, extra], links: [...wan.links, { a: 'r:L2', b: 'x:AS64999', dests: new Set(['z']) }] };
+  const sp2 = ispLayers(g2, { x: 500, y: 700 }, 500, { w: 1000, top: 40, margin: 40, minGap: 34 });
+  const order2 = [...ex, extra].map((n) => n.id).sort((a, b) => sp2.get(a).x - sp2.get(b).x);
+  for (const k of ['akamai', 'google', 'foo networks']) { const at = order2.map((id, i) => (id !== 'x:AS64999' && key(id) === k ? i : -1)).filter((i) => i >= 0); assert.equal(at[at.length - 1] - at[0], at.length - 1, k); }
+  // inside a cluster the order follows the routers they hang from (no crossings), not traffic
+  const ak = ['x:AS20940', 'x:AS16625'].sort((a, b) => sp.get(a).x - sp.get(b).x), parent = (id) => g.links.find((l) => l.b === id).a;
+  assert.ok(sp.get(parent(ak[0])).x <= sp.get(parent(ak[1])).x);
+});
+
+test('ispRoutes: each network handed off to carries its organisation, so the panel can list networks of one organisation together', () => {
+  const h = (ip, asn, as_name) => ({ ip, asn, as_name, city: 'Metro', cc: 'XX', ttl: 3, ll: [1, 1] });
+  const bell = (ip) => [h(ip, 577, 'BACOM - Bell Canada, CA')];
+  const rt = (d, hop) => [d, { hops: [bell('192.0.2.1'), [hop]] }];
+  const routes = new Map([rt('203.0.113.1', h('198.51.100.1', 20940, 'AKAMAI-ASN1 - Akamai International B.V., NL')), rt('203.0.113.2', h('198.51.100.2', 16625, 'AKAMAI-AS - Akamai Technologies, Inc., US')), rt('203.0.113.4', h('198.51.100.4', 6939, 'HURRICANE - Hurricane Electric LLC, US'))]);
+  const hosts = new Map([...routes.keys()].map((ip) => [ip, { ll: [1, 1] }]));
+  const nets = [...ispRoutes(routes, hosts, 577, () => 1).handoffs.values()].flatMap((k) => k.nets);
+  assert.deepEqual(nets.map((n) => [n.asn, n.org.key]).sort((a, b) => a[0] - b[0]), [[6939, 'hurricane electric'], [16625, 'akamai'], [20940, 'akamai']]);
+  assert.deepEqual(nets.map((n) => n.dests.size), [1, 1, 1]);   // separate entries; the panel adds the organisation header
 });
 
 test('healthRows / healthHtml: notes follow the real classes, and connections affected is shown', () => {
