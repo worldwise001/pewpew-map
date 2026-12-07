@@ -57,8 +57,11 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
 <div id="tip"></div>
 
 <aside id="panel" hidden>
-  <button id="back" title="Back (backspace)" hidden>‹ back</button>
-  <button id="close" title="Close (esc)">✕</button>
+  <header id="phead">
+    <button id="back" type="button" aria-label="Back" title="Back (Backspace)" hidden>&larr;</button>
+    <div id="ptext"></div>
+    <button id="close" type="button" aria-label="Close" title="Close (Esc)">&#10005;</button>
+  </header>
   <div id="panel-body"></div>
 </aside>
 
@@ -91,6 +94,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
 <script src="js/panel-queue.js"></script>
 <script src="js/panel-suggest.js"></script>
 <script src="js/panel-asn.js"></script>
+<script src="js/panel-head.js"></script>
 <script src="js/search.js"></script>
 <script src="js/keys.js"></script>
 <script src="js/about.js"></script>

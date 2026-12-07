@@ -46,10 +46,17 @@ button:hover { border-color: #2e4670; }
 
 #panel { position: fixed; top: 52px; right: 12px; bottom: 44px; width: 420px; max-width: calc(100vw - 24px);
   background: var(--panel); border: 1px solid var(--line); border-radius: 10px; overflow-y: auto;
-  backdrop-filter: blur(6px); padding: 14px 16px; z-index: 4; }
-#close { position: absolute; top: 8px; right: 8px; padding: 2px 8px; }
-#back { padding: 2px 8px; margin: -4px 0 8px; }
-#panel h2 { margin: 0 30px 2px 0; font-size: 16px; word-break: break-all; }
+  backdrop-filter: blur(6px); padding: 0 16px 14px; z-index: 4; }
+/* one header for every pane (js/panel-head.js): back, the name, close; pinned while the body scrolls */
+#phead { position: sticky; top: 0; z-index: 2; display: flex; align-items: center; gap: 8px; height: 46px; box-sizing: border-box; margin: 0 -16px 10px; padding: 0 10px;
+  background: var(--panel); border-bottom: 1px solid var(--line); backdrop-filter: blur(6px); }
+#phead button { flex: none; width: 28px; height: 28px; padding: 0; display: inline-flex; align-items: center; justify-content: center; font-size: 14px; line-height: 1; }
+#phead button:focus-visible { outline: 2px solid #38bdf8; outline-offset: 1px; }
+#phead #back[hidden] { display: inline-flex; visibility: hidden; }   /* keeps the title where it is whether or not there is a step back */
+#ptext { flex: 1; min-width: 0; display: flex; flex-direction: column; justify-content: center; }
+#ptext .pt { margin: 0; font-size: 15px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+#ptext .pm { display: flex; align-items: center; gap: 6px; min-width: 0; font-size: 11px; color: var(--dim); line-height: 1.5; }
+#ptext .pm .sub { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font: 11px var(--mono); min-width: 0; }
 #panel .sub { font-family: var(--mono); color: var(--dim); font-size: 12px; word-break: break-all; }
 #panel h3 { font-size: 11px; text-transform: uppercase; letter-spacing: .8px; color: var(--dim); margin: 16px 0 6px; }
 .badge { display: inline-block; font-size: 10px; padding: 1px 7px; border-radius: 99px; margin-left: 6px;
@@ -188,8 +195,8 @@ details.more { margin: 10px 0; } details.more > summary { cursor: pointer; color
 .tnode { padding: 1px 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .ttog { display: inline-block; width: 14px; color: #7d8ba3; cursor: pointer; }
 .tbr { cursor: pointer; } .tbr:hover { text-decoration: underline; }
-#panel-body.pinned { display: flex; flex-direction: column; min-height: calc(100vh - 126px); }   /* the panel's height: top 52, bottom 44, padding 28, border 2 */   /* the packets section is always last: at the bottom when the panel is short */
-body.embed #panel-body.pinned { min-height: calc(100vh - 46px); }   /* embedded: top and bottom 8 */
+#panel-body.pinned { display: flex; flex-direction: column; min-height: calc(100vh - 172px); }   /* the panel's height: top 52, bottom 44, padding 28, border 2 */   /* the packets section is always last: at the bottom when the panel is short */
+body.embed #panel-body.pinned { min-height: calc(100vh - 92px); }   /* embedded: top and bottom 8 */
 #panel-body.pinned > * { flex: none; }
 #panel-body.pinned > .pk-last { margin-top: auto; }
 .sg-group { border-top: 1px solid #111d33; padding: 6px 0; }
@@ -272,3 +279,5 @@ body.vmachine #legend, body.vmachine #hint { display: none; }
 .hl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
 #mm-protos { max-height: 280px; overflow-y: auto; }
 .mmtrack i { min-width: 2px; }
+@media (max-width: 880px) { #panel { top: 96px; } body.embed #panel { top: 8px; } }   /* the top bar wraps to two rows here: keep the pane clear of it */
+

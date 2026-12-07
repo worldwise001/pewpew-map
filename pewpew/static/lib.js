@@ -245,7 +245,7 @@ function coordsHtml(ll) {
 // | {note, cls} | {html}. Text goes through `esc`; `badges`, kv values, table cells and `html` are HTML the caller escaped.
 function panelHtml(m, esc) {
   const tags = [].concat(m.tag || []).filter(Boolean);   // one tag, or several (what a node is)
-  const out = [`<h2>${esc(m.title)}${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</h2>`];
+  const out = m.title === undefined && !tags.length ? [] : [`<h2>${esc(m.title || '')}${tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}</h2>`];   // a section list with no title (an embedded block) has no heading
   if (m.sub) out.push(`<div class="sub">${esc(m.sub)}</div>`);
   if (m.at) out.push(coordsHtml(m.at));   // [lon, lat] of the thing
   if (m.badges) out.push(m.badges);
@@ -265,6 +265,17 @@ function panelHtml(m, esc) {
   return out.join('\n');
 }
 
+// The header every pane shares (js/panel-head.js): {title, tags, sub} -> clean text and its inner HTML. The title is one line (white space
+// collapsed, "Details" when a pane gave none); tags are the little type chips (host, hop, network ...), without duplicates; sub is optional.
+function paneHeaderParts(p) {
+  const clean = (x) => String(x == null ? '' : x).replace(/\s+/g, ' ').trim();
+  const title = clean(p && p.title) || 'Details', tags = [...new Set([].concat((p && p.tags) || []).map(clean).filter(Boolean))], sub = clean(p && p.sub);
+  return { title, tags, sub, tip: [title, ...tags, sub].filter(Boolean).join(' · ') };
+}
+function paneHeaderHtml(p, esc) {
+  const h = paneHeaderParts(p);
+  return `<h2 class="pt" title="${esc(h.tip)}">${esc(h.title)}</h2>` + (h.tags.length || h.sub ? `<div class="pm">${h.tags.map((t) => `<span class="tag">${esc(t)}</span>`).join('')}${h.sub ? `<span class="sub" title="${esc(h.sub)}">${esc(h.sub)}</span>` : ''}</div>` : '');
+}
 // ---- node panel summary: the same few rows for every address, whatever it is (destination, router, exchange port)
 // What a node is. f: {local: kind of a LAN device, traffic: it exchanged packets with us, router: seen on a traceroute,
 // paths: other hosts' saved paths that cross it, ix: the exchange whose peering LAN holds the address, pop, anycast, edge}.
@@ -1867,7 +1878,7 @@ function asnGather(t, hosts, routes) {
     sent: hs.reduce((a, h) => a + (h.outb || 0), 0), received: hs.reduce((a, h) => a + (h.inb || 0), 0),
   };
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { asnTarget, asnLinkHtml, asnGather, OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+if (typeof module !== 'undefined') Object.assign(module.exports, { paneHeaderParts, paneHeaderHtml, asnTarget, asnLinkHtml, asnGather, OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
