@@ -214,15 +214,19 @@ pewpew hides hosts it can place only by country. A host with no known place at a
 
 ### Stacked spot panel
 
-The panel for a spot with several nodes is titled with the city, followed by its IATA and ICAO codes as badges when the city has them. Under the title it says how many nodes are there and how they were placed.
+The panel for a spot with several nodes, or for a city, is titled with the city. Under the title it says how many nodes are there and how they were placed. Then:
 
-- **Hosts.** One row per destination: name, address, ASN and owner, how it was placed, when it was last seen, and its ports with the 🔒 / ❗ / ❓ marks. A ● marks a host with traffic now.
-- **Routers.** One row per traceroute hop at the spot: name, address, ASN, hop number and when it was last traced.
-- Click a row to open that node. Rows keep their order while the panel is open, and newcomers go last, so rows don't move under the pointer.
+- **lat, lon** of the spot, to two decimals, and the city's **airport** codes (IATA and ICAO), or "none known". One airport per city.
+- **Networks observed here.** One group per ASN, the one with the most nodes first: the ASN link, its name, how many hosts and routers it has here, and how many of those were placed by guess. A node with no known ASN is in a last "No ASN" group, a router there with its address block's name where known. A group shows 4 rows until you press "show all".
+  - A host row has its name, address, owner, how it was placed, when it was last seen, and its ports with the 🔒 / ❗ / ❓ marks. A ● marks a host with traffic now.
+  - A router row is tagged `router` and has its name, address, hop number and when it was last traced, and `guess` when its place is one.
+- **Internet exchanges** in the city, from PeeringDB, most member networks first. A row opens the exchange. None of this looks anything up when you click.
+
+Click a row to open that node. Within a group rows keep their order while the panel is open, and newcomers go last; a group moves only when it outgrows another. A spot that is not a city has no airport or exchanges.
 
 ### Place names
 
-A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment, spot and exchange headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its hosts, its routers, and under "Routes through" the saved routes with a hop there, which are also lit on the map. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
+A city named in a side pane or in the Trace table is a link, styled like an ASN link: a node's location and its GeoIP table, trace hops, hop, segment, spot and exchange headings, shared stretches, route segments, bundles and busy routes, the network pane, your ISP's trees, and exchange and facility cities. A click centres the globe or flat map on the city (leaving the Home or This machine view) and opens the spot panel for the whole city: its airport, networks and exchanges, and under "Routes through" the saved routes with a hop there, which are also lit on the map. It is one step in the pane history, so Back returns to where you were. A click on the link does only that; the rest of its row or chip still does what it did.
 
 Hosts and routers belong to a city by its name (and country, when both give one), within 200 km of the place clicked. Words that qualify a guess, such as `probably ... area` or a `guess` tag, stay beside the link. A country alone, an anycast or edge host, an unplaced host and bare coordinates are plain text. So are tooltips, the chips that open a segment, and the Hits page.
 
@@ -252,7 +256,7 @@ Off by default. Turn it on with the Seen links setting or `b`. pewpew remembers 
 
 It shows where each network carried your traffic between cities, as far as your saved traceroutes can tell.
 
-- **What an edge is.** When two consecutive routers of one network sit in different places on a traceroute, pewpew draws a faint dashed line between those places, coloured by network, as a backdrop under everything else. The more routes use an edge, the wider and brighter it is.
+- **What an edge is.** When two consecutive routers of one network sit in different places on a traceroute, pewpew draws a faint grey dashed line between those places, as a backdrop under everything else. The map never colours by network: AS numbers carry that colour, in the panes. The more routes use an edge, the wider and brighter it is.
 - **What is skipped.** Edges inside one place, private hops, and hops with no known network or place.
 - **Edges are inferred, not fibre paths.** A traceroute shows where routers are, not the cable between them, and a router's GeoIP place can be wrong. The line is a great circle between the two places.
 - **It needs traceroutes.** They come from background traces (`--auto-trace`). The demo has saved routes from the start, and its tracer runs against the made-up world, so the demo map shows edges.
