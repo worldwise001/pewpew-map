@@ -40,21 +40,21 @@ function buildMachine() {
     card('health', 'Health', list('health')),
     card('talkers', 'Top talkers', mmNode('div', 'mmcap', 'remote hosts, bytes sent \u2191 and received \u2193 since the server started; click one for its panel'), sortBar(), list('talkers')),
     card('apps', 'Top applications', mmNode('div', 'mmcap', 'the programs on this machine behind the busiest peers (--apps)'), list('apps')),
-    card('protos', 'Protocols', mmNode('div', 'mmcap', 'share of packets; "other" is kept at 10% or less, hover it to see what it holds'), list('protos')),
+    card('protos', 'Protocols', mmNode('div', 'mmcap', 'every protocol seen, by share of packets; bare TCP/UDP is named by port; scroll for the rest'), list('protos')),
     card('enc', 'Encrypted vs plain', list('enc')),
     card('capture', 'Capture', list('capture')));
 }
 
 // A row of bars: [{label, pct, n}] as a stacked split.
-function mmSplit(el, rows, fmt) {
+function mmSplit(el, rows, fmt, unit = 'packets') {
   const sig = JSON.stringify(rows.map((r) => [r.id, Math.round(r.pct * 10)]));
   if (mm.sigs[el.id] === sig) return;
   mm.sigs[el.id] = sig;
   el.replaceChildren(...rows.map((r) => {
     const row = mmNode('div', 'mmbar'), fill = mmNode('i'); fill.style.width = r.pct.toFixed(1) + '%'; fill.className = 'c-' + r.id; if (r.color) fill.style.background = r.color;
-    row.title = `${r.label}: ${r.pct.toFixed(1)}% of packets` + (r.members ? ` (${r.members.join(', ')})` : '');
+    row.title = `${r.label}: ${shareText(r.pct)} of ${unit}` + (r.members ? ` (${r.members.join(', ')})` : '') + (fmt ? '' : ` (${r.n.toLocaleString()})`);
     const t = mmNode('div', 'mmtrack'); t.append(fill);
-    row.append(mmNode('span', 'mmname', r.label), t, mmNode('span', 'mmval', r.pct.toFixed(r.pct < 10 ? 1 : 0) + '%' + (fmt ? ' · ' + fmt(r.n) : '')));
+    row.append(mmNode('span', 'mmname', r.label), t, mmNode('span', 'mmval', shareText(r.pct) + (fmt ? ' · ' + fmt(r.n) : '')));
     return row;
   }));
   if (!rows.length) el.append(mmNode('div', 'mmcap', 'nothing yet'));
@@ -149,7 +149,8 @@ function renderMachine() {
   if (appsBlock) appsBlock.hidden = !mmOn('apps') || !(S.info && S.info.apps);   // no --apps: no applications
   if (mm.through && mmOn('apps') && S.info && S.info.apps) mmRows(mmEl('apps'), appTotals(mm.through, Object.keys(mm.through)).map(([name, n]) => ({ name, val: n.toLocaleString() + ' pkts' })));
   if (d && mmOn('protos')) mmSplit(mmEl('protos'), protoBreakdown(d.protos, d.protos_gen), null);
-  if (d && mmOn('enc')) mmSplit(mmEl('enc'), encSplit(d.enc), fmtB);
+  if (d && mmOn('protos')) { const cap = $('#mmb-protos .mmcap'); const t = `every protocol seen (${mmEl('protos').querySelectorAll('.mmbar').length}), by share of packets; bare TCP/UDP is named by port; scroll for the rest`; if (cap.textContent !== t) cap.textContent = t; }
+  if (d && mmOn('enc')) mmSplit(mmEl('enc'), encSplit(d.enc), fmtB, 'bytes');
   if (mmOn('capture')) {
     const i = S.info || {}, f = healthData && healthData.feed;
     mmRows(mmEl('capture'), [{ name: 'source', val: `${i.source || '?'}${i.iface ? ' · ' + i.iface : ''}` }, { name: 'feed', val: f || String(i.mode || '?') },

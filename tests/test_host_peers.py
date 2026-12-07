@@ -18,7 +18,7 @@ class PeersOutTest(unittest.TestCase):
             h.protos["P%d" % i] += 25 - i
         h.protos_gen["tcp/8443"] += 7
         d = h.detail()
-        self.assertEqual(len(d["protos"]), 25)   # was cut at 10; the page folds the tail itself
+        self.assertEqual(len(d["protos"]), 25)   # not capped: the page shows every protocol
         self.assertEqual(d["protos_gen"], [("tcp/8443", 7)])
 
 

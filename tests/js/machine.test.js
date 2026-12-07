@@ -1,7 +1,7 @@
 'use strict';
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, HEALTH_COLORS, sparkAt, sparkTip, healthHtml, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
+const { protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps, statSnapshot, statText, OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, healthHtml, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax } = require('../../pewpew/static/lib.js');
 
 test('protoCategory: the six categories', () => {
   assert.equal(protoCategory('TLSv1.3'), 'tls');
@@ -168,7 +168,7 @@ const tailPct = (rows) => { const o = rows.find((r) => r.id === 'other'); return
 const mk = (...ns) => ns.map((n, i) => ({ label: 'p' + i, n }));
 
 test('foldTail: the tail folded into other stays at or under 10%', () => {
-  const rows = foldTail(mk(50, 20, 10, 8, 5, 4, 3));   // total 100: tail 3+4+5 = 12 > 10, so 5 is named; 3+4 = 7 folds
+  const rows = foldTail(mk(50, 20, 10, 8, 5, 4, 3), 10);   // total 100: tail 3+4+5 = 12 > 10, so 5 is named; 3+4 = 7 folds
   assert.deepEqual(rows.map((r) => r.label), ['p0', 'p1', 'p2', 'p3', 'p4', 'other']);
   assert.equal(rows.at(-1).n, 7);
   assert.deepEqual(rows.at(-1).members, ['p5', 'p6']);
@@ -177,16 +177,16 @@ test('foldTail: the tail folded into other stays at or under 10%', () => {
 });
 
 test('foldTail: exactly 10% still folds (at or under)', () => {
-  const rows = foldTail(mk(90, 6, 4));
+  const rows = foldTail(mk(90, 6, 4), 10);
   assert.deepEqual(rows.map((r) => r.label), ['p0', 'other']);
   assert.equal(tailPct(rows), 10);
-  const over = foldTail(mk(89, 6, 5));   // 6 + 5 = 11 > 10: only the 5 folds, and a tail of one is just named
+  const over = foldTail(mk(89, 6, 5), 10);   // 6 + 5 = 11 > 10: only the 5 folds, and a tail of one is just named
   assert.deepEqual(over.map((r) => r.label), ['p0', 'p1', 'p2']);
 });
 
 test('foldTail: a single small protocol is named, not hidden in other; all-named and empty cases', () => {
-  assert.deepEqual(foldTail(mk(95, 5)).map((r) => r.label), ['p0', 'p1']);
-  assert.equal(foldTail(mk(50, 50)).some((r) => r.id === 'other'), false);
+  assert.deepEqual(foldTail(mk(95, 5), 10).map((r) => r.label), ['p0', 'p1']);
+  assert.equal(foldTail(mk(50, 50), 10).some((r) => r.id === 'other'), false);
   assert.deepEqual(foldTail([]), []);
   assert.deepEqual(foldTail(undefined), []);
   assert.deepEqual(foldTail([{ label: 'x', n: 0 }]), []);
@@ -195,7 +195,7 @@ test('foldTail: a single small protocol is named, not hidden in other; all-named
 test('foldTail: ties keep label order', () => {
   const named = foldTail([{ label: 'b', n: 30 }, { label: 'a', n: 30 }, { label: 'c', n: 40 }]);
   assert.deepEqual(named.map((r) => r.label), ['c', 'a', 'b']);
-  const folded = foldTail([{ label: 'b', n: 1 }, { label: 'a', n: 1 }, { label: 'big', n: 98 }]);   // 1% + 1% fits under 10%
+  const folded = foldTail([{ label: 'b', n: 1 }, { label: 'a', n: 1 }, { label: 'big', n: 98 }], 10);   // 1% + 1% fits under 10%
   assert.deepEqual(folded.map((r) => r.label), ['big', 'other']);
   assert.deepEqual(folded[1].members, ['a', 'b']);   // members in the same order as the rows
 });
@@ -206,21 +206,40 @@ test('protoName / protoNames: versions merged, bare TCP and UDP named by port', 
   const names = new Map(protoNames([['TLSv1.3', 10], ['TLSv1.2', 5], ['TCP', 30], ['UDP', 8], ['QUIC', 7]], [['tcp/8443', 20], ['udp/51820', 6]]));
   assert.equal(names.get('TLS'), 15);
   assert.equal(names.get('tcp/8443'), 20); assert.equal(names.get('udp/51820'), 6);
-  assert.equal(names.get('other TCP/UDP'), 12);   // 38 bare packets, 26 of them with a known port
+  assert.equal(names.get('TCP/UDP, other ports'), 12);   // 38 bare packets, 26 of them with a known port
   assert.equal(names.has('TCP'), false);
-  assert.deepEqual(protoNames([['TCP', 3]], undefined), [['other TCP/UDP', 3]]);   // an older server: no ports to name
+  assert.deepEqual(protoNames([['TCP', 3]], undefined), [['TCP/UDP, other ports', 3]]);   // an older server: no ports to name
 });
 
-test('protoBreakdown: other is small, colours are stable', () => {
-  const protos = [['TLSv1.3', 500], ['QUIC', 200], ['DNS', 100], ['TCP', 120], ['ARP', 40], ['NTP', 25], ['SSDP', 15]];
-  const rows = protoBreakdown(protos, [['tcp/8443', 100], ['tcp/9000', 15], ['tcp/9001', 5]]);
-  assert.ok(tailPct(rows) <= 10);
-  assert.ok(rows.some((r) => r.label === 'tcp/8443'));
-  const again = protoBreakdown(protos.slice().reverse(), [['tcp/9001', 5], ['tcp/9000', 15], ['tcp/8443', 100]]);
+test('protoBreakdown: every protocol is shown, none folded; colours are stable', () => {
+  assert.equal(OTHER_FOLD_ABOVE, 0);   // never fold by default
+  const protos = [['TLSv1.3', 500], ['QUIC', 200], ['DNS', 100], ['TCP', 120], ['ARP', 40], ['NTP', 25], ['SSDP', 15], ['IGMPv3', 1]];
+  const gen = [['tcp/8443', 100], ['tcp/9000', 15], ['tcp/9001', 5]];
+  const rows = protoBreakdown(protos, gen);
+  assert.equal(rows.some((r) => r.id === 'other'), false);
+  assert.deepEqual(rows.map((r) => r.label), ['TLS', 'QUIC', 'DNS', 'tcp/8443', 'ARP', 'NTP', 'SSDP', 'tcp/9000', 'tcp/9001', 'IGMPv3']);   // biggest first, all there
+  assert.ok(Math.abs(rows.reduce((a, r) => a + r.pct, 0) - 100) < 1e-9);
+  const again = protoBreakdown(protos.slice().reverse(), gen.slice().reverse());
   assert.deepEqual(again.map((r) => [r.label, r.color]), rows.map((r) => [r.label, r.color]));   // same order and colours whatever the input order
   assert.equal(protoColor('TLS'), protoColor('TLS')); assert.equal(protoColor('tcp/8443'), protoColor('tcp/8443'));
   assert.notEqual(protoColor('tcp/8443'), protoColor('udp/51820'));
   assert.deepEqual(protoBreakdown([], []), []);
+  assert.deepEqual(protoBreakdown(undefined, undefined), []);
+  assert.equal(protoBreakdown([['A', 1]], []).length, 1);
+});
+
+test('protoBreakdown: a tiny share stays a row with its exact figure; folding only if asked', () => {
+  const rows = protoBreakdown([['TLS', 100000], ['ESP', 1]], []);
+  const esp = rows.find((r) => r.label === 'ESP');
+  assert.ok(esp && esp.pct > 0 && esp.pct < 0.1);
+  assert.equal(shareText(esp.pct), '<0.1%');
+  assert.equal(rows.length, 2);
+  assert.ok(protoBreakdown([['A', 90], ['B', 5], ['C', 5]], [], 10).some((r) => r.id === 'other'));   // opting in still folds
+});
+
+test('shareText: slivers, one decimal, whole percents', () => {
+  assert.equal(shareText(0), '0.0%'); assert.equal(shareText(0.04), '<0.1%'); assert.equal(shareText(0.1), '0.1%');
+  assert.equal(shareText(9.94), '9.9%'); assert.equal(shareText(27.4), '27%'); assert.equal(shareText(100), '100%');
 });
 
 test('sparkAt: the minute under the pointer on the fixed axis', () => {

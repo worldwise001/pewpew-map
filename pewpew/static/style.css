@@ -268,3 +268,5 @@ body.vmachine #legend, body.vmachine #hint { display: none; }
 .mmname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .hl-legend { display: flex; flex-wrap: wrap; gap: 2px 12px; align-items: center; font-size: 11px; color: var(--dim); margin: 3px 0 6px; }
 .hl-legend i { display: inline-block; width: 10px; height: 10px; border-radius: 2px; margin-right: 4px; vertical-align: -1px; }
+#mm-protos { max-height: 280px; overflow-y: auto; }
+.mmtrack i { min-width: 2px; }

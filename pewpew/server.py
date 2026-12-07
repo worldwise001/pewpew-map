@@ -361,7 +361,7 @@ class Host:
     def detail(self):
         d = self.meta()
         d.update(names=list(self.names), bytes_in=self.bytes_in, bytes_out=self.bytes_out, pkts=self.pkts,
-                 first=self.first, last=self.last, protos=self.protos.most_common(40), protos_gen=self.protos_gen.most_common(40),
+                 first=self.first, last=self.last, protos=self.protos.most_common(), protos_gen=self.protos_gen.most_common(500),
                  ports=self.port_states(10), peers=(top := self.peers.most_common(15)), peers_out={ip: self.peers_out[ip] for ip, _ in top},
                  recent=list(self.recent)[::-1], rate=list(self.rate), enc=dict(self.enc),
                  errs=self.errs.most_common(8), dirs=dict(self.dirs), macs=macs.history(self))

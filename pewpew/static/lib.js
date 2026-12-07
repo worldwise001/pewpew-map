@@ -1689,16 +1689,18 @@ function protoNames(protos, gen) {
   for (const [name, n] of protos || []) { if (GENERIC.has(name)) bare += n; else by.set(protoName(name), (by.get(protoName(name)) || 0) + n); }
   let named = 0;
   for (const [label, n] of gen || []) { by.set(label, (by.get(label) || 0) + n); named += n; }
-  if (bare - named > 0) by.set('other TCP/UDP', bare - named);
+  if (bare - named > 0) by.set('TCP/UDP, other ports', bare - named);
   return [...by];
 }
 // Rows [{label, n}] biggest first -> the rows to show: every protocol is named except the smallest ones, which are folded into one
-// "other" row only while that tail stays at or under maxPct of the total (a tail of one row is just named). Ties keep the label order.
-function foldTail(rows, maxPct = 10) {
+// "other" row only while that tail stays at or under maxPct of the total (a tail of one row is just named); with the default 0 nothing is folded.
+// Ties keep the label order.
+const OTHER_FOLD_ABOVE = 0;   // percent: fold the smallest protocols into "other" while they stay at or under this share; 0 = never fold, show all
+function foldTail(rows, maxPct = OTHER_FOLD_ABOVE) {
   const all = (rows || []).filter((r) => r.n > 0).sort((a, b) => b.n - a.n || (a.label < b.label ? -1 : a.label > b.label ? 1 : 0));
   const total = all.reduce((a, r) => a + r.n, 0);
   if (!total) return [];
-  let k = all.length, tail = 0;   // k rows named; the rest is the tail
+  let k = all.length, tail = 0;   // (with maxPct 0 nothing is small enough: the loop does not run)   // k rows named; the rest is the tail
   while (k > 0 && (tail + all[k - 1].n) * 100 <= maxPct * total) { tail += all[k - 1].n; k--; }
   const rest = all.length - k;
   const named = rest <= 1 ? all : all.slice(0, k);
@@ -1706,6 +1708,8 @@ function foldTail(rows, maxPct = 10) {
   if (rest > 1) out.push({ id: 'other', label: 'other', n: tail, pct: (tail * 100) / total, members: all.slice(k).map((r) => r.label) });
   return out;
 }
+// A share as text: <0.1% for a sliver, one decimal under 10%, whole percent above.
+const shareText = (pct) => (pct > 0 && pct < 0.1 ? '<0.1%' : pct < 10 ? pct.toFixed(1) + '%' : Math.round(pct) + '%');
 // A colour for a protocol that does not change between ticks: a fixed table for the well-known ones, otherwise a hue from the name.
 const PROTO_COLORS = { TLS: '#34d399', QUIC: '#a78bfa', HTTP: '#f97316', DNS: '#38bdf8', mDNS: '#0ea5e9', SSH: '#f472b6', ICMP: '#facc15', ARP: '#94a3b8', NTP: '#2dd4bf', DHCP: '#fb7185', SSDP: '#c084fc', other: '#64748b' };
 function protoColor(label) {
@@ -1715,7 +1719,7 @@ function protoColor(label) {
   return `hsl(${h % 360} 55% 60%)`;
 }
 // The whole thing for the view: the folded rows with a colour each.
-const protoBreakdown = (protos, gen, maxPct = 10) => foldTail(protoNames(protos, gen).map(([label, n]) => ({ label, n })), maxPct).map((r) => ({ ...r, color: protoColor(r.label) }));
+const protoBreakdown = (protos, gen, maxPct = OTHER_FOLD_ABOVE) => foldTail(protoNames(protos, gen).map(([label, n]) => ({ label, n })), maxPct).map((r) => ({ ...r, color: protoColor(r.label) }));
 // enc: {enc, plain, ctl, unk} bytes -> encrypted vs plain vs control vs unknown, with shares.
 function encSplit(enc) {
   const e = enc || {};
@@ -1783,7 +1787,7 @@ function talkerRows(peers, peersOut, sort = 'total', n = 8) {
 }
 // The two numbers of a row as text, with the same byte formatter as the rest of the view.
 const talkerText = (row, fmtB) => ({ up: '\u2191 ' + fmtB(row.out), down: '\u2193 ' + fmtB(row.in) });
-if (typeof module !== 'undefined') Object.assign(module.exports, { HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
+if (typeof module !== 'undefined') Object.assign(module.exports, { OTHER_FOLD_ABOVE, shareText, HEALTH_COLORS, sparkAt, sparkTip, protoName, protoNames, foldTail, protoColor, protoBreakdown, talkerRows, talkerText, WINDOW_MS, CHART_BUCKET_MS, barSpan, mergeSeries, timeX, timePoints, bucketMeans, ratchetMax, statText, statSnapshot, protoCategory, shareSplit, protoSplit, encSplit, topN, appTotals, rateBetween, ringPush, sparkPoints, healthPps });
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)
 // A typed target -> {host, kind: 'ip4' | 'ip6' | 'name' | '', ok, why}. Mirrors the server (customtrace.py), which has the last word:
