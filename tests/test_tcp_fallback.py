@@ -184,6 +184,9 @@ class PresenterKeepsUpTest(unittest.TestCase):
         tmp = tempfile.TemporaryDirectory()
         self.addCleanup(tmp.cleanup)
         lk = Lookups(Geo(None, None), Store(os.path.join(tmp.name, "q.sqlite")), offline=False, shodan=False)
+        lk.rdns_cached = lambda ip: ""   # offline=False so hops are presented: stub every lookup that would leave the machine
+        lk.asn_for = lambda ips: {}
+        lk._owner = lambda ip: ""
         lk._fresh_geo = lambda hops: None
         lk._ping_once = lambda ip, v, count=3, timeout=12: None
         for name, val in [("REVEAL_GAP", 0.0), ("MAX_LAG", 0.1), ("PING_SPACE", 0.0), ("PINGS", 1)]:
