@@ -1,10 +1,9 @@
 /* pewpew helpers: the Trace tool (reading the target, rows and summary of a run, why a trace failed or looks cut short, ping text, fitting the globe to a path, saving and restoring the view). */
 'use strict';
 
-// Line style for the path segment between two points: a segment touching a guessed hop is dim and sparse.
-// `a`/`b` are hops, or null/others for home and the target host (never guesses). `k` is the zoom.
+// A trace segment on the map: solid where both ends were observed, dashed (a guess) next to a hop that is only a GeoIP guess.
 function traceSegStyle(a, b, k) {
-  return hopIsGuess(a) || hopIsGuess(b) ? { dash: [2 / k, 6 / k], alpha: 0.5 } : { dash: [4 / k, 3 / k], alpha: 1 };
+  return { dash: hopIsGuess(a) || hopIsGuess(b) ? [4 / k, 3 / k] : [] };
 }
 
 // ------------------------------------------------------------------ the Trace tool (js/view-trace.js)

@@ -52,11 +52,13 @@ function routeFocus() {
   const ips = focusDests(sel, has);
   return { ips: new Set(ips), traced, on: traced || ips.length > 0 };
 }
-// Routes drawn over the faint ones: [destinations, width, alpha], pink, with fog where hops did not reply.
+// The pink of what is being examined is one solid line of one width, whatever lit it; how strong it is says which of them it is.
+const PINK_W = 2.2;
+// Routes drawn over the faint ones: [destinations, alpha, fog boost], pink, with fog where hops did not reply.
 function drawPinkRoutes(sets, k, now) {
-  for (const [set, w, a, boost] of sets) {
+  for (const [set, a, boost] of sets) {
     if (!set.size) continue;
-    ctx.lineWidth = w / k; ctx.globalAlpha = a; ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink (fog keeps its own colours)
+    ctx.lineWidth = PINK_W / k; ctx.globalAlpha = a; ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink (fog keeps its own colours)
     const drawn = new Set();
     for (const ip of set) {
       const v = S.routes.get(ip); if (!v) continue;
@@ -75,7 +77,7 @@ function drawSavedRoutes(k) {
   if (!S.routes.size) return;
   const focus = routeFocus();
   if (!S.follow) {   // routes are switched off: the one being examined still shows
-    ctx.lineCap = 'round'; drawPinkRoutes([[focus.ips, 2.2, 0.9, 2.5]], k, performance.now()); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
+    ctx.lineCap = 'round'; drawPinkRoutes([[focus.ips, 0.9, 2.5]], k, performance.now()); ctx.globalAlpha = 1; ctx.lineCap = 'butt';
     return;
   }
   const fogUse = new Map(), selIp = S.sel?.type === 'host' ? S.sel.ip : null, seen = new Set(), arrows = [], fogSegs = [], now = performance.now();
@@ -102,17 +104,17 @@ function drawSavedRoutes(k) {
     for (const r of S.routes.keys()) {
       const v = S.routes.get(r), pts = routePts(r, v), s = routeSegs(pts).find((x) => x.key === segSel.key); if (!s) continue;
       const f = fogOf(r, v, pts).get(s.i);
-      ctx.lineWidth = 3.4 / k; ctx.globalAlpha = 0.95; ctx.strokeStyle = SELECTED_ROUTE_COLOR;
+      ctx.lineWidth = PINK_W / k; ctx.globalAlpha = 0.95; ctx.strokeStyle = SELECTED_ROUTE_COLOR;
       if (f) drawFog(s.a, s.b, k, now, 4, f, fogWidths.get(s.key)?.w ?? FOG_W_MIN); else strokeArc(s.a, s.b, 6);
       break;   // the same two places for every route that shares it: one drawing
     }
   }
   if (S.stretch && S.stretch.length) {   // the stretch every listed route shares
-    ctx.lineWidth = 3.2 / k; ctx.globalAlpha = 0.55; ctx.strokeStyle = '#a7f3d0';
+    ctx.lineWidth = PINK_W / k; ctx.globalAlpha = 0.95; ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // brighter than the routes it is shared by
     for (const [a, b] of S.stretch) strokeArc(a, b, 6);
     ctx.strokeStyle = '#5eead4';
   }
-  drawPinkRoutes([[focus.ips, 2.2, 0.9, 2.5], [S.litRoutes, 1.6, 0.6, 2.5], [S.hotRoutes, 2.2, 0.9, 4]], k, now);   // the open pane's, a chosen branch, the one under the pointer
+  drawPinkRoutes([[focus.ips, 0.9, 2.5], [S.litRoutes, 0.45, 2.5], [S.hotRoutes, 0.95, 4]], k, now);   // the open pane's, a chosen branch, the one under the pointer
   if ((S.globe ? S.gz : k) >= 1.5) {   // arrowheads point away from home; only once zoomed in, or they would crowd the map
     ctx.fillStyle = '#5eead4'; ctx.globalAlpha = focus.on || segSel ? 0.12 : 0.5; ctx.beginPath();
     const L = 4 / k;

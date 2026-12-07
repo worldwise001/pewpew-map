@@ -6,12 +6,12 @@ const { traceSegStyle, traceHost, traceTarget, traceRows, traceSummary, traceHis
 
 const km = ([a, b], [c, d]) => Math.hypot(a - c, b - d) * 111;   // flat stand-in for great-circle
 
-test('traceSegStyle: a segment touching a guessed hop is dim and sparse, scaled by zoom', () => {
+test('traceSegStyle: solid between observed hops, dashed next to a guessed one, scaled by zoom', () => {
   const lo = { geo_conf: 'low' }, hi = { geo_conf: 'high' };
-  assert.deepEqual(traceSegStyle(hi, hi, 2), { dash: [2, 1.5], alpha: 1 });
-  assert.deepEqual(traceSegStyle(null, { ip: 'x', ttl: '★' }, 1), { dash: [4, 3], alpha: 1 });
-  assert.deepEqual(traceSegStyle(hi, lo, 2), { dash: [1, 3], alpha: 0.5 });
-  assert.deepEqual(traceSegStyle(lo, null, 1), { dash: [2, 6], alpha: 0.5 });
+  assert.deepEqual(traceSegStyle(hi, hi, 2), { dash: [] });
+  assert.deepEqual(traceSegStyle(null, { ip: 'x', ttl: '★' }, 1), { dash: [] });
+  assert.deepEqual(traceSegStyle(hi, lo, 2), { dash: [2, 1.5] });
+  assert.deepEqual(traceSegStyle(lo, null, 1), { dash: [4, 3] });
 });
 const flat = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]) * 111;   // fake km, fine for the test
 const NYC = [-74, 40.7], CHI = [-87.6, 41.9], DAL = [-96.8, 32.8];

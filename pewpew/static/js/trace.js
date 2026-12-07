@@ -18,7 +18,7 @@ function drawKeptTraces(k) {
     for (let i = 1; i < pts.length; i++) {
       const asn = pts[i].hop?.asn, st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);
       ctx.strokeStyle = asn ? hashHue(asn) : '#e2e8f0';
-      ctx.globalAlpha = st.alpha * faint; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
+      ctx.globalAlpha = faint; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
     }
     ctx.globalAlpha = 1;
   }
@@ -29,11 +29,11 @@ function drawTrace(now, k) {
   const tr = S.traces.get(S.sel.ip);
   if (!tr || !tr.hops || !tr.hops.length) return;
   const pts = tracePoints(tr);
-  ctx.lineWidth = 2 / k;
+  ctx.lineWidth = PINK_W / k;
   for (let i = 1; i < pts.length; i++) {
     ctx.strokeStyle = SELECTED_ROUTE_COLOR;   // the route being examined is pink
-    const st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);   // a hop that is only a GeoIP guess draws dim
-    ctx.globalAlpha = st.alpha; ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]); ctx.globalAlpha = 1;
+    const st = traceSegStyle(pts[i - 1].hop, pts[i].hop, k);   // dashed next to a hop that is only a GeoIP guess
+    ctx.setLineDash(st.dash); strokeArc(pts[i - 1].ll, pts[i].ll, 20); ctx.setLineDash([]);
   }
   ctx.font = `${10 / k}px -apple-system, sans-serif`; ctx.textBaseline = 'middle';
   for (const p of pts) {
