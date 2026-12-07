@@ -5,7 +5,7 @@ In short:
 - Your traffic history stays in a local SQLite file.
 - The web UI listens on `127.0.0.1` only, unless you pass `--bind`.
 - By default pewpew looks up the hosts you talk to (reverse DNS, whois, RDAP, PeeringDB, RIPEstat, traceroute) and downloads public lists. `--offline` turns all of that off.
-- Shodan lookups and active pings are off until you opt in.
+- Shodan lookups, the IPinfo API and active pings are off until you opt in.
 
 The rest of this page gives the detail: what is sent, to whom and how often.
 
@@ -107,6 +107,19 @@ Cable data comes from TeleGeography's public Submarine Cable Map API, which has 
 The `--cable-details` crawl puts about 715 requests on a free service, so it is off by default. When on, it fetches 40 cables per run, 1-2 s apart, with runs 30-90 minutes apart: about a day in all. It saves its progress in the SQLite DB, so a restart resumes. It stops and backs off on any error, 429 and 5xx included, and identifies itself with the generic `pewpew` User-Agent.
 
 Cable landing points are towns, not stations. Without `--cable-details`, pewpew guesses which cables land at one from where their routes end. The panel says which kind of list it shows.
+
+### IPinfo API (opt-in)
+
+Off unless you pass `--ipinfo-api` with a token in the environment. This is the one feature that sends the addresses of hosts you talk to to a third party, `ipinfo.io`, so you opt in. It is never used with `--demo` or `--offline`.
+
+**What is sent:** only the host's public IP address, in the URL path (`https://ipinfo.io/IP/json`). The token goes in an `Authorization` header, comes only from the environment (`$IPINFO_TOKEN`, or the name given with `--ipinfo-token-env`), and is never logged, stored or put in a URL.
+
+- Only hosts that no hint, cloud range, CDN or anycast range, or database city places are asked about.
+- Only public unicast addresses. Never private, loopback, link-local, multicast or CGNAT addresses, this machine, the gateway or the WAN address.
+- Answers, and "no location", are cached for 30 days in the SQLite file, so a host is asked about at most once a month.
+- `--ipinfo-daily-cap N` (default 2000) is a hard daily limit. Two requests run at a time. pewpew backs off on errors and on HTTP 429, and a refused token turns the feature off for that run.
+
+Details and the untested parts: [GeoIP databases](geoip.md#ipinfo-api-opt-in).
 
 ### Shodan
 
@@ -210,5 +223,6 @@ Secrets come from environment variables, not from the repo:
 |---|---|
 | `PEWPEW_AUTH` | the `user:pass` for the web UI (`--auth` on the command line also works) |
 | `PEWPEW_MIKROTIK_PASSWORD` | the RouterOS REST user |
+| `IPINFO_TOKEN` | the IPinfo API, only with `--ipinfo-api` |
 | `SHODAN_API_KEY` | the Shodan API |
 | `PEERINGDB_API_KEY` | optional; PeeringDB rate-limits anonymous clients, and pewpew backs off when it does |

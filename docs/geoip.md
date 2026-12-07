@@ -9,7 +9,7 @@ pewpew places remote hosts with GeoIP databases, and **none is bundled**. You do
 
 pewpew reads MaxMind-format `.mmdb` files with a built-in reader. It uses two kinds:
 
-- **City**: the host's place (coordinates, city, country). You can load several, and pewpew looks an address up in each. When they agree, the place is more credible. When they differ by more than 300 km, pewpew does not draw it as precise.
+- **City**: the host's place (coordinates, city, country). You can load several. The first City database that knows an address sets its place, and the others vote on it. When they agree, the place is more credible. When they differ by more than 300 km, pewpew does not draw it as precise. IPinfo files go first by default, because they are paid and usually more precise, and the others still vote. `--ipinfo-vote-only` makes an IPinfo file one more vote, in the order given.
 - **ASN or ISP**: the network that owns the address. pewpew uses one, the first it finds.
 
 It does not read `.bin` or `.csv` files. A file counts as City or ASN by the type recorded inside it, so a renamed file still works when you pass it with `--mmdb`.
@@ -24,7 +24,7 @@ pewpew loads every database it finds, looking in this order:
 4. the folder in `PEWPEW_GEOIP_DIR`
 5. `/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP` (Homebrew on Apple silicon), `/usr/share/GeoIP`, `/var/lib/GeoIP`
 
-In the folders (3 to 5) pewpew looks only for these file names: `GeoLite2-City.mmdb`, `GeoIP2-City.mmdb`, `GeoLite2-ASN.mmdb` and `GeoIP2-ISP.mmdb`. With `--mmdb` or `PEWPEW_MMDB` any name works.
+In the folders (3 to 5) pewpew looks only for these file names: `GeoLite2-City.mmdb`, `GeoIP2-City.mmdb`, `GeoLite2-ASN.mmdb`, `GeoIP2-ISP.mmdb`, `ipinfo_location.mmdb`, `ipinfo_asn.mmdb`, and any other `ipinfo*.mmdb`. With `--mmdb` or `PEWPEW_MMDB` any name works.
 
 **Recommended:** use a folder you own, and point `PEWPEW_GEOIP_DIR` at it. This works the same on macOS and Linux and needs no `sudo`.
 
@@ -42,12 +42,15 @@ Add the `export` line to your shell profile (`~/.zshrc` or `~/.bashrc`) so it ho
 | [MaxMind GeoLite2](https://dev.maxmind.com/geoip/geolite2-free-geolocation-data) City and ASN | city and network owner | Free. Needs a free MaxMind account and a license key. Covered by MaxMind's GeoLite2 EULA: read it for the attribution and redistribution terms | MMDB |
 | [MaxMind GeoIP2 City](https://www.maxmind.com/en/city_per) | more accurate city data | Paid. The licence for using it inside your own network differs from the licence for redistributing it | MMDB |
 | [DB-IP City Lite](https://db-ip.com/db/lite.php) | city, with reduced coverage | Free. [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/), so credit DB-IP. Updated monthly | MMDB |
+| [IPinfo](https://ipinfo.io/developers/database-download) location and ASN | city (paid location file) and network owner | An IPinfo account. The location file is a paid product. Read IPinfo's terms | MMDB |
+| [IPinfo Lite](https://ipinfo.io/developers/ipinfo-lite-database) | country and ASN only, no city | Free with a sign-up. [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/) | MMDB |
 
 Notes:
 
 - **GeoLite2 is the one pewpew is built and tested against.** Start there.
 - **City plus ASN.** The City databases above give a place. For the network owner, add GeoLite2 ASN (or MaxMind's paid GeoIP2 ISP). DB-IP also publishes an ASN Lite file, but I have not checked that pewpew reads its fields.
-- **Not supported:** IP2Location LITE is `.bin` or `.csv`, and pewpew reads only MMDB. IPinfo Lite is MMDB but gives country and ASN only, no city, and, as far as I could tell, its records are not laid out the way pewpew reads them, so pewpew cannot use it today.
+- **IPinfo.** pewpew reads IPinfo's MMDB files: `ipinfo_location.mmdb` is a City source and `ipinfo_asn.mmdb` fills the ASN slot. IPinfo's privacy files are skipped. IPinfo does not publish the type string inside its MMDB files, so pewpew recognises one by `ipinfo` in its type or file name, or else by the shape of its first record. IPinfo Lite has no city, so it places hosts at country level only. There is also an IPinfo API option that sends addresses to a third party: see [IPinfo API](#ipinfo-api-opt-in).
+- **Not supported:** IP2Location LITE is `.bin` or `.csv`, and pewpew reads only MMDB.
 
 ### MaxMind GeoLite2
 
@@ -97,6 +100,23 @@ geo:     none
 ```
 
 Then open the map. Hosts should appear in cities, and a host's panel should name its network.
+
+## IPinfo API (opt in)
+
+This is the one feature that **sends the addresses of hosts you talk to to a third party** (`ipinfo.io`), so it is off by default.
+
+```bash
+export IPINFO_TOKEN=YOUR_TOKEN
+pewpew-map --ipinfo-api
+```
+
+- **Token.** It comes only from the environment. `--ipinfo-token-env NAME` changes the variable name (default `IPINFO_TOKEN`). The token is never an option, and pewpew never logs it, stores it or puts it in a URL: it goes in an `Authorization` header.
+- **Which hosts.** Only hosts that no hint, cloud range, CDN or anycast range, or database city places, and only public unicast addresses. Private, loopback, link-local, multicast and CGNAT addresses, this machine, the gateway and your WAN address are never sent.
+- **What is sent.** Only the IP address.
+- **Limits.** Answers, and "no location", are cached for 30 days in the existing SQLite file. `--ipinfo-daily-cap N` (default 2000) is a hard daily limit. Two requests run at a time. pewpew backs off on errors and on HTTP 429, and a refused token turns the feature off for that run.
+- **Startup.** pewpew prints `ipinfo api: on, sends public IPs of hosts we cannot place to ipinfo.io (at most N a day)`, and the `geo:` line lists `ipinfo api (N cached)`. It does not run with `--demo` or `--offline`.
+- **In the map.** A host placed this way shows `loc_src` `ipinfo` and an "ipinfo api" vote.
+- **Not verified.** The API path (`https://ipinfo.io/IP/json` with a `Bearer` header) has not been tested against the live service. The IPinfo API documentation I could read did not describe what it does on a 429.
 
 ## Updating
 
