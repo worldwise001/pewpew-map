@@ -1,15 +1,26 @@
-"""IPinfo API as a last resort for addresses no local database places at city level.
+"""IPinfo API: location (and whatever else the plan returns) for the public addresses pewpew places or describes.
 
-Off unless a token is in the environment AND --ipinfo is given (see server.py). The token is only ever read from the
-environment, sent in a request header, and never logged, cached or written down. Only the public IP address of a host
-is sent: no hostnames, no MACs, no LAN addresses, nothing about the traffic. Answers (and "no answer") are cached per
-address in SQLite for 30 days, a hard daily cap bounds the spend, a couple of worker threads do the asking, and a
-429 or a network error backs everything off. Geo asks `fill(ip)` while placing a host: a cached answer comes back at
-once, an unknown one is queued and `on_result(ip)` fires when it lands so the host can be placed again.
+On whenever a token is in the environment (see server.py), unless --no-ipinfo. The token is read from the environment
+only, sent in an Authorization header, and never logged, cached, put in a URL or an error message, or shown by any
+endpoint. Only the IP address of a host or hop router is sent: no hostnames, MACs, LAN addresses or traffic.
+
+Answers live in their own SQLite file (`ipinfo-cache.sqlite` beside the main database): one row per address, or per
+covering prefix when an answer states its network, the whole response, when it was fetched, and "no location"
+answers too. A lookup finds the longest covering prefix first. The file is not touched by the sanity check or the
+history pruning and can be copied or deleted on its own. The same file counts requests per calendar month and per day.
+
+The plan allows a number of requests a month. pewpew stops at 95% of it and spreads what is left over the remaining
+days of the month, so a busy first day cannot spend the month. A 429 pauses requests until the next month starts.
+Geo asks `fill(ip)` while placing an address: a cached answer comes back at once and is only ever one more vote
+beside the local databases; an unknown address is queued (newest first) and `on_result(ip)` fires when it lands.
 """
+import calendar
+import collections
 import ipaddress
 import json
-import queue
+import math
+import os
+import sqlite3
 import sys
 import threading
 import time
@@ -19,13 +30,37 @@ import urllib.request
 from .geo import ipinfo_city
 
 URL = "https://ipinfo.io/{ip}/json"
-KIND = "ipinfo"          # cache table kind
-BUDGET = "ipinfo_budget"  # cache table kind for the per-day request counter (a date and a number: nothing else)
 TTL = 30 * 86400
-DAILY_CAP = 2000
+MONTHLY_LIMIT = 150_000
+SOFT = 0.95                    # stop at this share of the monthly limit
 BACKOFF_MIN, BACKOFF_MAX = 60, 3600
-QUEUE_MAX = 2000
+QUEUE_MAX = 5000
 TRIES = 3
+RAW_MAX = 16384               # most of a response kept: the whole of a normal one is under 2 KB
+MIN_PLEN = {4: 16, 6: 32}     # a stated network wider than this is not trusted to cover its neighbours
+
+SCHEMA = """
+CREATE TABLE IF NOT EXISTS answers (
+    ver     INTEGER NOT NULL,      -- 4 | 6
+    first   BLOB NOT NULL,         -- first address of the network, packed
+    last    BLOB NOT NULL,         -- last address, packed
+    plen    INTEGER NOT NULL,
+    fetched REAL NOT NULL,
+    neg     INTEGER NOT NULL,      -- 1: the answer had no location
+    rec     TEXT NOT NULL,         -- the location as a MaxMind-shaped record (Geo's vote)
+    raw     TEXT NOT NULL,         -- the response as received
+    PRIMARY KEY (ver, first, plen)
+) WITHOUT ROWID;
+CREATE TABLE IF NOT EXISTS used (period TEXT PRIMARY KEY, n INTEGER NOT NULL);   -- 'YYYY-MM' and 'YYYY-MM-DD'
+CREATE TABLE IF NOT EXISTS meta (k TEXT PRIMARY KEY, v TEXT NOT NULL);
+"""
+
+
+def default_cache_path(db_path):
+    """ipinfo-cache.sqlite beside the main database (in memory when that is)."""
+    if not db_path or db_path == ":memory:":
+        return ":memory:"
+    return os.path.join(os.path.dirname(os.path.abspath(db_path)), "ipinfo-cache.sqlite")
 
 
 def eligible(ip):
@@ -38,8 +73,8 @@ def eligible(ip):
 
 
 def parse(js):
-    """An IPinfo answer as a MaxMind-shaped record ({} when it has no location). Handles the flat shape
-    (`loc` "lat,lng", `country`, `city`) and the nested `geo` object of the Core/Plus tiers (latitude, longitude,
+    """An IPinfo answer's location as a MaxMind-shaped record ({} when it has none). Handles the flat shape (`loc`
+    "lat,lng", `country`, `city`) and the nested `geo` object of the Core/Plus tiers (latitude, longitude,
     country_code, radius). Bogon answers have no location."""
     if not isinstance(js, dict) or js.get("bogon"):
         return {}
@@ -55,16 +90,38 @@ def parse(js):
     return ipinfo_city(flat) if "latitude" in flat or "lat" in flat else {}
 
 
+def stated_network(js, ip):
+    """The network an answer says it covers, when it says one (a `network`, `range` or `route` CIDR) that holds `ip` and
+    is not absurdly wide; else the address alone."""
+    a = ipaddress.ip_address(ip)
+    for key in ("network", "range", "route"):
+        v = js.get(key) if isinstance(js, dict) else None
+        if isinstance(v, str):
+            try:
+                n = ipaddress.ip_network(v, strict=False)
+            except ValueError:
+                continue
+            if n.version == a.version and a in n and n.prefixlen >= MIN_PLEN[a.version]:
+                return n
+    return ipaddress.ip_network(f"{ip}/{a.max_prefixlen}")
+
+
+def scrub(text, token):
+    """`text` with the token removed (every message that may leave this module goes through here)."""
+    return str(text).replace(token, "[token]") if token else str(text)
+
+
 class Rejected(Exception):
     """The token was refused (401/403)."""
 
 
 class RateLimited(Exception):
-    pass
+    """429: the plan's quota or rate limit."""
 
 
 def http_fetch(ip, token, timeout=10):
-    """GET the answer for one address. The token goes in an Authorization header, never in the URL."""
+    """GET the answer for one address. The token goes in an Authorization header, never in the URL, and no exception
+    leaves here carrying the request."""
     req = urllib.request.Request(URL.format(ip=ip), headers={"Authorization": f"Bearer {token}", "Accept": "application/json",
                                                               "User-Agent": "pewpew-map"})
     try:
@@ -78,49 +135,142 @@ def http_fetch(ip, token, timeout=10):
         if e.code == 404:
             return {"bogon": True}
         raise OSError(f"HTTP {e.code}") from None
-    except (urllib.error.URLError, ValueError, TimeoutError) as e:
-        raise OSError(type(e).__name__) from None   # never carry the request (and with it the header) in a message
+    except (urllib.error.URLError, ValueError, TimeoutError, OSError) as e:
+        raise OSError(type(e).__name__) from None
+
+
+class IpinfoCache:
+    """The cache file: answers by prefix, the request counters, and when requests may resume."""
+
+    def __init__(self, path, clock=time.time):
+        self.path, self.clock = path, clock
+        if path != ":memory:":
+            os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)
+        self.db = sqlite3.connect(path, check_same_thread=False, isolation_level=None)
+        self.db.execute("PRAGMA journal_mode=WAL")
+        self.db.executescript(SCHEMA)
+        self.lock = threading.Lock()
+
+    def _tm(self):
+        return time.gmtime(self.clock())
+
+    def month(self):
+        return time.strftime("%Y-%m", self._tm())
+
+    def today(self):
+        return time.strftime("%Y-%m-%d", self._tm())
+
+    # ---- answers
+    def get(self, ip, ttl=TTL):
+        """The freshest covering answer {"neg", "rec", "raw", "fetched", "plen"}, longest prefix first, or None."""
+        a = ipaddress.ip_address(ip)
+        with self.lock:
+            row = self.db.execute(
+                "SELECT plen, fetched, neg, rec, raw FROM answers WHERE ver = ? AND first <= ? AND last >= ? AND fetched >= ? "
+                "ORDER BY plen DESC LIMIT 1", (a.version, a.packed, a.packed, self.clock() - ttl)).fetchone()
+        if not row:
+            return None
+        return {"plen": row[0], "fetched": row[1], "neg": bool(row[2]), "rec": json.loads(row[3]), "raw": json.loads(row[4])}
+
+    def put(self, ip, js):
+        rec = parse(js)
+        net = stated_network(js, ip)
+        raw = json.dumps(js, separators=(",", ":"))[:RAW_MAX] if isinstance(js, dict) else "{}"
+        try:
+            json.loads(raw)
+        except ValueError:
+            raw = "{}"   # a response past the cap would be cut mid-way: keep none rather than half
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO answers (ver, first, last, plen, fetched, neg, rec, raw) VALUES (?, ?, ?, ?, ?, ?, ?, ?)",
+                            (net.version, net.network_address.packed, net.broadcast_address.packed, net.prefixlen, self.clock(),
+                             0 if rec else 1, json.dumps(rec), raw))
+
+    def count(self):
+        with self.lock:
+            return self.db.execute("SELECT COUNT(*) FROM answers").fetchone()[0]
+
+    # ---- the budget
+    def used(self, period):
+        with self.lock:
+            r = self.db.execute("SELECT n FROM used WHERE period = ?", (period,)).fetchone()
+        return r[0] if r else 0
+
+    def spend(self, limit):
+        """Count one request if the month's budget allows it: "ok", "day" (today's share is spent: wait for tomorrow) or
+        "month" (95% of the limit is spent). The share for today is what is left under the ceiling divided by the days
+        left in the month, today included, rounded up."""
+        t = self._tm()
+        ceiling = int(limit * SOFT)
+        days_left = calendar.monthrange(t.tm_year, t.tm_mon)[1] - t.tm_mday + 1
+        month, day = self.month(), self.today()
+        with self.lock:
+            used = (self.db.execute("SELECT n FROM used WHERE period = ?", (month,)).fetchone() or (0,))[0]
+            today = (self.db.execute("SELECT n FROM used WHERE period = ?", (day,)).fetchone() or (0,))[0]
+            if used >= ceiling:
+                return "month"
+            if today >= math.ceil((ceiling - (used - today)) / days_left):
+                return "day"
+            for p in (month, day):
+                self.db.execute("INSERT INTO used (period, n) VALUES (?, 1) ON CONFLICT(period) DO UPDATE SET n = n + 1", (p,))
+            old = time.strftime("%Y-%m-%d", time.gmtime(self.clock() - 40 * 86400))   # day rows are only needed for pacing
+            self.db.execute("DELETE FROM used WHERE length(period) = 10 AND period < ?", (old,))
+        return "ok"
+
+    def next_month(self):
+        t = self._tm()
+        y, m = (t.tm_year + 1, 1) if t.tm_mon == 12 else (t.tm_year, t.tm_mon + 1)
+        return calendar.timegm((y, m, 1, 0, 0, 0))
+
+    def next_day(self):
+        return (int(self.clock()) // 86400 + 1) * 86400
+
+    # ---- when requests may resume (a 429 pauses until the next month)
+    def paused_until(self):
+        with self.lock:
+            r = self.db.execute("SELECT v FROM meta WHERE k = 'paused_until'").fetchone()
+        return float(r[0]) if r else 0.0
+
+    def pause_until(self, ts):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO meta (k, v) VALUES ('paused_until', ?)", (str(ts),))
 
 
 class IpinfoApi:
-    def __init__(self, store, token, fetch=http_fetch, daily_cap=DAILY_CAP, workers=2, skip=None, on_result=None,
-                 clock=time.time, log=None):
-        self.store, self._token, self.fetch = store, token, fetch
-        self.daily_cap, self.workers, self.skip, self.on_result = daily_cap, workers, skip or (lambda ip: False), on_result
+    def __init__(self, cache, token, fetch=http_fetch, monthly_limit=MONTHLY_LIMIT, ttl=TTL, workers=2, skip=None,
+                 on_result=None, clock=time.time, log=None):
+        self.cache, self._token, self.fetch, self.ttl = cache, token, fetch, ttl
+        self.monthly_limit, self.workers, self.skip, self.on_result = max(1, monthly_limit), workers, skip or (lambda ip: False), on_result
         self.clock = clock
-        self.log = log or (lambda m: print(m, file=sys.stderr, flush=True))
-        self.q = queue.Queue(QUEUE_MAX)
+        self._log = log or (lambda m: print(m, file=sys.stderr, flush=True))
+        self.q = collections.deque(maxlen=QUEUE_MAX)   # newest first; a full queue forgets its oldest
         self.pending = set()
         self.lock = threading.Lock()
         self.blocked_until, self.backoff = 0.0, BACKOFF_MIN
         self.disabled = ""            # why it stopped for good, e.g. the token was refused
-        self.sent = self.hits = 0     # requests this run, answers served from the cache
-        self.cap_logged = None
+        self.sent = self.hits = self.misses = 0
+        self.step = None
 
     def __repr__(self):
         return "IpinfoApi(...)"      # nothing here may show the token
 
-    # ---- the cache
-    def cached(self, ip):
-        """None when the address was never asked about (or the answer is stale), {} for a cached "no location",
-        else the MaxMind-shaped record."""
-        rec = self.store.get(KIND, ip, TTL)
-        if rec is None:
-            return None
-        rec.pop("_fetched", None)
-        return rec
+    def log(self, msg):
+        self._log(scrub(msg, self._token))
 
-    def cached_count(self):
-        return self.store.count(KIND)
+    # ---- what Geo asks
+    def cached(self, ip):
+        """None when no fresh answer covers the address; else the covering answer {"neg", "rec", ...}."""
+        return self.cache.get(ip, self.ttl)
 
     def fill(self, ip):
-        """What Geo calls for a host no local database places: the cached record, or None while it is asked for."""
-        rec = self.cached(ip)
-        if rec is not None:
-            self.hits += 1
-            return rec or None
-        self.request(ip)
-        return None
+        """The location record for `ip` from the cache (None when there is none, or the answer had no location); an
+        address with no fresh answer is queued."""
+        ans = self.cached(ip)
+        if ans is None:
+            self.misses += 1
+            self.request(ip)
+            return None
+        self.hits += 1
+        return ans["rec"] or None
 
     def request(self, ip):
         if self.disabled or not eligible(ip) or self.skip(ip):
@@ -128,64 +278,44 @@ class IpinfoApi:
         with self.lock:
             if ip in self.pending:
                 return False
-            try:
-                self.q.put_nowait((ip, 0))
-            except queue.Full:
-                return False
+            if len(self.q) == self.q.maxlen:
+                self.pending.discard(self.q.pop()[0])
+            self.q.appendleft((ip, 0))
             self.pending.add(ip)
         return True
 
-    # ---- the daily cap
-    def _day(self):
-        return time.strftime("%Y-%m-%d", time.gmtime(self.clock()))
-
-    def used_today(self):
-        rec = self.store.get(BUDGET, self._day(), 2 * 86400)
-        return int(rec["n"]) if rec else 0
-
-    def _spend(self):
-        """Count one request against today's cap; False when the cap is reached."""
-        with self.lock:
-            n = self.used_today()
-            if n >= self.daily_cap:
-                if self.cap_logged != self._day():
-                    self.cap_logged = self._day()
-                    self.log(f"ipinfo api: daily cap of {self.daily_cap} requests reached, waiting for tomorrow")
-                return False
-            self.store.put(BUDGET, self._day(), {"n": n + 1})
-            return True
-
     # ---- the workers
-    def work_one(self, timeout=None):
-        """Take one queued address and ask. True when it was dealt with (answered, failed for good, or dropped); False
-        when the queue was empty or the address had to wait (blocked, rate limited, over the cap) and went back."""
-        try:
-            ip, tries = self.q.get(timeout=timeout) if timeout else self.q.get_nowait()
-        except queue.Empty:
-            return False
+    def _paused(self):
+        return max(self.blocked_until, self.cache.paused_until()) > self.clock()
+
+    def work_one(self):
+        """Ask for the newest queued address. True when it was dealt with (answered, given up on, or already cached);
+        False when the queue was empty or it had to wait (backoff, pause, budget) and went back."""
+        with self.lock:
+            if not self.q:
+                return False
+            ip, tries = self.q.popleft()
         done = self._ask(ip, tries)
-        if done is not True:
-            tries = done or tries     # a retry count when the request failed, else False: just wait
         with self.lock:
             if done is True:
                 self.pending.discard(ip)
             else:
-                try:
-                    self.q.put_nowait((ip, tries))
-                except queue.Full:
-                    self.pending.discard(ip)
+                self.q.append((ip, tries if done is False else done))   # the back: newer addresses go first
         return done is True
 
     def _ask(self, ip, tries):
         """True: finished with this address. Otherwise it goes back in the queue: a number is its new try count."""
         if self.disabled:
             return True
-        if self.blocked_until > self.clock():
+        if self._paused():
             return False
         if self.cached(ip) is not None:
             return True
-        if not self._spend():
-            self.blocked_until = self.clock() + 600
+        verdict = self.cache.spend(self.monthly_limit)
+        if verdict != "ok":
+            self.blocked_until = self.cache.next_month() if verdict == "month" else self.cache.next_day()
+            self.log(f"ipinfo api: {'monthly budget (95% of ' + str(self.monthly_limit) + ')' if verdict == 'month' else 'budget for today'} "
+                     f"spent, waiting until {'next month' if verdict == 'month' else 'tomorrow'}")
             return False
         self.sent += 1
         try:
@@ -195,34 +325,56 @@ class IpinfoApi:
             self.log("ipinfo api: the token was refused, turned off for this run")
             return True
         except RateLimited:
-            self.blocked_until = self.clock() + self.backoff
-            self.log(f"ipinfo api: rate limited, backing off {self.backoff} s")
-            self.backoff = min(self.backoff * 2, BACKOFF_MAX)
+            self.cache.pause_until(self.cache.next_month())
+            self.log("ipinfo api: 429 from IPinfo, no more requests until next month; working from the cache and the local databases")
             return False
-        except OSError:
+        except Exception:   # a network error, or anything odd: never let its text (which may hold the request) out
             self.blocked_until = self.clock() + self.backoff
             self.backoff = min(self.backoff * 2, BACKOFF_MAX)
             return tries + 1 if tries + 1 < TRIES else True   # the third failure gives the address up
         self.backoff = BACKOFF_MIN
-        self.store.put(KIND, ip, parse(js))   # {} too: "no location" is an answer worth keeping
+        self.cache.put(ip, js)   # "no location" too: that is an answer worth keeping
+        self._progress()
         if self.on_result:
             self.on_result(ip)
         return True
 
+    def _progress(self):
+        """Log the counter each time another 5% of the monthly limit has gone."""
+        step = self.cache.used(self.cache.month()) * 20 // self.monthly_limit
+        if step != self.step:
+            self.step = step
+            self.log(self.summary())
+
     def run(self):
         while True:
             try:
-                progressed = self.work_one(timeout=5)
+                progressed = self.work_one()
             except Exception as e:   # a failure on one address must not stop the others
                 self.log(f"ipinfo api: {type(e).__name__}")
                 time.sleep(1)
                 continue
-            wait = self.blocked_until - self.clock()
-            time.sleep(min(wait, 60) if wait > 0 else 0.2 if progressed else 0)   # spacing keeps burst limits happy
+            wait = max(self.blocked_until, self.cache.paused_until()) - self.clock()
+            time.sleep(min(wait, 60) if wait > 0 else 0.2 if progressed else 2)   # spacing keeps burst limits happy
 
     def start(self):
         for i in range(self.workers):
             threading.Thread(target=self.run, daemon=True, name=f"ipinfo-{i}").start()
 
+    # ---- what is shown
+    def status(self):
+        used, limit = self.cache.used(self.cache.month()), self.monthly_limit
+        asked = self.hits + self.misses
+        until = max(self.blocked_until, self.cache.paused_until())
+        return {"month": self.cache.month(), "used": used, "limit": limit, "ceiling": int(limit * SOFT),
+                "today": self.cache.used(self.cache.today()), "cached": self.cache.count(), "queued": len(self.q),
+                "hit_rate": round(self.hits / asked, 3) if asked else None, "sent": self.sent,
+                "paused_until": until if until > self.clock() else None, "off": self.disabled or None}
+
+    def summary(self):
+        s = self.status()
+        rate = f", {s['hit_rate'] * 100:.0f}% of lookups from the cache" if s["hit_rate"] is not None else ""
+        return f"ipinfo api: {s['used']:,} of {s['limit']:,} requests this month, {s['cached']:,} cached{rate}"
+
     def describe(self):
-        return f"ipinfo api ({self.cached_count()} cached)"
+        return f"ipinfo api ({self.cache.count()} cached)"

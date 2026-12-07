@@ -8,6 +8,7 @@ venv/
 *.pcapng
 *.sqlite
 *.sqlite-*
+ipinfo-cache*
 *.db
 
 # GeoIP databases (licensed separately; bring your own)

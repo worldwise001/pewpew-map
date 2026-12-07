@@ -1346,7 +1346,7 @@ def place_evidence(geo, asn):
 
 
 class Handler(BaseHTTPRequestHandler):
-    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = None
+    state = lookups = topology = pops = refresher = tracer = shodan_auto = sanity = ipinfo = None
     info = {}
     auth = None
     frontend = "vendor"   # "cdn" (--cdn): index.html names jsdelivr, not /vendor (see frontend.py)
@@ -1445,6 +1445,7 @@ class Handler(BaseHTTPRequestHandler):
                                "autotrace": self.tracer.status() if self.tracer else None,
                                "shodan_auto": self.shodan_auto.status() if self.shodan_auto else None,
                                "sanity": self.sanity.status() if self.sanity else None,
+                               "ipinfo": self.ipinfo.status() if self.ipinfo else None,
                                "sources": self.refresher.status() if self.refresher else []})
         if u.path == "/api/through":   # traffic of the hosts whose paths cross a router: ?ips=a,b,c
             ips = [x for x in q.get("ips", "").split(",") if x][:200]
@@ -1707,14 +1708,16 @@ def main():
     data.add_argument("--ipinfo-vote-only", action="store_true",
                       help="an IPinfo .mmdb is one more vote like the others; by default it goes first and sets the place "
                            "while the other City databases vote on it")
-    data.add_argument("--ipinfo-api", action="store_true",
-                      help="ask the IPinfo API about hosts no database places at city level (public IPs only, cached 30 days; "
-                           "this sends those addresses to ipinfo.io). Needs the token in the environment (see --ipinfo-token-env)")
+    data.add_argument("--no-ipinfo", action="store_true",
+                      help="don't use the IPinfo API even when the token is in the environment")
     data.add_argument("--ipinfo-token-env", default="IPINFO_TOKEN", metavar="NAME",
-                      help="name of the environment variable that holds the IPinfo API token (default IPINFO_TOKEN; "
-                           "the token itself is never taken as an option)")
-    data.add_argument("--ipinfo-daily-cap", type=int, default=2000, metavar="N",
-                      help="most IPinfo API requests per day (default 2000)")
+                      help="name of the environment variable that holds the IPinfo API token (default IPINFO_TOKEN). With a "
+                           "token pewpew asks IPinfo about the public addresses of hosts and hop routers it places; the token "
+                           "itself is never taken as an option")
+    data.add_argument("--ipinfo-monthly-limit", type=int, default=150000, metavar="N",
+                      help="the plan's requests per month (default 150000); pewpew stops at 95% and spreads the rest over the month")
+    data.add_argument("--ipinfo-ttl", type=parse_duration, default=parse_duration("30d"), metavar="DUR",
+                      help="how long an IPinfo answer is trusted before it is asked again (default 30d)")
     data.add_argument("--db", default=os.environ.get("PEWPEW_DB"),
                       help="SQLite path (default: the user data dir; --demo keeps nothing unless you pass this)")
     data.add_argument("--retention", type=parse_duration, default=parse_duration("7d"),
@@ -1829,19 +1832,18 @@ def main():
         poller.on_update = state.apply_topology
         threading.Thread(target=poller.run, daemon=True).start()
         print(f"topology: polling {len(poller.devices)} MikroTik device(s) every {args.mikrotik_every}s")
-    if args.ipinfo_api:
-        token = os.environ.get(args.ipinfo_token_env, "")
-        if args.offline or args.source == "demo":
-            print("ipinfo api: not used with --offline or --demo")
-        elif not token:
-            print(f"ipinfo api: off, no token in ${args.ipinfo_token_env}", file=sys.stderr)
-        else:
-            def own_address(ip):
-                pops_ = Handler.pops
-                return ip in state.self_ips or ip == state.gateway or (pops_ is not None and ip == pops_.wan_ip())
-            geo.api = ipinfo.IpinfoApi(store, token, daily_cap=max(1, args.ipinfo_daily_cap), skip=own_address, on_result=state.regeo_ip)
-            geo.api.start()
-            print(f"ipinfo api: on, sends public IPs of hosts we cannot place to ipinfo.io (at most {geo.api.daily_cap} a day)")
+    token = os.environ.get(args.ipinfo_token_env, "")
+    if token and not args.no_ipinfo and not args.offline and args.source != "demo":   # demo traffic is made up
+        def own_address(ip):
+            pops_ = Handler.pops
+            return ip in state.self_ips or ip == state.gateway or (pops_ is not None and ip == pops_.wan_ip())
+        cache = ipinfo.IpinfoCache(ipinfo.default_cache_path(args.db))
+        geo.api = ipinfo.IpinfoApi(cache, token, monthly_limit=args.ipinfo_monthly_limit, ttl=args.ipinfo_ttl,
+                                   skip=own_address, on_result=state.regeo_ip)
+        geo.api.start()
+        Handler.ipinfo = geo.api
+        print("ipinfo api: on, sends public IPs of hosts and hop routers to ipinfo.io")
+        print(geo.api.summary())
     Handler.state, Handler.lookups, Handler.info, Handler.auth = state, lookups, info, args.auth or None
     Handler.topology = poller
     Handler.frontend = "cdn" if args.cdn else "vendor"

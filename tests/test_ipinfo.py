@@ -1,20 +1,24 @@
+import calendar
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from pewpew import ipinfo
 from pewpew.geo import MMDB, Geo
-from pewpew.ipinfo import IpinfoApi, RateLimited, Rejected, eligible, parse
-from pewpew.store import Store
+from pewpew.ipinfo import IpinfoApi, IpinfoCache, RateLimited, Rejected, eligible, parse, stated_network
 from tests.helpers import build_mmdb, city
 
-PUBLIC = "93.184.216.34"   # a real public address, not anycast (the documentation ranges are not "global")
+PUBLIC = "93.184.216.34"     # a real public address that is not anycast (the documentation ranges are not "global")
 FLAT = {"ip": PUBLIC, "city": "Springfield", "region": "Exampleshire", "country": "XL", "loc": "50.25,8.5",
         "org": "AS64500 Example Net", "postal": "00000", "timezone": "Etc/UTC"}
+SENTINEL = "SENTINEL-NOT-A-REAL-TOKEN"
+DEC1 = calendar.timegm((2026, 12, 1, 12, 0, 0))
 
 
 class Clock:
-    t = 1_800_000_000.0
+    def __init__(self, t=DEC1):
+        self.t = t
 
     def __call__(self):
         return self.t
@@ -27,8 +31,10 @@ class Fetch:
     def __call__(self, ip, token):
         self.calls.append(ip)
         self.tokens.append(token)
-        a = self.answers.pop(0) if self.answers else FLAT
+        a = self.answers.pop(0) if self.answers else {**FLAT, "ip": ip}
         if isinstance(a, type) and issubclass(a, Exception):
+            raise a
+        if isinstance(a, Exception):
             raise a
         return a
 
@@ -51,147 +57,334 @@ class ParseTest(unittest.TestCase):
         self.assertTrue(eligible(PUBLIC))
         self.assertTrue(eligible("2606:4700:4700::1111"))
 
+    def test_stated_network_is_trusted_only_when_it_holds_the_address_and_is_not_absurd(self):
+        self.assertEqual(str(stated_network({"network": "93.184.216.0/24"}, PUBLIC)), "93.184.216.0/24")
+        self.assertEqual(str(stated_network({"range": "93.184.216.0/22"}, PUBLIC)), "93.184.216.0/22")
+        for js in ({}, {"network": "93.184.0.0/8"}, {"network": "8.8.8.0/24"}, {"network": "nonsense"}, {"network": "2001:db8::/48"}):
+            self.assertEqual(str(stated_network(js, PUBLIC)), PUBLIC + "/32", js)
+        self.assertEqual(str(stated_network({"network": "2606:4700::/32"}, "2606:4700:4700::1111")), "2606:4700::/32")
+
+
+class CacheTest(unittest.TestCase):
+    def setUp(self):
+        self.clock = Clock()
+        self.c = IpinfoCache(":memory:", clock=self.clock)
+
+    def test_a_stated_network_answers_for_its_neighbours(self):
+        self.c.put(PUBLIC, {**FLAT, "network": "93.184.216.0/24"})
+        self.assertEqual(self.c.get("93.184.216.200")["rec"]["city"]["names"]["en"], "Springfield")
+        self.assertIsNone(self.c.get("93.184.217.1"))
+        self.assertEqual(self.c.count(), 1)
+
+    def test_without_a_network_the_answer_is_for_one_address(self):
+        self.c.put(PUBLIC, FLAT)
+        self.assertIsNotNone(self.c.get(PUBLIC))
+        self.assertIsNone(self.c.get("93.184.216.35"))
+
+    def test_the_longest_covering_prefix_wins(self):
+        self.c.put(PUBLIC, {**FLAT, "network": "93.184.216.0/22", "city": "Wide"})
+        self.c.put(PUBLIC, {**FLAT, "network": "93.184.216.0/24", "city": "Narrow"})
+        self.assertEqual(self.c.get(PUBLIC)["rec"]["city"]["names"]["en"], "Narrow")
+        self.assertEqual(self.c.get("93.184.218.1")["rec"]["city"]["names"]["en"], "Wide")
+
+    def test_ipv6_prefixes(self):
+        self.c.put("2606:4700:4700::1111", {"loc": "1.0,2.0", "country": "XL", "network": "2606:4700:4700::/48"})
+        self.assertIsNotNone(self.c.get("2606:4700:4700::2222"))
+        self.assertIsNone(self.c.get("2606:4700:4701::1"))
+        self.assertIsNone(self.c.get(PUBLIC))        # a v4 address never matches a v6 row
+
+    def test_negative_answers_are_kept_and_say_so(self):
+        self.c.put(PUBLIC, {"ip": PUBLIC, "bogon": True})
+        a = self.c.get(PUBLIC)
+        self.assertEqual((a["neg"], a["rec"]), (True, {}))
+
+    def test_ttl_expiry_and_a_changed_ttl(self):
+        self.c.put(PUBLIC, FLAT)
+        self.clock.t += 29 * 86400
+        self.assertIsNotNone(self.c.get(PUBLIC, ipinfo.TTL))
+        self.clock.t += 2 * 86400
+        self.assertIsNone(self.c.get(PUBLIC, ipinfo.TTL))
+        self.assertIsNotNone(self.c.get(PUBLIC, 90 * 86400))   # the same row, under a longer setting
+
+    def test_the_whole_response_is_kept(self):
+        self.c.put(PUBLIC, {**FLAT, "hostname": "h.example", "privacy": {"vpn": False}})
+        raw = self.c.get(PUBLIC)["raw"]
+        self.assertEqual((raw["org"], raw["hostname"], raw["privacy"]), ("AS64500 Example Net", "h.example", {"vpn": False}))
+
+    def test_it_survives_a_restart_as_its_own_file(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = ipinfo.default_cache_path(os.path.join(d, "pewpew.sqlite"))
+            self.assertEqual(os.path.basename(path), "ipinfo-cache.sqlite")
+            IpinfoCache(path, clock=self.clock).put(PUBLIC, FLAT)
+            self.assertIsNotNone(IpinfoCache(path, clock=self.clock).get(PUBLIC))
+        self.assertEqual(ipinfo.default_cache_path(":memory:"), ":memory:")
+
+    def test_budget_pacing_and_ceiling(self):
+        # 1000/month -> ceiling 950; December has 31 days -> day one may use ceil(950/31) = 31
+        self.assertEqual([self.c.spend(1000) for _ in range(32)], ["ok"] * 31 + ["day"])
+        self.clock.t += 86400                       # day two: (950 - 31) / 30 -> 31 more
+        self.assertEqual([self.c.spend(1000) for _ in range(32)], ["ok"] * 31 + ["day"])
+        self.assertEqual(self.c.used("2026-12"), 62)
+        tiny = IpinfoCache(":memory:", clock=self.clock)
+        self.assertEqual([tiny.spend(20) for _ in range(20)].count("ok"), 1)   # ceiling 19 over 30 days left: one a day...
+        for p in ("2026-12",):
+            tiny.db.execute("UPDATE used SET n = 19 WHERE period = ?", (p,))
+        tiny.db.execute("DELETE FROM used WHERE length(period) = 10")
+        self.assertEqual(tiny.spend(20), "month")     # ...and the ceiling is a hard stop
+
+    def test_a_quiet_day_leaves_more_for_the_rest(self):
+        self.c.spend(1000)
+        self.clock.t += 5 * 86400                     # day six: 949 left over 26 days -> 37
+        self.assertEqual([self.c.spend(1000) for _ in range(38)].count("ok"), 37)
+
+    def test_month_rollover_starts_a_fresh_count(self):
+        while self.c.spend(1000) == "ok":
+            pass
+        self.assertEqual(self.c.used("2026-12"), 31)
+        self.clock.t = calendar.timegm((2027, 1, 1, 0, 5, 0))
+        self.assertEqual(self.c.spend(1000), "ok")
+        self.assertEqual((self.c.used("2027-01"), self.c.used("2026-12")), (1, 31))
+        self.assertEqual(self.c.next_month(), calendar.timegm((2027, 2, 1, 0, 0, 0)))
+        self.clock.t = calendar.timegm((2026, 12, 31, 23, 0, 0))
+        self.assertEqual(self.c.next_month(), calendar.timegm((2027, 1, 1, 0, 0, 0)))
+
 
 class ApiTest(unittest.TestCase):
     def setUp(self):
-        self.tmp = tempfile.TemporaryDirectory()
-        self.addCleanup(self.tmp.cleanup)
-        self.store = Store(os.path.join(self.tmp.name, "s.sqlite"))
         self.clock, self.logs, self.got = Clock(), [], []
+        self.cache = IpinfoCache(":memory:", clock=self.clock)
 
     def api(self, *answers, **kw):
         self.fetch = Fetch(*answers)
-        return IpinfoApi(self.store, "YOUR_TOKEN", fetch=self.fetch, clock=self.clock, log=self.logs.append,
-                         on_result=self.got.append, **kw)
+        kw.setdefault("monthly_limit", 150000)
+        return IpinfoApi(self.cache, SENTINEL, fetch=self.fetch, clock=self.clock, log=self.logs.append, on_result=self.got.append, **kw)
 
     def drain(self, a):
         while a.work_one():
             pass
 
-    def test_ask_once_cache_the_answer_and_say_so(self):
+    def test_ask_once_cache_the_answer_and_count_it(self):
         a = self.api()
         self.assertIsNone(a.fill(PUBLIC))                 # unknown: queued
         self.assertFalse(a.request(PUBLIC))               # not queued twice
         self.drain(a)
         self.assertEqual((self.fetch.calls, self.got), ([PUBLIC], [PUBLIC]))
         self.assertEqual(a.fill(PUBLIC)["location"]["latitude"], 50.25)
+        s = a.status()
+        self.assertEqual((s["used"], s["limit"], s["ceiling"], s["cached"], s["hit_rate"], s["today"]), (1, 150000, 142500, 1, 0.5, 1))
         self.assertEqual(a.describe(), "ipinfo api (1 cached)")
-        self.assertFalse(a.pending)
-        self.assertEqual(a.used_today(), 1)
+        self.assertIn("1 of 150,000 requests this month", a.summary())
 
-    def test_negative_answers_are_cached_too(self):
+    def test_a_prefix_answer_saves_the_neighbours_a_request(self):
+        a = self.api({**FLAT, "network": "93.184.216.0/24"})
+        a.fill(PUBLIC)
+        self.drain(a)
+        a.fill("93.184.216.99")
+        self.assertEqual((len(self.fetch.calls), a.q.__len__()), (1, 0))
+
+    def test_negative_answers_are_not_asked_twice(self):
         a = self.api({"bogon": True})
         a.fill(PUBLIC)
         self.drain(a)
         self.assertIsNone(a.fill(PUBLIC))
-        self.assertEqual((a.cached(PUBLIC), len(self.fetch.calls)), ({}, 1))   # asked once, and "no location" remembered
+        self.assertEqual(len(self.fetch.calls), 1)
+        self.assertTrue(self.cache.get(PUBLIC)["neg"])
 
-    def test_the_cache_expires_after_thirty_days(self):
-        a = self.api()
+    def test_an_expired_answer_is_asked_again(self):
+        a = self.api(ttl=86400)
         a.fill(PUBLIC)
         self.drain(a)
-        self.store.db.execute("UPDATE cache SET fetched = fetched - ? WHERE kind = 'ipinfo'", (31 * 86400,))
-        self.assertIsNone(a.cached(PUBLIC))
+        self.clock.t += 2 * 86400
+        a.fill(PUBLIC)
+        self.drain(a)
+        self.assertEqual(len(self.fetch.calls), 2)
+
+    def test_newest_address_is_asked_first(self):
+        a = self.api()
+        for ip in ("93.184.216.1", "93.184.216.2", "93.184.216.3"):
+            a.request(ip)
+        self.drain(a)
+        self.assertEqual(self.fetch.calls, ["93.184.216.3", "93.184.216.2", "93.184.216.1"])
+
+    def test_the_queue_is_bounded_and_forgets_its_oldest(self):
+        a = self.api()
+        with mock.patch.object(ipinfo, "QUEUE_MAX", 2):
+            a = IpinfoApi(self.cache, SENTINEL, fetch=self.fetch, clock=self.clock, log=self.logs.append)
+        for ip in ("93.184.216.1", "93.184.216.2", "93.184.216.3"):
+            a.request(ip)
+        self.assertEqual(len(a.q), 2)
+        self.assertNotIn("93.184.216.1", a.pending)
 
     def test_private_and_own_addresses_are_never_sent(self):
-        a = self.api(skip=lambda ip: ip == "8.8.8.8")
-        for ip in ("10.1.1.1", "192.168.0.9", "100.64.0.2", "224.0.0.1", "8.8.8.8", "not-an-ip"):
+        a = self.api(skip=lambda ip: ip == "93.184.216.9")
+        for ip in ("10.1.1.1", "192.168.0.9", "100.64.0.2", "224.0.0.1", "93.184.216.9", "not-an-ip"):
             self.assertFalse(a.request(ip), ip)
         self.assertEqual(self.fetch.calls, [])
 
-    def test_daily_cap_is_hard_and_resets_the_next_day(self):
-        a = self.api(daily_cap=2)
-        for ip in ("8.8.4.4", "8.8.8.8", "1.1.1.1"):
-            a.request(ip)
+    def test_the_daily_share_holds_requests_until_tomorrow(self):
+        a = self.api(monthly_limit=1000)                  # 31 a day in December
+        for i in range(40):
+            a.request(f"93.184.216.{i + 1}")
         self.drain(a)
-        self.assertEqual(len(self.fetch.calls), 2)
-        self.assertEqual(sum("daily cap" in m for m in self.logs), 1)
-        self.assertEqual(len(a.pending), 1)                # the third waits
-        self.clock.t += 86400 + 700
+        self.assertEqual(len(self.fetch.calls), 31)
+        self.assertTrue(any("budget for today" in m for m in self.logs))
+        self.assertEqual(len(a.pending), 9)
+        self.clock.t += 86400 + 1
         self.drain(a)
-        self.assertEqual(len(self.fetch.calls), 3)
+        self.assertEqual(len(self.fetch.calls), 40)
 
-    def test_rate_limit_backs_off_and_retries_later(self):
-        a = self.api(RateLimited)
+    def test_the_monthly_ceiling_stops_requests_until_next_month(self):
+        a = self.api(monthly_limit=100)                   # ceiling 95
+        self.cache.db.execute("INSERT INTO used (period, n) VALUES ('2026-12', 95)")
         a.request(PUBLIC)
-        self.drain(a)                                       # the 429 puts it back and blocks
-        self.assertEqual(len(self.fetch.calls), 1)
-        self.assertEqual(a.blocked_until, self.clock.t + ipinfo.BACKOFF_MIN)
         self.drain(a)
-        self.assertEqual(len(self.fetch.calls), 1)          # still blocked: no new request
-        self.clock.t += ipinfo.BACKOFF_MIN + 1
+        self.assertEqual(self.fetch.calls, [])
+        self.assertTrue(any("monthly budget" in m for m in self.logs))
+        self.clock.t = calendar.timegm((2027, 1, 1, 1, 0, 0))
         self.drain(a)
-        self.assertEqual((len(self.fetch.calls), self.got), (2, [PUBLIC]))
-        self.assertEqual(a.backoff, ipinfo.BACKOFF_MIN)     # a good answer resets the backoff
+        self.assertEqual(self.fetch.calls, [PUBLIC])
 
-    def test_errors_give_up_after_a_few_tries_without_caching(self):
-        a = self.api(OSError, OSError, OSError)
+    def test_a_429_stops_everything_until_the_next_month_even_after_a_restart(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ipinfo-cache.sqlite")
+            cache = IpinfoCache(path, clock=self.clock)
+            a = IpinfoApi(cache, SENTINEL, fetch=Fetch(RateLimited), clock=self.clock, log=self.logs.append)
+            a.request(PUBLIC)
+            self.drain(a)
+            self.assertEqual(len(a.fetch.calls), 1)
+            self.assertTrue(any("429" in m for m in self.logs))
+            self.assertIsNotNone(a.status()["paused_until"])
+            again = IpinfoApi(IpinfoCache(path, clock=self.clock), SENTINEL, fetch=Fetch(), clock=self.clock, log=self.logs.append)
+            again.request("93.184.216.7")
+            self.drain(again)
+            self.assertEqual(again.fetch.calls, [])               # a new process still holds off
+            self.clock.t = calendar.timegm((2027, 1, 1, 0, 1, 0))
+            self.drain(again)
+            self.assertEqual(again.fetch.calls, ["93.184.216.7"])
+
+    def test_errors_back_off_then_give_up_without_caching(self):
+        a = self.api(OSError("x"), OSError("x"), OSError("x"))
         a.request(PUBLIC)
         for _ in range(ipinfo.TRIES):
             self.clock.t += ipinfo.BACKOFF_MAX + 1
             self.drain(a)
         self.assertEqual(len(self.fetch.calls), 3)
-        self.assertIsNone(a.cached(PUBLIC))
+        self.assertIsNone(self.cache.get(PUBLIC))
         self.assertFalse(a.pending)
 
-    def test_a_refused_token_turns_it_off_and_nothing_logs_the_token(self):
+    def test_a_refused_token_turns_it_off(self):
         a = self.api(Rejected)
         a.request(PUBLIC)
         self.drain(a)
-        self.assertTrue(a.disabled)
-        self.assertFalse(a.request("8.8.8.8"))
-        self.assertNotIn("YOUR_TOKEN", " ".join(self.logs) + repr(a) + a.describe())
-        self.assertEqual(self.fetch.tokens, ["YOUR_TOKEN"])
-        rows = self.store.db.execute("SELECT kind, key, value FROM cache").fetchall()
-        self.assertNotIn("YOUR_TOKEN", repr(rows))
+        self.assertEqual(a.status()["off"], "token refused")
+        self.assertFalse(a.request("93.184.216.8"))
 
-    def test_the_token_is_not_in_the_url_or_errors_of_the_real_fetch(self):
+    # ---- the token is a secret
+    def test_the_token_never_appears_in_logs_status_repr_or_the_cache(self):
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "ipinfo-cache.sqlite")
+            cache = IpinfoCache(path, clock=self.clock)
+            leaky = Exception(f"GET https://ipinfo.io/{PUBLIC}/json Authorization: Bearer {SENTINEL}")
+            a = IpinfoApi(cache, SENTINEL, fetch=Fetch(leaky, FLAT, Rejected), clock=self.clock, log=self.logs.append)
+            for ip in (PUBLIC, "93.184.216.2", "93.184.216.3"):
+                a.request(ip)
+            for _ in range(4):
+                self.clock.t += ipinfo.BACKOFF_MAX + 1
+                self.drain(a)
+            a.log(f"a message that carries {SENTINEL} by mistake")
+            text = " ".join(self.logs) + repr(a) + str(a.status()) + a.summary() + a.describe()
+            self.assertNotIn(SENTINEL, text)
+            self.assertIn("[token]", " ".join(self.logs))
+            cache.db.close()
+            blob = b""
+            for f in os.listdir(d):
+                with open(os.path.join(d, f), "rb") as fh:
+                    blob += fh.read()
+            self.assertNotIn(SENTINEL.encode(), blob)
+
+    def test_the_real_fetch_sends_the_token_in_a_header_and_leaks_nothing_on_failure(self):
         import urllib.error
-        from unittest import mock
         seen = {}
 
-        def fake_open(req, timeout):
-            seen["url"], seen["auth"] = req.full_url, req.get_header("Authorization")
-            raise urllib.error.URLError("boom")
-        with mock.patch("urllib.request.urlopen", fake_open):
-            with self.assertRaises(OSError) as cm:
-                ipinfo.http_fetch(PUBLIC, "YOUR_TOKEN")
-        self.assertNotIn("YOUR_TOKEN", seen["url"])
-        self.assertEqual(seen["auth"], "Bearer YOUR_TOKEN")
-        self.assertNotIn("YOUR_TOKEN", str(cm.exception))
+        def fail_with(exc):
+            def fake_open(req, timeout):
+                seen["url"], seen["auth"] = req.full_url, req.get_header("Authorization")
+                raise exc
+            return fake_open
+        for exc in (urllib.error.URLError(f"boom {SENTINEL}"), TimeoutError(SENTINEL), ConnectionResetError(SENTINEL),
+                    urllib.error.HTTPError(f"https://x/?token={SENTINEL}", 500, SENTINEL, {}, None)):
+            with mock.patch("urllib.request.urlopen", fail_with(exc)), self.assertRaises(OSError) as cm:
+                ipinfo.http_fetch(PUBLIC, SENTINEL)
+            self.assertNotIn(SENTINEL, str(cm.exception) + repr(cm.exception))
+            self.assertIsNone(cm.exception.__cause__)
+        self.assertNotIn(SENTINEL, seen["url"])
+        self.assertEqual(seen["auth"], f"Bearer {SENTINEL}")
         self.assertEqual(seen["url"], f"https://ipinfo.io/{PUBLIC}/json")
+        for code, kind in ((401, Rejected), (403, Rejected), (429, RateLimited)):
+            err = urllib.error.HTTPError("https://x", code, "m", {}, None)
+            with mock.patch("urllib.request.urlopen", fail_with(err)), self.assertRaises(kind):
+                ipinfo.http_fetch(PUBLIC, SENTINEL)
+        with mock.patch("urllib.request.urlopen", fail_with(urllib.error.HTTPError("https://x", 404, "m", {}, None))):
+            self.assertEqual(ipinfo.http_fetch(PUBLIC, SENTINEL), {"bogon": True})
 
 
 class GeoWithApiTest(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
         self.addCleanup(self.tmp.cleanup)
-        self.store = Store(os.path.join(self.tmp.name, "s.sqlite"))
+        self.cache = IpinfoCache(":memory:")
 
-    def test_gap_filled_from_the_api_and_the_source_is_named(self):
-        g = Geo(None)
-        api = IpinfoApi(self.store, "YOUR_TOKEN", fetch=Fetch(), clock=Clock(), log=lambda m: None, on_result=g.forget)
-        g.api = api
+    def geo(self, db=None, answer=None):
+        g = Geo(db)
+        g.api = IpinfoApi(self.cache, SENTINEL, fetch=Fetch(answer or FLAT), log=lambda m: None, on_result=g.forget)
+        return g
+
+    def local(self, lat, lon, cty):
+        return MMDB(build_mmdb(os.path.join(self.tmp.name, "c.mmdb"), [("93.184.216.0/24", city(lat, lon, "XL", "Exampleland", cty, 20))]))
+
+    def test_with_no_local_city_the_api_sets_the_place_and_is_named(self):
+        g = self.geo()
         self.assertNotIn("lat", g.lookup(PUBLIC))           # nothing yet: asked for
-        self.assertEqual(api.q.qsize(), 1)
-        api.work_one()                                       # the answer lands and clears the cached placement
+        self.assertEqual(len(g.api.q), 1)
+        g.api.work_one()                                     # the answer lands and clears the cached placement
         r = g.lookup(PUBLIC)
         self.assertEqual((r["lat"], r["lon"], r["city"], r["cc"], r["loc_src"]), (50.25, 8.5, "Springfield", "XL", "ipinfo"))
         self.assertEqual(r["geo_votes"][0]["db"], "ipinfo api")
         self.assertIn("ipinfo api (1 cached)", g.describe())
 
-    def test_a_host_a_database_already_places_is_not_sent(self):
-        db = MMDB(build_mmdb(os.path.join(self.tmp.name, "c.mmdb"), [("93.184.216.0/24", city(1, 2, "XL", "Exampleland", "Town", 20))]))
-        g = Geo(db)
-        g.api = IpinfoApi(self.store, "YOUR_TOKEN", fetch=Fetch(), clock=Clock(), log=lambda m: None)
-        self.assertEqual(g.lookup(PUBLIC)["city"], "Town")
-        self.assertEqual(g.api.q.qsize(), 0)
+    def test_a_local_city_is_not_overridden_only_voted_on(self):
+        g = self.geo(self.local(50.3, 8.6, "Town"))          # ~10 km from the API's answer: agrees
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual((r["city"], r.get("loc_src"), r["radius"]), ("Town", None, 20))
+        self.assertEqual([v["db"] for v in r["geo_votes"]], ["c.mmdb", "ipinfo api"])
 
-    def test_hints_cdn_and_anycast_hosts_are_not_sent(self):
-        g = Geo(None)
-        g.api = IpinfoApi(self.store, "YOUR_TOKEN", fetch=Fetch(), clock=Clock(), log=lambda m: None)
-        g.lookup("1.1.1.1")                                  # a well-known anycast resolver
-        self.assertEqual(g.api.q.qsize(), 0)
+    def test_a_far_vote_makes_the_place_imprecise_but_does_not_move_it(self):
+        g = self.geo(self.local(40.7, -74.0, "Elsewhere"))   # an ocean from the API's answer
+        g.lookup(PUBLIC)
+        g.api.work_one()
+        r = g.lookup(PUBLIC)
+        self.assertEqual(r["city"], "Elsewhere")
+        self.assertGreaterEqual(r["radius"], 500)
+
+    def test_anycast_and_unlocated_answers_change_nothing(self):
+        g = self.geo()
+        g.api.request("1.1.1.1")
+        g.api.work_one()
+        r = g.lookup("1.1.1.1")                              # a well-known anycast resolver: no place from a vote
+        self.assertEqual((r.get("loc_src"), "lat" in r), ("anycast", False))
+        g2 = self.geo(answer={"bogon": True})
+        g2.lookup(PUBLIC)
+        g2.api.work_one()
+        self.assertNotIn("lat", g2.lookup(PUBLIC))
+
+    def test_every_public_address_is_asked_about_not_only_gaps(self):
+        g = self.geo(self.local(50.3, 8.6, "Town"))
+        g.lookup(PUBLIC)
+        self.assertEqual(len(g.api.q), 1)                    # cached for later features even though a database placed it
+        g.lookup("10.0.0.1")
+        self.assertEqual(len(g.api.q), 1)
 
 
 if __name__ == "__main__":

@@ -83,7 +83,7 @@ class OpenServerTest(HTTPTest):
         self.assertEqual(code, 200)
         info = json.loads(body)
         self.assertTrue(info.pop("rev"))   # the page offers a reload when this changes
-        self.assertEqual(info, {"autotrace": None, "shodan_auto": None, "sanity": None, "sources": []})
+        self.assertEqual(info, {"autotrace": None, "shodan_auto": None, "sanity": None, "ipinfo": None, "sources": []})
         self.assertEqual(json.loads(self.get("/api/info")[2])["rev"], json.loads(body)["rev"])   # stable within one run
 
     def test_action_endpoints_need_header(self):

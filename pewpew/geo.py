@@ -353,7 +353,7 @@ class Geo:
     def __init__(self, city=None, asn=None, cloud=None, hints=None):
         self.cities = [city] if isinstance(city, MMDB) or (city is not None and not isinstance(city, (list, tuple))) else list(city or [])
         self.city, self.asn = (self.cities[0] if self.cities else None), asn
-        self.api = None                  # ipinfo.IpinfoApi: asked only for hosts no database places at city level
+        self.api = None                  # ipinfo.IpinfoApi: an extra vote per public address; it places a host only if no database names a city
         self.cloud = cloud               # cloud.CloudRanges: published provider ranges -> region
         self.hints = hints or pewpath.hints.default()   # pewpath.Hints: its prefix corrections have highest priority
         self.hint_ranges = cloud_mod.hint_ranges(self.hints) if self.hints.prefixes else None
@@ -416,19 +416,24 @@ class Geo:
         hint = self.hint_ranges.lookup(ip) if self.hint_ranges else None
         cl = self.cloud.lookup(ip) if self.cloud else None
         prov = is_anycast(ip)
-        if self.api and not (hint or cl or prov) and not g.get("city"):
+        if self.api:
             rec = self.api.fill(ip) or {}   # a cached answer now; otherwise it is asked for, and the host placed again
             loc = rec.get("location")
-            if loc:
+            if loc and not (hint or cl or prov):   # one more vote; a hint, a provider range or anycast knows better
                 city = (rec.get("city") or {}).get("names", {}).get("en", "")
                 c = rec.get("country") or {}
-                g.update(lat=loc["latitude"], lon=loc["longitude"], radius=loc.get("accuracy_radius", ""), loc_src="ipinfo")
-                if city:
-                    g["city"] = city
-                if c.get("iso_code"):
-                    g.update(cc=c["iso_code"], country=(c.get("names") or {}).get("en", ""))
-                g["geo_votes"] = [*g.get("geo_votes", []), {"db": "ipinfo api", "lat": loc["latitude"], "lon": loc["longitude"],
-                                                           "radius": loc.get("accuracy_radius", ""), "cc": c.get("iso_code", ""), "city": city}]
+                vote = {"db": "ipinfo api", "lat": loc["latitude"], "lon": loc["longitude"],
+                        "radius": loc.get("accuracy_radius", ""), "cc": c.get("iso_code", ""), "city": city}
+                if not g.get("city"):          # no local database names a city: this sets the place
+                    g.update(lat=vote["lat"], lon=vote["lon"], radius=vote["radius"], loc_src="ipinfo")
+                    if city:
+                        g["city"] = city
+                    if c.get("iso_code"):
+                        g.update(cc=c["iso_code"], country=(c.get("names") or {}).get("en", ""))
+                g["geo_votes"] = [*g.get("geo_votes", []), vote]
+                spread = vote_spread_km(g["geo_votes"])
+                if spread > AGREE_KM:         # the sources disagree: not drawn as precise
+                    g["radius"] = max(int(spread), g.get("radius") or 0)
         if hint:
             p = hint["place"]
             g.pop("geo_votes", None)   # a hints rule, not the databases, chose this place
