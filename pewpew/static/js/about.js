@@ -1,6 +1,6 @@
 'use strict';
 // about.js: the About tab of the settings page: versions, what the data comes from, licences and notices, links, and a button that
-// copies a safe plain-text summary for a bug report. The facts come from /api/about (pewpew/about.py) and /api/info; the text of the
+// copies a safe plain-text summary for a bug report. The facts come from /api/about (pewpew/api/about.py) and /api/info; the text of the
 // summary is built by diagnostics.js from named fields only. Everything is drawn with textContent; nothing here prints an address,
 // a token, a path or the home place.
 const about = { data: null, sources: null, sig: '', timer: null };

@@ -18,7 +18,7 @@ For that reason pewpew does not guess a host's datacenter from this list. It ser
 
 ## Providers
 
-The list is `PROVIDERS` in `pewpew/providers.py`, a dict of ASN to display name:
+The list is `PROVIDERS` in `pewpew/reference/providers.py`, a dict of ASN to display name:
 
 | Provider | ASNs |
 |---|---|

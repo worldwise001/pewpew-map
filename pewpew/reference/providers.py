@@ -89,7 +89,7 @@ def build(raw):
 
 
 SOURCE = refresh.Source("peeringdb-providers", fetch, build,
-                        note="PeeringDB API (netfac, fac) for the provider ASNs in pewpew/providers.py")
+                        note="PeeringDB API (netfac, fac) for the provider ASNs in pewpew/reference/providers.py")
 
 
 def payload(refresher):

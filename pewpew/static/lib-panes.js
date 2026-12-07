@@ -23,7 +23,7 @@ function createPanelNav(limit = 30) {
   };
 }
 
-// Badges under a host/hop title (built by pewpew/badges.py). Cautions first, then provider/cloud/network, then placement
+// Badges under a host/hop title (built by pewpew/lookup/badges.py). Cautions first, then provider/cloud/network, then placement
 // quality; de-duplicated by label; at most `cap` shown, the rest behind "+N". Pure.
 const BADGE_RANK = { provider: 1, cloud: 2, network_type: 3, anonymizer: 3, exchange: 4, placement: 9 };
 const CONF_RANK = { high: 0, medium: 1, low: 2 };

@@ -17,15 +17,16 @@ pewpew is a public repo, written mostly by AI agents under human direction. Read
 | File | Role |
 |---|---|
 | `server.py` (top level) | shim for `python3 server.py`; the code lives in the `pewpew/` package |
-| `pewpew/server.py` | CLI, `State` (hosts, links, geo refinement, `geo_worker`), HTTP handler |
-| `pewpew/demo.py`, `pewpew/demoworld.py` | the demo: traffic generator and `DemoLookups`, and the made-up world they draw on |
-| `pewpew/netaddr.py` | address classification (`is_public`); documentation ranges count as public only in the demo |
-| `pewpew/geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
-| `pewpew/cloud.py` | cloud provider IP-range parsers and longest-prefix lookup; `hint_ranges` turns `Hints.prefixes` into a table |
-| `pewpew/pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
-| `pewpew/infra.py` | submarine cables, IXPs and facilities for the overlay |
-| `pewpew/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
-| `pewpew/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
+| `pewpew/server.py`, `cli.py`, `state.py` | entry point and wiring, the flags, and `State` (hosts, links, geo refinement, `geo_worker`) |
+| `pewpew/api/`, `geoip/`, `lookup/`, `trace/`, `packets/`, `reference/` | the rest, grouped by responsibility (table in docs/development.md, "Python code layout"); a new subpackage must be listed in `packages` in `pyproject.toml` |
+| `pewpew/packets/demo.py`, `pewpew/packets/demoworld.py` | the demo: traffic generator and `DemoLookups`, and the made-up world they draw on |
+| `pewpew/packets/netaddr.py` | address classification (`is_public`); documentation ranges count as public only in the demo |
+| `pewpew/geoip/geo.py` | built-in MaxMind reader; `Geo.lookup` priority: hint prefix > cloud CDN > cloud region > anycast > GeoIP |
+| `pewpew/geoip/cloud.py` | cloud provider IP-range parsers and longest-prefix lookup; `hint_ranges` turns `Hints.prefixes` into a table |
+| `pewpew/reference/pops.py` | which Cloudflare/Fastly/CloudFront PoP serves this machine |
+| `pewpew/reference/infra.py` | submarine cables, IXPs and facilities for the overlay |
+| `pewpew/lookup/lookups.py` | rDNS, Team Cymru, RDAP, PeeringDB, RIPEstat, traceroute, Shodan |
+| `pewpew/reference/mikrotik.py` | RouterOS REST topology poller (**untested on hardware**) |
 | `pewpew/store.py` | SQLite cache and the per-minute history rollup |
 | `pewpew/static/` | `js/*.js` (map, globe, LAN graph; one file per area, see docs/static-files.md), `lib-*.js` (pure helpers, one file per area; `lib.js` loads them for Node), `css/*.css`, `hits.js` (hits page) |
 

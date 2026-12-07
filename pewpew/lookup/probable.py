@@ -1,4 +1,4 @@
-"""What an address probably is: pewpath.describe_ip fed with the datasets that pewpew/refresh.py keeps current.
+"""What an address probably is: pewpath.describe_ip fed with the datasets that pewpew/reference/refresh.py keeps current.
 
 Sources registered here (all off with --offline and --demo; weekly unless noted):
   peeringdb-exchanges  PeeringDB ix, ixlan, ixpfx and netixlan: which exchange's peering LAN an address is on

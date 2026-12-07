@@ -58,6 +58,6 @@ d350b75978b26fe839b797c2c529b2fb8f47fb3983c03f4964e36d5df9378a52  lakes/ne_50m_l
 2. Download the tarball with `curl` into an empty scratch directory (never run anything from it) and confirm
    `openssl dgst -sha512 -binary <tgz> | base64` equals that integrity value. Read its `LICENSE` again.
 3. Update the version, integrity and sha256 values in `scripts/fetch_vendor.py` (`TARBALLS`, `RAW_FILES`) and in the table above;
-   for the CDN mode also the paths and sha384 values in `pewpew/frontend.py` (`FILES`: `openssl dgst -sha384 -binary <file> | base64`).
+   for the CDN mode also the paths and sha384 values in `pewpew/api/frontend.py` (`FILES`: `openssl dgst -sha384 -binary <file> | base64`).
 4. `uv run python scripts/fetch_vendor.py --force`, then run the tests (`tests/test_vendor.py` checks the CDN pins and these
    hashes against the files).

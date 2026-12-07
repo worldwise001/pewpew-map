@@ -38,6 +38,20 @@ Semgrep, with the same rules as CI:
 uvx semgrep@1.188.0 scan --config p/python --config p/javascript --config p/github-actions --metrics=off --error
 ```
 
+## Python code layout
+
+The `pewpew` package is grouped by responsibility, one level deep. Subpackages import each other with relative imports (`from ..geoip import geo`); a new subpackage must be added to `packages` in `pyproject.toml` or it will be missing from the wheel.
+
+| Package | Holds |
+|---|---|
+| `pewpew/` (top level) | `server.py` (entry point and wiring), `cli.py` (flags), `state.py` (hosts, links, geo refinement), `store.py` (SQLite cache), `static/` (the frontend) |
+| `pewpew/api/` | the HTTP side: `web.py` (handler base, static files), `frontend.py` (vendored file list), `about.py`, and one module per group of endpoints: `live.py`, `hosts.py`, `trace.py`, `places.py`, `meta.py` |
+| `pewpew/geoip/` | where an address is: `geo.py` and `mmdb.py` (the MaxMind reader), `cloud.py` (provider ranges), `ipinfo.py`, `ipbackfill.py` |
+| `pewpew/lookup/` | on-demand facts about a host: `lookups.py` with `net.py`, `paths.py`, `registry.py` and `trace.py`; `shodan.py`, `probable.py`, `badges.py`, `suggest.py` |
+| `pewpew/trace/` | traceroutes: `autotrace.py`, `customtrace.py`, `multitrace.py`, `tcptrace.py`, `sanity.py`, and `replace_saved.py` (re-placing saved hops) |
+| `pewpew/packets/` | capture and what is read from it: `capture.py`, `classify.py`, `health.py`, `hopest.py`, `macs.py`, `procs.py`, `ownlookups.py`, `netaddr.py`, and the demo source (`demo.py`, `demoworld.py`) |
+| `pewpew/reference/` | slow-changing reference data: `refresh.py` (the scheduler), `infra.py`, `providers.py`, `pops.py`, `mikrotik.py` |
+
 ## Frontend code layout
 
 Frontend logic that can be pure lives in the `pewpew/static/lib-*.js` files, one per area: marker scale, device labels, the panel back-stack, badge order, seen-link edges. `index.html` loads them before `js/*.js`. The tests `require` `pewpew/static/lib.js`, a Node loader that evaluates the same files in one scope. The page code is split by area into classic scripts under `pewpew/static/js/` (file map in [static-files.md](static-files.md)).
@@ -63,7 +77,7 @@ Frontend logic that can be pure lives in the `pewpew/static/lib-*.js` files, one
 
 ## The demo's addresses
 
-The demo world uses documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), which Python's `ipaddress` calls non-global. So that the demo's hosts are drawn, looked up and traced like real ones, `pewpew/netaddr.py` `is_public` treats those ranges as public, but only after `netaddr.set_demo(True)`, which the server calls when the source is `demo`. With any other source they stay non-public and real traffic is classified as before. Where a demo address must count as remote, use `netaddr.is_public` rather than `ipaddress` `is_global` (some paths, such as the IPinfo and suggestion code, still use `is_global` on purpose: demo addresses must not reach them). Keep real addresses out of `pewpew/demoworld.py`. What the demo is: [demo.md](demo.md).
+The demo world uses documentation ranges (`192.0.2.0/24`, `198.51.100.0/24`, `203.0.113.0/24`, `2001:db8::/32`), which Python's `ipaddress` calls non-global. So that the demo's hosts are drawn, looked up and traced like real ones, `pewpew/packets/netaddr.py` `is_public` treats those ranges as public, but only after `netaddr.set_demo(True)`, which the server calls when the source is `demo`. With any other source they stay non-public and real traffic is classified as before. Where a demo address must count as remote, use `netaddr.is_public` rather than `ipaddress` `is_global` (some paths, such as the IPinfo and suggestion code, still use `is_global` on purpose: demo addresses must not reach them). Keep real addresses out of `pewpew/packets/demoworld.py`. What the demo is: [demo.md](demo.md).
 
 ## AI coding agents
 
@@ -71,7 +85,7 @@ Notes for AI coding agents: [AGENTS.md](../AGENTS.md).
 
 ## Reference data sources
 
-One scheduler, `pewpew/refresh.py`, keeps slow-changing reference data fresh (cables, IXPs, provider datacenters). A source is a name, a `fetch`, a `build` and a TTL:
+One scheduler, `pewpew/reference/refresh.py`, keeps slow-changing reference data fresh (cables, IXPs, provider datacenters). A source is a name, a `fetch`, a `build` and a TTL:
 
 ```python
 from . import refresh
@@ -106,7 +120,7 @@ How the scheduler behaves:
 
 ## Vendored frontend files
 
-d3, topojson-client and the basemaps live in `pewpew/static/vendor/` and reach the wheel through package-data, but git ignores them: `scripts/fetch_vendor.py` downloads them (see [Set up](#set-up)). [vendor/README.md](../pewpew/static/vendor/README.md) has the licences, hashes and the update procedure. To change a pin, update `scripts/fetch_vendor.py` and `pewpew/frontend.py` (`FILES`, used by `--cdn`) together; `tests/test_vendor.py` checks them against the vendored bytes. Those file checks are skipped on a tree without the files (CI and fresh clones), but the tests still check that `index.html` loads nothing from outside.
+d3, topojson-client and the basemaps live in `pewpew/static/vendor/` and reach the wheel through package-data, but git ignores them: `scripts/fetch_vendor.py` downloads them (see [Set up](#set-up)). [vendor/README.md](../pewpew/static/vendor/README.md) has the licences, hashes and the update procedure. To change a pin, update `scripts/fetch_vendor.py` and `pewpew/api/frontend.py` (`FILES`, used by `--cdn`) together; `tests/test_vendor.py` checks them against the vendored bytes. Those file checks are skipped on a tree without the files (CI and fresh clones), but the tests still check that `index.html` loads nothing from outside.
 
 Wheels from PyPI contain the files, so pip users need no extra step and the app works offline.
 

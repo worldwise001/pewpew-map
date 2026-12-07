@@ -50,7 +50,7 @@ function rttsThrough(ip) {
   return out;
 }
 
-// Chips under a host/hop title (pewpew/badges.py), evidence on hover and on click (inline, not a new panel)
+// Chips under a host/hop title (pewpew/lookup/badges.py), evidence on hover and on click (inline, not a new panel)
 function badgesSection(badges, key) {
   const { shown, more, all } = orderBadges(badges, S.badgeAll === key ? 99 : 8);
   if (!shown.length) return '';
