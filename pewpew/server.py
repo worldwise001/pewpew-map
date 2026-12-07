@@ -40,6 +40,7 @@ from . import (
     autotrace,
     badges,
     cloud,
+    customtrace,
     frontend,
     infra,
     ipbackfill,
@@ -1402,6 +1403,7 @@ class Handler(BaseHTTPRequestHandler):
     auth = None
     frontend = "vendor"   # "cdn" (--cdn): index.html names jsdelivr, not /vendor (see frontend.py)
     allowed_hosts = None   # set of Host names served, or None for any (see local_host_names)
+    trace_gate = customtrace.Gate()   # rate limit for the Trace tool's starts (see customtrace.py)
     timeout = 120          # idle/stalled connections (a client that stops reading the event stream) give up
     protocol_version = "HTTP/1.1"
     server_version = "pewpew"
@@ -1492,6 +1494,42 @@ class Handler(BaseHTTPRequestHandler):
             except OSError:
                 pass
 
+    def do_POST(self):
+        try:
+            self._do_post()
+        except (BrokenPipeError, ConnectionError, TimeoutError):
+            raise
+        except Exception as e:
+            _request_failed(self.path, e)
+            try:
+                self._json({"error": "internal error"}, 500)
+            except OSError:
+                pass
+
+    def _do_post(self):
+        if not self._host_ok() or not self._authorized():
+            return
+        u = urlparse(self.path)
+        origin = self.headers.get("Origin")
+        if origin and urlparse(origin).netloc.lower() != self.headers.get("Host", "").lower():
+            return self._json({"error": "cross-origin request refused"}, 403)
+        if not self._action_ok():
+            return
+        try:
+            n = int(self.headers.get("Content-Length") or 0)
+            body = json.loads(self.rfile.read(n).decode("utf-8")) if 0 < n <= 4096 else None
+        except (ValueError, UnicodeDecodeError):
+            body = None
+        if not isinstance(body, dict):
+            return self._json({"error": "send a small JSON object"}, 400)
+        lk = self.lookups
+        if u.path == "/api/trace":   # the Trace tool: {target} starts one, {cancel: ip} stops one
+            if body.get("cancel"):
+                return self._json({"ok": lk.cancel_custom(str(body["cancel"]))})
+            res, code = customtrace.start(lk, self.trace_gate, body)
+            return self._json(res, code)
+        self._json({"error": "not found"}, 404)
+
     def _do_get(self):
         if not self._host_ok() or not self._authorized():
             return
@@ -1552,6 +1590,11 @@ class Handler(BaseHTTPRequestHandler):
                 except ValueError:
                     return self._json({"error": "the intervals are whole numbers of minutes"}, 400)
             return self._json(self.tracer.status())
+        if u.path == "/api/trace/custom":   # a Trace tool run (live or just finished), in memory only
+            ip = q.get("ip", "")
+            if valid_ip(ip) is None:
+                return self._json({"error": "bad ip"}, 400)
+            return self._json(probable.annotate_trace(lk.custom_trace(ip, lk.origin_from(q)), self.refresher, st.hints))
         if u.path == "/api/trace":
             if q.get("start") and not self._action_ok():
                 return

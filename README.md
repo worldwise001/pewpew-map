@@ -84,5 +84,3 @@ Project:
 ## License
 
 [MIT](https://github.com/worldwise001/pewpew-map/blob/main/LICENSE). The package bundles d3, topojson-client and world-atlas (ISC) and Natural Earth lakes (public domain); versions and notices are in [vendor/README.md](https://github.com/worldwise001/pewpew-map/blob/main/pewpew/static/vendor/README.md).
-
-If this is useful, you can support the work on [Ko-fi](https://ko-fi.com/worldwise001).

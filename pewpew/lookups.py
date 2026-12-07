@@ -39,6 +39,7 @@ REPLY_RE = re.compile(r"([0-9a-fA-F:.]*[0-9a-fA-F])\s+([\d.]+)\s*ms")
 DAY = 86400
 PING_RE = re.compile(r"=\s*([\d.]+)/([\d.]+)/")   # "round-trip min/avg/max/... = 12.3/12.9/13.4/0.4 ms" (macOS and Linux)
 PING_GAP = 3      # seconds between two active pings, and only one runs at a time
+CUSTOM_KEPT = 16   # finished custom traces kept in memory
 MAX_TRACES = 48   # traceroutes running at once (each is a process, a pty and a thread per hop for its name): room for
                   # the most --auto-trace workers (autotrace.MAX_WORKERS), the start-up burst and a few by hand
 
@@ -178,6 +179,7 @@ class Lookups:
         self._warned = {}
         self.running = {}      # ip -> live trace dict
         self.ended = {}        # ip -> when its last trace finished (a short while, for stray replies)
+        self.custom_done = {}  # ip -> a finished custom trace (the Trace tool), newest last, in memory only
         self.as_names = {}
         self.tool4 = shutil.which("traceroute") or "/usr/sbin/traceroute"
         self.tool6 = shutil.which("traceroute6") or "/usr/sbin/traceroute6"
@@ -257,7 +259,33 @@ class Lookups:
             return t
         return {"status": "none", "hops": []}
 
-    def start_trace(self, ip, max_hops=30):
+    def custom_trace(self, ip, origin=None):
+        """A custom trace (the page's Trace tool): the live one placed as far as it has got, else the last finished one, else
+        {status: none}. Never read from or written to the saved traces, so it cannot reach the map or the routes."""
+        with self.lock:
+            t = self.running.get(ip)
+            if t is not None and not t.get("custom"):
+                return {"status": "none", "hops": []}
+            t = t or self.custom_done.get(ip)
+            if t is None:
+                return {"status": "none", "hops": []}
+            home = [origin[1], origin[0]] if origin else None
+            hops = [dict(h) for h in t["hops"]]
+            meta = {k: v for k, v in t.items() if k != "hops"}
+        self._fresh_geo(hops)
+        out = self.place_path(hops, home)
+        return {**meta, "hops": out["hops"] if out else hops, "custom": True}
+
+    def cancel_custom(self, ip):
+        """Stop a running custom trace; False when none is running for this address."""
+        with self.lock:
+            t = self.running.get(ip)
+            if not t or not t.get("custom"):
+                return False
+            t["cancel"] = True
+            return True
+
+    def start_trace(self, ip, max_hops=30, custom=False):
         a = valid_ip(ip)
         if a is None:
             return {"error": "bad ip"}
@@ -265,11 +293,15 @@ class Lookups:
             return {"error": "traceroute disabled (--offline)"}
         with self.lock:
             if ip in self.running:
+                if custom and not self.running[ip].get("custom"):
+                    return {"error": "that address is being traced for the map right now; try again in a minute"}
                 return {"ok": True}
             if len(self.running) >= MAX_TRACES:
                 return {"error": "too many traceroutes running; try again shortly"}
             t = self.running[ip] = {"ip": ip, "status": "running", "hops": [], "started": time.time(),
                                     "finished": None, "error": ""}
+            if custom:
+                t["custom"] = True
         threading.Thread(target=self._run_trace, args=(t, a.version, max_hops), daemon=True).start()
         return {"ok": True}
 
@@ -331,7 +363,7 @@ class Lookups:
         os.close(slave)
         buf, deadline, namers = b"", time.time() + 90, []
         try:
-            while time.time() < deadline:
+            while time.time() < deadline and not t.get("cancel"):
                 try:
                     chunk = os.read(master, 4096)
                 except OSError:
@@ -351,7 +383,7 @@ class Lookups:
             self._enrich(t, namers)
         except Exception as e:   # a trace left "running" would block re-tracing and keep its probes excluded
             t["enrich_error"] = f"{type(e).__name__}: {e}"
-        self._finish(t, "done")
+        self._finish(t, "cancelled" if t.get("cancel") else "done")
 
     def _enrich(self, t, namers):
         # the saved trace must carry the router names (and the placements they refine), so wait for the lookups
@@ -571,10 +603,17 @@ class Lookups:
         with self.lock:
             t.update(status=status, error=error, finished=time.time())
             snap = copy.deepcopy(t)   # a straggling name lookup may still be editing a hop
-        try:
-            t["id"] = self.store.save_trace(snap)
-        except Exception as e:   # still release the trace below
-            t["error"] = t["error"] or f"not saved: {e}"
+        if t.get("custom"):   # the Trace tool's runs stay in memory: a few, newest last, never saved or placed on the map
+            with self.lock:
+                self.custom_done.pop(t["ip"], None)
+                self.custom_done[t["ip"]] = snap
+                while len(self.custom_done) > CUSTOM_KEPT:
+                    del self.custom_done[next(iter(self.custom_done))]
+        else:
+            try:
+                t["id"] = self.store.save_trace(snap)
+            except Exception as e:   # still release the trace below
+                t["error"] = t["error"] or f"not saved: {e}"
         with self.lock:
             self.running.pop(t["ip"], None)
             now = time.time()
