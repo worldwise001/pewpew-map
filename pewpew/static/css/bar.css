@@ -10,6 +10,7 @@
 .seg { display: flex; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
 .seg button { border: 0; border-radius: 0; background: transparent; padding: 6px 14px; color: var(--dim); }
 .seg button.on { background: #12305a; color: #fff; }
+.seg button:focus-visible { outline: 2px solid var(--acc); outline-offset: -2px; }   /* inside the button: .seg clips anything outside */
 .stats { display: flex; gap: 16px; color: var(--dim); font-variant-numeric: tabular-nums; }
 .stats b { color: var(--fg); font-weight: 600; }
 .right { margin-left: auto; display: flex; gap: 10px; align-items: center; }
