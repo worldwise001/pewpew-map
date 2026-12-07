@@ -13,7 +13,7 @@ const src = (f) => fs.readFileSync(path.join(dir, f), 'utf8').split('\n');
 test('renderers and hit-tests skip hosts with no known place', () => {
   let checked = 0;
   const guard = /shown\(|visibleRemote\(|isPlaced\(|routeHostOk\(|\.unknown/;
-  for (const f of ['render-hosts.js', 'interaction.js', 'render-home.js', 'boot.js']) {
+  for (const f of ['render-hosts.js', 'hit.js', 'interaction.js', 'controls.js', 'render-home.js', 'boot.js']) {
     const lines = src(f);
     lines.forEach((l, i) => {
       if (!/hosts\.values\(\)/.test(l)) return;
