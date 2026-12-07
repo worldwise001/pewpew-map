@@ -33,7 +33,8 @@ class VendorTest(test_http.HTTPTest):
         self.assertNotIn("cdn.jsdelivr.net", html)
 
     def test_scripts_do_not_fetch_external_urls(self):
-        for name in sorted(os.listdir(os.path.join(STATIC, "js"))) + ["../lib.js"]:
+        libs = ["../" + n for n in sorted(os.listdir(STATIC)) if n.startswith("lib") and n.endswith(".js")]
+        for name in sorted(os.listdir(os.path.join(STATIC, "js"))) + libs:
             src = read(os.path.join("js", name))
             for m in re.finditer(r"""fetch\(\s*[`'"]https?://""", src):
                 self.fail(f"{name} fetches an external URL: {src[m.start():m.start() + 80]!r}")

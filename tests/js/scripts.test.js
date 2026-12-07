@@ -21,6 +21,14 @@ test('every .js file under js/ is loaded by index.html (no orphan files)', () =>
   for (const f of fs.readdirSync(path.join(STATIC, 'js')).filter((n) => n.endsWith('.js'))) assert.ok(listed.has('js/' + f), `js/${f} is not loaded by index.html`);
 });
 
+test('every lib-*.js file is loaded by index.html, and lib.js (the Node loader) is not', () => {
+  const listed = new Set(scripts.map((s) => s.split('?')[0]));
+  const libs = fs.readdirSync(STATIC).filter((n) => /^lib-.*\.js$/.test(n));
+  assert.ok(libs.length > 0);
+  for (const f of libs) assert.ok(listed.has(f), `${f} is not loaded by index.html`);
+  assert.ok(!listed.has('lib.js'), 'lib.js is the loader for Node: the page loads the lib-*.js files');
+});
+
 // Names defined at the top level of a file (column 0): function, class, const, let, var (comma lists of a single const/let/var line are read too).
 function topLevelNames(src) {
   const names = [];
