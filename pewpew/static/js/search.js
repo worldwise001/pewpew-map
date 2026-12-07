@@ -4,7 +4,7 @@
 // already knows (hosts, saved routes and their hops), draws the dropdown with DOM nodes (no innerHTML), and opens
 // the result with the existing panels.
 const searchBox = { input: $('#q'), list: $('#q-results'), entries: [], builtAt: 0, builtKey: '', groups: [], flat: [], active: -1, open: new Set(), places: [], placesKey: null, placesTimer: 0 };
-searchBox.input.placeholder = 'Search DNS name, IP, route, ASN, city   /';
+searchBox.input.placeholder = 'Search name, IP, route, ASN, city   /';
 const SEARCH_HINT = 'Keywords: via:name  via:asn (site rule)  via:geoip  via:ix  via:edge  via:anycast  via:unplaced  probable  \u00b7 e.g. \u201cprobable toronto\u201d, \u201cvia:name cork\u201d';
 
 // Places: hops by where the rules put them (the server's hop_places table). Asked for a city, or a via:/probable keyword; the

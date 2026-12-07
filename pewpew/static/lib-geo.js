@@ -107,7 +107,7 @@ function nearbyOf(list, lon, lat, km, maxKm = 50, n = 8) {
 // The note under a landing's cable list: says plainly that the link is a guess unless every listed cable is exact.
 function landingNote(rows, matchKm = 5) {
   const guess = rows.some((c) => !c.exact);
-  return guess ? `Approximate: cables whose route ends within ${matchKm} km of this landing area. Start pewpew with --cable-details for TeleGeography\u2019s exact list.`
+  return guess ? `Approximate: cables whose route ends within ${matchKm} km. --cable-details gives TeleGeography\u2019s exact list.`
     : 'Landing list from TeleGeography\u2019s per-cable data.';
 }
 

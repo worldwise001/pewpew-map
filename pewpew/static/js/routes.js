@@ -97,8 +97,8 @@ function showBackbone(key) {
         <table class="hops"><tr><th>router</th><th>network</th><th>routes</th></tr>${[...routerRows(e.ha), ...routerRows(e.hb)].map((r) => `<tr class="${r.cls}"${r.attrs}>${r.cells.map((c) => `<td>${c}</td>`).join('')}</tr>`).join('')}</table>
         ${peers.map((p) => panelHtml({ title: '', sections: [p] }, esc).replace('<h2></h2>', '')).join('')}
         </details>` },
-      { note: 'Inferred from traceroutes: this joins two places where routers of this network appeared one after another on saved routes. It is not a physical fibre path, and the real path between the ends may differ.' },
-      { note: 'Peers are the networks and routers seen just before and after this edge on those routes. Click a router for the traffic through it.' }] }, esc);
+      { note: 'Inferred: routers of this network appeared consecutively at these two places on saved routes. Not a fibre path.' },
+      { note: 'Peers: networks and routers adjacent to this edge on those routes.' }] }, esc);
   flyTo(e.mid);
 }
 
@@ -115,15 +115,15 @@ function showTrunks() {
   $('#panel-body').innerHTML = panelHtml({
     title: `${all.length} busy route${all.length === 1 ? '' : 's'}`, 
     sections: [
-      { note: `Place pairs that routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ different networks share, away from both ends of the path.` },
+      { note: `Place pairs shared by routes to ${S.trunkAll ? 2 : TRUNK_MIN}+ networks, excluding path ends.` },
       { html: `<label class="note"><input type="checkbox" id="trunk-all"${S.trunkAll ? ' checked' : ''}> show all edges (2 networks instead of ${TRUNK_MIN})</label>` },
       all.length ? { table: { head: ['network', 'from → to', 'km', 'paths', 'hop'], rows: all.slice(0, 100).map((t) => ({
         cls: 'go', attrs: ` data-trunk="${esc(t.top)}" data-mid="${t.mid[0]},${t.mid[1]}" title="click to fly there and open this route"`,
         cells: [t.nets.slice(0, 2).map((n) => netLink(n.asn, n.as_name)).join('<br>') + (t.nets.length > 2 ? `<div class="ip">+${t.nets.length - 2} more</div>` : ''),
           `${esc(placeName(t.a))} → ${esc(placeName(t.b))}`, Math.round(t.km).toLocaleString('en-US'), `${t.paths}<div class="ip">${t.dnets} networks</div>`, esc(hopRange(t))] })) } }
-        : { note: 'No busy route yet: it needs saved traceroutes (background traces) that share a middle section. Turn on "show all edges" to see pairs two networks share.' },
+        : { note: 'None yet: needs saved traceroutes sharing a middle section. "show all edges" lowers the threshold to 2 networks.' },
       all.length > 100 ? { note: `Showing the busiest 100 of ${all.length}.` } : null,
-      { note: 'Inferred from traceroutes, as the seen links are: places and the networks seen between them, not cable. "hop" is the median hop number where the pair was crossed (range in brackets). Paths counts saved routes, each once.' }] }, esc);
+      { note: 'Inferred from traceroutes, not cable. hop: median TTL where the pair was crossed (range in brackets). Paths: saved routes, each counted once.' }] }, esc);
 }
 // Routers of one network in one city, from every saved traceroute, as one row each. The home network (the one the first
 // public router of most routes belongs to) is the way out of the house, so its bundles come first.
@@ -145,9 +145,9 @@ function showBundles() {
         return { cls: 'go', attrs: d ? ` data-bundle="${esc(d.key)}" title="click to fly there and open the routers"` : '',
           cells: [netLink(b.asn, b.as_name) + (b.isp ? '<div class="ip">your ISP</div>' : ''), esc(b.city ? `${b.city}${b.cc ? ', ' + b.cc : ''}` : 'unplaced'),
             b.routers.size, esc(rng(b.ttlMin, b.ttlMax)), esc(rng(b.rttMin, b.rttMax, (x) => x.toFixed(1) + ' ms')), b.dests.size] };
-      }) } } : { note: 'No bundles yet: it needs saved traceroutes (background traces).' },
+      }) } } : { note: 'None yet: needs saved traceroutes.' },
       bundles.length > 150 ? { note: `Showing the first 150 of ${bundles.length}.` } : null,
-      { note: 'One row per network and city, over every saved traceroute. "paths" counts the destinations whose routes cross it. Placement is each router\'s own (name, exchange or GeoIP), so a hollow dot on the map is still a guess.' }] }, esc);
+      { note: 'One row per network and city over all saved traceroutes. paths: destinations whose routes cross it. Locations are per router (hostname, IXP or GeoIP); hollow dots are still guesses.' }] }, esc);
 }
 document.addEventListener('click', (e) => {
   const el = e.target.closest('tr[data-bundle]');

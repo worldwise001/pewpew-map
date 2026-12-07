@@ -19,7 +19,7 @@ async function loadInfra() {
     cablesGeo = { type: 'MultiLineString', coordinates: cableSegs.map((x) => x.coords) };
     cableCache.clear();
     if (flatPaths) flatPaths.cables = new Path2D(d3.geoPath(flat)(cablesGeo));
-    $('#infra').title = 'Undersea cables (routes are a best guess), internet exchanges and major facilities (n)\n' + (d.attribution || '');
+    $('#infra').title = 'Submarine cables (routes approximate), IXPs and major facilities (n)\n' + (d.attribution || '');
     updateHint();
   } catch { setTimeout(loadInfra, 30000); }
 }
@@ -243,7 +243,7 @@ function showInfraItem(hit) {
       { kv: [[hit.type === 'ix' ? 'members' : 'networks', x.nets.toLocaleString()], x.ixs ? ['exchanges here', String(x.ixs)] : null,
         ['source', `<a href="${esc(x.url)}" target="_blank" rel="noopener noreferrer">PeeringDB ↗</a>`]].filter(Boolean) },
       cabs.length ? { h: 'Nearby cables', table: { rows: cabs.map(([n, km]) => ({ cells: [esc(n), `<span class="rtt">${Math.round(km)} km</span>`] })) } } : null,
-      cabs.length ? { note: `Cables with an end within 400 km of this ${what}'s city, highlighted on the map. A cable may land further out and reach the city overland, so this is a guide, not a route.` } : null,
+      cabs.length ? { note: `Cables ending within 400 km of this ${what}'s city, highlighted. A cable may reach the city overland: a guide, not a route.` } : null,
       { note: hit.type === 'ix' ? 'An internet exchange: networks meet here to swap traffic directly (peering).' : 'A carrier hotel / interconnection facility: where networks physically connect.' }] }, esc);
 }
 // A cable landing area: the cables that land there (click one to highlight just that cable), exchanges and facilities
@@ -268,11 +268,11 @@ function showLanding(hit) {
   $('#panel-body').innerHTML = panelHtml({
     title: l.name, tag: 'cable landing', at: [l.lon, l.lat],
     sections: [
-      rows.length ? { h: `Submarine cables (${rows.length})`, table: { rows: cableRows } } : { note: 'No cable route ends within 5 km of this point in the data we have.' },
-      rows.length ? { note: `${landingNote(rows)} Click a cable to highlight it.` } : null,
+      rows.length ? { h: `Submarine cables (${rows.length})`, table: { rows: cableRows } } : { note: 'No cable route ends within 5 km of this point.' },
+      rows.length ? { note: `${landingNote(rows)}` } : null,
       ixs.length ? { h: 'IXPs', table: { rows: ixRows } } : null,
       facs.length ? { h: 'Facilities', table: { rows: facRows } } : null,
-      ixs.length || facs.length ? { note: 'Exchanges and facilities are those within 50 km. Distances are from the landing town to PeeringDB’s declared locations: a guide, not a route.' } : null,
+      ixs.length || facs.length ? { note: 'IXPs and facilities within 50 km of the landing town, at PeeringDB’s declared locations.' } : null,
       { kv: [['source', `<a href="${esc(landingUrl(l.id))}" target="_blank" rel="noopener noreferrer">TeleGeography ↗</a>`],
         ['data', `<span class="${age.stale ? 'warn' : ''}">${esc(age.text)}${age.stale ? ' (stale)' : ''}${exact ? ' · per-cable details' : ''}</span>`]] }],
     foot: S.infra.attribution || '' }, esc);

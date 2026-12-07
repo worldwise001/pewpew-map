@@ -38,7 +38,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
     <button data-view="global" aria-label="Internet (globe)"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M3 12h18"/><path d="M12 3c3 3 3 15 0 18c-3-3-3-15 0-18z"/></svg></button>
     <button id="trace" data-tip-id="trace" aria-label="Trace a host or IP" aria-pressed="false"><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5L21 21"/></svg></button>
   </div>
-  <div id="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search DNS name, IP, route, ASN   /" aria-label="Search hosts, networks and routes" aria-controls="q-results"><div id="q-results" role="listbox" hidden></div></div>
+  <div id="search"><input id="q" type="search" autocomplete="off" spellcheck="false" placeholder="Search name, IP, route, ASN   /" aria-label="Search hosts, networks and routes" aria-controls="q-results"><div id="q-results" role="listbox" hidden></div></div>
   <div class="right">
     <div class="stats">
       <span><b id="st-pps">0</b> pkt/s</span>
@@ -54,7 +54,7 @@ if (typeof d3 === 'undefined' || typeof topojson === 'undefined') addEventListen
 <div id="settings" hidden></div>
 <main id="machine" hidden aria-label="This machine"></main>
 
-<button id="reload" hidden title="The server has newer page code than this tab is running">pewpew was updated · reload</button>
+<button id="reload" hidden title="Server has newer page code than this tab">pewpew was updated · reload</button>
 <div id="legend"></div>
 <div id="loading" hidden><span></span><button title="Dismiss">×</button></div>
 <div id="hint"></div>
