@@ -163,7 +163,7 @@ function fitHome(spots, gw, wan) {
 function rebuildIspNodes() {
   const gw = gatewayDev(), isp = ispChoice();
   let g = null;
-  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 99, [isp.name], { layers: true, cap: 8, toggled: S.ispLayerTog });
+  if (gw && gw.fx != null && isp && S.routes.size) g = ispRouterGraph(S.routes, S.hosts, isp.asn, (ip) => (S.hosts.get(ip)?.inb || 0) + (S.hosts.get(ip)?.outb || 0), S.ispOpen, 99, [isp.name], { layers: true, cap: 8, expand: layersOpen(S.ispLayers, isp.asn) });
   if (!g || !g.nodes.length) { S.ispNodes = []; S.ispLinks = []; S.ispPaths = new Map(); S.ispByKey = new Map(); S.ispSig = ''; setSimNodes(); return; }
   g = addWan(tagOrgs(g), S.wan || '');
   if (!SHOW_ISP_HOPS) g = hideHops(g);   // clouds of one organisation sit side by side (still one node per network)
@@ -203,11 +203,14 @@ function rebuildIspNodes() {
 }
 setInterval(() => { if (S.view === 'home' && !S.paused) rebuildIspNodes(); }, 15000);
 const ispActOf = (dests) => { let a = 0; for (const ip of dests) a += S.hosts.get(ip)?.act || 0; return a; };
-S.ispLayerTog = S.ispLayerTog || new Set();   // steps of the ISP stretch flipped from their default (expanded for 2..8 routers, one node above)
+// Steps of the ISP stretch the user expanded (all collapsed by default), kept by network and step number and remembered across reloads.
+try { S.ispLayers = layersFromJson(localStorage.getItem('pewpew.ispLayers') || '[]'); } catch { S.ispLayers = new Set(); }
 $('#panel-body').addEventListener('click', (e) => {
   const a = e.target.closest('[data-layer]'); if (!a) return;
   e.preventDefault(); const L = +a.dataset.layer;
-  if (S.ispLayerTog.has(L)) S.ispLayerTog.delete(L); else S.ispLayerTog.add(L);
+  const isp = ispChoice(); if (!isp) return;
+  S.ispLayers = toggleLayer(S.ispLayers, isp.asn, L);
+  try { localStorage.setItem('pewpew.ispLayers', layersToJson(S.ispLayers)); } catch { /* private mode: it just will not persist */ }
   rebuildIspNodes();
 });
 function clickIspNode(id) {

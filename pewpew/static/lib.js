@@ -897,9 +897,9 @@ const isAmazon = (h) => AMAZON_ASN.has(String(h.asn)) || AMAZON_NAME.test(`${h.a
 // known place are left out (routeHostOk).
 // The addresses of a collapsed run for its grey line: the first alone, or first .. last when that stays short.
 const runIps = (ips) => (ips.length < 2 ? ips[0] || '' : `${ips[0]} – ${ips[ips.length - 1]}`.length <= 34 ? `${ips[0]} – ${ips[ips.length - 1]}` : ips[0]);
-// group: {layers: true, toggled: Set of step numbers, cap: 8} lays the stretch out in layers: a step with 2..cap routers (flipped
-// by `toggled`) shows each router as its own node (r:<address>), the busiest `cap` of them when expanded past that, the rest
-// as one 'more' node; any other step stays one 'r:L<step>' node. Links join the routers a route passed in turn.
+// group: {layers: true, expand: Set of step numbers, cap: 8} lays the stretch out in layers: every step is one 'r:L<step>' node
+// (the single trunk) unless the user expanded it (`expand`, see layersOpen): then a step with 2+ routers shows each router as its
+// own node (r:<address>), the busiest `cap` of them, the rest as one 'more' node. Nothing expands by itself. Links join the routers a route passed in turn.
 // group: one node per step along the ISP's stretch (all its routers seen at that step, whatever their address), not one per
 // router, and each cloud keeps only its busiest incoming link, so the result is a trunk with leaves rather than a mesh.
 function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set(), minRun = 3, names = [], group = false) {
@@ -958,7 +958,7 @@ function ispRouterGraph(routes, hosts, isp, weightOf = () => 0, open = new Set()
     for (const [k, L] of layerOf) { if (!layerKeys.has(L)) layerKeys.set(L, []); layerKeys.get(L).push(k); }
     for (const ks of layerKeys.values()) ks.sort((a, b) => keyDests.get(b).size - keyDests.get(a).size || (a < b ? -1 : 1));
   }
-  const expanded = (L) => { const n = (layerKeys.get(L) || []).length; return !!lay && n >= 2 && (n <= cap) !== !!(lay.toggled && lay.toggled.has(L)); };
+  const expanded = (L) => { const n = (layerKeys.get(L) || []).length; return !!lay && n >= 2 && !!(lay.expand && lay.expand.has(L)); };
   for (const [dest, v] of routes) {
     if (!routeHostOk(hosts.get(dest))) continue;
     const w = weightOf(dest) || 0, hs = prep(dest, v);
@@ -1152,6 +1152,15 @@ function addWan(g, ip = '') {
   if (!dests.size) return g;
   const wan = { id: 'wan', kind: 'wan', depth: 0, ip, dests, pk: 0, ttls: [], label: ip ? `WAN · ${ip}` : 'WAN', sub: '' };
   return { nodes: [wan, ...g.nodes], links: [{ a: 'gw', b: 'wan', dests }, ...links], maxDepth: g.maxDepth };
+}
+// Which steps of an ISP's stretch the user expanded, kept by a stable key (the network and the step number, never an array
+// position or an address list), so new traceroute data, a poll or a relayout never changes it. All collapsed by default.
+const layerKey = (net, L) => `${net}:${L}`;
+const layersOpen = (state, net) => new Set([...state].filter((k) => k.startsWith(net + ':')).map((k) => +k.slice(String(net).length + 1)).filter((L) => L >= 1));
+const toggleLayer = (state, net, L) => { const t = new Set(state), k = layerKey(net, L); if (t.has(k)) t.delete(k); else t.add(k); return t; };
+const layersToJson = (state) => JSON.stringify([...state].sort().slice(0, 200));
+function layersFromJson(text) {   // anything unreadable is "all collapsed"
+  try { const a = JSON.parse(text); return new Set(Array.isArray(a) ? a.filter((k) => typeof k === 'string' && /^[^:]+:\d{1,3}$/.test(k)).slice(0, 200) : []); } catch { return new Set(); }
 }
 // Whether the Home graph draws the ISP's router hops (and their layers) between the WAN and the clouds. On; when false the clouds
 // hang straight from the WAN (hideHops) and the hop panels and tooltip lines go quiet.
@@ -1618,7 +1627,7 @@ function healthHtml(data, esc, label = (ip) => ip, open = true) {
     <tr class="hl-total"><td>errors</td>${total('errors')}</tr><tr class="hl-total"><td>warnings</td>${total('warnings')}</tr>${flows}${rows}</table>
     ${quietLine}${blindLine}<canvas class="spark" id="health-spark" title="errors (red) and warnings (amber) as a share of packets, per minute, last ${WINDOW_MS / 60000} minutes"></canvas>${top}</details>`;
 }
-if (typeof module !== 'undefined') module.exports = { SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
+if (typeof module !== 'undefined') module.exports = { layerKey, layersOpen, toggleLayer, layersToJson, layersFromJson, SHOW_ISP_HOPS, hideHops, seenOrder, sortBySeen, fogDensity, fogAt, trimToLand, nearLL, geoSrcOf, builtAgo, geoSourceInfo, geoVoteRows, geoSourceHtml, shortSource, sectionOpen, setSectionOpen, geoSummary, voteWhen, geoSpread, GEO_AGREE_KM, fogSpan, destRttOf, kmLL, FIBRE_KM_PER_RTT_MS, routeFog, fogRanges, packetPath, knownPath, loadingBanner, LOADING_MAX_S, stretchEnds, commonEnd, endText, endKey, UNLOCATED, isDrawable, isPlaced, handoffEvidence, networkKind, destPkts, routeHops, lastHopOf, coordsHtml, panelHtml, unflipFeature, orderBadges, zs, deviceNaming, makerNote, makerHtml, macChange, hopIxsOf, cablesNearOf, placeOrder, createPanelNav,
   GEO_GUESS_NOTE, landingVisible, landingRadius, LANDING_MIN_K, cableUrl, landingUrl, landingCables, cableFacts, nearbyOf, dataAge, landingNote, hopIsGuess, hopDotIsGuess, traceSegStyle, geoVotesNote, geoConfNote, hopDotNote, homeQuery,
   nodeRoles, latencyText, nodeSummary, greatCircleMid, backboneEdges, backboneStyle, agoShort, locSource, airportCodes, protoBadges, portChips, appName, appChips, bundleRoutes, dotPx, hitPx, winSize, peerNetworks, trunkEdges, trunkStyle, TRUNK_MIN, routesNear, segDist, routeRows, sharedStretch, routeHostOk, routeTree, treeFind, stretchFacts, ttlText, routeGroups, handoffKind, ispRoutes, ispRouterGraph, ispPaths, addWan, orgOf, tagOrgs, orgClusters, RATE_TAU, rateOf, sumRates, rateText, groupRouters, viaIsp, ispTree, ispTreeSpots, ispLayers, fitScale, slantGap, LABEL_SLANT, wanSpot, ispLinkAlpha, linkPull, nodeAt, HANDOFF_KINDS, suggestKey, suggestIssue, suggestUrl, SUGGEST_MAX_BODY };
 if (typeof module !== 'undefined') Object.assign(module.exports, { ipToBig, parseIpQuery, parseAsnQuery, ipRank, textRank, entryRank, searchGroups, SEARCH_CAP });
