@@ -138,6 +138,7 @@ It uses every database it finds in these places, in this order:
 - the paths in `PEWPEW_MMDB`
 - the checkout, next to `server.py`
 - the directory in `PEWPEW_GEOIP_DIR`
+- `~/.local/share/pewpew/geoip`
 - the usual system GeoIP directories (`/usr/local/share/GeoIP`, `/opt/homebrew/share/GeoIP`, `/usr/share/GeoIP`, `/var/lib/GeoIP`)
 
 You can give several City databases, for example GeoLite2 and a second provider's file. pewpew looks an address up in each and ranks them by age: [Which source sets the place](geoip.md#which-source-sets-the-place).

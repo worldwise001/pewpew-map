@@ -11,6 +11,7 @@ import os
 import struct
 
 META_MARKER = b"\xab\xcd\xefMaxMind.com"
+DEFAULT_GEOIP_DIR = "~/.local/share/pewpew/geoip"   # searched always; scripts/fetch_geoip.py saves here
 
 
 def _num(x):

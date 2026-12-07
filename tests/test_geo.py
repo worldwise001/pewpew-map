@@ -1,6 +1,7 @@
 import os
 import tempfile
 import unittest
+from unittest import mock
 
 from pewpew import geo
 from pewpew.geo import MMDB, Geo, find_dbs, is_anycast
@@ -11,6 +12,9 @@ class MMDBTest(unittest.TestCase):
     def setUp(self):
         self.dir = tempfile.TemporaryDirectory()
         self.addCleanup(self.dir.cleanup)
+        home = mock.patch.object(geo, "DEFAULT_GEOIP_DIR", os.path.join(self.dir.name, "home"))   # not the real one
+        home.start()
+        self.addCleanup(home.stop)
 
     def path(self, name):
         return os.path.join(self.dir.name, name)
@@ -43,7 +47,6 @@ class MMDBTest(unittest.TestCase):
             MMDB(p)
 
     def test_corrupt_database_means_no_data_not_a_crash(self):
-        from unittest import mock
         bad = mock.Mock()
         bad.get.side_effect = IndexError("mmap index out of range")
         self.assertEqual(Geo(bad, None).lookup("93.184.216.34"), {})
@@ -89,6 +92,15 @@ class MMDBTest(unittest.TestCase):
         c, a = find_dbs([c2, c1, c2], here=self.dir.name)   # c1 is also found in `here`
         self.assertEqual([db.path for db in c], [c2, c1])
         self.assertIsNone(a)
+
+    def test_find_dbs_takes_only_the_newest_dbip_month_from_the_default_folder(self):
+        os.mkdir(self.path("home"))
+        for month in ("2026-11", "2026-12", "2026-10"):
+            build_mmdb(self.path(f"home/dbip-city-lite-{month}.mmdb"), [("1.0.0.0/8", city(1, 2, "AU", "Australia"))],
+                       db_type="DBIP-City-Lite")
+        c, _ = find_dbs(here=self.path("nowhere"))
+        self.assertEqual([os.path.basename(db.path) for db in c if db.path.startswith(self.dir.name)],
+                         ["dbip-city-lite-2026-12.mmdb"])
 
     def test_several_city_databases_vote(self):
         def db(name, lat, lon, cc, cty, rad=20):

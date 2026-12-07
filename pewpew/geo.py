@@ -12,7 +12,7 @@ import pewpath
 from pewpath.geohint import distance_km
 
 from . import cloud as cloud_mod
-from .mmdb import MMDB
+from .mmdb import DEFAULT_GEOIP_DIR, MMDB
 
 # Well-known anycast ranges (public resolvers and big CDN edges). GeoIP has no city for
 # these, only the registry's country, which says nothing about which PoP answers you.
@@ -68,11 +68,12 @@ def find_dbs(explicit=(), here="."):
     PEWPEW_MMDB (any order, any type). Every City database found is kept, in that order: Geo looks an
     address up in each and uses their agreement as a confidence signal. None is bundled; you supply them.
     Which one sets an address's place is decided per lookup by Geo, from each file's build date."""
-    dirs = [here, os.environ.get("PEWPEW_GEOIP_DIR", ""), "/usr/local/share/GeoIP",
+    dirs = [here, os.environ.get("PEWPEW_GEOIP_DIR", ""), os.path.expanduser(DEFAULT_GEOIP_DIR), "/usr/local/share/GeoIP",
             "/opt/homebrew/share/GeoIP", "/usr/share/GeoIP", "/var/lib/GeoIP"]
     paths = [p for p in explicit if p]
     if os.environ.get("PEWPEW_MMDB"):
         paths += os.environ["PEWPEW_MMDB"].split(os.pathsep)
+    dbip = []
     for d in dirs:
         for name in ("GeoLite2-City.mmdb", "GeoIP2-City.mmdb", "GeoLite2-ASN.mmdb", "GeoIP2-ISP.mmdb",
                      "ipinfo_location.mmdb", "ipinfo_asn.mmdb"):
@@ -80,6 +81,9 @@ def find_dbs(explicit=(), here="."):
                 paths.append(os.path.join(d, name))
         if d and os.path.isdir(d):
             paths += sorted(glob.glob(os.path.join(glob.escape(d), "ipinfo*.mmdb")))
+            dbip += glob.glob(os.path.join(glob.escape(d), "dbip-city-lite*.mmdb"))
+    if dbip:   # one file a month: only the newest, or old copies would vote beside it
+        paths.append(max(dbip, key=os.path.basename))
     cities, asn, seen = [], None, set()
     for p in paths:
         real = os.path.realpath(p)
