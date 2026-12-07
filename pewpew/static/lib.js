@@ -1854,7 +1854,7 @@ function traceRows(hops) {
   return (hops || []).slice().sort((a, b) => (a.ttl || 0) - (b.ttl || 0)).map((h) => {
     const g = h.geo || {}, place = [g.city, g.cc].filter(Boolean).join(', ');
     return { ttl: h.ttl, ip: h.ip || '', silent: !h.ip, name: h.name || '', asn: h.asn || '', net: h.as_name || h.owner || '', private: !!h.private,
-      place, src: place ? ((h.how || [])[0] || g.loc_src || 'GeoIP') : '', rtt: h.rtt == null ? null : h.rtt, pings: h.pings || [], ix: h.ix && h.ix.name ? h.ix.name : (typeof h.ix === 'string' ? h.ix : ''), hop: h };
+      place, src: place ? ((h.how || [])[0] || g.loc_src || 'GeoIP') : '', rtt: h.rtt == null ? null : h.rtt, pings: h.pings || [], method: h.method || '', ix: h.ix && h.ix.name ? h.ix.name : (typeof h.ix === 'string' ? h.ix : ''), hop: h };
   });
 }
 // What a trace came to: hops that answered, the round trip of the last that did, whether the target itself replied, the countries and
@@ -1893,6 +1893,18 @@ function traceFailure(status, body) {
 // modes (a test keeps it clear of every colour in modes.js). One place to tune it.
 const SELECTED_ROUTE_COLOR = '#ff00bb';
 const routeInk = (selected, base) => (selected ? SELECTED_ROUTE_COLOR : base);
+// How a hop was found: 'tcp' when the TCP-SYN retry answered it (the usual UDP probes are the default, so they get no mark), as a short tag and
+// a sentence for its tooltip; '' for UDP or an older trace that did not record it.
+const hopMethodTag = (h) => (h && h.method === 'tcp' ? 'tcp' : '');
+const hopMethodTip = (h) => (h && h.method === 'tcp' ? 'found with TCP-SYN probes: the usual UDP probes did not get this far' : '');
+// What the TCP retry of a trace came to, from the trace the server serves ({method, tcp_port, tried: [{port, reached, last_ttl}], hops}): '' when
+// no retry was made, else one sentence.
+function traceMethodNote(t) {
+  if (!t) return '';
+  if (t.method === 'tcp') return `TCP-SYN probes (port ${t.tcp_port || 443}) got further than the usual UDP ones, so they supply the later hops`;
+  const tried = t.tried || [];
+  return tried.length ? `TCP-SYN probes (port ${tried.map((x) => x.port).join(', ')}) were tried and got no further than UDP` : '';
+}
 // Pings to one hop, as the server collects them ([ms or null per echo request, in order]): how many were sent and answered, the fastest, the
 // average and the share lost.
 function pingSummary(pings) {
@@ -1954,4 +1966,4 @@ function traceRestore(S, snap) {
   for (const k of ['globe', 'gz', 'spin', 'showInfra', 'paused']) S[k] = snap[k];
   S.rot = snap.rot.slice(); Object.assign(S.zt, snap.zt);   // in place: other code holds S.zt
 }
-if (typeof module !== 'undefined') Object.assign(module.exports, { SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });
+if (typeof module !== 'undefined') Object.assign(module.exports, { hopMethodTag, hopMethodTip, traceMethodNote, SELECTED_ROUTE_COLOR, routeInk, traceFit, lerpRot, traceViewport, traceSave, traceEnter, traceRestore, pingSummary, pingText, traceFailure, traceHost, traceTarget, traceRows, traceSummary, traceHistoryAdd });

@@ -1627,3 +1627,19 @@ test('hopSourceBadge: a place a site rule chose is labelled as that, GeoIP wordi
   assert.equal(hopSourceBadge({ geo_conf: 'high', place: { value: { via: 'asn' } } }), null);
   assert.equal(hopSourceBadge(null), null);
 });
+
+test('hop method: only the TCP-found hops are marked; the trace says what the TCP retry came to', () => {
+  const { hopMethodTag, hopMethodTip, traceMethodNote, traceRows } = require('../../pewpew/static/lib.js');
+  assert.equal(hopMethodTag({ method: 'tcp' }), 'tcp');
+  assert.equal(hopMethodTag({ method: 'udp' }), '');   // the default probe is not marked
+  assert.equal(hopMethodTag({}), '');   // a trace saved before the method was kept
+  assert.equal(hopMethodTag(null), '');
+  assert.match(hopMethodTip({ method: 'tcp' }), /TCP-SYN/);
+  assert.equal(hopMethodTip({ method: 'udp' }), '');
+  assert.deepEqual(traceRows([{ ttl: 1, ip: '8.8.8.8', method: 'tcp' }, { ttl: 2, ip: '' }]).map((r) => r.method), ['tcp', '']);
+  assert.equal(traceMethodNote(null), '');
+  assert.equal(traceMethodNote({ hops: [] }), '');
+  assert.match(traceMethodNote({ method: 'tcp', tcp_port: 443 }), /port 443\) got further/);
+  assert.match(traceMethodNote({ method: 'tcp' }), /port 443/);   // the port missing: the first one tried
+  assert.match(traceMethodNote({ tried: [{ port: 443 }, { port: 80 }] }), /port 443, 80\) were tried and got no further/);
+});

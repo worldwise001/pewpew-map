@@ -128,7 +128,7 @@ function openTraceHop(ip) {
 
 function renderTraceBody() {
   const rows = traceRows(TR.trace ? TR.trace.hops : []), s = traceSummary(TR.trace ? TR.trace.hops : [], TR.meta && TR.meta.ip);
-  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings]), TR.busy, TR.trace && TR.trace.status, TR.err]);
+  const sig = JSON.stringify([rows.map((r) => [r.ttl, r.ip, r.name, r.asn, r.place, r.src, r.rtt, r.pings, r.method]), traceMethodNote(TR.trace), TR.busy, TR.trace && TR.trace.status, TR.err]);
   if (sig === TR.sig) return;
   TR.sig = sig;
   const dotIps = new Set([...TR.added.keys()].flatMap((k) => [...S.hopDots.get(k).routers.keys()]));
@@ -136,12 +136,13 @@ function renderTraceBody() {
   const body = rows.length ? `<table class="hops trhops"><tr><th>ttl</th><th>router</th><th>network</th><th>place</th><th>rtt</th></tr>${rows.map((r) => r.silent
     ? `<tr class="silent"><td>${esc(r.ttl)}</td><td colspan="4" class="note">no reply</td></tr>`
     : `<tr${dotIps.has(r.ip) ? ` class="go" data-trip="${esc(r.ip)}" title="click for this hop's panel"` : ' title="not placed on the map"'}><td>${esc(r.ttl)}</td>` +
-      `<td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${r.private ? '<span class="tag">private</span>' : ''}</td>` +
+      `<td>${esc(r.name || r.ip)}${r.name ? `<div class="ip">${esc(r.ip)}</div>` : ''}${r.ix ? `<span class="tag">IX ${esc(r.ix)}</span>` : ''}${r.private ? '<span class="tag">private</span>' : ''}${hopMethodTag(r) ? `<span class="tag" title="${esc(hopMethodTip(r))}">${esc(hopMethodTag(r))}</span>` : ''}</td>` +
       `<td>${net(r)}</td><td>${esc(r.place)}${r.src ? `<div class="ip">${esc(r.src)}</div>` : ''}</td><td class="rtt">${r.rtt == null ? '' : esc(r.rtt.toFixed(1)) + ' ms'}</td></tr>` +
       (r.pings.length ? `<tr class="pingrow"><td></td><td colspan="4" class="ip ping">ping ${esc(pingText(r.pings)).replace('\n', ' &nbsp; ')}</td></tr>` : '')).join('')}</table>`
     : (TR.busy ? '<div class="note">waiting for the first hop…</div>' : '<div class="note">Type a host name or an address and press Run. Public addresses only; names are looked up by the server, which uses the first address it finds.</div>');
   const done = TR.trace && TR.trace.status && TR.trace.status !== 'running';
   const sum = rows.length ? `<div class="trsum"><h3>${done ? 'Summary' : 'So far'}</h3>` +
+    (traceMethodNote(TR.trace) ? `<div class="note">${esc(traceMethodNote(TR.trace))}</div>` : '') +
     `<div><b>${s.hops}</b> of ${s.total} hops answered${s.rtt != null ? `, last reply <b>${esc(s.rtt.toFixed(1))} ms</b>` : ''}${done ? (s.reached ? ', the target replied' : ', the target did not reply') : ''}</div>` +
     (s.countries.length ? `<div>countries: ${s.countries.map(esc).join(' → ')}</div>` : '') +
     (s.nets.length ? `<div>networks: ${s.nets.map((n) => `<span style="color:${hashHue(n.asn)}">AS${esc(n.asn)}</span> ${esc((n.name || '').split(' - ').pop())}`).join(' → ')}</div>` : '') +
