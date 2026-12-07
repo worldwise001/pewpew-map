@@ -43,10 +43,10 @@ from . import (
     replace_saved,
     sanity,
     shodan,
-    suggest,
 )
 from . import health as health_mod
 from .api_hosts import HostRoutes, node_detail  # noqa: F401
+from .api_meta import MetaRoutes
 from .api_places import PLACEMENT_BATCH, PlaceRoutes, cities_payload, place_evidence  # noqa: F401
 from .api_trace import TraceRoutes
 from .capture import (  # noqa: F401  (re-exported, as below)
@@ -107,7 +107,7 @@ from .web import HERE, STATIC, BaseHandler, QuietServer, _request_failed, local_
 ROOT = os.path.dirname(HERE)  # the checkout: GeoIP files may sit next to the top-level server.py
 
 
-class Handler(HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
+class Handler(MetaRoutes, HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
     POST = {"/api/trace": "post_trace"}
 
     def get_events(self, q):
@@ -125,9 +125,6 @@ class Handler(HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
         return self._json({**st.snapshot(), **self.info, "caps": lk.capabilities(),
                            "autotrace": self.tracer.status() if self.tracer else None})
 
-    def get_about(self, q):   # versions, data sources and flags for the About page: no addresses, tokens, paths or places
-        return self._json(self.about.payload(self.ipinfo.status() if self.ipinfo else None) if self.about else {})
-
     def get_info(self, q):   # light status poll (the UI's trace-queue button): no host list
         return self._json({"rev": static_rev(),   # changes when the page's own files do: an open page offers a reload
                            "autotrace": self.tracer.status() if self.tracer else None,
@@ -136,41 +133,6 @@ class Handler(HostRoutes, TraceRoutes, PlaceRoutes, BaseHandler):
                            "placement": self.replacer.status() if self.replacer else None,
                            "ipinfo": self.ipinfo.status() if self.ipinfo else None,
                            "sources": self.refresher.status() if self.refresher else []})
-
-    def get_suggestions(self, q):   # unidentified networks and names to send back by hand: read-only, see suggest.py
-        st, lk = self.state, self.lookups
-        own = set(st.self_ips) | {st.gateway, self.pops.wan_ip() if self.pops else None}
-        return self._json(suggest.build(suggest.gather(st, lk, place_evidence), st.hints, probable.bundle(self.refresher), own))
-
-    def get_providers(self, q):
-        return self._json(providers.payload(self.refresher))
-
-    def get_ipinfo(self, q):
-        st, lk = self.state, self.lookups
-        if not self._action_ok():
-            return
-        d = lk.ip_info(q.get("ip", ""))
-        if d.get("asn") or d.get("rdns"):
-            st.set_names(d["ip"], (), d.get("asn"), ptr=d.get("rdns"))
-        return self._json(d)
-
-    def get_asn(self, q):
-        lk = self.lookups
-        if not self._action_ok():
-            return
-        try:
-            asn = int(q.get("asn", "").upper().removeprefix("AS"))
-        except ValueError:
-            return self._json({"error": "bad asn"}, 400)
-        if not 0 < asn < 2**32:   # each distinct number costs upstream requests and a cache row
-            return self._json({"error": "bad asn"}, 400)
-        return self._json(lk.asn_details(asn))
-
-    def get_shodan(self, q):
-        lk = self.lookups
-        if not self._action_ok():
-            return
-        return self._json(lk.shodan(q.get("ip", "")))
 
     def get_metrics(self, q):
         st = self.state
