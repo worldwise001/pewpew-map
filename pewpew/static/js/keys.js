@@ -16,7 +16,7 @@ $('#fogStyle').addEventListener('change', (e) => setFogStyle(e.target.value));
 // target id -> what to do. Toggles take no argument: they flip the state the page already has.
 const SET_RUN = {
   globe: () => toggleGlobe(), inbound: () => toggleInbound(), fade: () => setFade(!S.fade), infra: () => setInfra(!S.showInfra),
-  backbone: () => setBackbone(!S.showBackbone), trunks: () => setTrunks(!S.showTrunks), follow: () => setFollow(!S.follow), spin: () => setSpin(!S.spin),
+  backbone: () => setBackbone(!S.showBackbone), follow: () => setFollow(!S.follow), spin: () => setSpin(!S.spin),
   own: () => setOwn(!S.includeOwn), goHome: () => goHome(), paused: () => togglePause(), unknown: () => showUnknown(), locate: () => locateHome(true), hidden: () => showHiddenClasses(),
   trunkList: () => showTrunks(), bundles: () => showBundles(), traceq: () => showTraceQueue(),
   settings: () => setSettings($('#settings').hidden), search: () => searchBox.input.focus(),
@@ -58,7 +58,7 @@ function resetSettings() {
   if (S.globe !== d.globe) toggleGlobe();
   setMode(d.mode);
   if (S.inboundOnly !== d.inbound) toggleInbound();
-  setInfra(d.infra); setBackbone(d.backbone); setTrunks(d.trunks); setFollow(d.follow); setSpin(d.spin); setFade(d.fade); setFogStyle(d.fogStyle);
+  setInfra(d.infra); setBackbone(d.backbone); setFollow(d.follow); setSpin(d.spin); setFade(d.fade); setFogStyle(d.fogStyle);
   if (S.paused !== d.paused) togglePause();
   if (!!S.includeOwn !== d.own) setOwn(d.own);
   showHiddenClasses();

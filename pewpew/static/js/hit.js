@@ -123,7 +123,7 @@ function hitTest(mx, my) {
         prev = p;
       }
     }
-    return bl ? { type: 'flow', a: bl.a, b: bl.b } : trunkHit(wx, wy, 6 / k) || backboneHit(wx, wy, 5 / k);
+    return bl ? { type: 'flow', a: bl.a, b: bl.b } : backboneHit(wx, wy, 5 / k);
   }
   const z = S.zt.home, [wx, wy] = z.invert([mx, my]);
   let best = null, bd = 20 / Math.max(1, z.k) + 6;

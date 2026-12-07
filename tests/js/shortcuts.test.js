@@ -16,7 +16,7 @@ const shortcutsFor = (id) => SHORTCUTS.filter((s) => s.target === id);
 test('no key is used twice, and the keys the page has always had are all still there', () => {
   const keys = SHORTCUTS.flatMap((s) => s.keys);
   assert.equal(new Set(keys).size, keys.length);
-  for (const k of ['1', '2', '3', 'h', 'g', 'f', 'c', 'i', 'a', 'd', 'n', 'b', 't', 'u', 'l', 'r', ' ', ',', 'Escape', 'Backspace', '0']) assert.ok(shortcutFor(k), 'missing key ' + JSON.stringify(k));
+  for (const k of ['1', '2', '3', 'h', 'g', 'f', 'c', 'i', 'a', 'd', 'n', 'b', 'u', 'l', 'r', ' ', ',', 'Escape', 'Backspace', '0']) assert.ok(shortcutFor(k), 'missing key ' + JSON.stringify(k));
   assert.equal(shortcutFor('1').value, 'home');
   assert.equal(shortcutFor('g').value, 'global');
   assert.equal(shortcutFor('3').target, 'globe');

@@ -248,7 +248,7 @@ Off by default. Turn it on with the Seen links setting or `b`. pewpew remembers 
 
 It shows where each network carried your traffic between cities, as far as your saved traceroutes can tell.
 
-- **What an edge is.** When two consecutive routers of one network sit in different places on a traceroute, pewpew draws a thin, faint dashed line between those places, coloured by network, as a backdrop under everything else. An edge used by more routes is a little thicker and brighter.
+- **What an edge is.** When two consecutive routers of one network sit in different places on a traceroute, pewpew draws a faint dashed line between those places, coloured by network, as a backdrop under everything else. The more routes use an edge, the wider and brighter it is.
 - **What is skipped.** Edges inside one place, private hops, and hops with no known network or place.
 - **Edges are inferred, not fibre paths.** A traceroute shows where routers are, not the cable between them, and a router's GeoIP place can be wrong. The line is a great circle between the two places.
 - **It needs traceroutes.** They come from background traces (`--auto-trace`). The demo has saved routes from the start, and its tracer runs against the made-up world, so the demo map shows edges.
@@ -356,13 +356,11 @@ The Route bundles action (settings page, Layers) lists the routers of each netwo
 
 ## Busy routes
 
-Off by default. Turn it on with the Busy routes setting or `t`; `?trunks=1` forces it on. The Busy route list action (settings page, Layers) opens the list.
-
-A busy route (a trunk, in networking terms) is the shared middle of many paths: a pair of places that saved traceroutes to **3 or more different destination networks** cross, away from both ends of the path. Busy routes are drawn over the seen links (which stay as they are), solid, thicker and brighter than any seen link, and the busiest are the thickest. Turn either layer on independently.
+The Busy route list action (settings page, Layers) lists the shared middle of many paths. A busy route (a trunk, in networking terms) is a pair of places that saved traceroutes to **3 or more different destination networks** cross, away from both ends of the path. On the map, use the [seen links](#seen-links), where width is use.
 
 - **What counts.** Each saved route counts once per pair. The route's first placed point is never part of a trunk, nor is an edge whose near end is under 4 hops out, nor the edge into the last placed point when only 3 or fewer hops follow it (that is the destination's own site). Several hosts in one network count as one network.
-- **Networks.** One pair can carry several networks; the line takes the colour of the busiest one and the list shows up to two.
-- **The list.** One row per pair: networks, from → to place, km, saved paths through it (and how many destination networks), and the median hop number where the pair was crossed with its range. Click a row to fly to the pair and open its busiest network's edge panel. "show all edges" lowers the bar from 3 networks to 2.
+- **Networks.** One pair can carry several networks; the list shows up to two.
+- **The list.** One row per pair: networks, from → to place, km, saved paths through it (and how many destination networks), and the median hop number where the pair was crossed with its range. Click a row to fly to the pair and open its busiest network's edge panel, with that link drawn pink. "show all edges" lowers the bar from 3 networks to 2.
 - **Same limits as the seen links.** Inferred from traceroutes, not fibre; it needs saved traces (`--auto-trace`), which the demo has from the start.
 
 ## Suggestions

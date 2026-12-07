@@ -89,7 +89,7 @@ function backboneEdges(routes, km, minKm = 30) {
 // Look of an edge by how many routes use it, `max` being the busiest edge: {w: line width px, alpha}.
 function backboneStyle(n, max) {
   const t = max > 1 ? Math.log(n) / Math.log(max) : 0;
-  return { w: 0.4 + 0.9 * t, alpha: 0.18 + 0.3 * t };   // thin and faint: a backdrop under the busy routes
+  return { w: 0.5 + 2.5 * t, alpha: 0.2 + 0.45 * t };   // a backdrop under the data: wider and brighter the more routes use it
 }
 // ---- trunk routes: the busiest middle place-pairs. Built on backboneEdges: its per-network edges are summed per pair of
 // places, counting only routes that cross the pair away from their start and, when the destination is near, away from their end.
@@ -121,10 +121,6 @@ function trunkEdges(edges, min = TRUNK_MIN) {
   return out.sort((x, y) => y.paths - x.paths || y.dnets - x.dnets);
 }
 // Look of a trunk by how many routes use it, `max` being the busiest: {w, alpha}. Thicker and brighter than any backbone edge.
-function trunkStyle(n, max) {
-  const t = max > 1 ? Math.log(n) / Math.log(max) : 1;
-  return { w: 2.6 + 2 * t, alpha: 0.86 + 0.14 * t };
-}
 // Peers of an edge as rows grouped by network: [{asn, as_name, n, routers}] busiest first, from a sideA/sideB map.
 function peerNetworks(side) {
   const by = new Map();
@@ -453,4 +449,4 @@ function runDiff(older, newer) {
   return { changed, same };
 }
 
-if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, trunkStyle, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });
+if (typeof module !== 'undefined') Object.assign(module.exports, { placeOrder, bundleRoutes, backboneEdges, backboneStyle, TRUNK_MIN, trunkEdges, peerNetworks, nodeAt, segDist, routesNear, knownPath, packetPath, routeHostOk, focusDests, seenOrder, sortBySeen, routeRows, sharedStretch, routeGroups, routeTree, groupRouters, stretchEnds, endKey, commonEnd, endText, stretchFacts, routeHops, lastHopOf, SELECTED_ROUTE_COLOR, routeInk, segKey, routeSegs, segmentRoutes, segmentListCut, segmentTraffic, segmentFloor, runStats, runRtt, routeGroupAt, segmentDeltas, runDiff });

@@ -4,44 +4,31 @@
 // Edges between located traceroute hops, per network (pure aggregation in lib.js). Inferred from saved traceroutes:
 // a traceroute shows which places a network's routers sit in, not the fibre between them, so edges are drawn dashed.
 function rebuildBackbone() {
-  if (!S.showBackbone && !S.showTrunks) return;
+  if (!S.showBackbone) return;
   S.bbEdges = backboneEdges(S.routes, kmBetween);
-  S.trunks = S.showTrunks ? trunkEdges(S.bbEdges, S.trunkAll ? 2 : TRUNK_MIN) : [];
-  S.trMax = S.trunks.length ? S.trunks[0].paths : 1;
   S.bbList = [...S.bbEdges.values()].sort((a, b) => a.n - b.n);   // busiest drawn last, on top
   S.bbMax = S.bbList.length ? S.bbList[S.bbList.length - 1].n : 1;
 }
 function setBackbone(v) {
   S.showBackbone = v; save('backbone', v); $('#backbone').classList.toggle('on', v);
-  if (v) rebuildBackbone(); else if (S.sel && S.sel.type === 'backbone' && !S.showTrunks) select(null);
+  if (v) rebuildBackbone(); else if (S.sel && S.sel.type === 'backbone') select(null);
   S.proj.length = 0;
 }
-// Trunk routes: the busiest middle place-pairs (lib.js trunkEdges), drawn over the backbone overlay, thicker, brighter, solid.
-function setTrunks(v) {
-  S.showTrunks = v; save('trunks', v); $('#trunks').classList.toggle('on', v);
-  if (v) rebuildBackbone(); else S.trunks = [];
-  S.proj.length = 0;
-}
-function drawBackbone(k, trunk = false) {
-  const list = trunk ? S.trunks : S.showBackbone ? S.bbList : [];
-  if (!list.length) return;
+// The seen links, wider the more routes use them. The opened one is drawn pink, with the layer off too (the busy route list opens them).
+function drawBackbone(k) {
   const selKey = S.sel && S.sel.type === 'backbone' ? S.sel.key : null;
+  const list = S.showBackbone ? S.bbList : selKey && S.bbEdges.has(selKey) ? [S.bbEdges.get(selKey)] : [];
+  if (!list.length) return;
   ctx.lineCap = 'round';
   for (const e of list) {
-    const on = trunk ? e.top === selKey : e.key === selKey;
-    const st = trunk ? trunkStyle(e.paths, S.trMax) : backboneStyle(e.n, S.bbMax);
-    ctx.strokeStyle = hashHue(trunk ? e.nets[0].asn : e.asn);
+    const on = e.key === selKey, st = backboneStyle(e.n, S.bbMax);
+    ctx.strokeStyle = routeInk(on, hashHue(e.asn));
     ctx.globalAlpha = on ? 1 : st.alpha;
-    ctx.lineWidth = (st.w + (on ? 1.2 : 0)) / k;
-    ctx.setLineDash(on || trunk ? [] : [5 / k, 4 / k]);   // backbone dashed: inferred from traceroutes, not a surveyed path
+    ctx.lineWidth = (on ? PINK_W : st.w) / k;
+    ctx.setLineDash(on ? [] : [4 / k, 3 / k]);   // dashed: inferred from traceroutes, not a surveyed path
     strokeArc(e.a, e.b, 14);
   }
   ctx.setLineDash([]); ctx.globalAlpha = 1;
-}
-const drawTrunks = (k) => drawBackbone(k, true);
-function trunkHit(wx, wy, tol) {
-  const h = nearestEdge(S.showTrunks ? S.trunks : [], wx, wy, tol);
-  return h ? { type: 'backbone', key: h.top } : null;
 }
 // The nearest edge within `tol` px of a world point (wx, wy), or null.
 function backboneHit(wx, wy, tol) {
@@ -160,6 +147,6 @@ document.addEventListener('click', (e) => {
 });
 document.addEventListener('change', (e) => {
   if (e.target.id !== 'trunk-all') return;
-  S.trunkAll = e.target.checked; rebuildBackbone(); S.proj.length = 0; showTrunks();
+  S.trunkAll = e.target.checked; showTrunks();
 });
 

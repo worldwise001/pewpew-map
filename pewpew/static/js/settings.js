@@ -6,11 +6,11 @@ const SET_ELID = { mode: 'color', trunkList: 'trunk-list', unknown: 'approx' }; 
 const setEl = (id) => document.getElementById(SET_ELID[id] || id);
 // What each toggle or select currently is (read from the page's state, so a key press and a click both show up).
 const SET_STATE = {
-  view: () => S.view, globe: () => S.globe, infra: () => S.showInfra, backbone: () => S.showBackbone, trunks: () => S.showTrunks, follow: () => S.follow,
+  view: () => S.view, globe: () => S.globe, infra: () => S.showInfra, backbone: () => S.showBackbone, follow: () => S.follow,
   spin: () => S.spin, fade: () => S.fade, inbound: () => S.inboundOnly, paused: () => S.paused, mode: () => S.mode,
 };
 // Which controls do their own click (the older handlers); the rest are wired by js/keys.js through data-run.
-const SET_LEGACY = new Set(['globe', 'mode', 'inbound', 'infra', 'backbone', 'trunks', 'trunkList', 'bundles', 'fade', 'retrace', 'refreshall', 'view', 'unknown', 'traceq']);
+const SET_LEGACY = new Set(['globe', 'mode', 'inbound', 'infra', 'backbone', 'trunkList', 'bundles', 'fade', 'retrace', 'refreshall', 'view', 'unknown', 'traceq']);
 function settingRow(s) {
   const row = document.createElement('div');
   row.className = 'srow'; row.dataset.setting = s.id;

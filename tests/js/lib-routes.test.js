@@ -2,7 +2,7 @@
 // Tests for the helpers in pewpew/static/lib-routes.js (run with: node --test tests/js, no dependencies). Fixtures use documentation IP ranges only.
 const test = require('node:test');
 const assert = require('node:assert/strict');
-const { placeOrder, backboneEdges, peerNetworks, backboneStyle, trunkEdges, TRUNK_MIN, trunkStyle, bundleRoutes, routesNear, routeRows,
+const { placeOrder, backboneEdges, peerNetworks, backboneStyle, trunkEdges, TRUNK_MIN, bundleRoutes, routesNear, routeRows,
   sharedStretch, routeTree, treeFind, nodeAt, routeHops, lastHopOf, seenOrder, sortBySeen, segKey, UNLOCATED, FIBRE_KM_PER_RTT_MS } = require('../../pewpew/static/lib.js');
 
 const label = (h) => h.label || h.hostname || h.names[0];
@@ -116,12 +116,6 @@ test('trunkEdges: two networks over one pair add up and the busiest network is t
   const pair = t.find((x) => x.paths === 3);
   assert.deepEqual(pair.nets.map((n) => [n.asn, n.n]), [[1299, 2], [174, 1]]);
   assert.ok(pair.top.startsWith('1299|'));
-});
-
-test('trunkStyle: thicker and brighter than backbone edges, growing with route count', () => {
-  const a = trunkStyle(3, 20), b = trunkStyle(20, 20);
-  assert.ok(a.w < b.w && a.alpha < b.alpha);
-  assert.ok(a.w > backboneStyle(20, 20).w && b.alpha <= 1 && a.alpha > backboneStyle(20, 20).alpha);
 });
 
 test('bundleRoutes: routers of one network in one city are one bundle, and the home ISP comes first', () => {

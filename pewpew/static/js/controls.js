@@ -82,7 +82,6 @@ $('#inbound').addEventListener('click', toggleInbound);
 $('#fade').addEventListener('click', () => setFade(!S.fade));
 $('#infra').addEventListener('click', () => setInfra(!S.showInfra));
 $('#backbone').addEventListener('click', () => setBackbone(!S.showBackbone));
-$('#trunks').addEventListener('click', () => setTrunks(!S.showTrunks));
 $('#trunk-list').addEventListener('click', () => showTrunks());
 $('#bundles').addEventListener('click', () => showBundles());
 $('#approx').addEventListener('click', showUnknown);

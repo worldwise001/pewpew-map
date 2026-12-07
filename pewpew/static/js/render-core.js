@@ -120,7 +120,6 @@ function drawGlobe(now) {
   if (cableHot.size) drawInfra(1, d3.geoPath(ortho, ctx), ctx, 'hot');
   drawInfraHighlight(1, d3.geoPath(ortho, ctx));
   drawBackbone(1);
-  drawTrunks(1);
   drawLinksAndDots(now, 1);
   drawPing(1);
 }
@@ -138,7 +137,6 @@ function drawFlat(now, k) {
   ctx.lineWidth = 0.8 / k; ctx.strokeStyle = '#1a2d4d'; ctx.stroke(flatPaths.sphere);
   drawInfraHighlight(k, null);
   drawBackbone(k);
-  drawTrunks(k);
   drawLinksAndDots(now, k);
   drawPing(k);
 }

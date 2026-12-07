@@ -15,8 +15,7 @@ const S = {
   showInfra: params.has('infra') ? params.get('infra') !== '0' : store('infra', false),
   showBackbone: params.has('backbone') ? params.get('backbone') !== '0' : store('backbone', false),
   fogStyle: (params.get('fog') || store('fogstyle', 'path')) === 'none' ? 'none' : 'path',   // fog where hops did not reply; a stored value of a removed style is 'path'
-  showTrunks: params.has('trunks') ? params.get('trunks') !== '0' : store('trunks', false),
-  bbEdges: new Map(), bbList: [], bbMax: 1, trunks: [], trMax: 1, trunkAll: false,
+  bbEdges: new Map(), bbList: [], bbMax: 1, trunkAll: false,
   hidden: store('hidden2', {}),
   hosts: new Map(), links: new Map(), devices: new Map(), devLinks: new Map(),
   proj: [], flashes: [], sel: null, paused: false, info: {}, caps: {},
