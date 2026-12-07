@@ -1567,6 +1567,9 @@ class Handler(BaseHTTPRequestHandler):
         if u.path == "/api/search/places":   # hops by where the rules put them, for the search box (read-only, capped)
             vias = [v for v in q.get("via", "").split(",") if v][:8]
             return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
+        if u.path == "/api/search/places":   # hops by where the rules put them, for the search box (read-only, capped)
+            vias = [v for v in q.get("via", "").split(",") if v][:8]
+            return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
         if u.path == "/api/health":
             with st.lock:
                 rows = [(ip, h.pkts, collections.Counter(h.errs)) for ip, h in st.hosts.items() if h.kind == "remote" and h.errs]

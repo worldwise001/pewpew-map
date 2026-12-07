@@ -11,6 +11,7 @@ import os
 import sqlite3
 import threading
 import time
+import unicodedata
 
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS traces (
@@ -67,6 +68,9 @@ CREATE TABLE IF NOT EXISTS hop_places (   -- where the current rules put each ho
     PRIMARY KEY (trace_id, ttl)
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS hop_places_ip ON hop_places (ip);
+CREATE INDEX IF NOT EXISTS hop_places_city ON hop_places (city);
+CREATE INDEX IF NOT EXISTS hop_places_via ON hop_places (via);
+CREATE INDEX IF NOT EXISTS hop_places_probable ON hop_places (probable) WHERE probable = 1;
 CREATE TABLE IF NOT EXISTS placement_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pair_names (
     a         TEXT NOT NULL,         -- the pair, sorted: a < b
@@ -77,6 +81,14 @@ CREATE TABLE IF NOT EXISTS pair_names (
     PRIMARY KEY (a, b, name)
 ) WITHOUT ROWID;
 """
+
+
+PLACE_VIAS = ("name", "asn", "geoip", "ix", "edge", "anycast", "unplaced", "traceroute")
+
+
+def fold(text):
+    """Lower case without accents: 'Montréal' and 'montreal' are the same place for a search."""
+    return "".join(c for c in unicodedata.normalize("NFKD", str(text or "")) if not unicodedata.combining(c)).casefold().strip()
 
 
 TRACE_KEEP = 30 * 86400   # traceroutes are kept at least this long, whatever --retention says
@@ -179,6 +191,58 @@ class Store:
                 self.db.execute("ROLLBACK")
                 raise
             self.db.execute("COMMIT")
+
+    def search_places(self, text="", vias=(), probable=False, cities=8, dests=50):
+        """Hops by the place the rules gave them, for the search box: [{city, cc, hops, routes, probable, dests: [...]}].
+        `text` matches a city (accent- and case-insensitive; exact, then prefix, then inside) or a two-letter country code;
+        `vias` keeps hops placed that way (name, asn = a site rule, geoip, ix, edge, anycast, unplaced, traceroute);
+        `probable` keeps the approximate ones. At most `cities` cities, each with at most `dests` destinations (the
+        routes the hops sit on, as the trace's destination address). Read-only; uses the hop_places indexes."""
+        want = fold(text)
+        vias = [v for v in vias if v in PLACE_VIAS]
+        where, args = ["h.city IS NOT NULL"], []
+        if vias:
+            where.append("h.via IN (%s)" % ",".join("?" * len(vias)))
+            args += vias
+        if probable:
+            where.append("h.probable = 1")
+        with self.lock:   # which cities are candidates (an index scan), so the counting below only touches those
+            cands = self.db.execute("SELECT DISTINCT h.city, h.cc FROM hop_places h WHERE " + " AND ".join(where), args).fetchall()
+        keep = []
+        for city, cc in cands:
+            key = fold(city)
+            if not want or key.startswith(want) or (len(want) >= 3 and want in key) or (len(want) == 2 and (cc or "").casefold() == want):
+                keep.append(city)
+        rows = []
+        for i in range(0, len(keep), 200):
+            chunk = keep[i:i + 200]
+            with self.lock:
+                rows += self.db.execute(
+                    "SELECT h.city, h.cc, COUNT(*), COUNT(DISTINCT t.ip), SUM(h.probable) FROM hop_places h JOIN traces t ON t.id = h.trace_id "
+                    "WHERE h.city IN (%s) AND %s GROUP BY h.city, h.cc" % (",".join("?" * len(chunk)), " AND ".join(where)),
+                    [*chunk, *args]).fetchall()
+        found = []
+        for city, cc, hops, routes, prob in rows:
+            key = fold(city)
+            if not want:
+                rank = 3
+            elif key == want:
+                rank = 0
+            elif key.startswith(want):
+                rank = 1
+            else:
+                rank = 2
+            found.append((rank, -hops, city, cc, hops, routes, int(prob or 0)))
+        found.sort()
+        out = []
+        for _r, _h, city, cc, hops, routes, prob in found[:cities]:
+            with self.lock:
+                ds = [r[0] for r in self.db.execute(
+                    "SELECT t.ip FROM hop_places h JOIN traces t ON t.id = h.trace_id WHERE h.city = ? AND h.cc IS ? "
+                    + (" AND h.via IN (%s)" % ",".join("?" * len(vias)) if vias else "") + (" AND h.probable = 1" if probable else "")
+                    + " GROUP BY t.ip ORDER BY MAX(t.started) DESC LIMIT ?", [city, cc, *vias, dests])]
+            out.append({"city": city, "cc": cc, "hops": hops, "routes": routes, "probable": prob, "dests": ds})
+        return out
 
     def prune_hop_places(self):
         """Forget places of traces that are gone (retention, the sanity check)."""
