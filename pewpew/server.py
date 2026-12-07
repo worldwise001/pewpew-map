@@ -48,6 +48,7 @@ from . import (
     ipinfo,
     macs,
     mikrotik,
+    netaddr,
     ownlookups,
     pops,
     probable,
@@ -214,7 +215,7 @@ def ip_kind(ip):
         return "remote"
     if a.is_multicast or ip == "255.255.255.255" or ip.endswith(".255"):
         return "multicast"
-    if a.is_private or a.is_link_local or a.is_loopback or a.is_unspecified:
+    if (a.is_private and not netaddr.is_public(a)) or a.is_link_local or a.is_loopback or a.is_unspecified:
         return "local"
     return "remote"
 
@@ -395,7 +396,7 @@ def node_detail(lk, ip):
     host has, built from the lookups every view shares (GeoIP, ASN, reverse DNS) and with zero traffic. None for
     private or malformed addresses."""
     a = valid_ip(ip)
-    if a is None or not a.is_global:
+    if a is None or not netaddr.is_public(a):
         return None
     rd = lk.rdns_cached(ip)
     asn = lk.asn_for([ip]).get(ip)
@@ -1563,6 +1564,9 @@ class Handler(BaseHTTPRequestHandler):
         st, lk = self.state, self.lookups
         if u.path == "/events":
             return self._sse()
+        if u.path == "/api/search/places":   # hops by where the rules put them, for the search box (read-only, capped)
+            vias = [v for v in q.get("via", "").split(",") if v][:8]
+            return self._json({"places": st.store.search_places(q.get("q", "")[:60], vias, q.get("probable") == "1")})
         if u.path == "/api/health":
             with st.lock:
                 rows = [(ip, h.pkts, collections.Counter(h.errs)) for ip, h in st.hosts.items() if h.kind == "remote" and h.errs]

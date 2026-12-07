@@ -17,6 +17,8 @@ import time
 
 from pewpath import geohint
 
+from . import netaddr
+
 DAY = 86400
 BUSY_BYTES = 1_000_000   # a host is busy when it moved this many bytes in the last `active_window` (10 min)
 MAX_WORKERS = 32    # most traceroutes the background tracer runs at once
@@ -114,7 +116,7 @@ class AutoTracer:
         out = []
         for b, ip, geo in hosts:
             try:
-                if ipaddress.ip_address(ip).is_global:
+                if netaddr.is_public(ipaddress.ip_address(ip)):
                     out.append((b + TIER * need(geo), ip))
             except ValueError:
                 continue

@@ -7,6 +7,8 @@ No raw sockets of our own and no sudo: the system traceroute does the sending (s
 import ipaddress
 import sys
 
+from . import netaddr
+
 PORTS = (443, 80)
 RETRY_GAP = 3600     # one fallback per prefix per this many seconds for the automatic traces
 TCP_WAIT = 45        # longest one TCP run may take, seconds
@@ -32,7 +34,7 @@ def last_ttl(hops):
 def needs_retry(hops, ip):
     """A global destination that the trace did not reach (the usual reason is probes filtered somewhere along the way)."""
     try:
-        if not ipaddress.ip_address(ip).is_global:
+        if not netaddr.is_public(ipaddress.ip_address(ip)):
             return False
     except ValueError:
         return False

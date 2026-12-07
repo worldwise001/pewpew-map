@@ -30,7 +30,7 @@ from concurrent.futures import ThreadPoolExecutor
 
 import pewpath
 
-from . import customtrace, tcptrace
+from . import customtrace, netaddr, tcptrace
 from . import geo as geo_mod
 from . import shodan as shodan_mod
 
@@ -214,7 +214,7 @@ class Lookups:
         res, missing = {}, []
         for ip in dict.fromkeys(ips):
             a = valid_ip(ip)
-            if a is None or not a.is_global:
+            if a is None or not netaddr.is_public(a):
                 continue
             g = self.geo.lookup(ip)
             if g.get("asn"):
@@ -325,7 +325,7 @@ class Lookups:
         requests) per host per day: the answer, including "no reply", is cached in SQLite. Opt-in, one at a time,
         never for private addresses. The caller checks the host is one pewpew has seen."""
         a = valid_ip(ip)
-        if a is None or not a.is_global:
+        if a is None or not netaddr.is_public(a):
             return {"error": "not a public address"}
         hit = self.store.get("ping", ip, DAY)
         if hit is not None:
@@ -600,7 +600,7 @@ class Lookups:
                 h["geo"] = g = dict(g, geo_votes=[dict(v, radius=None) if isinstance(v.get("radius"), str) else v for v in g["geo_votes"]])
             if h.get("ip") and not h.get("private"):
                 a = valid_ip(h["ip"])
-                if a is not None and a.is_global:
+                if a is not None and netaddr.is_public(a):
                     g = self.geo.lookup(h["ip"])
                     if g:
                         h["geo"] = dict(g)
@@ -837,8 +837,8 @@ class Lookups:
         r = REPLY_RE.search(m.group(2))
         a = valid_ip(r.group(1)) if r else None
         if a is not None:
-            hop.update(ip=r.group(1), rtt=float(r.group(2)), private=not a.is_global)
-            if a.is_global:
+            hop.update(ip=r.group(1), rtt=float(r.group(2)), private=not netaddr.is_public(a))
+            if netaddr.is_public(a):
                 hop["geo"] = self.geo.lookup(hop["ip"])
             th = threading.Thread(target=self._hop_name, args=(hop,), daemon=True)
             th.start()
@@ -867,8 +867,8 @@ class Lookups:
         a = valid_ip(ip)
         if a is None:
             return {"error": "bad ip"}
-        out = {"ip": ip, "geo": self.geo.lookup(ip), "global": a.is_global}
-        if not a.is_global:
+        out = {"ip": ip, "geo": self.geo.lookup(ip), "global": netaddr.is_public(a)}
+        if not netaddr.is_public(a):
             out["note"] = "private / non-routable address"
             return out
         out["asn"] = self.asn_for([ip]).get(ip)
@@ -966,7 +966,7 @@ class Lookups:
     def shodan_lookup(self, ip, max_age, origin="click"):
         """Cached Shodan answer for a global address, fetched if older than max_age. Only the IP is sent."""
         a = valid_ip(ip)
-        if a is None or not a.is_global:
+        if a is None or not netaddr.is_public(a):
             return {"error": "Shodan only covers public IPs"}
         mode = self._shodan_mode()
         return self._cached(f"shodan-{mode}", ip, max_age, lambda: self._shodan_fetch(ip, mode, origin))

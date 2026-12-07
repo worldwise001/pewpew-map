@@ -11,6 +11,8 @@ import threading
 import time
 from collections import deque
 
+from . import netaddr
+
 MAX_CONCURRENT = 2      # custom traces running at once
 MIN_GAP = 2.0           # seconds between two starts
 PER_HOUR = 30           # starts per hour
@@ -46,6 +48,8 @@ def classify(ip):
         return False, "an unspecified address"
     if a.version == 4 and a in ipaddress.ip_network("100.64.0.0/10"):
         return False, "a carrier-grade NAT address"
+    if netaddr.is_public(a):
+        return True, ""
     if a.is_private:
         return False, "a private address"
     if not a.is_global:
