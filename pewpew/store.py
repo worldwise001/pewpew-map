@@ -50,6 +50,24 @@ CREATE TABLE IF NOT EXISTS host_meta (
     meta      TEXT NOT NULL,         -- JSON: names, mac, vendor, geo, asn
     updated   REAL NOT NULL
 );
+CREATE TABLE IF NOT EXISTS hop_places (   -- where the current rules put each hop of each saved trace (replace_saved.py)
+    trace_id  INTEGER NOT NULL,
+    ttl       INTEGER NOT NULL,
+    ip        TEXT NOT NULL,
+    city      TEXT,
+    cc        TEXT,
+    lat       REAL,
+    lon       REAL,
+    via       TEXT,                  -- asn | name | ix | geoip | traceroute | unplaced ...
+    conf      TEXT,
+    probable  INTEGER NOT NULL DEFAULT 0,
+    radius_km REAL,
+    how       TEXT,                  -- the fact's reasons, joined
+    stamp     TEXT NOT NULL,         -- the rules these were computed with
+    PRIMARY KEY (trace_id, ttl)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS hop_places_ip ON hop_places (ip);
+CREATE TABLE IF NOT EXISTS placement_state (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS pair_names (
     a         TEXT NOT NULL,         -- the pair, sorted: a < b
     b         TEXT NOT NULL,
@@ -116,6 +134,66 @@ class Store:
         """Every saved trace, newest first: [(id, ip, started, status, hops as saved)]. For the sanity check."""
         with self.lock:
             return self.db.execute("SELECT id, ip, started, status, hops FROM traces ORDER BY started DESC").fetchall()
+
+    def state_get(self, key, default=None):
+        with self.lock:
+            r = self.db.execute("SELECT value FROM placement_state WHERE key = ?", (key,)).fetchone()
+        return r[0] if r else default
+
+    def state_set(self, key, value):
+        with self.lock:
+            self.db.execute("INSERT OR REPLACE INTO placement_state (key, value) VALUES (?, ?)", (key, value))
+
+    def rdns_names(self):
+        """{ip: name} for every answer in the reverse-DNS cache."""
+        with self.lock:
+            rows = self.db.execute("SELECT key, value FROM cache WHERE kind = 'rdns'").fetchall()
+        out = {}
+        for k, v in rows:
+            try:
+                name = json.loads(v).get("name")
+            except (ValueError, AttributeError):
+                continue
+            if name:
+                out[k] = name
+        return out
+
+    def hop_place_cities(self):
+        """{(trace_id, ttl): city} as stored, to count what a re-placement changes."""
+        with self.lock:
+            return {(t, n): c for t, n, c in self.db.execute("SELECT trace_id, ttl, city FROM hop_places")}
+
+    def apply_replaced(self, batch):
+        """One transaction for a batch of saved traces: [(trace_id, hops JSON to store or None to leave, [place rows])].
+        A place row is (ttl, ip, city, cc, lat, lon, via, conf, probable, radius_km, how, stamp). All or nothing."""
+        with self.lock:
+            self.db.execute("BEGIN")
+            try:
+                for tid, hops, rows in batch:
+                    if hops is not None:
+                        self.db.execute("UPDATE traces SET hops = ? WHERE id = ?", (hops, tid))
+                    self.db.execute("DELETE FROM hop_places WHERE trace_id = ?", (tid,))
+                    self.db.executemany("INSERT OR REPLACE INTO hop_places VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
+                                        [(tid, *r) for r in rows])
+            except BaseException:
+                self.db.execute("ROLLBACK")
+                raise
+            self.db.execute("COMMIT")
+
+    def prune_hop_places(self):
+        """Forget places of traces that are gone (retention, the sanity check)."""
+        with self.lock:
+            self.db.execute("DELETE FROM hop_places WHERE trace_id NOT IN (SELECT id FROM traces)")
+
+    def backup_to(self, dest):
+        """A consistent copy of the database (WAL included) at `dest`, through SQLite's backup API."""
+        import sqlite3
+        out = sqlite3.connect(dest)
+        try:
+            with self.lock:
+                self.db.backup(out)
+        finally:
+            out.close()
 
     def apply_sanity(self, delete, notes):
         """Delete the trace ids in `delete`, then set each id in `notes` to its note (the rest are cleared)."""
